@@ -62,8 +62,8 @@ type itemFeatures struct {
 	words map[string]bool
 }
 
-func suggestFeatures(item *Item, info *boothInfo) itemFeatures {
-	parts := []string{item.Title}
+func suggestFeatures(item *Item, info *boothInfo, archive string) itemFeatures {
+	parts := []string{item.Title, archive}
 	if info != nil && info.Status == "ok" {
 		parts = append(parts, info.Name)
 		parts = append(parts, info.Tags...)

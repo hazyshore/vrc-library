@@ -49,6 +49,7 @@
         <option value="nobooth">没有 Booth 号</option>
         <option value="rename">文件名不一致</option>
       </select>
+      <select id="filterSelect" class="only-phone" aria-label="筛选"></select>
       <select id="sortSelect" aria-label="排序">
         <option value="new">最近入库</option>
         <option value="old">最早入库</option>
@@ -300,10 +301,21 @@
             <div class="set-line">
               <div>
                 <span>卡片显示整理建议</span>
-                <p class="set-help">还没分到子分类的素材，如果能判断该放哪个子分类，卡片下方显示「→ 女仆服」，点一下直接移过去。文件夹上方的「按建议整理」可以一次确认多个。判断依据：在你已经分好的素材里找最像的几个（标题、BOOTH 标签、店铺、购买选项、商品介绍），再参考子分类名里的关键词。</p>
+                <p class="set-help">还没分到子分类的素材，如果能判断该放哪个子分类，卡片下方显示「→ 女仆服」，点一下直接移过去。文件夹上方的「按建议整理」可以一次确认多个。判断依据：在你已经分好的素材里找最像的几个（标题、BOOTH 标签、店铺、购买选项、商品介绍、压缩包里的文件名），再参考子分类名里的关键词。「单模型适配」里不给建议。</p>
                 <p class="set-status" id="suggestStatsText"></p>
               </div>
               <label class="switch" for="showSuggestToggle"><input id="showSuggestToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示整理建议</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>推荐力度</span>
+                <p class="set-help">保守：用已分好的素材回测，猜对率能到 80% 才给建议，建议少但准。平衡：65%，大约每 3 个建议错 1 个。积极：50%，建议最多，也最常错。建议只是提示，点了才移动，移错了可以撤销。</p>
+              </div>
+              <select id="suggestLevelSelect" aria-label="推荐力度">
+                <option value="">保守</option>
+                <option value="balanced">平衡</option>
+                <option value="bold">积极</option>
+              </select>
             </div>
             <div class="set-line">
               <span>卡片显示所在文件夹路径</span>

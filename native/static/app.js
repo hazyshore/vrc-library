@@ -186,6 +186,9 @@ const INBOX_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4
 
 /* ---------- 封面墙 ---------- */
 
+// 触屏（手机、平板）：浏览器自带的拖放不可用，改用长按拖动（见 bindTouchDrag）
+const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
 function cardHTML(item, index) {
   const exts = uniqueExts(item);
   const dirLabel = cardDirLabel(item);
@@ -207,7 +210,7 @@ function cardHTML(item, index) {
   const booth = item.booth
     ? `<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
     : '';
-  return `<div class="card" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${item.parts && item.parts.length ? '' : ' draggable="true"'}>
+  return `<div class="card" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
     <div class="cover">${cover}${badge}${booth}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
     <div class="card-meta">${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${mineBadge(item)}${fitBadge(item)}${typeTags(item)}<span class="size">${formatSize(item.size)}</span></div>
@@ -941,8 +944,38 @@ async function checkDiskChanges() {
 }
 
 async function loadTree() {
-  state.tree = await api('api/tree');
+  state.tree = sortTree(await api('api/tree'));
   renderTree();
+}
+
+// 文件夹名按 A–Z 排：中文取拼音首字母、英文取首字母，同一个字母里中英文混排（按拼音 / 字母）；
+// 数字开头的排最前，日文等其他文字排最后。
+const zhCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+const PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+const PINYIN_BOUNDS = '阿八嚓哒妸发旮哈讥咔垃妈拏噢妑七呥仨他屲夕丫帀'; // 各拼音首字母的第一个字
+function nameInitial(name) {
+  const ch = String(name).trim().charAt(0);
+  if (/[0-9]/.test(ch)) return '0';
+  if (/[a-z]/i.test(ch)) return ch.toUpperCase();
+  if (/\p{Script=Han}/u.test(ch)) {
+    let letter = '';
+    for (let i = 0; i < PINYIN_BOUNDS.length; i++) {
+      if (zhCollator.compare(ch, PINYIN_BOUNDS[i]) >= 0) letter = PINYIN_LETTERS[i];
+    }
+    if (letter) return letter;
+  }
+  return '~';
+}
+function nameCompare(a, b) {
+  const ia = nameInitial(a), ib = nameInitial(b);
+  return ia === ib ? zhCollator.compare(a, b) : ia < ib ? -1 : 1;
+}
+function sortTree(node) {
+  if (node && node.children && node.children.length) {
+    node.children.sort((a, b) => nameCompare(a.name, b.name));
+    node.children.forEach(sortTree);
+  }
+  return node;
 }
 
 
@@ -1373,6 +1406,7 @@ async function loadMoveDir(path) {
   $('moveCrumbs').innerHTML = shown.map((c, i) => i < shown.length - 1
     ? `<button type="button" data-move-dir="${esc(c.path)}">${esc(c.name)}</button><span class="sep">/</span>`
     : `<span class="here">${esc(c.name)}</span>`).join('');
+  data.dirs.sort((a, b) => nameCompare(a.name, b.name));
   list.innerHTML = data.dirs.length
     ? data.dirs.map((d) => `<li><button type="button" data-move-dir="${esc(d.path)}">${ICON.folder}<span class="name">${esc(d.name)}${planRule(d.name) ? `<small class="rule">放：${esc(planRule(d.name))}</small>` : ''}</span>${d.count ? `<span class="num">${d.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
     : '<li class="move-empty">这里没有子文件夹。可以直接移到这里，或在下面新建一个。</li>';
@@ -2008,13 +2042,15 @@ function syncKindControls() {
   for (const b of $('kindGroup').children) b.setAttribute('aria-pressed', String(!check && b.dataset.kind === state.kind));
   $('checkSelect').value = check ? state.kind : '';
   $('checkSelect').classList.toggle('active', check);
+  $('filterSelect').value = state.kind;
+  $('filterSelect').classList.toggle('active', state.kind !== '');
 }
 
 function updateCheckCounts(s) {
   const counts = { problem: s.problems, dup: s.dupGroups, merge: s.mergeGroups, gone: s.goneCount, updated: s.updatedCount, nobooth: s.noBoothCount, rename: s.renameCount };
   const labels = { problem: '压缩包有问题', dup: '可能重复', merge: '可补全', gone: '已下架', updated: 'BOOTH 有更新', nobooth: '没有 Booth 号', rename: '文件名不一致' };
-  for (const option of $('checkSelect').options) {
-    if (!option.value) continue;
+  for (const option of [...$('checkSelect').options, ...$('filterSelect').options]) {
+    if (!(option.value in counts)) continue;
     const n = counts[option.value];
     option.textContent = n ? `${labels[option.value]}（${n.toLocaleString()}）` : labels[option.value];
   }
@@ -2565,6 +2601,125 @@ function bindDragMove() {
   });
 }
 
+// 触屏：长按卡片浮起后拖到子分类标签、顶部路径或左侧分类上松手移动；
+// 拖到屏幕最左边停一下会拉出分类菜单（窄屏），靠近上下边缘自动滚动；长按后不拖直接松手弹出菜单
+function bindTouchDrag() {
+  if (!TOUCH) return;
+  document.body.classList.add('touch');
+  const narrow = window.matchMedia('(max-width: 860px)');
+  let press = null;
+  let scroll = { el: null, speed: 0, frame: 0 };
+  const ghost = $('dragGhost');
+
+  const stopScroll = () => { cancelAnimationFrame(scroll.frame); scroll = { el: null, speed: 0, frame: 0 }; };
+  const runScroll = () => {
+    if (!scroll.el || !scroll.speed) { scroll.frame = 0; return; }
+    scroll.el.scrollTop += scroll.speed;
+    if (press) moveTo(press.cx, press.cy);
+    scroll.frame = requestAnimationFrame(runScroll);
+  };
+  const cancel = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    clearTimeout(press.edgeTimer);
+    if (press.lifted) {
+      ghost.classList.remove('touch-ghost');
+      endDrag();
+      if (press.openedSidebar) closeSidebar();
+    }
+    stopScroll();
+    press = null;
+  };
+  const lift = () => {
+    const { card, item } = press;
+    press.lifted = true;
+    drag.ids = selection.on && selection.ids.has(item.id) ? [...selection.ids] : [item.id];
+    const cover = card.querySelector('.cover img');
+    ghost.innerHTML = `${cover ? `<img src="${esc(cover.src)}" alt="">` : ''}<span>${drag.ids.length > 1 ? `移动 ${drag.ids.length} 个素材` : esc(item.title)}</span>`;
+    ghost.classList.add('touch-ghost');
+    ghost.hidden = false;
+    document.querySelectorAll('.card[data-index]').forEach((c) => {
+      const it = state.items[Number(c.dataset.index)];
+      if (it && drag.ids.includes(it.id)) c.classList.add('drag-source');
+    });
+    document.body.classList.add('dragging-items');
+    navigator.vibrate?.(15);
+    moveTo(press.cx, press.cy);
+  };
+  function moveTo(x, y) {
+    ghost.style.transform = `translate(${Math.round(x - 24)}px, ${Math.round(y - 72)}px)`;
+    const el = document.elementFromPoint(x, y);
+    setDropOver(el ? dropPath(el) : null);
+    // 靠近上下边缘时自动滚动：在左侧分类里滚分类树，否则滚列表
+    const box = el?.closest('#tree') || document.querySelector('.main');
+    const rect = box.getBoundingClientRect();
+    const covered = box.id === 'tree' || $('app').classList.contains('tucked') ? 0 : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top-h')) || 0;
+    const top = rect.top + covered; // 列表的上沿被顶栏盖住
+    const edge = 56;
+    const speed = y < top + edge ? -Math.ceil((top + edge - y) / 4) : y > rect.bottom - edge ? Math.ceil((y - rect.bottom + edge) / 4) : 0;
+    scroll.el = box;
+    scroll.speed = speed;
+    if (speed && !scroll.frame) scroll.frame = requestAnimationFrame(runScroll);
+    // 窄屏：拖到最左边停一下，拉出分类菜单
+    if (narrow.matches && !$('sidebar').classList.contains('open')) {
+      if (x < 24) {
+        if (!press.edgeTimer) press.edgeTimer = setTimeout(() => {
+          $('sidebar').classList.add('open');
+          $('scrim').hidden = false;
+          if (press) press.openedSidebar = true;
+        }, 350);
+      } else {
+        clearTimeout(press.edgeTimer);
+        press.edgeTimer = 0;
+      }
+    }
+  }
+
+  $('grid').addEventListener('touchstart', (event) => {
+    if (event.touches.length !== 1 || !$('detail').hidden) { cancel(); return; }
+    const card = event.target.closest('.card[data-index]');
+    const item = card && state.items[Number(card.dataset.index)];
+    if (!item || (item.parts && item.parts.length) || event.target.closest('.booth-link, [data-dup-pop], [data-suggest]')) return;
+    const t = event.touches[0];
+    press = { card, item, x: t.clientX, y: t.clientY, cx: t.clientX, cy: t.clientY, lifted: false, moved: false, timer: 0, edgeTimer: 0, openedSidebar: false };
+    press.timer = setTimeout(lift, 450);
+  }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!press) return;
+    const t = event.touches[0];
+    press.cx = t.clientX;
+    press.cy = t.clientY;
+    const far = Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10;
+    if (!press.lifted) {
+      if (far) { clearTimeout(press.timer); press = null; } // 是在滚动
+      return;
+    }
+    event.preventDefault();
+    if (far) press.moved = true;
+    moveTo(t.clientX, t.clientY);
+  }, { passive: false });
+  document.addEventListener('touchend', (event) => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (!press.lifted) { press = null; return; }
+    event.preventDefault(); // 不再触发点击（打开详情）
+    const p = press;
+    const target = drag.over ? dropPath(drag.over) : null;
+    const ids = drag.ids;
+    if (!p.moved) {
+      cancel();
+      showMenu(cardMenu(p.item, Number(p.card.dataset.index)), p.x, p.y);
+      return;
+    }
+    cancel();
+    if (target) {
+      if (p.openedSidebar) closeSidebar();
+      moveItemsTo(ids, target.path).catch((error) => toast(error.message));
+    }
+  }, { passive: false });
+  document.addEventListener('touchcancel', cancel);
+}
+
 async function undoMove(id) {
   try {
     await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
@@ -2708,6 +2863,8 @@ function wantsNativeMenu(target) {
 
 function bindContextMenu() {
   document.addEventListener('contextmenu', (event) => {
+    // 触屏长按卡片由 bindTouchDrag 处理（拖动或松手后弹菜单），这里不再弹一次
+    if (TOUCH && event.target.closest('.card')) { event.preventDefault(); return; }
     if (wantsNativeMenu(event.target)) { hideMenu(); return; }
     event.preventDefault();
     const card = event.target.closest('.card[data-index]');
@@ -2803,6 +2960,7 @@ function renderSettingsExtras() {
   $('moveCatToggle').checked = prefs.moveCategories;
   $('cleanTitleToggle').checked = prefs.cleanTitle;
   $('showSuggestToggle').checked = prefs.showSuggest;
+  $('suggestLevelSelect').value = settingsData.suggestLevel || '';
   const st = (lastState || {}).suggestStats;
   $('suggestStatsText').textContent = st && st.tested
     ? `回测：把你已经分好的 ${st.tested.toLocaleString()} 个素材当成没分过来猜，给出建议的有 ${Math.round(st.coverage * 100)}%，其中猜对 ${Math.round(st.precision * 100)}%（只在把握够大时才给建议；不设门槛时第一名猜对 ${Math.round(st.top1 * 100)}%）。分好的越多越准。`
@@ -3286,6 +3444,12 @@ function bindSettingsPages() {
   $('showTagsToggle').addEventListener('change', (e) => setPref('showTags', e.target.checked));
   $('moveCatToggle').addEventListener('change', (e) => setPref('moveCategories', e.target.checked));
   $('showSuggestToggle').addEventListener('change', (e) => setPref('showSuggest', e.target.checked));
+  $('suggestLevelSelect').addEventListener('change', async (e) => {
+    const label = e.target.selectedOptions[0].textContent;
+    await saveSettings({ suggestLevel: e.target.value }, `推荐力度改为「${label}」，正在重新计算建议，稍后刷新列表`);
+    // 重新计算要几秒到几十秒：之后刷新一次列表和回测结果
+    setTimeout(async () => { await refreshState(); renderSettingsExtras(); reload(); }, 15000);
+  });
   $('cleanTitleToggle').addEventListener('change', (e) => { setPref('cleanTitle', e.target.checked); softReload(); });
   $('autoSyncToggle').addEventListener('change', (e) => saveSettings({ autoSync: e.target.checked }, e.target.checked ? '已开启自动同步' : '已关闭自动同步，改动后请手动重新扫描'));
   $('noteWriteToggle').addEventListener('change', (e) => saveSettings({ noteWrite: e.target.checked }, e.target.checked ? '已开启写回下载说明' : '已关闭写回下载说明，BOOTH 资料只存在应用里'));
@@ -3371,7 +3535,18 @@ function bind() {
     store.set('kind', state.kind);
     reload();
   });
+  // 手机上「全部 / 有压缩包 / 仅图片」和「检查…」合成一个下拉
+  const filter = $('filterSelect');
+  filter.innerHTML = [...$('kindGroup').children].map((b) => `<option value="${b.dataset.kind}">${b.dataset.kind ? esc(b.textContent) : '全部素材'}</option>`).join('')
+    + `<optgroup label="检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;
+  filter.value = state.kind;
   $('checkSelect').addEventListener('change', (event) => {
+    state.kind = event.target.value;
+    syncKindControls();
+    store.set('kind', state.kind);
+    reload();
+  });
+  filter.addEventListener('change', (event) => {
     state.kind = event.target.value;
     syncKindControls();
     store.set('kind', state.kind);
@@ -3487,6 +3662,7 @@ async function init() {
   bindContextMenu();
   bindSettingsPages();
   bindDragMove();
+  bindTouchDrag();
   bindSuggest();
   bindTrash();
   bindMerge();

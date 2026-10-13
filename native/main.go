@@ -698,10 +698,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	galleryPending := false
 	if item.Booth != "" && lib.galleryEnabled() && !lib.scanBusy() {
 		lib.mu.RLock()
-		info := lib.boothCache[item.Booth]
-		key := galleryKey(item)
-		galleryPending = info != nil && info.Status == "ok" && !lib.galleryTried[key] && !info.GalleryDone[key] &&
-			(info.ImagesVer < 1 || len(info.Images) > len(item.Images))
+		galleryPending = !lib.galleryTried[galleryKey(item)] && galleryNeeded(item, lib.boothCache[item.Booth])
 		lib.mu.RUnlock()
 		if galleryPending {
 			go lib.fillGallery(item)

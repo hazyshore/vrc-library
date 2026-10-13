@@ -154,3 +154,20 @@ func TestFolderCoverIgnoresBoothGallerySuffix(t *testing.T) {
 		t.Fatalf("封面应是原图：%+v", index.Items[0])
 	}
 }
+
+// 旧版抓的资料没有图片列表：后台也要补（先读图片列表），进度里算待补。
+func TestGalleryNeedsOldCache(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "FullSet/Socks.zip", "FullSet/Socks.png")
+	lib := newTestLibrary(t, root)
+	item := lib.index.Items[0]
+	item.Booth = "6569241"
+	lib.boothCache["6569241"] = &boothInfo{Status: "ok"}
+	if lib.galleryPendingCount() != 1 || lib.nextGalleryItem() != item {
+		t.Fatal("没有图片列表的旧资料应算待补")
+	}
+	lib.boothCache["6569241"] = &boothInfo{Status: "ok", ImagesVer: 1, Images: []string{"a"}}
+	if lib.galleryPendingCount() != 0 || lib.nextGalleryItem() != nil {
+		t.Fatal("商品图不比本地多时不用补")
+	}
+}

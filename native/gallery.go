@@ -75,7 +75,14 @@ func (lib *library) galleryEnabled() bool {
 	return lib.settings.BoothEnabled && lib.settings.BoothGallery
 }
 
-// nextGalleryItem：BOOTH 资料里的图比本地多、还没补过的素材。
+// galleryNeeded：BOOTH 资料里的图比本地多、还没补过；旧版抓的资料里没有图片列表（ImagesVer < 1）的也算，
+// 补的时候先读一次图片列表。调用方持有读锁。
+func galleryNeeded(item *Item, info *boothInfo) bool {
+	return info != nil && info.Status == "ok" && !info.GalleryDone[galleryKey(item)] &&
+		(info.ImagesVer < 1 || len(info.Images) > len(item.Images))
+}
+
+// nextGalleryItem：需要补商品图的素材（见 galleryNeeded）。
 func (lib *library) nextGalleryItem() *Item {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
@@ -86,11 +93,7 @@ func (lib *library) nextGalleryItem() *Item {
 		if item.Booth == "" || len(item.Parts) > 0 || lib.galleryTried[galleryKey(item)] {
 			continue
 		}
-		info := lib.boothCache[item.Booth]
-		if info == nil || info.Status != "ok" || info.ImagesVer < 1 || info.GalleryDone[galleryKey(item)] {
-			continue
-		}
-		if len(info.Images) > len(item.Images) {
+		if galleryNeeded(item, lib.boothCache[item.Booth]) {
 			return item
 		}
 	}
@@ -106,8 +109,7 @@ func (lib *library) galleryPendingCount() int {
 		if item.Booth == "" || len(item.Parts) > 0 {
 			continue
 		}
-		if info := lib.boothCache[item.Booth]; info != nil && info.Status == "ok" && info.ImagesVer >= 1 &&
-			!info.GalleryDone[galleryKey(item)] && len(info.Images) > len(item.Images) {
+		if galleryNeeded(item, lib.boothCache[item.Booth]) {
 			n++
 		}
 	}

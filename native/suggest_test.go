@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestSuggestions(t *testing.T) {
 	root := t.TempDir()
@@ -50,6 +53,97 @@ func TestSuggestions(t *testing.T) {
 		}
 		if got != expect {
 			t.Errorf("%s：建议 %q，期望 %q（%v）", item.Title, got, expect, lib.suggestions[item.ID])
+		}
+	}
+}
+
+// 单模型适配里不给建议
+func TestNoSuggestionsInSingle(t *testing.T) {
+	root := t.TempDir()
+	cat := "单模型适配 Single/Airi/"
+	var files []string
+	pair := func(dir, name string) { files = append(files, cat+dir+name+".zip", cat+dir+name+".png") }
+	for _, n := range []string{"Classic Maid Dress", "Victorian Maid", "Maid Apron Set", "クラシックメイド"} {
+		pair("女仆服/", n)
+	}
+	for _, n := range []string{"Summer Bikini", "Beach Swimwear", "Micro Bikini", "スク水セット"} {
+		pair("泳装/", n)
+	}
+	pair("", "Elegant メイド服")
+	files = append(files, "单模型适配 Single/Manuka/Body.zip")
+	touch(t, root, files...)
+	lib := newTestLibrary(t, root)
+	lib.buildSuggestions()
+	if len(lib.suggestions) != 0 {
+		t.Fatalf("单模型适配里不应有建议：%v", lib.suggestions)
+	}
+}
+
+// 按子分类单独定门槛：整体到不了 80%，好认的子分类单独可以
+func TestPerTargetThreshold(t *testing.T) {
+	confs := []float64{0.9, 0.8, 0.7, 0.6, 0.5, 0.4}
+	if th, ok := lowestThreshold(confs, []bool{true, true, true, true, false, false}, 5, 0.8); !ok || th != 0.5 {
+		t.Fatalf("threshold = %v %v", th, ok)
+	}
+	if _, ok := lowestThreshold(confs, []bool{false, true, false, true, false, true}, 5, 0.8); ok {
+		t.Fatal("命中率不到 80% 时不应有门槛")
+	}
+	bt := backtestResult{threshold: 0.9, perTarget: map[int]float64{2: 0.4}}
+	if bt.thresholdFor(2) != 0.4 || bt.thresholdFor(1) != 0.9 {
+		t.Fatal("thresholdFor")
+	}
+}
+
+// 压缩包里的文件名参与推荐：标题看不出风格（「Lure Me」）、也没有 Booth 号时靠包里的 Maid_Apron.prefab 认出来；
+// 只有一个素材、本身就是素材文件夹的子文件夹不当分类
+func TestSuggestFromArchivePaths(t *testing.T) {
+	root := t.TempDir()
+	cat := "FullSet/"
+	var files []string
+	pair := func(dir, name string) { files = append(files, cat+dir+name+".zip", cat+dir+name+".png") }
+	for _, n := range []string{"Classic Maid Dress", "Victorian Maid", "Maid Apron Set", "クラシックメイド"} {
+		pair("女仆服/", n)
+	}
+	for _, n := range []string{"Summer Bikini", "Beach Swimwear", "Micro Bikini", "スク水セット"} {
+		pair("泳装/", n)
+	}
+	files = append(files, cat+"めいどばにー Fullset/めいどばにー.zip", cat+"めいどばにー Fullset/めいどばにー.png", cat+"めいどばにー Fullset/めいどばにー-下载说明.txt")
+	pair("", "Lure Me")
+	touch(t, root, files...)
+	lib := newTestLibrary(t, root)
+	for _, item := range lib.index.Items {
+		if item.Title == "Lure Me" {
+			lib.listings[filepath.Join(root, "FullSet", "Lure Me.zip")] = &listing{Paths: []string{"LureMe/", "LureMe/Maid_Apron.prefab", "LureMe/Maid Dress.unitypackage"}}
+		}
+	}
+	lib.buildSuggestions()
+	for _, item := range lib.index.Items {
+		if item.Title != "Lure Me" {
+			continue
+		}
+		s := lib.suggestions[item.ID]
+		if len(s) == 0 || s[0].Name != "女仆服" {
+			t.Fatalf("应靠包里的文件名推荐到女仆服：%v", s)
+		}
+		for _, x := range s {
+			if x.Name == "めいどばにー Fullset" {
+				t.Fatalf("商品文件夹不应当分类：%v", s)
+			}
+		}
+	}
+}
+
+func TestProductFolder(t *testing.T) {
+	node := func(name string) *treeNode { return &treeNode{Name: name, Path: "0/F/" + name} }
+	by := map[string][]*Item{
+		"0/F/めいどばにー Fullset": {{Title: "めいどばにー", Kind: "pair"}},
+		"0/F/辣妹":             {{Title: "Gal Outfit", Kind: "pair"}},
+		"0/F/Some Product":   {{Title: "whatever", Kind: "folder"}},
+		"0/F/女仆":             {{Title: "A", Kind: "pair"}, {Title: "B", Kind: "pair"}},
+	}
+	for name, want := range map[string]bool{"めいどばにー Fullset": true, "辣妹": false, "Some Product": true, "女仆": false} {
+		if got := productFolder(node(name), by); got != want {
+			t.Errorf("productFolder(%s) = %v", name, got)
 		}
 	}
 }

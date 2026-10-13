@@ -32,6 +32,7 @@ type settings struct {
 	SubPlan        *subPlan          `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
 	AllowDelete    bool              `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
 	BoothBinds     map[string]string `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
+	SuggestLevel   string            `json:"suggestLevel,omitempty"`   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
 }
 
 type coverageRow struct {
@@ -441,6 +442,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			AutoBackup   *bool     `json:"autoBackup"`
 			Recheck      *bool     `json:"recheck"`
 			AllowDelete  *bool     `json:"allowDelete"`
+			SuggestLevel *string   `json:"suggestLevel"`
 			IgnoreUpdate *struct {
 				Booth string `json:"booth"`
 				Sig   string `json:"sig"`
@@ -462,6 +464,18 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Recheck != nil {
 			lib.settings.NoRecheck = !*body.Recheck
+		}
+		levelChanged := false
+		if body.SuggestLevel != nil {
+			level := *body.SuggestLevel
+			if level != "balanced" && level != "bold" {
+				level = ""
+			}
+			levelChanged = level != lib.settings.SuggestLevel
+			lib.settings.SuggestLevel = level
+			if levelChanged {
+				lib.suggestStats.At = 0 // 马上重算，不等一分钟
+			}
 		}
 		if body.IgnoreUpdate != nil && body.IgnoreUpdate.Booth != "" {
 			if lib.settings.IgnoredUpdates == nil {
@@ -517,6 +531,9 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if aliasesChanged {
 			lib.rematch()
 		}
+		if levelChanged {
+			go lib.buildSuggestions()
+		}
 	}
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
@@ -534,6 +551,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"noteWrite":    !lib.settings.NoNoteWrite,
 		"recheck":      !lib.settings.NoRecheck,
 		"allowDelete":  lib.settings.AllowDelete,
+		"suggestLevel": lib.settings.SuggestLevel,
 		"version":      version,
 		"roots":        lib.roots,
 	})

@@ -1,0 +1,15 @@
+{
+  ".url": {
+    "vrc-library.Application": {
+      "title": "VRC 素材库",
+      "desc": "用预览图浏览 NAS 中的 VRChat 素材",
+      "icon": "images/app-{0}.png",
+      "type": "iframe",
+      "port": "18891",
+      "protocol": "http",
+      "url": "/",
+      "allUsers": true,
+      "noDisplay": false
+    }
+  }
+}

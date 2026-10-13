@@ -1,0 +1,252 @@
+package main
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// 可能重复的素材：
+//   - 同一个文件：文件名（不分大小写）和大小都相同的压缩包出现在不同素材里；
+//   - 同一个 BOOTH 商品：同一个商品号、同一个版本出现在不同分类文件夹里。多模型版（FullSet 等）和
+//     「单模型适配」下某个模型的单独版是不同购买选项，不算；同一文件夹里按包拆开的也不算。
+// 同一个商品的几份（多模型版）各自装了不同的模型、后来的那份带来了之前没有的模型时，不算重复，标为「可补全」
+// （kind = merge，同一文件夹里的也算），可以合并成一个商品文件夹（见 merge.go）。
+// 只标出来，不会自动改动文件。
+
+type dupRef struct {
+	Kind  string `json:"kind"`  // file | booth | merge
+	Count int    `json:"count"` // 一共几处
+	group string
+}
+
+const dupMinSize = 64 << 10 // 小于 64 KB 的压缩包（说明、小工具）不参与比对
+
+func (lib *library) buildDups() {
+	lib.mu.RLock()
+	index := lib.index
+	if index == nil {
+		lib.mu.RUnlock()
+		return
+	}
+	items := index.Items
+	avatarOf := make(map[string]string, len(items))
+	for _, item := range items {
+		avatarOf[item.ID] = lib.singleAvatarOf(item)
+	}
+	fileAv := lib.fileAvatars
+	lib.mu.RUnlock()
+
+	parent := map[string]string{}
+	var find func(string) string
+	find = func(id string) string {
+		if p, ok := parent[id]; ok && p != id {
+			root := find(p)
+			parent[id] = root
+			return root
+		}
+		parent[id] = id
+		return id
+	}
+	union := func(a, b string) {
+		ra, rb := find(a), find(b)
+		if ra != rb {
+			if ra < rb {
+				parent[rb] = ra
+			} else {
+				parent[ra] = rb
+			}
+		}
+	}
+	fileLinked := map[string]bool{}
+	mergeable := map[string]bool{}
+
+	byFile := map[string]string{}
+	byBooth := map[string][]*Item{}
+	for _, item := range items {
+		if item.Kind == "image" || item.Kind == "pack" {
+			continue
+		}
+		for _, f := range item.Files {
+			if f.Size < dupMinSize {
+				continue
+			}
+			key := strings.ToLower(f.Name) + "\x00" + strconv.FormatInt(f.Size, 10)
+			if other, ok := byFile[key]; ok && other != item.ID {
+				union(other, item.ID)
+				fileLinked[other], fileLinked[item.ID] = true, true
+			} else if !ok {
+				byFile[key] = item.ID
+			}
+		}
+		if item.Booth != "" && len(item.Files) > 0 {
+			byBooth[item.Booth] = append(byBooth[item.Booth], item)
+		}
+	}
+	for _, list := range byBooth {
+		if len(list) < 2 {
+			continue
+		}
+		// 按「版本」分开比：多模型（FullSet 等）的放一组，单模型适配下每个模型各一组。
+		// FullSet 与某个模型的单独版是同一商品的不同购买选项，不算重复；同名同大小的文件仍按「同一个压缩包」标出。
+		buckets := map[string][]*Item{}
+		for _, item := range list {
+			a := avatarOf[item.ID]
+			buckets[a] = append(buckets[a], item)
+		}
+		for a, bucket := range buckets {
+			if a == "" && complements(bucket, fileAv) {
+				// 多模型版、后来的带来了新模型：整组可补全（同一文件夹里按包拆开的也算）
+				for _, item := range bucket[1:] {
+					union(bucket[0].ID, item.ID)
+				}
+				for _, item := range bucket {
+					mergeable[item.ID] = true
+				}
+				continue
+			}
+			// 同一文件夹里按包拆开的几个配对只算一处：按素材自己所在的文件夹取一个代表。
+			// 同一个分类下的两个素材文件夹各算一处（如「着色器」里同一商品存了两个文件夹）。
+			seen := map[string]string{}
+			for _, item := range bucket {
+				d := treePath(item.Root, item.Base)
+				if _, ok := seen[d]; !ok {
+					seen[d] = item.ID
+				}
+			}
+			if len(seen) < 2 {
+				continue
+			}
+			var reps []string
+			for _, id := range seen {
+				reps = append(reps, id)
+			}
+			sort.Strings(reps)
+			for _, id := range reps[1:] {
+				union(reps[0], id)
+			}
+		}
+	}
+	groups := map[string][]string{}
+	for id := range parent {
+		r := find(id)
+		groups[r] = append(groups[r], id)
+	}
+	result := map[string]*dupRef{}
+	members := map[string][]string{}
+	for g, ids := range groups {
+		if len(ids) < 2 {
+			continue
+		}
+		kind := "booth"
+		if mergeable[ids[0]] {
+			kind = "merge"
+		}
+		for _, id := range ids {
+			if fileLinked[id] {
+				kind = "file"
+				break
+			}
+		}
+		sort.Strings(ids)
+		members[g] = ids
+		for _, id := range ids {
+			result[id] = &dupRef{Kind: kind, Count: len(ids), group: g}
+		}
+	}
+	lib.mu.Lock()
+	lib.dups, lib.dupMembers = result, members
+	lib.mu.Unlock()
+}
+
+// itemAvatarSet：素材里各压缩包的模型合在一起；看不出的返回 nil。
+func itemAvatarSet(item *Item, fileAv map[string]map[string][]string) map[string]bool {
+	per := fileAv[item.ID]
+	if len(per) == 0 {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, names := range per {
+		for _, n := range names {
+			set[n] = true
+		}
+	}
+	return set
+}
+
+// complements：同一商品的几份，按入库先后看，后来的有没有带来之前没有的模型。有一份看不出装了什么就不下结论。
+func complements(bucket []*Item, fileAv map[string]map[string][]string) bool {
+	if len(bucket) < 2 {
+		return false
+	}
+	ordered := append([]*Item(nil), bucket...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Added < ordered[j].Added })
+	covered := map[string]bool{}
+	adds := false
+	for i, item := range ordered {
+		set := itemAvatarSet(item, fileAv)
+		if set == nil {
+			return false
+		}
+		for n := range set {
+			if !covered[n] && i > 0 {
+				adds = true
+			}
+		}
+		for n := range set {
+			covered[n] = true
+		}
+	}
+	return adds
+}
+
+// dupView：列表里的重复信息，带上其他几处的位置，卡片上就能看到另一个在哪。调用方需持有读锁。
+type dupOther struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Display string `json:"display,omitempty"`
+	Path    string `json:"path"` // 所在分类（树路径）
+	Size    int64  `json:"size"`
+}
+
+type dupView struct {
+	Kind   string     `json:"kind"`
+	Count  int        `json:"count"`
+	Others []dupOther `json:"others"`
+}
+
+func (lib *library) dupView(item *Item) *dupView {
+	d := lib.dups[item.ID]
+	if d == nil {
+		return nil
+	}
+	v := &dupView{Kind: d.Kind, Count: d.Count, Others: []dupOther{}}
+	for _, id := range lib.dupMembers[d.group] {
+		other := lib.byID[id]
+		if other == nil || id == item.ID {
+			continue
+		}
+		o := dupOther{ID: id, Title: other.Title, Path: treePath(other.Root, other.Dir), Size: other.Size}
+		if clean := cleanTitle(other.Title); clean != other.Title {
+			o.Display = clean
+		}
+		v.Others = append(v.Others, o)
+	}
+	return v
+}
+
+// dupGroupCount：可能重复的组数（不含可补全）。调用方需持有读锁。
+func (lib *library) dupGroupCount() int { return lib.groupCount(false) }
+
+// mergeGroupCount：可补全的组数。调用方需持有读锁。
+func (lib *library) mergeGroupCount() int { return lib.groupCount(true) }
+
+func (lib *library) groupCount(merge bool) int {
+	n := 0
+	for _, ids := range lib.dupMembers {
+		if d := lib.dups[ids[0]]; d != nil && (d.Kind == "merge") == merge {
+			n++
+		}
+	}
+	return n
+}

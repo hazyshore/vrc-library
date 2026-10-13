@@ -1,0 +1,557 @@
+package main
+
+import (
+	"encoding/json"
+	"html"
+	"image"
+	"io"
+	"log"
+	"math/bits"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"unicode"
+)
+
+// 在 BOOTH 上找：没有商品号（或认错了）的素材，按标题搜 BOOTH，列出候选（商品图、商品名、店铺、价格），
+// 并把本地封面和候选的商品图做感知哈希比对，标出「封面一致」。由用户确认后绑定；也可以直接粘贴链接或商品号。
+// 绑定记在应用设置里，按第一个压缩包的文件名 + 大小认素材（移动、改文件夹名后仍认得），
+// 之后按平常流程补资料、补图、写回下载说明——说明里带商品链接，应用数据丢了也能从说明读回。
+
+type boothCandidate struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Shop       string   `json:"shop"`
+	Price      string   `json:"price"`
+	URL        string   `json:"url"`
+	Thumb      string   `json:"thumb"`
+	CoverDist  int      `json:"coverDist"` // 本地封面与商品图最接近的哈希距离（0–64）；-1 没法比
+	CoverMatch bool     `json:"coverMatch"`
+	TitleScore float64  `json:"titleScore"` // 0–1
+	Current    bool     `json:"current,omitempty"`
+	images     []string // 卡片里的商品图（缩略图）
+}
+
+const (
+	coverMatchMax   = 10 // 64 位哈希里不超过 10 位不同算同一张图
+	searchMaxCards  = 10
+	searchMaxImages = 3
+)
+
+var (
+	cardSplit   = regexp.MustCompile(`<li class="item-card[ "]`)
+	cardID      = regexp.MustCompile(`data-product-id="(\d+)"`)
+	cardPrice   = regexp.MustCompile(`data-product-price="(\d+)"`)
+	cardTitle   = regexp.MustCompile(`item-card__title-anchor[^>]*>([^<]*)<`)
+	cardShop    = regexp.MustCompile(`item-card__shop-name">([^<]*)<`)
+	cardImage   = regexp.MustCompile(`data-original="(https://booth\.pximg\.net/[^"]+)"`)
+	bindPattern = regexp.MustCompile(`^\s*(\d{4,9})\s*$`)
+)
+
+// parseBoothSearch 从 BOOTH 搜索结果页里取商品卡片。
+func parseBoothSearch(page string) []boothCandidate {
+	var out []boothCandidate
+	seen := map[string]bool{}
+	for _, chunk := range cardSplit.Split(page, -1)[1:] {
+		id := cardID.FindStringSubmatch(chunk)
+		if id == nil || seen[id[1]] {
+			continue
+		}
+		seen[id[1]] = true
+		c := boothCandidate{ID: id[1], URL: "https://booth.pm/ja/items/" + id[1], CoverDist: -1}
+		if m := cardTitle.FindStringSubmatch(chunk); m != nil {
+			c.Name = strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+		if m := cardShop.FindStringSubmatch(chunk); m != nil {
+			c.Shop = strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+		if m := cardPrice.FindStringSubmatch(chunk); m != nil {
+			c.Price = "¥ " + commaInt(atoiSafe(m[1]))
+		}
+		for _, m := range cardImage.FindAllStringSubmatch(chunk, -1) {
+			if !containsString(c.images, m[1]) && len(c.images) < searchMaxImages {
+				c.images = append(c.images, m[1])
+			}
+		}
+		if len(c.images) > 0 {
+			c.Thumb = c.images[0]
+		}
+		out = append(out, c)
+		if len(out) >= searchMaxCards {
+			break
+		}
+	}
+	return out
+}
+
+func atoiSafe(s string) int {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			break
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
+}
+
+// parseBoothRef 接受商品号或任何带 /items/<号> 的 BOOTH 链接。
+func parseBoothRef(s string) string {
+	if m := bindPattern.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	if m := boothURL.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// titleKey：比较标题用，只留字母、数字和文字。
+func titleKey(s string) []rune {
+	var out []rune
+	for _, r := range foldText(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// titleScore：本地标题整段出现在商品名里算 1，否则按相邻两字（bigram）的重合程度。
+func titleScore(local, remote string) float64 {
+	a, b := titleKey(local), titleKey(remote)
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	if strings.Contains(string(b), string(a)) {
+		return 1
+	}
+	if len(a) < 2 || len(b) < 2 {
+		return 0
+	}
+	grams := map[string]int{}
+	for i := 0; i+1 < len(a); i++ {
+		grams[string(a[i:i+2])]++
+	}
+	hit := 0
+	for i := 0; i+1 < len(b); i++ {
+		g := string(b[i : i+2])
+		if grams[g] > 0 {
+			grams[g]--
+			hit++
+		}
+	}
+	// 以本地标题为准：本地标题的字大多出现在商品名里就算像（商品名常带「〇〇アバター対応」等后缀）
+	return float64(hit) / float64(len(a)-1)
+}
+
+// dHash：缩成 9×8 灰度（按块取平均），比较左右相邻的明暗，得到 64 位指纹。
+func dHash(img image.Image) uint64 {
+	const w, h = 9, 8
+	b := img.Bounds()
+	var sum [h][w]float64
+	var cnt [h][w]int
+	stepX, stepY := max(1, b.Dx()/240), max(1, b.Dy()/240)
+	for y := b.Min.Y; y < b.Max.Y; y += stepY {
+		gy := (y - b.Min.Y) * h / b.Dy()
+		for x := b.Min.X; x < b.Max.X; x += stepX {
+			gx := (x - b.Min.X) * w / b.Dx()
+			r, g, bl, _ := img.At(x, y).RGBA()
+			sum[gy][gx] += 0.299*float64(r) + 0.587*float64(g) + 0.114*float64(bl)
+			cnt[gy][gx]++
+		}
+	}
+	var hash uint64
+	for y := 0; y < h; y++ {
+		for x := 0; x+1 < w; x++ {
+			hash <<= 1
+			if sum[y][x]/float64(max(1, cnt[y][x])) > sum[y][x+1]/float64(max(1, cnt[y][x+1])) {
+				hash |= 1
+			}
+		}
+	}
+	return hash
+}
+
+type subImager interface {
+	SubImage(r image.Rectangle) image.Image
+}
+
+// coverHashes：整张图一个指纹；不是正方形的再加一个居中正方形的（BOOTH 缩略图是裁成正方形的）。
+func coverHashes(img image.Image) []uint64 {
+	hashes := []uint64{dHash(img)}
+	b := img.Bounds()
+	if s, ok := img.(subImager); ok && b.Dx() != b.Dy() {
+		side := min(b.Dx(), b.Dy())
+		x0, y0 := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
+		hashes = append(hashes, dHash(s.SubImage(image.Rect(x0, y0, x0+side, y0+side))))
+	}
+	return hashes
+}
+
+func (lib *library) localCoverHashes(item *Item) []uint64 {
+	if item.Cover == "" {
+		return nil
+	}
+	file, _, ok := lib.resolveFile(item.ID, item.Cover)
+	if !ok {
+		return nil
+	}
+	handle, err := os.Open(file)
+	if err != nil {
+		return nil
+	}
+	defer handle.Close()
+	config, _, err := image.DecodeConfig(handle)
+	if err != nil || config.Width*config.Height > maxThumbPixels {
+		return nil
+	}
+	if _, err := handle.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	thumbSlots <- struct{}{}
+	defer func() { <-thumbSlots }()
+	img, _, err := image.Decode(handle)
+	if err != nil {
+		return nil
+	}
+	return coverHashes(img)
+}
+
+// fetchThumbHash 下载 BOOTH 搜索结果里的缩略图（300px，图片服务器上的静态文件）算指纹。
+func fetchThumbHash(src string) (uint64, bool) {
+	request, err := http.NewRequest(http.MethodGet, src, nil)
+	if err != nil {
+		return 0, false
+	}
+	request.Header.Set("User-Agent", boothUserAgent)
+	request.Header.Set("Referer", "https://booth.pm/")
+	response, err := boothClient.Do(request)
+	if err != nil {
+		return 0, false
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return 0, false
+	}
+	img, _, err := image.Decode(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return 0, false
+	}
+	return dHash(img), true
+}
+
+// compareCovers 给每个候选算与本地封面最接近的距离；同时最多 4 个下载。
+func compareCovers(local []uint64, cands []boothCandidate) {
+	if len(local) == 0 {
+		return
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i := range cands {
+		for _, src := range cands[i].images {
+			wg.Add(1)
+			go func(c *boothCandidate, src string) {
+				defer wg.Done()
+				slots <- struct{}{}
+				h, ok := fetchThumbHash(src)
+				<-slots
+				if !ok {
+					return
+				}
+				best := 64
+				for _, l := range local {
+					best = min(best, bits.OnesCount64(l^h))
+				}
+				thumbMu.Lock()
+				if c.CoverDist < 0 || best < c.CoverDist {
+					c.CoverDist = best
+				}
+				thumbMu.Unlock()
+			}(&cands[i], src)
+		}
+	}
+	wg.Wait()
+	for i := range cands {
+		cands[i].CoverMatch = cands[i].CoverDist >= 0 && cands[i].CoverDist <= coverMatchMax
+	}
+}
+
+var thumbMu sync.Mutex
+
+func searchBooth(query string) ([]boothCandidate, error) {
+	response, err := boothGet("https://booth.pm/ja/search/" + url.PathEscape(query))
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, statusError(response.StatusCode)
+	}
+	page, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	return parseBoothSearch(string(page)), nil
+}
+
+// searchQuery：默认用清理过的标题（去掉【】里的装饰、版本号等）。
+func searchQuery(item *Item) string {
+	plain := func(s string) string {
+		// 装饰符号（✧₊⁺ 之类）对搜索没用，换成空格
+		return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || r == '-' || r == '.' {
+				return r
+			}
+			return ' '
+		}, s)), " ")
+	}
+	if q := plain(cleanTitle(item.Title)); q != "" {
+		return q
+	}
+	return plain(item.Title)
+}
+
+// handleBoothSearch：GET /api/booth-search?id=素材&q=搜索词（可省略）
+func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
+	lib.mu.RLock()
+	item := lib.byID[r.URL.Query().Get("id")]
+	lib.mu.RUnlock()
+	if item == nil {
+		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		query = searchQuery(item)
+	}
+	if query == "" {
+		writeJSON(w, 400, map[string]string{"error": "请输入搜索词"})
+		return
+	}
+	var (
+		local []uint64
+		wg    sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() { defer wg.Done(); local = lib.localCoverHashes(item) }()
+	cands, err := searchBooth(query)
+	if err == nil && len(cands) == 0 {
+		// 标题太长搜不到时，用前三个词再搜一次
+		if words := strings.Fields(query); len(words) > 3 {
+			query = strings.Join(words[:3], " ")
+			cands, err = searchBooth(query)
+		}
+	}
+	wg.Wait()
+	if err != nil {
+		writeJSON(w, 502, map[string]string{"error": err.Error()})
+		return
+	}
+	compareCovers(local, cands)
+	for i := range cands {
+		cands[i].TitleScore = titleScore(searchQuery(item), cands[i].Name)
+		cands[i].Current = cands[i].ID == item.Booth
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].CoverMatch != cands[j].CoverMatch {
+			return cands[i].CoverMatch
+		}
+		return cands[i].TitleScore > cands[j].TitleScore+0.2
+	})
+	if cands == nil {
+		cands = []boothCandidate{}
+	}
+	writeJSON(w, 200, map[string]any{"query": query, "results": cands, "hasCover": len(local) > 0})
+}
+
+// bindKey：有压缩包的按第一个压缩包的文件名 + 大小（与入库时间认素材的方法相同），否则按素材 ID。
+func bindKey(item *Item) string {
+	if key := contentKey(item); key != "" {
+		return key
+	}
+	return "id:" + item.ID
+}
+
+// applyBinds：扫描完装入索引时，用手动绑定的商品号覆盖自动识别的。调用方持有写锁。
+func (lib *library) applyBinds(items []*Item) {
+	if len(lib.settings.BoothBinds) == 0 {
+		return
+	}
+	for _, item := range items {
+		if id := lib.settings.BoothBinds[bindKey(item)]; id != "" {
+			item.Booth = id
+		}
+	}
+}
+
+// handleBoothBind：POST /api/booth-bind {id, booth}；booth 为商品号或链接，空字符串表示解除绑定。
+func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct {
+		ID    string `json:"id"`
+		Booth string `json:"booth"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	booth := ""
+	if strings.TrimSpace(body.Booth) != "" {
+		if booth = parseBoothRef(body.Booth); booth == "" {
+			writeJSON(w, 400, map[string]string{"error": "认不出商品号：请粘贴 BOOTH 商品链接（…/items/数字）或直接输入商品号"})
+			return
+		}
+	}
+	lib.mu.Lock()
+	item := lib.byID[body.ID]
+	if item == nil {
+		lib.mu.Unlock()
+		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
+		return
+	}
+	key := bindKey(item)
+	previous := item.Booth
+	if booth == "" {
+		delete(lib.settings.BoothBinds, key)
+	} else {
+		if lib.settings.BoothBinds == nil {
+			lib.settings.BoothBinds = map[string]string{}
+		}
+		lib.settings.BoothBinds[key] = booth
+		item.Booth = booth
+	}
+	lib.mu.Unlock()
+	if err := lib.saveSettings(); err != nil {
+		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+		return
+	}
+	if booth == "" {
+		// 解除后回到自动识别：重新扫描一次
+		go lib.rescan()
+		writeJSON(w, 200, map[string]any{"ok": true, "unbound": true})
+		return
+	}
+	if previous != "" && previous != booth {
+		lib.resetOwnNote(item, previous)
+	}
+	result, err := lib.refreshBooth(item)
+	if err != nil {
+		// 绑定已保存，只是这次没抓到资料；后台会照常重试
+		writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "fetchError": err.Error()})
+		go lib.rematch()
+		return
+	}
+	result["booth"] = booth
+	writeJSON(w, 200, result)
+}
+
+// resetOwnNote：重新绑定到别的商品时，应用自己新建的下载说明（只有标题、旧链接和 BOOTH 资料区块）清空，
+// 随后按新商品重写；用户或插件写的说明不动（应用里以绑定为准）。
+func (lib *library) resetOwnNote(item *Item, oldID string) {
+	lib.mu.RLock()
+	if item.Root >= len(lib.roots) {
+		lib.mu.RUnlock()
+		return
+	}
+	base := displayPath(lib.roots[item.Root], item.Base)
+	lib.mu.RUnlock()
+	name, create := noteTarget(item)
+	if create {
+		return
+	}
+	file := filepath.Join(base, name)
+	data, err := os.ReadFile(file)
+	if err != nil || len(data) > maxNoteSize {
+		return
+	}
+	_, _, rest := parseBoothBlock(strings.ReplaceAll(string(data), "\r\n", "\n"))
+	own := oneLine(item.Title) + "\n\nBOOTH：\nhttps://booth.pm/ja/items/" + oldID
+	if strings.TrimSpace(rest) != own {
+		return
+	}
+	beginOwnWrite()
+	if err := writeBytesAtomic(file, nil); err != nil {
+		log.Printf("重置下载说明 %s 失败：%v", file, err)
+	}
+	lib.touchWatch(item.Root, item.Base)
+	endOwnWrite()
+}
+
+// readsNotes：读包里说明文件找商品号的压缩包（ZIP、RAR）；7z 多为固实压缩，读一个文件要解出前面的全部，不读。
+func readsNotes(name string) bool {
+	lower := strings.ToLower(name)
+	return listable(name) && (strings.HasSuffix(lower, ".zip") || strings.HasSuffix(lower, ".rar"))
+}
+
+// applyArchiveBooth：文件名和下载说明里都没有商品号的素材，用压缩包里说明文件写的商品号（见 archiveBooth）。
+// 不用的情况：几个压缩包写的不一样；是某个模型本体的商品号；同一个号出现在 3 个以上不同标题的素材里
+// （多半是说明里写的对应模型或着色器的链接）。调用方持有写锁。
+func (lib *library) applyArchiveBooth(items []*Item) int {
+	if len(lib.listings) == 0 {
+		return 0
+	}
+	bodies := map[string]bool{}
+	for _, item := range items {
+		if item.Booth != "" {
+			if category, model := lib.itemCategory(item); model != "" && category == "本体" {
+				bodies[item.Booth] = true
+			}
+		}
+	}
+	found := map[*Item]string{}
+	titles := map[string]map[string]bool{}
+	for _, item := range items {
+		if item.Booth != "" || item.Root >= len(lib.roots) {
+			continue
+		}
+		base := displayPath(lib.roots[item.Root], item.Base)
+		id := ""
+		for _, f := range item.Files {
+			entry := lib.listings[filepath.Join(base, f.Name)]
+			if entry == nil || entry.Booth == "" {
+				continue
+			}
+			if id != "" && id != entry.Booth {
+				id = ""
+				break
+			}
+			id = entry.Booth
+		}
+		if id == "" || bodies[id] {
+			continue
+		}
+		found[item] = id
+		if titles[id] == nil {
+			titles[id] = map[string]bool{}
+		}
+		titles[id][string(titleKey(cleanTitle(item.Title)))] = true
+	}
+	n := 0
+	for item, id := range found {
+		if len(titles[id]) < 3 {
+			item.Booth = id
+			n++
+		}
+	}
+	return n
+}
+
+func (lib *library) applyArchiveBoothLocked() {
+	lib.mu.Lock()
+	if lib.index != nil {
+		lib.applyArchiveBooth(lib.index.Items)
+	}
+	lib.mu.Unlock()
+}

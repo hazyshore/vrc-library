@@ -1,0 +1,817 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+var version = "dev"
+
+//go:embed static
+var staticFiles embed.FS
+
+type library struct {
+	batch    batchFind // 批量找 Booth 号（batchfind.go），有自己的锁
+	mu       sync.RWMutex
+	index    *Index
+	byID     map[string]*Item
+	tree     *treeNode
+	roots    []string
+	dataDir  string
+	scanning bool
+	walked   int
+	scanErr  string
+
+	// 扫描流程（见 scanflow.go）
+	settling     bool // 两轮扫描之间，等待导入完成
+	settleUntil  time.Time
+	settleWake   chan struct{}
+	rescanQueued bool
+	scanRound    int
+	scanStarted  time.Time
+	lastScan     *scanSummary
+	fresh        map[string]bool // 本次扫描新增的素材
+	dirCache     *dirCache       // 增量扫描：上次读到的各文件夹内容
+	fullNext     bool            // 下一次扫描不用缓存（手动「重新扫描」）
+	order        []*Item         // 后台任务的处理顺序：新增的在前
+
+	// 适配模型识别
+	settings        settings
+	listings        map[string]*listing
+	boothCache      map[string]*boothInfo
+	singleRoot      int
+	singleDir       string
+	singleNames     []string
+	avatarNames     []string
+	avatarsByID     map[string][]AvatarRef
+	fileAvatars     map[string]map[string][]string // 素材 ID → 压缩包名 → 包里的模型（多模型素材，合并补全用）
+	avatarCounts    map[string]int
+	candidates      []candidate
+	coverage        []coverageRow
+	analysisTotal   int
+	analysisRunning bool
+	analyzeWake     chan struct{}
+	rematchMu       sync.Mutex
+
+	boothWake        chan struct{}
+	boothRunning     bool
+	boothPausedUntil time.Time
+	boothError       string
+	boothSinceSave   int
+
+	noteError        string
+	noteBlockedUntil time.Time
+	noteWritten      int
+	coverTried       map[string]bool
+	coversAdded      int
+	galleryTried     map[string]bool
+	galleryAdded     int
+
+	suggestions      map[string][]suggestion // 整理建议：素材 ID → 推荐的子分类
+	suggestStats     suggestStats
+	suggestDirty     bool
+	suggestScheduled bool
+	dups             map[string]*dupRef       // 可能重复：素材 ID → 所在组
+	dupMembers       map[string][]string      // 组 → 素材 ID
+	health           map[string][]healthIssue // 压缩包健康检查：素材 ID → 问题
+	updates          map[string]*updateRef    // BOOTH 可能有新版本：素材 ID → 说明
+	backupError      string
+	freshInstall     bool
+	gone             map[string]bool     // BOOTH 已下架
+	tagItems         map[string][]string // BOOTH 标签（折叠后）→ 素材 ID
+	shopItems        map[string][]string // BOOTH 店铺 → 素材 ID
+}
+
+type treeNode struct {
+	Name     string      `json:"name"`
+	Path     string      `json:"path"`
+	Count    int         `json:"count"`
+	Children []*treeNode `json:"children,omitempty"`
+	childMap map[string]*treeNode
+}
+
+func main() {
+	listen := flag.String("listen", ":18891", "监听地址")
+	dataDir := flag.String("data", "", "应用数据目录")
+	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
+	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
+	flag.Parse()
+
+	if *healthcheck {
+		os.Exit(runHealthcheck(*listen))
+	}
+	if *dataDir == "" {
+		*dataDir = firstNonEmpty(os.Getenv("TRIM_PKGVAR"), "var")
+	}
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		log.Fatalf("无法创建数据目录：%v", err)
+	}
+	lib := &library{dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
+	lib.loadAnalysisState()
+	plan := lib.currentPlan()
+	setPlanKeywords(&plan)
+	setResourceTypes(lib.currentSubPlan())
+	lib.loadIndex()
+	go lib.analyzeLoop()
+	go lib.watchLoop()
+	go lib.boothLoop()
+	go lib.autoBackupLoop()
+	if lib.index != nil {
+		lib.requestAnalyze()
+	}
+	go lib.rescan()
+
+	server := &http.Server{Addr: *listen, Handler: lib.routes(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(ctx)
+	}()
+	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, *listen, strings.Join(lib.roots, "；"))
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+}
+
+func runHealthcheck(listen string) int {
+	host := listen
+	if strings.HasPrefix(host, ":") {
+		host = "127.0.0.1" + host
+	}
+	client := http.Client{Timeout: 2 * time.Second}
+	response, err := client.Get("http://" + host + "/healthz")
+	if err != nil {
+		return 1
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		return 1
+	}
+	return 0
+}
+
+// resolveRoots：命令行 > LIBRARY_ROOTS > 飞牛「授权目录」TRIM_DATA_ACCESSIBLE_PATHS（以 : 分隔）。
+func resolveRoots(flagValue string) []string {
+	raw := flagValue
+	separator := ";"
+	if raw == "" {
+		raw = os.Getenv("LIBRARY_ROOTS")
+	}
+	if raw == "" {
+		raw = os.Getenv("TRIM_DATA_ACCESSIBLE_PATHS")
+		separator = ":"
+	}
+	var roots []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, separator) {
+		part = strings.TrimSpace(part)
+		if part == "" || seen[part] {
+			continue
+		}
+		seen[part] = true
+		roots = append(roots, filepath.Clean(part))
+	}
+	return roots
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func (lib *library) indexPath() string { return filepath.Join(lib.dataDir, "index.json") }
+
+func (lib *library) loadIndex() {
+	data, err := os.ReadFile(lib.indexPath())
+	if err != nil {
+		return
+	}
+	var index Index
+	if json.Unmarshal(data, &index) != nil || index.Version != indexVersion || !sameRoots(index.Roots, lib.roots) {
+		return
+	}
+	lib.install(&index)
+}
+
+func sameRoots(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (lib *library) install(index *Index) {
+	byID := make(map[string]*Item, len(index.Items))
+	for _, item := range index.Items {
+		byID[item.ID] = item
+	}
+	tree := buildTree(index)
+	singleRoot, singleDir, singleNames := detectSingle(tree)
+	lib.mu.Lock()
+	lib.applyBinds(index.Items)
+	lib.index, lib.byID, lib.tree = index, byID, tree
+	lib.order = workOrder(index.Items, lib.fresh)
+	lib.singleRoot, lib.singleDir, lib.singleNames = singleRoot, singleDir, singleNames
+	lib.applyArchiveBooth(index.Items)
+	lib.coverTried = map[string]bool{} // 新索引里仍没有封面的素材可以再试（已存在的图直接用，不重复下载）
+	lib.galleryTried = map[string]bool{}
+	lib.mu.Unlock()
+}
+
+func writeJSONAtomic(target string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return writeBytesAtomic(target, data)
+}
+
+func writeBytesAtomic(target string, data []byte) error {
+	temporary, err := os.CreateTemp(filepath.Dir(target), ".index-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := temporary.Name()
+	defer os.Remove(name)
+	if _, err = temporary.Write(data); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err = temporary.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, target)
+}
+
+// 树路径格式："根序号/相对路径"；只有一个授权目录时前端直接展开它的子文件夹。
+func treePath(root int, rel string) string {
+	if rel == "" {
+		return strconv.Itoa(root)
+	}
+	return strconv.Itoa(root) + "/" + rel
+}
+
+func buildTree(index *Index) *treeNode {
+	top := &treeNode{Name: "全部素材", Path: "", childMap: map[string]*treeNode{}}
+	for i, root := range index.Roots {
+		node := &treeNode{Name: filepath.Base(root), Path: strconv.Itoa(i), childMap: map[string]*treeNode{}}
+		top.childMap[node.Path] = node
+		top.Children = append(top.Children, node)
+	}
+	// 空的分类文件夹（例如刚在文件管理里新建的「羽绒服」）也要出现在分类里，素材数为 0
+	for _, p := range index.EmptyDirs {
+		parts := strings.Split(p, "/")
+		current := top.childMap[parts[0]]
+		for _, part := range parts[1:] {
+			if current == nil {
+				break
+			}
+			child := current.childMap[part]
+			if child == nil {
+				child = &treeNode{Name: part, Path: current.Path + "/" + part, childMap: map[string]*treeNode{}}
+				current.childMap[part] = child
+				current.Children = append(current.Children, child)
+			}
+			current = child
+		}
+	}
+	for _, item := range index.Items {
+		top.Count++
+		node := top.childMap[strconv.Itoa(item.Root)]
+		if node == nil {
+			continue
+		}
+		node.Count++
+		if item.Dir == "" {
+			continue
+		}
+		current := node
+		for _, part := range strings.Split(item.Dir, "/") {
+			child := current.childMap[part]
+			if child == nil {
+				child = &treeNode{Name: part, Path: current.Path + "/" + part, childMap: map[string]*treeNode{}}
+				current.childMap[part] = child
+				current.Children = append(current.Children, child)
+			}
+			child.Count++
+			current = child
+		}
+	}
+	var sortChildren func(*treeNode)
+	sortChildren = func(n *treeNode) {
+		sort.Slice(n.Children, func(i, j int) bool { return naturalLess(n.Children[i].Name, n.Children[j].Name) })
+		for _, c := range n.Children {
+			sortChildren(c)
+		}
+	}
+	sortChildren(top)
+	return top
+}
+
+func (lib *library) routes() http.Handler {
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(staticFiles, "static")
+	files := http.FileServer(http.FS(static))
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "vrc-library:ready") })
+	mux.HandleFunc("/api/state", lib.handleState)
+	mux.HandleFunc("/api/tree", lib.handleTree)
+	mux.HandleFunc("/api/items", lib.handleItems)
+	mux.HandleFunc("/api/item", lib.handleItem)
+	mux.HandleFunc("/api/rescan", lib.handleRescan)
+	mux.HandleFunc("/api/suggestions", lib.handleSuggestions)
+	mux.HandleFunc("/api/backup", lib.handleBackup)
+	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
+	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
+	mux.HandleFunc("/api/delete", lib.handleDelete)
+	mux.HandleFunc("/api/merge", lib.handleMerge)
+	mux.HandleFunc("/api/trash", lib.handleTrash)
+	mux.HandleFunc("/api/trash-file", lib.handleTrashFile)
+	mux.HandleFunc("/api/booth-bind", lib.handleBoothBind)
+	mux.HandleFunc("/api/booth-batch", lib.handleBoothBatch)
+	mux.HandleFunc("/api/fix-names", lib.handleFixNames)
+	mux.HandleFunc("/api/plan", lib.handlePlan)
+	mux.HandleFunc("/api/subplan", lib.handleSubPlan)
+	mux.HandleFunc("/api/avatars", lib.handleAvatars)
+	mux.HandleFunc("/api/settings", lib.handleSettings)
+	mux.HandleFunc("/api/insights", lib.handleInsights)
+	mux.HandleFunc("/api/candidate", lib.handleCandidate)
+	mux.HandleFunc("/api/preview", lib.handlePreview)
+	mux.HandleFunc("/api/move", lib.handleMove)
+	mux.HandleFunc("/api/check", lib.handleCheck)
+	mux.HandleFunc("/api/undo", lib.handleUndo)
+	mux.HandleFunc("/api/moves", lib.handleMoves)
+	mux.HandleFunc("/api/dirs", lib.handleDirs)
+	mux.HandleFunc("/api/mkdir", lib.handleMkdir)
+	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
+	mux.HandleFunc("/thumb", lib.handleThumb)
+	mux.HandleFunc("/raw", lib.handleRaw)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// 页面、样式、脚本都不缓存：升级应用后飞牛小窗立即用上新界面（文件很小）。
+		w.Header().Set("Cache-Control", "no-store")
+		files.ServeHTTP(w, r)
+	})
+	return securityHeaders(mux)
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			lastSeen.Store(time.Now().Unix())
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	state := map[string]any{
+		"version":     version,
+		"roots":       lib.roots,
+		"scanning":    lib.scanning,
+		"settling":    lib.settling,
+		"round":       lib.scanRound,
+		"walked":      lib.walked,
+		"error":       lib.scanErr,
+		"ready":       lib.index != nil,
+		"allowDelete": lib.settings.AllowDelete,
+	}
+	if lib.index != nil {
+		state["count"] = len(lib.index.Items)
+		state["scanTime"] = lib.index.ScanTime
+		state["took"] = lib.index.Took
+		state["errors"] = lib.index.Errors
+		state["analysis"] = lib.analysisState()
+		state["fresh"] = lib.freshState()
+		state["dupGroups"] = lib.dupGroupCount()
+		state["mergeGroups"] = lib.mergeGroupCount()
+		state["suggestStats"] = lib.suggestStats
+		state["problems"] = lib.problemCount()
+		state["updatedCount"] = len(lib.updates)
+		state["goneCount"] = len(lib.gone)
+		state["noBoothCount"] = lib.noBoothCount()
+		state["renameCount"] = lib.renameCount()
+		state["tempFiles"] = len(lib.index.TempFiles)
+	}
+	if lib.scanning || lib.settling {
+		state["elapsed"] = time.Since(lib.scanStarted).Seconds()
+		state["freshCount"] = len(lib.fresh)
+		if lib.settling {
+			state["settleIn"] = max(0, time.Until(lib.settleUntil).Seconds())
+		}
+	}
+	if lib.lastScan != nil {
+		state["lastScan"] = lib.lastScan
+	}
+	writeJSON(w, 200, state)
+}
+
+func (lib *library) handleTree(w http.ResponseWriter, r *http.Request) {
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	if lib.tree == nil {
+		writeJSON(w, 200, &treeNode{Name: "全部素材"})
+		return
+	}
+	writeJSON(w, 200, lib.tree)
+}
+
+func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	lib.mu.Lock()
+	lib.fullNext = true // 手动重新扫描：完整读一遍，不用缓存
+	lib.mu.Unlock()
+	go lib.rescan()
+	writeJSON(w, 202, map[string]bool{"ok": true})
+}
+
+type itemView struct {
+	*Item
+	Path     string        `json:"path"`
+	Avatars  []AvatarRef   `json:"avatars,omitempty"`
+	Category string        `json:"category,omitempty"` // 素材类型：单模型下取模型里的分类文件夹，其余取顶层分类
+	Model    string        `json:"model,omitempty"`    // 单模型适配的模型名
+	Display  string        `json:"display,omitempty"`  // 精简标题（与原名不同时才有）
+	Suggest  []suggestion  `json:"suggest,omitempty"`  // 整理建议
+	Dup      *dupView      `json:"dup,omitempty"`
+	Health   []healthIssue `json:"health,omitempty"` // 压缩包问题
+	Update   *updateRef    `json:"update,omitempty"` // BOOTH 可能有新版本
+	Gone     bool          `json:"gone,omitempty"`   // BOOTH 已下架      // 可能重复
+	Bound    bool          `json:"bound,omitempty"`  // 手动绑定的 BOOTH 商品号
+}
+
+// view 输出副本：图片、文件列表为空时给空数组（前端不必判空），也不在读锁下改动共享的 Item。
+func (lib *library) view(item *Item) itemView {
+	out := *item
+	if out.Images == nil {
+		out.Images = []string{}
+	}
+	if out.Files == nil {
+		out.Files = []FileEntry{}
+	}
+	view := itemView{Item: &out, Path: treePath(item.Root, item.Dir), Avatars: lib.avatarsByID[item.ID]}
+	view.Category, view.Model = lib.itemCategory(item)
+	if clean := cleanTitle(item.Title); clean != item.Title {
+		view.Display = clean
+	}
+	view.Suggest = lib.suggestions[item.ID]
+	view.Dup = lib.dupView(item)
+	view.Health = lib.health[item.ID]
+	view.Update = lib.updates[item.ID]
+	view.Gone = lib.gone[item.ID]
+	view.Bound = lib.settings.BoothBinds[bindKey(item)] != ""
+	return view
+}
+
+// itemCategory：「单模型适配 Single/Airi/衣服 Clothes/…」→ 类型「衣服 Clothes」、模型「Airi」；
+// 直接放在模型文件夹里的是「本体」；其他素材取顶层分类（如「着色器 Shader」）。
+func (lib *library) itemCategory(item *Item) (category, model string) {
+	if model = lib.singleAvatarOf(item); model != "" {
+		rest := strings.TrimPrefix(strings.TrimPrefix(item.Dir, lib.singleDir+"/"), model)
+		rest = strings.TrimPrefix(rest, "/")
+		if rest == "" {
+			return "本体", model
+		}
+		return strings.SplitN(rest, "/", 2)[0], model
+	}
+	if item.Dir == "" {
+		return "", ""
+	}
+	return strings.SplitN(item.Dir, "/", 2)[0], ""
+}
+
+func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	dir := strings.Trim(query.Get("dir"), "/")
+	terms := strings.Fields(strings.ToLower(query.Get("q")))
+	kind := query.Get("kind")
+	avatar := query.Get("avatar")
+	tag := foldText(query.Get("tag"))
+	shop := query.Get("shop")
+	direct := query.Get("direct") == "1" // 只看直接放在这一层、没分到子分类的素材
+	sortBy := query.Get("sort")
+	offset, _ := strconv.Atoi(query.Get("offset"))
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	if limit <= 0 || limit > 500 {
+		limit = 120
+	}
+
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	result := map[string]any{"total": 0, "items": []itemView{}, "subdirs": []*treeNode{}}
+	if lib.index == nil {
+		writeJSON(w, 200, result)
+		return
+	}
+	var matched []*Item
+	for _, item := range lib.index.Items {
+		if dir != "" {
+			p := treePath(item.Root, item.Dir)
+			if p != dir && (direct || !strings.HasPrefix(p, dir+"/")) {
+				continue
+			}
+		}
+		imageOnly := item.Kind == "image" || item.Kind == "pack"
+		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && item.Cover != "" || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge") ||
+			kind == "merge" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind != "merge") ||
+			kind == "problem" && !lib.hasProblem(item.ID) || kind == "updated" && lib.updates[item.ID] == nil ||
+			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "rename" && len(item.Renames) == 0 {
+			continue
+		}
+		if tag != "" && !hasTag(lib.boothCache[item.Booth], tag) {
+			continue
+		}
+		if shop != "" && (lib.boothCache[item.Booth] == nil || lib.boothCache[item.Booth].Shop != shop) {
+			continue
+		}
+		if avatar == "@mine" {
+			if !hasAnyAvatar(lib.avatarsByID[item.ID], lib.settings.MyAvatars) {
+				continue
+			}
+		} else if avatar != "" && !hasAvatar(lib.avatarsByID[item.ID], avatar) {
+			continue
+		}
+		if len(terms) > 0 {
+			haystack := strings.ToLower(item.Title + " " + item.Dir + " " + item.Booth)
+			ok := true
+			for _, t := range terms {
+				if !strings.Contains(haystack, t) {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+		}
+		matched = append(matched, item)
+	}
+	switch sortBy {
+	case "name":
+		sort.SliceStable(matched, func(i, j int) bool { return naturalLess(matched[i].Title, matched[j].Title) })
+	case "size":
+		sort.SliceStable(matched, func(i, j int) bool { return matched[i].Size > matched[j].Size })
+	case "old":
+		sort.SliceStable(matched, func(i, j int) bool {
+			if matched[i].Added != matched[j].Added {
+				return matched[i].Added < matched[j].Added
+			}
+			return matched[i].MTime < matched[j].MTime
+		})
+	}
+	if kind == "dup" || kind == "merge" {
+		// 同一组排在一起；组按其中最新入库的排序
+		newest := map[string]int64{}
+		for _, item := range matched {
+			g := lib.dups[item.ID].group
+			newest[g] = max(newest[g], item.Added)
+		}
+		sort.SliceStable(matched, func(i, j int) bool {
+			gi, gj := lib.dups[matched[i].ID].group, lib.dups[matched[j].ID].group
+			if gi != gj {
+				if newest[gi] != newest[gj] {
+					return newest[gi] > newest[gj]
+				}
+				return gi < gj
+			}
+			return false
+		})
+	}
+	views := []itemView{}
+	for i := offset; i < len(matched) && i < offset+limit; i++ {
+		views = append(views, lib.view(matched[i]))
+	}
+	result["total"] = len(matched)
+	result["items"] = views
+	if kind == "problem" && offset == 0 {
+		// 未下载完的临时文件（不是素材，单独列出）
+		temps := []tempFile{}
+		for _, t := range lib.index.TempFiles {
+			if dir == "" || strings.HasPrefix(t.Path, dir+"/") {
+				temps = append(temps, t)
+			}
+		}
+		result["temps"] = temps
+	}
+	if node := findNode(lib.tree, dir); node != nil {
+		result["subdirs"] = node.Children
+		result["name"] = node.Name
+	}
+	writeJSON(w, 200, result)
+}
+
+func hasAnyAvatar(refs []AvatarRef, names []string) bool {
+	for _, n := range names {
+		if hasAvatar(refs, n) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAvatar(refs []AvatarRef, name string) bool {
+	for _, r := range refs {
+		if r.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func findNode(node *treeNode, p string) *treeNode {
+	if node == nil {
+		return nil
+	}
+	if p == "" {
+		return node
+	}
+	parts := strings.Split(p, "/")
+	current := node.childMap[parts[0]]
+	for _, part := range parts[1:] {
+		if current == nil {
+			return nil
+		}
+		current = current.childMap[part]
+	}
+	return current
+}
+
+func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
+	lib.mu.RLock()
+	item := lib.byID[r.URL.Query().Get("id")]
+	var nasPath string
+	if item != nil && item.Root < len(lib.roots) {
+		nasPath = displayPath(lib.roots[item.Root], item.Base)
+	}
+	lib.mu.RUnlock()
+	if item == nil {
+		writeJSON(w, 404, map[string]string{"error": "素材不存在，可能已被移动，请刷新"})
+		return
+	}
+	// 说明文件里的商品介绍优先；没有时用 BOOTH 补充的介绍（必要时现在抓取一次）。
+	if item.Cover == "" && item.Booth != "" {
+		lib.ensureBoothIntro(item.Booth) // 先确保有商品资料（含图片地址），再补图
+		lib.ensureCover(item)
+	}
+	galleryPending := false
+	if item.Booth != "" && lib.galleryEnabled() && !lib.scanBusy() {
+		lib.mu.RLock()
+		info := lib.boothCache[item.Booth]
+		key := galleryKey(item)
+		galleryPending = info != nil && info.Status == "ok" && !lib.galleryTried[key] && !info.GalleryDone[key] &&
+			(info.ImagesVer < 1 || len(info.Images) > len(item.Images))
+		lib.mu.RUnlock()
+		if galleryPending {
+			go lib.fillGallery(item)
+		}
+	}
+	extras := collectExtras(nasPath, item.Notes, item.Booth)
+	if len(extras.Intros) == 0 && item.Booth != "" {
+		lib.ensureBoothIntro(item.Booth)
+		if text := lib.readBoothIntro(item.Booth); text != "" {
+			extras.Intros = append(extras.Intros, introBlock{Source: "booth", URL: "https://booth.pm/ja/items/" + item.Booth, Text: text})
+		}
+	}
+	lib.mu.RLock()
+	view := lib.view(item)
+	var shop map[string]any
+	tagCards := []tagCard{}
+	shopViews, shopTotal := []itemView{}, 0
+	if info := lib.boothCache[item.Booth]; info != nil {
+		tagCards = lib.tagCards(item, info.Tags)
+		if info.Shop != "" {
+			shopViews, shopTotal = lib.shopOthers(item, info.Shop)
+		}
+		shop = map[string]any{"status": info.Status, "name": info.Name, "shop": info.Shop, "shopUrl": info.ShopURL, "price": info.Price,
+			"published": info.Published, "category": info.Category, "tags": info.Tags, "options": info.Options, "adult": info.Adult}
+	}
+	boothEnabled := lib.settings.BoothEnabled
+	dupViews := []itemView{}
+	if d := lib.dups[item.ID]; d != nil {
+		for _, id := range lib.dupMembers[d.group] {
+			if other := lib.byID[id]; other != nil && id != item.ID {
+				dupViews = append(dupViews, lib.view(other))
+			}
+		}
+	}
+	// 手动纠正：这个素材自己的文件夹、所在分类文件夹当前的指定方式
+	modes := map[string]string{
+		"base":     lib.settings.FolderModes[treePath(item.Root, item.Base)],
+		"dir":      lib.settings.FolderModes[treePath(item.Root, item.Dir)],
+		"basePath": treePath(item.Root, item.Base),
+		"dirPath":  treePath(item.Root, item.Dir),
+	}
+	lib.mu.RUnlock()
+	writeJSON(w, 200, map[string]any{"item": view, "nasPath": filepath.ToSlash(nasPath), "intros": extras.Intros,
+		"passwords": extras.Passwords, "booth": shop, "boothEnabled": boothEnabled, "folderModes": modes, "galleryPending": galleryPending, "dups": dupViews,
+		"tagCards": tagCards, "shopItems": shopViews, "shopTotal": shopTotal})
+}
+
+// resolveFile 只允许访问索引里登记过的文件名，避免任意路径读取。
+func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	item := lib.byID[id]
+	// 解压文件夹 / 图片包里的文件带子路径（Texture/x.png）；只接受索引登记过的相对路径，不许 .. 或绝对路径。
+	if item == nil || item.Root >= len(lib.roots) || name == "" || strings.Contains(name, "\\") || strings.HasPrefix(name, "/") {
+		return "", nil, false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part == "." || part == ".." {
+			return "", nil, false
+		}
+	}
+	allowed := false
+	for _, n := range item.Images {
+		allowed = allowed || n == name
+	}
+	for _, f := range item.Files {
+		allowed = allowed || f.Name == name
+	}
+	for _, n := range item.Notes {
+		allowed = allowed || n == name
+	}
+	if !allowed {
+		return "", nil, false
+	}
+	return filepath.Join(displayPath(lib.roots[item.Root], item.Base), filepath.FromSlash(name)), item, true
+}
+
+func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	name := query.Get("n")
+	file, _, ok := lib.resolveFile(query.Get("id"), name)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	handle, err := os.Open(file)
+	if err != nil {
+		http.Error(w, "文件无法读取，可能已被移动", 404)
+		return
+	}
+	defer handle.Close()
+	info, err := handle.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	ext := strings.ToLower(path.Ext(name))
+	disposition := "inline"
+	if query.Get("dl") == "1" || archiveExts[ext] {
+		disposition = "attachment"
+	}
+	if ct := mime.TypeByExtension(ext); ct != "" && !archiveExts[ext] {
+		if strings.HasPrefix(ct, "text/") {
+			ct = "text/plain; charset=utf-8"
+		}
+		w.Header().Set("Content-Type", ct)
+	} else {
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+	w.Header().Set("Content-Disposition", disposition+"; filename*=UTF-8''"+url.PathEscape(path.Base(name)))
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	http.ServeContent(w, r, "", info.ModTime(), handle)
+}

@@ -2075,6 +2075,11 @@ function bindTopbarTuck(topbar) {
   const show = () => app.classList.remove('tucked');
   main.addEventListener('scroll', () => {
     const top = main.scrollTop;
+    if (main.dataset.keepTop || document.body.classList.contains('dragging-items')) {
+      delete main.dataset.keepTop;
+      last = top;
+      return;
+    }
     const delta = top - last;
     if (!narrow.matches || top < topbar.offsetHeight || !$('avatarPop').hidden || topbar.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
       show();
@@ -2610,6 +2615,16 @@ function bindTouchDrag() {
   let press = null;
   let scroll = { el: null, speed: 0, frame: 0 };
   const ghost = $('dragGhost');
+  const main = document.querySelector('.main');
+  // 拖动时上面收起的子分类标签会全部展开（收回时又折起来），把列表的滚动位置补回来，手指下的卡片不跳
+  const keepPlace = (card, change) => {
+    const before = card.getBoundingClientRect().top;
+    change();
+    const delta = card.getBoundingClientRect().top - before;
+    if (Math.abs(delta) < 1) return;
+    main.dataset.keepTop = '1'; // 这次滚动是补位置，顶栏不跟着收起或出现
+    main.scrollTop += delta;
+  };
 
   const stopScroll = () => { cancelAnimationFrame(scroll.frame); scroll = { el: null, speed: 0, frame: 0 }; };
   const runScroll = () => {
@@ -2624,7 +2639,8 @@ function bindTouchDrag() {
     clearTimeout(press.edgeTimer);
     if (press.lifted) {
       ghost.classList.remove('touch-ghost');
-      endDrag();
+      const card = press.card;
+      keepPlace(card, endDrag);
       if (press.openedSidebar) closeSidebar();
     }
     stopScroll();
@@ -2642,7 +2658,7 @@ function bindTouchDrag() {
       const it = state.items[Number(c.dataset.index)];
       if (it && drag.ids.includes(it.id)) c.classList.add('drag-source');
     });
-    document.body.classList.add('dragging-items');
+    keepPlace(card, () => document.body.classList.add('dragging-items'));
     navigator.vibrate?.(15);
     moveTo(press.cx, press.cy);
   };
@@ -2656,7 +2672,8 @@ function bindTouchDrag() {
     const covered = box.id === 'tree' || $('app').classList.contains('tucked') ? 0 : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top-h')) || 0;
     const top = rect.top + covered; // 列表的上沿被顶栏盖住
     const edge = 56;
-    const speed = y < top + edge ? -Math.ceil((top + edge - y) / 4) : y > rect.bottom - edge ? Math.ceil((y - rect.bottom + edge) / 4) : 0;
+    // 刚浮起、手指还没动时不自动滚动（长按的位置可能本来就靠近边缘）
+    const speed = !press.moved ? 0 : y < top + edge ? -Math.ceil((top + edge - y) / 4) : y > rect.bottom - edge ? Math.ceil((y - rect.bottom + edge) / 4) : 0;
     scroll.el = box;
     scroll.speed = speed;
     if (speed && !scroll.frame) scroll.frame = requestAnimationFrame(runScroll);

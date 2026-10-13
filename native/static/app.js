@@ -2608,6 +2608,8 @@ function bindDragMove() {
 
 // 触屏：长按卡片浮起后拖到子分类标签、顶部路径或左侧分类上松手移动；
 // 拖到屏幕最左边停一下会拉出分类菜单（窄屏），靠近上下边缘自动滚动；长按后不拖直接松手弹出菜单
+const EDGE_ZONE = 56; // 左侧投放条的宽度（px）
+
 function bindTouchDrag() {
   if (!TOUCH) return;
   document.body.classList.add('touch');
@@ -2637,6 +2639,8 @@ function bindTouchDrag() {
     if (!press) return;
     clearTimeout(press.timer);
     clearTimeout(press.edgeTimer);
+    $('dragEdge').hidden = true;
+    $('dragEdge').classList.remove('active');
     if (press.lifted) {
       ghost.classList.remove('touch-ghost');
       const card = press.card;
@@ -2660,6 +2664,7 @@ function bindTouchDrag() {
     });
     keepPlace(card, () => document.body.classList.add('dragging-items'));
     navigator.vibrate?.(15);
+    if (narrow.matches && !$('sidebar').classList.contains('open')) $('dragEdge').hidden = false;
     moveTo(press.cx, press.cy);
   };
   function moveTo(x, y) {
@@ -2677,14 +2682,19 @@ function bindTouchDrag() {
     scroll.el = box;
     scroll.speed = speed;
     if (speed && !scroll.frame) scroll.frame = requestAnimationFrame(runScroll);
-    // 窄屏：拖到最左边停一下，拉出分类菜单
+    // 窄屏：拖到左边的「分类」投放条上停一下，拉出分类菜单。
+    // 不能要求拖到屏幕最边上：iPhone 左边缘是系统「滑动返回」手势区，手指到那里会被系统接管、拖动被取消
+    const edgeBar = $('dragEdge');
     if (narrow.matches && !$('sidebar').classList.contains('open')) {
-      if (x < 24) {
+      const over = press.moved && x < EDGE_ZONE && !drag.over; // 下面是子分类标签等投放目标时以它为准
+      edgeBar.classList.toggle('active', over);
+      if (over) {
         if (!press.edgeTimer) press.edgeTimer = setTimeout(() => {
           $('sidebar').classList.add('open');
           $('scrim').hidden = false;
+          edgeBar.hidden = true;
           if (press) press.openedSidebar = true;
-        }, 350);
+        }, 300);
       } else {
         clearTimeout(press.edgeTimer);
         press.edgeTimer = 0;

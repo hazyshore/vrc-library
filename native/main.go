@@ -375,7 +375,12 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
 	mux.HandleFunc("/thumb", lib.handleThumb)
 	mux.HandleFunc("/raw", lib.handleRaw)
+	mux.HandleFunc("/api/diag", handleDiag)
+	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			diagRecord(r) // 诊断页（/diag）用：记下最近几次打开主页的请求，值打码
+		}
 		// 页面、样式、脚本都不缓存：升级应用后飞牛小窗立即用上新界面（文件很小）。
 		w.Header().Set("Cache-Control", "no-store")
 		files.ServeHTTP(w, r)

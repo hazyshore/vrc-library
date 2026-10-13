@@ -201,6 +201,12 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .drag-ghost { position: fixed; top: -200px; left: 0; display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 6px 12px 6px 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13px; font-weight: 600; color: var(--ink); }
 /* 触屏长按拖动：浮起的卡片跟着手指 */
 .touch .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* 窄屏触屏拖动时左边的「分类」投放条：停一下拉出分类菜单（避开 iPhone 屏幕最左边的返回手势区） */
+.drag-edge { position: fixed; z-index: 21; left: 0; top: 50%; transform: translateY(-50%); width: 44px; height: 168px; display: grid; place-items: center;
+  writing-mode: vertical-rl; letter-spacing: .1em; font-size: 13px; font-weight: 600; color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 85%, var(--surface)); border: 1.5px dashed var(--accent); border-left: 0; border-radius: 0 14px 14px 0;
+  box-shadow: var(--shadow); pointer-events: none; transition: width .15s, background-color .15s; }
+.drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
 .drag-ghost.touch-ghost { top: 0; z-index: 60; pointer-events: none; will-change: transform; }
 .drag-ghost img { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
 .drag-ghost span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

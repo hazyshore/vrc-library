@@ -740,16 +740,23 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   .only-narrow { display: inline-grid; }
   .sidebar { position: fixed; z-index: 20; top: 0; bottom: 0; left: 0; width: min(300px, 85vw); transform: translateX(-102%); transition: transform .2s; padding-top: env(safe-area-inset-top, 0px); }
   .sidebar.open { transform: none; box-shadow: var(--shadow); }
-  .topbar { flex-wrap: wrap; padding: 8px 16px; }
+  /* 顶栏两行：菜单 + 图标 + 搜索；下面一行工具可以左右滑。往下滚动时整个收起，往上滚动时出现 */
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); transition: transform .2s ease; }
+  .app.tucked .topbar { transform: translateY(-100%); }
+  .app.tucked .scanbar { top: 0; }
   .brand span { display: none; }
-  .search { order: 3; flex-basis: 100%; max-width: none; }
-  .avatar-picker { order: 2; }
+  .search { flex: 1 1 0; max-width: none; height: 36px; }
+  .tools { flex: 1 0 100%; flex-wrap: nowrap; justify-content: flex-start; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tools::-webkit-scrollbar { display: none; }
+  .tools > * { flex: none; }
+  .tools > :last-child { margin-right: 16px; }
+  .scanbar { transition: top .2s ease; }
   .text-icon-btn span { display: none; }
   .select-bar { left: 16px; right: 16px; transform: none; max-width: none; }
   .move-panel { max-height: 100%; height: 100%; border-radius: 0; }
   .text-icon-btn { padding: 0 8px; }
   .picker-btn { max-width: 150px; }
-  .popover { position: fixed; left: 16px; right: 16px; top: 60px; width: auto; }
+  .popover { position: fixed; left: 12px; right: 12px; top: calc(var(--top-h, 100px) + 4px); width: auto; }
   .settings-panel { max-height: 100%; height: 100%; border-radius: 0; }
   .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; overflow-x: auto; }

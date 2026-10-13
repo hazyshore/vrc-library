@@ -22,18 +22,18 @@
       <input id="searchInput" type="search" placeholder="搜索素材名、模型或 Booth 商品号" autocomplete="off">
       <kbd>/</kbd>
     </label>
-    <div class="avatar-picker">
-      <button class="picker-btn" id="avatarBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
-        <span id="avatarLabel">适配模型</span>
-        <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
-      </button>
-      <div class="popover" id="avatarPop" hidden>
-        <input id="avatarSearch" type="search" placeholder="搜索模型名" autocomplete="off" aria-label="搜索模型名">
-        <ul class="avatar-list" id="avatarList" role="listbox" aria-label="适配模型"></ul>
-      </div>
-    </div>
     <div class="tools">
+      <div class="avatar-picker">
+        <button class="picker-btn" id="avatarBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
+          <span id="avatarLabel">适配模型</span>
+          <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        </button>
+        <div class="popover" id="avatarPop" hidden>
+          <input id="avatarSearch" type="search" placeholder="搜索模型名" autocomplete="off" aria-label="搜索模型名">
+          <ul class="avatar-list" id="avatarList" role="listbox" aria-label="适配模型"></ul>
+        </div>
+      </div>
       <div class="segmented" role="group" aria-label="素材类型" id="kindGroup">
         <button type="button" data-kind="" aria-pressed="true">全部</button>
         <button type="button" data-kind="archive" aria-pressed="false">有压缩包</button>

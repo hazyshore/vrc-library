@@ -2028,6 +2028,31 @@ function renderTemps(temps) {
   box.innerHTML = `另有 ${temps.length} 个没下载完的临时文件（浏览器下载中断留下的，素材列表里不显示）：<ul>${temps.slice(0, 50).map((t) => `<li>${esc(pathLabel(t.path))} · ${formatSize(t.size)}</li>`).join('')}</ul>`;
 }
 
+/* ---------- 窄屏：滚动时收起顶栏 ---------- */
+
+// 手机、平板竖屏上顶栏盖在列表上面：往下滚动时收起，往上滚动或回到顶部时出现
+function bindTopbarTuck(topbar) {
+  const main = document.querySelector('.main');
+  const narrow = window.matchMedia('(max-width: 860px)');
+  const app = $('app');
+  let last = 0;
+  const show = () => app.classList.remove('tucked');
+  main.addEventListener('scroll', () => {
+    const top = main.scrollTop;
+    const delta = top - last;
+    if (!narrow.matches || top < topbar.offsetHeight || !$('avatarPop').hidden || topbar.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+      show();
+    } else if (delta > 6) {
+      app.classList.add('tucked');
+    } else if (delta < -6) {
+      show();
+    }
+    if (Math.abs(delta) > 6 || top < topbar.offsetHeight) last = top;
+  }, { passive: true });
+  narrow.addEventListener?.('change', show);
+  topbar.addEventListener('focusin', show);
+}
+
 /* ---------- 统一文件名 ---------- */
 
 function renderRenameBar(total) {
@@ -3477,6 +3502,7 @@ async function init() {
   const syncTop = () => document.documentElement.style.setProperty('--top-h', `${topbar.offsetHeight}px`);
   syncTop();
   if (window.ResizeObserver) new ResizeObserver(syncTop).observe(topbar);
+  bindTopbarTuck(topbar);
   applyPrefs();
   const avatar = store.get('avatar', '');
   if (avatar) {

@@ -1,0 +1,242 @@
+'use strict';
+// 交互绑定与启动（必须最后加载）。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+/* ---------- 交互绑定 ---------- */
+
+function closeSidebar() {
+  $('sidebar').classList.remove('open');
+  $('scrim').hidden = true;
+}
+
+function bind() {
+  $('tree').addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-toggle]');
+    if (toggle) {
+      const path = toggle.dataset.toggle;
+      if (state.expanded.has(path)) state.expanded.delete(path); else state.expanded.add(path);
+      store.set('expanded', [...state.expanded]);
+      renderTree();
+      return;
+    }
+    const link = event.target.closest('[data-dir]');
+    if (link) {
+      const path = link.dataset.dir;
+      if (path) state.expanded.add(path);
+      go(path);
+    }
+  });
+  for (const id of ['crumbs', 'subdirs']) {
+    $(id).addEventListener('click', (event) => {
+      if (event.target.closest('[data-direct]')) {
+        state.direct = !state.direct;
+        reload();
+        return;
+      }
+      const link = event.target.closest('[data-dir]');
+      if (link) go(link.dataset.dir);
+    });
+  }
+  $('brandLink').addEventListener('click', (event) => { event.preventDefault(); $('searchInput').value = ''; state.q = ''; go(''); });
+
+  $('grid').addEventListener('click', (event) => {
+    const card = event.target.closest('.card[data-index]');
+    if (selection.on) {
+      if (card) { event.preventDefault(); toggleCard(Number(card.dataset.index), event.shiftKey); }
+      return;
+    }
+    if (event.target.closest('.booth-link')) return; // 直接打开 BOOTH，不进详情
+    const dupBadge = event.target.closest('[data-dup-pop]');
+    if (dupBadge) { showDupPop(state.items[Number(dupBadge.dataset.dupPop)], dupBadge); return; }
+    const chip = event.target.closest('[data-suggest]');
+    if (chip) {
+      const item = state.items[Number(chip.dataset.suggest)];
+      moveItemsTo([item.id], item.suggest[0].path).catch((error) => toast(error.message));
+      return;
+    }
+    if (card) openDetail(state.items[Number(card.dataset.index)]);
+  });
+  $('grid').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const card = event.target.closest('.card[data-index]');
+    if (!card || event.target !== card) return;
+    event.preventDefault();
+    openDetail(state.items[Number(card.dataset.index)]);
+  });
+
+  let searchTimer = 0;
+  $('searchInput').addEventListener('input', (event) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.q = event.target.value.trim(); reload(); }, 220);
+  });
+
+  $('kindGroup').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-kind]');
+    if (!button) return;
+    state.kind = button.dataset.kind;
+    syncKindControls();
+    store.set('kind', state.kind);
+    reload();
+  });
+  // 手机上「全部 / 有压缩包 / 仅图片」和「检查…」合成一个下拉
+  const filter = $('filterSelect');
+  filter.innerHTML = [...$('kindGroup').children].map((b) => `<option value="${b.dataset.kind}">${b.dataset.kind ? esc(b.textContent) : '全部素材'}</option>`).join('')
+    + `<optgroup label="检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;
+  filter.value = state.kind;
+  $('checkSelect').addEventListener('change', (event) => {
+    state.kind = event.target.value;
+    syncKindControls();
+    store.set('kind', state.kind);
+    reload();
+  });
+  filter.addEventListener('change', (event) => {
+    state.kind = event.target.value;
+    syncKindControls();
+    store.set('kind', state.kind);
+    reload();
+  });
+  $('sortSelect').addEventListener('change', (event) => { state.sort = event.target.value; store.set('sort', state.sort); reload(); });
+  $('densityRange').addEventListener('input', (event) => {
+    document.documentElement.style.setProperty('--card', event.target.value + 'px');
+    store.set('density', Number(event.target.value));
+  });
+  $('fitBtn').addEventListener('click', () => {
+    const on = !$('app').classList.contains('fit-contain');
+    $('app').classList.toggle('fit-contain', on);
+    $('fitBtn').setAttribute('aria-pressed', String(on));
+    store.set('fit', on);
+  });
+  $('scanBarAction').addEventListener('click', async (event) => {
+    if (event.currentTarget.dataset.act === 'settings') {
+      store.set('settingsTab', 'booth');
+      $('settingsBtn').click();
+      return;
+    }
+    try {
+      await api('api/rescan', { method: 'POST' });
+      setTimeout(refreshState, 400);
+    } catch (error) { toast(error.message); }
+  });
+  $('rescanBtn').addEventListener('click', async () => {
+    try {
+      await api('api/rescan', { method: 'POST' });
+      toast('开始重新扫描资源库');
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 400);
+    } catch (error) { toast(error.message); }
+  });
+  $('menuBtn').addEventListener('click', () => { $('sidebar').classList.add('open'); $('scrim').hidden = false; });
+  $('scrim').addEventListener('click', closeSidebar);
+
+  $('detail').addEventListener('click', (event) => {
+    if (event.target.closest('[data-close]')) closeDetail();
+    const copy = event.target.closest('[data-copy]');
+    if (copy) copyText(copy.dataset.copy, '密码');
+    if (event.target.closest('[data-open-settings]')) { closeDetail(); openSettings(); }
+    const thumb = event.target.closest('[data-image]');
+    if (thumb) showImage(Number(thumb.dataset.image));
+  });
+  $('prevImg').addEventListener('click', () => stepImage(-1));
+  let touchX = null;
+  const stage = document.querySelector('.stage');
+  stage.addEventListener('touchstart', (event) => { touchX = event.touches.length === 1 ? event.touches[0].clientX : null; }, { passive: true });
+  stage.addEventListener('touchend', (event) => {
+    if (touchX === null) return;
+    const dx = event.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 50) stepImage(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  $('nextImg').addEventListener('click', () => stepImage(1));
+  $('copyPath').addEventListener('click', copyPath);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
+    if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }
+    if (event.key === 'Escape' && !$('avatarPop').hidden) { closeAvatarPop(); $('avatarBtn').focus(); return; }
+    if (event.key === 'Escape' && !$('settings').hidden) { closeSettings(); return; }
+    if (!$('moveDialog').hidden || !$('suggestDialog').hidden || !$('boothFindDialog').hidden || !$('batchDialog').hidden || !$('deleteDialog').hidden || !$('mergeDialog').hidden) return; // 对话框打开时不切换详情
+    if (!$('detail').hidden) {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+      if (event.key === 'Escape') closeDetail();
+      else if (event.key === 'ArrowLeft' && event.shiftKey || event.key === 'PageUp') { event.preventDefault(); stepItem(-1); }
+      else if (event.key === 'ArrowRight' && event.shiftKey || event.key === 'PageDown') { event.preventDefault(); stepItem(1); }
+      else if (event.key === 'ArrowLeft') stepImage(-1);
+      else if (event.key === 'ArrowRight') stepImage(1);
+      else if ((event.key === 'm' || event.key === 'M') && !typing && !event.ctrlKey && !event.metaKey && state.detail && !(state.detail.parts && state.detail.parts.length)) {
+        event.preventDefault();
+        openMover([state.detail.id], state.detail.path);
+      } else if (event.key === 'Delete' && !typing && deleteOn() && state.detail && !(state.detail.parts && state.detail.parts.length)) {
+        event.preventDefault();
+        deleteItems([state.detail.id]);
+      }
+      return;
+    }
+    if (event.key === '/' && document.activeElement !== $('searchInput')) {
+      event.preventDefault();
+      $('searchInput').focus();
+    }
+  });
+
+  new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) loadMore();
+  }, { root: $('main'), rootMargin: '600px' }).observe($('sentinel'));
+
+  // 飞牛小窗隐藏时停止轮询，回来后再刷新状态。
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(pollTimer); else { refreshState(); checkDiskChanges(); }
+  });
+  window.addEventListener('focus', checkDiskChanges);
+}
+
+async function init() {
+  state.expanded = new Set(store.get('expanded', []));
+  state.kind = store.get('kind', '');
+  state.sort = store.get('sort', 'new');
+  state.dir = store.get('dir', '');
+  const density = store.get('density', 200);
+  $('densityRange').value = density;
+  document.documentElement.style.setProperty('--card', density + 'px');
+  if (store.get('fit', false)) { $('app').classList.add('fit-contain'); $('fitBtn').setAttribute('aria-pressed', 'true'); }
+  $('sortSelect').value = state.sort;
+  syncKindControls();
+  bind();
+  bindFit();
+  bindMover();
+  bindContextMenu();
+  bindSettingsPages();
+  bindDragMove();
+  bindTouchDrag();
+  bindSuggest();
+  bindTrash();
+  bindMerge();
+  bindSubdirsBar();
+  bindRelated();
+  bindPlan();
+  loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });
+  setTimeout(checkRestoreOffer, 1500);
+  $('prevItem').addEventListener('click', () => stepItem(-1));
+  $('nextItem').addEventListener('click', () => stepItem(1));
+  // 列表从工具栏下面开始，留出工具栏的高度（工具栏会随窗口宽度换行）
+  const topbar = document.querySelector('.topbar');
+  const syncTop = () => document.documentElement.style.setProperty('--top-h', `${topbar.offsetHeight}px`);
+  syncTop();
+  if (window.ResizeObserver) new ResizeObserver(syncTop).observe(topbar);
+  bindTopbarTuck(topbar);
+  applyPrefs();
+  const avatar = store.get('avatar', '');
+  if (avatar) {
+    state.avatar = avatar;
+    $('avatarLabel').textContent = avatarLabel(avatar);
+    $('avatarBtn').classList.add('active');
+    $('avatarChip').hidden = false;
+    $('avatarChip').innerHTML = `适配 ${esc(avatarLabel(avatar))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
+  }
+  loadAvatars();
+  await refreshState();
+  try { await loadTree(); } catch { /* 首次扫描中 */ }
+  if (state.dir && !findNode(state.dir)) state.dir = '';
+  renderTree();
+  reload();
+}
+
+init();

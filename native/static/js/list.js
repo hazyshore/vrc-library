@@ -1,0 +1,380 @@
+'use strict';
+// 左侧分类树、顶部路径与子分类标签、封面墙（卡片）、重复素材的弹出框。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+/* ---------- 分类树 ---------- */
+
+function nodeLabel(node) {
+  return node.name;
+}
+
+function renderTree() {
+  const tree = state.tree;
+  const container = $('tree');
+  if (!tree || !tree.children) { container.innerHTML = ''; return; }
+  state.singleRoot = tree.children.length === 1;
+  const top = state.singleRoot ? tree.children[0].children || [] : tree.children;
+  const allNode = { name: '全部素材', path: '', count: tree.count };
+  container.innerHTML = '<ul>' + renderNode(allNode, true) + top.map((n) => renderNode(n)).join('') + '</ul>';
+}
+
+function renderNode(node, isAll) {
+  const children = isAll ? [] : node.children || [];
+  const open = state.expanded.has(node.path);
+  const active = state.dir === node.path || (isAll && state.singleRoot && state.dir === '0');
+  return `<li>
+    <div class="node${active ? ' active' : ''}">
+      <button class="twisty${children.length ? '' : ' leaf'}" type="button" data-toggle="${esc(node.path)}" aria-expanded="${open}" aria-label="展开 ${esc(node.name)}" tabindex="${children.length ? 0 : -1}">${ICON.chevron}</button>
+      <button class="node-link" type="button" data-dir="${esc(node.path)}" title="${esc(node.name)}${planRule(node.name) ? '\n放：' + esc(planRule(node.name)) : ''}">
+        <span class="node-name">${esc(nodeLabel(node))}</span><span class="node-count">${node.count}</span>
+      </button>
+    </div>
+    ${children.length && open ? '<ul>' + children.map((c) => renderNode(c)).join('') + '</ul>' : ''}
+  </li>`;
+}
+
+function findNode(path) {
+  if (!state.tree) return null;
+  if (!path) return state.tree;
+  const walk = (node) => {
+    if (node.path === path) return node;
+    for (const child of node.children || []) {
+      if (path === child.path || path.startsWith(child.path + '/')) return walk(child);
+    }
+    return null;
+  };
+  return walk(state.tree);
+}
+
+function expandTo(path) {
+  const parts = path.split('/');
+  for (let i = 1; i < parts.length; i++) state.expanded.add(parts.slice(0, i).join('/'));
+  store.set('expanded', [...state.expanded]);
+}
+
+/* ---------- 位置与子文件夹 ---------- */
+
+function renderLocation(subdirs) {
+  const crumbs = $('crumbs');
+  const parts = state.dir ? state.dir.split('/') : [];
+  const start = state.singleRoot ? 1 : 0;
+  const trail = [{ name: '全部素材', path: '' }];
+  for (let i = start; i < parts.length; i++) {
+    const path = parts.slice(0, i + 1).join('/');
+    const node = findNode(path);
+    trail.push({ name: node ? node.name : parts[i], path });
+  }
+  crumbs.innerHTML = trail.map((c, i) => i < trail.length - 1
+    ? `<button type="button" data-dir="${esc(c.path)}">${esc(c.name)}</button><span class="sep">/</span>`
+    : `<span class="here">${esc(c.name)}</span>`).join('');
+
+  let dirs = subdirs || [];
+  if (!state.dir && state.singleRoot && dirs.length === 1) dirs = dirs[0].children || [];
+  // 按名称：A–Z（与左侧分类相同，见 nameCompare）；按数量：多的在前
+  dirs = store.get('subdirSort', 'name') === 'count'
+    ? [...dirs].sort((a, b) => (b.count || 0) - (a.count || 0) || nameCompare(a.name, b.name))
+    : [...dirs].sort((a, b) => nameCompare(a.name, b.name));
+  // 「未分到子分类」：直接放在这一层、没进任何子分类的素材数 = 本层总数 − 各子分类之和
+  const node = state.dir ? findNode(state.dir) : null;
+  const direct = node && dirs.length ? node.count - dirs.reduce((sum, d) => sum + (d.count || 0), 0) : 0;
+  const directChip = direct > 0 || state.direct
+    ? `<button class="folder-chip direct-chip" type="button" data-direct aria-pressed="${state.direct}" title="只看直接放在「${esc(node ? node.name : '')}」这一层、还没分到子分类的素材">${INBOX_ICON}<span>未分到子分类</span>${state.avatar ? '' : `<small>${direct}</small>`}</button>`
+    : '';
+  $('subdirs').innerHTML = state.q ? '' : directChip + dirs.map((d) =>
+    `<button class="folder-chip${d.count ? '' : ' empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : '（空文件夹）'}${planRule(d.name) ? '\n放：' + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`).join('');
+  updateSubdirsCollapse(state.q ? 0 : dirs.length);
+}
+
+// 子分类超过两行时收起，显示「展开全部」；子分类较多时可以按名称 / 数量排序
+function updateSubdirsCollapse(count) {
+  const box = $('subdirs');
+  const bar = $('subdirsBar');
+  const open = store.get('subdirsOpen', false);
+  box.classList.remove('collapsed');
+  const overflow = box.scrollHeight > 72;
+  box.classList.toggle('collapsed', overflow && !open);
+  bar.hidden = !(overflow || count > 8);
+  $('subdirsToggle').hidden = !overflow;
+  $('subdirsToggle').textContent = open ? '收起' : `展开全部 ${count} 个子分类`;
+  $('subdirsToggle').setAttribute('aria-expanded', String(open));
+  const sort = store.get('subdirSort', 'name');
+  bar.querySelectorAll('[data-subsort]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.subsort === sort)));
+  updateSubdirsCollapse.count = count;
+}
+
+const INBOX_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l1.5 2.5h5L16 13h4"/><path d="M5.5 6h13l1.5 7v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z"/></svg>';
+
+/* ---------- 封面墙 ---------- */
+
+// 触屏（手机、平板）：浏览器自带的拖放不可用，改用长按拖动（见 bindTouchDrag）
+const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+function cardHTML(item, index) {
+  const exts = uniqueExts(item);
+  const dirLabel = cardDirLabel(item);
+  let cover;
+  if (item.cover) {
+    cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'placeholder',innerHTML:'<small>预览图无法读取</small>'}))">`;
+  } else {
+    cover = `<div class="placeholder">${esc((exts[0] || '无图').toUpperCase())}<small>${item.booth ? '没有预览图 · 打开可从 BOOTH 补图' : '没有预览图'}</small></div>`;
+  }
+  let badge = '';
+  // 只有一个文件时不显示文件数，各类型统一
+  if ((item.kind === 'folder' || item.kind === 'pair') && item.files.length >= 2) badge = `<span class="badge">${ICON.stack}${item.files.length} 个文件</span>`;
+  else if (item.kind === 'extracted') badge = `<span class="badge">${ICON.folder}解压文件夹 · ${item.count || 0} 个文件</span>`;
+  else if (item.kind === 'pack') badge = `<span class="badge">${ICON.image}图片包 · ${item.images.length} 张</span>`;
+  else if (item.kind === 'image') badge = `<span class="badge">${ICON.image}仅图片</span>`;
+  const problems = (item.health || []).filter((h) => h.kind !== 'encrypted');
+  if (problems.length) badge += `<span class="health-badge" title="${esc(problems.map((h) => `${h.file}：${h.msg}`).join('\n'))}">⚠ ${esc(HEALTH_LABEL[problems[0].kind])}</span>`;
+  if (item.dup) badge += `<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? `可补全 ×${item.dup.count}` : `重复 ×${item.dup.count}`}</button>`;
+  const booth = item.booth
+    ? `<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
+    : '';
+  return `<div class="card" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
+    <div class="cover">${cover}${badge}${booth}</div>
+    <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
+    <div class="card-meta">${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${mineBadge(item)}${fitBadge(item)}${typeTags(item)}<span class="size">${formatSize(item.size)}</span></div>
+    ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}
+    ${item.suggest && item.suggest.length ? `<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? '\n依据：' + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
+  </div>`;
+}
+
+// 「衣服 Clothes」→「衣服」：中文名后面跟英文的只显示中文部分，完整名称放在提示里。
+function shortName(name) {
+  const m = /^(.*?[　-鿿＀-￯）)]+)\s+[A-Za-z].*$/.exec(name || '');
+  return m ? m[1] : name;
+}
+
+const PERSON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
+
+// 卡片和详情标题：默认显示精简标题（去掉促销、适配人数、FULL SET 等），可在设置里关闭
+function shownTitle(item) {
+  return prefs.cleanTitle && item.display ? item.display : item.title;
+}
+
+// 卡片底部的位置：只显示比当前浏览的分类更深、且类型标签里没显示过的部分（模型、顶层分类 / 单模型的类型文件夹）
+function cardDirLabel(item) {
+  if (!item.dir || item.path === state.dir) return '';
+  const segs = item.path.split('/'); // 第一段是资源库序号
+  const cur = state.dir ? state.dir.split('/') : [];
+  let rest = cur.length && cur.every((s, i) => segs[i] === s) ? segs.slice(cur.length) : segs.slice(1);
+  if (item.model) {
+    const at = rest.indexOf(item.model);
+    if (at >= 0) rest = rest.slice(at + 1);
+  }
+  if (rest[0] === item.category) rest = rest.slice(1);
+  return rest.join(' / ');
+}
+
+function typeTags(item) {
+  const tags = [];
+  if (item.model) tags.push(`<span class="tag-model" title="单模型适配：${esc(item.model)}">${PERSON_ICON}${esc(item.model)}</span>`);
+  if (item.category) tags.push(`<span class="tag-type" title="${esc(item.category)}">${esc(shortName(item.category))}</span>`);
+  return tags.join('');
+}
+
+function mineBadge(item) {
+  const mine = mineSet();
+  if (!mine.size) return '';
+  const hit = (item.avatars || []).map((a) => a.name).filter((n) => mine.has(n));
+  if (!hit.length) return '';
+  return `<span class="mine-fit" title="适配你的：${esc(hit.join('、'))}">✓ ${esc(hit[0])}${hit.length > 1 ? ` +${hit.length - 1}` : ''}</span>`;
+}
+
+function fitBadge(item) {
+  const n = (item.avatars || []).length;
+  return n >= 2 ? `<span class="fit" title="${esc(item.avatars.map((a) => a.name).join('、'))}">${n} 模型</span>` : '';
+}
+
+function refreshCard(item) {
+  const index = state.items.indexOf(item);
+  const card = document.querySelector(`.card[data-index="${index}"]`);
+  if (index >= 0 && card) card.outerHTML = cardHTML(item, index);
+}
+
+function skeleton(count) {
+  return Array.from({ length: count }, () => '<div class="card skeleton" aria-hidden="true"><div class="cover"></div><div class="card-title">&nbsp;</div></div>').join('');
+}
+
+async function reload() {
+  state.token++;
+  state.items = [];
+  state.total = 0;
+  state.done = false;
+  state.loading = false;
+  $('grid').innerHTML = skeleton(12);
+  $('main').scrollTop = 0;
+  await loadMore();
+}
+
+// 扫描完成后原位刷新：重新取回已加载的那么多项，按滚动位置最上面那张卡片对齐，不回到顶部。
+async function softReload() {
+  if (!state.items.length) return reload();
+  const main = $('main');
+  const top = main.getBoundingClientRect().top;
+  let anchor = null;
+  let offset = 0;
+  for (const card of document.querySelectorAll('.card[data-index]')) {
+    const rect = card.getBoundingClientRect();
+    if (rect.bottom > top + 1) {
+      anchor = state.items[Number(card.dataset.index)]?.id;
+      offset = rect.top - top;
+      break;
+    }
+  }
+  const scroll = main.scrollTop;
+  const want = Math.max(state.items.length, PAGE);
+  const token = ++state.token;
+  state.loading = true;
+  try {
+    const items = [];
+    let data = null;
+    while (items.length < want) {
+      const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: items.length, limit: Math.min(500, want - items.length) });
+      if (state.direct && state.dir) params.set('direct', '1');
+      if (state.tag) params.set('tag', state.tag);
+      if (state.shop) params.set('shop', state.shop);
+      data = await api('api/items?' + params);
+      if (token !== state.token) return;
+      items.push(...data.items);
+      if (data.items.length === 0 || items.length >= data.total) break;
+    }
+    state.items = items;
+    state.total = data.total;
+    state.done = items.length >= data.total;
+    renderLocation(data.subdirs);
+    refreshSuggestAll();
+    $('grid').innerHTML = data.total === 0 ? emptyHTML() : items.map((item, i) => cardHTML(item, i)).join('');
+    $('count').textContent = `${data.total.toLocaleString()} 项`;
+    if (selection.on) refreshSelection();
+    const at = anchor ? items.findIndex((i) => i.id === anchor) : -1;
+    const card = at >= 0 && document.querySelector(`.card[data-index="${at}"]`);
+    if (card) main.scrollTop += card.getBoundingClientRect().top - top - offset;
+    else main.scrollTop = scroll;
+  } catch {
+    /* 保留当前列表，下次扫描再刷新 */
+  } finally {
+    if (token === state.token) state.loading = false;
+  }
+  if (token === state.token && !state.done && sentinelVisible()) loadMore();
+}
+
+async function loadMore() {
+  if (state.loading || state.done) return;
+  state.loading = true;
+  const token = state.token;
+  const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: state.items.length, limit: PAGE });
+  if (state.direct && state.dir) params.set('direct', '1');
+  if (state.tag) params.set('tag', state.tag);
+  if (state.shop) params.set('shop', state.shop);
+  try {
+    const data = await api('api/items?' + params);
+    if (token !== state.token) return;
+    const grid = $('grid');
+    if (state.items.length === 0) {
+      grid.innerHTML = '';
+      renderLocation(data.subdirs);
+      renderTemps(data.temps);
+      renderBatchBar(data.total);
+      renderRenameBar(data.total);
+      refreshSuggestAll();
+    }
+    const start = state.items.length;
+    state.items.push(...data.items);
+    state.total = data.total;
+    state.done = state.items.length >= data.total || data.items.length === 0;
+    grid.insertAdjacentHTML('beforeend', data.items.map((item, i) => cardHTML(item, start + i)).join(''));
+    if (selection.on) refreshSelection();
+    $('count').textContent = `${data.total.toLocaleString()} 项`;
+    if (data.total === 0) grid.innerHTML = emptyHTML();
+  } catch (error) {
+    if (token === state.token) $('grid').innerHTML = `<div class="empty"><strong>没能读取素材列表</strong>${esc(error.message)}</div>`;
+  } finally {
+    if (token === state.token) state.loading = false;
+  }
+  if (token === state.token && !state.done && sentinelVisible()) loadMore();
+}
+
+function sentinelVisible() {
+  const rect = $('sentinel').getBoundingClientRect();
+  return rect.top < window.innerHeight + 600;
+}
+
+function emptyHTML() {
+  if (lastState && !lastState.ready) return '<div class="empty"><strong>正在建立素材索引</strong>首次扫描完成后会自动显示。</div>';
+  if (lastState && (!lastState.roots || lastState.roots.length === 0)) return '<div class="empty"><strong>还没有授权资源库目录</strong>在飞牛「应用中心 → VRC 素材库 → 应用设置 → 授权目录」中添加 VRChat Resource Library，保存后重启应用。</div>';
+  if (state.avatar) return `<div class="empty"><strong>这里没有识别到适配 ${esc(state.avatar)} 的素材</strong>压缩包读取或 BOOTH 补充还在进行时，结果会继续增加；也可以取消模型筛选或换个分类。</div>`;
+  if (state.q) return `<div class="empty"><strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
+  return '<div class="empty"><strong>这个文件夹里没有素材</strong>可以从左侧选择其他分类。</div>';
+}
+
+function go(dir) {
+  state.dir = dir;
+  state.direct = false;
+  if (dir) expandTo(dir + '/x');
+  store.set('dir', dir);
+  closeSidebar();
+  renderTree();
+  return reload();
+}
+
+// 「0/多模型适配衣服 FullSet/连衣裙」→「多模型适配衣服 FullSet / 连衣裙」
+function pathLabel(path) {
+  const parts = (path || '').split('/');
+  const names = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (i === 0 && state.singleRoot) continue;
+    const node = findNode(parts.slice(0, i + 1).join('/'));
+    names.push(node ? node.name : parts[i]);
+  }
+  return names.join(' / ') || '资源库';
+}
+
+/* ---------- 重复素材：其他位置 ---------- */
+
+const DUP_KIND = { file: '同一个压缩包', booth: '同一个 BOOTH 商品', merge: '同一个 BOOTH 商品的其他款式' };
+
+function showDupPop(item, anchor) {
+  const pop = $('dupPop');
+  const others = (item.dup && item.dup.others) || [];
+  pop.innerHTML = `<h4>${DUP_KIND[item.dup.kind]}也在这里<small>共 ${item.dup.count} 处</small></h4>
+    <ul>${others.map((o, i) => `<li>
+      <div class="where">${ICON.folder}<span>${esc(pathLabel(o.path))}</span></div>
+      <div class="what">${esc(prefs.cleanTitle && o.display ? o.display : o.title)} · ${formatSize(o.size)}</div>
+      <div class="acts"><button type="button" data-dup-open="${i}">打开</button><button type="button" data-dup-locate="${i}">去这个文件夹</button></div>
+    </li>`).join('')}</ul>${item.booth ? '<div class="acts merge-acts"><button type="button" data-dup-merge>合并补全…</button></div>' : ''}`;
+  pop.hidden = false;
+  showDupPop.others = others;
+  showDupPop.item = item;
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  const h = pop.offsetHeight;
+  pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
+  pop.style.top = `${r.bottom + 6 + h > innerHeight - 12 ? Math.max(12, r.top - h - 6) : r.bottom + 6}px`;
+}
+
+function hideDupPop() { $('dupPop').hidden = true; }
+
+async function openItemById(id) {
+  try {
+    const data = await api('api/item?id=' + encodeURIComponent(id));
+    openDetail(data.item);
+  } catch (error) { toast(error.message); }
+}
+
+// 进入素材所在的文件夹，滚到那张卡片并闪一下
+async function locateItem(id, path) {
+  if (!$('detail').hidden) closeDetail();
+  await go(path);
+  let at = state.items.findIndex((i) => i.id === id);
+  for (let guard = 0; at < 0 && !state.done && guard < 50; guard++) {
+    await loadMore();
+    at = state.items.findIndex((i) => i.id === id);
+  }
+  const card = at >= 0 && document.querySelector(`.card[data-index="${at}"]`);
+  if (!card) { toast('已打开所在文件夹，但没找到这个素材（可能刚被移动）'); return; }
+  card.scrollIntoView({ block: 'center' });
+  card.classList.remove('flash');
+  void card.offsetWidth;
+  card.classList.add('flash');
+}

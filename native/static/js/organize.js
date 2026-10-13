@@ -1,0 +1,427 @@
+'use strict';
+// 统一文件名、批量找 Booth 号、按建议整理。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+/* ---------- 统一文件名 ---------- */
+
+function renderRenameBar(total) {
+  const bar = $('renameBar');
+  bar.hidden = state.kind !== 'rename' || !total;
+  if (bar.hidden) return;
+  $('renameBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个素材的图片名被截短或多出一截。可以把图片和下载说明改成压缩包的名字，只在原文件夹里改名，不动压缩包，可以撤销。`;
+}
+
+function renderRename(item) {
+  const list = item.renames || [];
+  $('renameBlock').hidden = list.length === 0;
+  $('renameList').innerHTML = list.map((r) => `<li>${esc(r.from.split('/').pop())}<br>→ <b>${esc(r.to.split('/').pop())}</b></li>`).join('');
+}
+
+// ids 为空：全部（在「文件名不一致」里点「全部统一文件名」时只改当前分类里的）
+async function fixNames(ids) {
+  try {
+    const data = await api('api/fix-names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+    const message = `已统一 ${data.renamed} 个素材的文件名${data.skipped ? `，${data.skipped} 个因为文件已变化跳过` : ''}${data.error ? '；' + data.error : ''}`;
+    toastAction(message, '撤销', async () => {
+      try {
+        await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...data.batches].reverse() }) });
+        toast('已撤销，文件名改回原样，正在重新扫描');
+        lastState = { ...(lastState || {}), scanning: true };
+        setTimeout(refreshState, 400);
+      } catch (error) { toast(error.message); }
+    });
+    lastState = { ...(lastState || {}), scanning: true };
+    setTimeout(refreshState, 400);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function fixAllNames() {
+  const btn = $('renameAllBtn');
+  btn.disabled = true;
+  try {
+    // 只改当前列表（当前分类）里的
+    const ids = [];
+    for (let offset = 0; ; offset += 500) {
+      const params = new URLSearchParams({ dir: state.dir, kind: 'rename', limit: 500, offset });
+      const data = await api('api/items?' + params);
+      ids.push(...data.items.map((i) => i.id));
+      if (ids.length >= data.total || !data.items.length) break;
+    }
+    if (!ids.length) return;
+    if (!confirm(`把 ${ids.length} 个素材里名字不一致的图片和下载说明改成压缩包的名字？\n（只在原文件夹里改名，之后可以撤销）`)) return;
+    await fixNames(ids);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------- 批量找 Booth 号 ---------- */
+
+const batchState = { timer: 0, checked: new Map(), shown: '' };
+
+// 「检查… → 没有 Booth 号」时，列表上方显示批量找的入口
+function renderBatchBar(total) {
+  const bar = $('batchBar');
+  bar.hidden = state.kind !== 'nobooth' || !total;
+  if (bar.hidden) return;
+  $('batchBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个有压缩包、还没有 Booth 号的素材。可以逐个在 BOOTH 上搜，把封面一致的汇总起来一次绑定。`;
+}
+
+function openBatchDialog() {
+  batchState.shown = '';
+  $('batchResults').innerHTML = '';
+  $('batchDialog').hidden = false;
+  document.body.style.overflow = 'hidden';
+  pollBatch();
+}
+
+function closeBatchDialog() {
+  clearTimeout(batchState.timer);
+  $('batchDialog').hidden = true;
+  document.body.style.overflow = $('detail').hidden ? '' : 'hidden';
+}
+
+async function pollBatch() {
+  clearTimeout(batchState.timer);
+  if ($('batchDialog').hidden) return;
+  try {
+    renderBatch(await api('api/booth-batch'));
+  } catch (error) {
+    $('batchStatus').textContent = error.message;
+  }
+  if (!$('batchDialog').hidden) batchState.timer = setTimeout(pollBatch, 2000);
+}
+
+function renderBatch(b) {
+  const found = b.hits.length;
+  let text;
+  if (b.running) {
+    text = `正在找第 ${Math.min(b.done + 1, b.total)} / ${b.total} 个${b.current ? `「${b.current}」` : ''}`;
+  } else if (b.total) {
+    text = (b.message ? b.message + '。' : b.done >= b.total ? '找完了。' : '') + `已找 ${b.done} / ${b.total} 个`;
+  } else {
+    text = b.message || '还没开始。';
+  }
+  if (b.total) {
+    const parts = [`封面一致 ${found} 个`];
+    if (b.misses) parts.push(`没找到 ${b.misses} 个`);
+    if (b.skipped) parts.push(`没有预览图跳过 ${b.skipped} 个`);
+    if (b.errors) parts.push(`搜索失败 ${b.errors} 个`);
+    text += '。' + parts.join('，') + '。';
+  }
+  $('batchStatus').textContent = text;
+  $('batchStart').hidden = b.running;
+  $('batchStart').textContent = b.total && b.done < b.total ? '继续' : b.total ? '再找一遍' : '开始';
+  $('batchStart').title = state.dir ? '只找当前分类里的' : '找资源库里全部没有 Booth 号的';
+  $('batchStop').hidden = !b.running;
+
+  const key = b.hits.map((h) => h.id).join('|');
+  if (key === batchState.shown) return;
+  batchState.shown = key;
+  for (const h of b.hits) if (!batchState.checked.has(h.id)) batchState.checked.set(h.id, h.titleMatch);
+  $('batchResults').innerHTML = b.hits.map((h) => {
+    const c = h.cand;
+    const tags = ['<b class="ok">封面一致</b>', h.titleMatch ? '<b class="ok">标题相符</b>' : '<b>标题不太像</b>'];
+    if (h.others) tags.push(`<b>另有 ${h.others} 个封面一致</b>`);
+    return `<li><label class="batch-row">
+      <input type="checkbox" data-batch-id="${esc(h.id)}"${batchState.checked.get(h.id) ? ' checked' : ''}>
+      ${h.cover ? `<img src="${thumbURL(h, h.cover, 160)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
+      <span class="batch-side"><span class="t">${esc(h.title)}</span><small>${esc(pathLabel(h.path))}</small></span>
+      <span class="arrow" aria-hidden="true">→</span>
+      ${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg"></div>'}
+      <span class="batch-side">
+        <a class="t" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 打开">${esc(c.name || '#' + c.id)}</a>
+        <small>${esc(c.shop || '')}${c.price ? ' · ' + esc(c.price) : ''} · #${esc(c.id)}</small>
+        <span class="find-tags">${tags.join('')}</span>
+      </span>
+    </label></li>`;
+  }).join('');
+  updateBatchBind();
+}
+
+function updateBatchBind() {
+  const n = document.querySelectorAll('#batchResults input:checked').length;
+  $('batchBind').disabled = n === 0;
+  $('batchBind').textContent = n ? `绑定 ${n} 个` : '绑定';
+}
+
+async function batchAction(body) {
+  try {
+    renderBatch(await api('api/booth-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function bindBatch() {
+  const ids = [...document.querySelectorAll('#batchResults input:checked')].map((box) => box.dataset.batchId);
+  if (!ids.length) return;
+  $('batchBind').disabled = true;
+  try {
+    const data = await api('api/booth-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'bind', ids }) });
+    for (const id of ids) batchState.checked.delete(id);
+    toast(`已绑定 ${data.bound} 个，商品资料和商品图在后台逐个补上`);
+    batchState.shown = '';
+    pollBatch();
+    reload();
+    refreshState();
+  } catch (error) {
+    toast(error.message);
+    updateBatchBind();
+  }
+}
+
+function renderSuggest(item) {
+  const list = item.suggest || [];
+  $('suggestBlock').hidden = list.length === 0;
+  $('suggestOptions').innerHTML = list.map((s) => `<button class="suggest-option" type="button" data-suggest-path="${esc(s.path)}">
+    <b>${esc(s.name)}</b><small>${s.why && s.why.length ? '依据：' + esc(s.why.join('、')) : ''}</small><span class="go">移过去</span></button>`).join('');
+}
+
+/* ---------- 按建议整理 ---------- */
+
+const suggestState = { items: [], batches: [] };
+
+// 当前文件夹里有建议的素材数，显示「按建议整理」按钮
+async function refreshSuggestAll() {
+  const btn = $('suggestAllBtn');
+  btn.hidden = true;
+  if (!state.dir || state.q || state.avatar) return;
+  const dir = state.dir;
+  try {
+    const data = await api('api/suggestions?dir=' + encodeURIComponent(dir));
+    if (dir !== state.dir) return;
+    suggestState.items = data.items;
+    btn.hidden = data.items.length === 0;
+    btn.textContent = `按建议整理 ${data.items.length} 个`;
+  } catch { /* 忽略 */ }
+}
+
+function openSuggestDialog() {
+  const groups = new Map();
+  for (const it of suggestState.items) {
+    if (!groups.has(it.target.path)) groups.set(it.target.path, { name: it.target.name, items: [] });
+    groups.get(it.target.path).items.push(it);
+  }
+  const sorted = [...groups.entries()].sort((a, b) => b[1].items.length - a[1].items.length);
+  $('suggestGroups').innerHTML = sorted.map(([path, g]) => `<section class="suggest-group">
+    <h4>→ ${esc(g.name)} <small>${g.items.length} 个</small></h4>
+    <ul>${g.items.map((it) => `<li><label title="${esc(it.title)}">
+      <input type="checkbox" checked data-suggest-id="${esc(it.id)}" data-suggest-target="${esc(path)}">
+      ${it.cover ? `<img src="${thumbURL(it, it.cover, 240)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
+      <span class="t">${esc(prefs.cleanTitle && it.display ? it.display : it.title)}</span>
+      <span class="why">${it.target.why && it.target.why.length ? '依据：' + esc(it.target.why.join('、')) : ''}</span>
+    </label></li>`).join('')}</ul></section>`).join('');
+  updateSuggestApply();
+  $('suggestDialog').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function updateSuggestApply() {
+  const n = document.querySelectorAll('#suggestGroups input:checked').length;
+  $('suggestApply').disabled = n === 0;
+  $('suggestApply').textContent = n ? `移动 ${n} 个` : '移动';
+}
+
+function closeSuggestDialog() {
+  $('suggestDialog').hidden = true;
+  document.body.style.overflow = $('detail').hidden ? '' : 'hidden';
+}
+
+async function applySuggestions() {
+  const byTarget = new Map();
+  document.querySelectorAll('#suggestGroups input:checked').forEach((box) => {
+    const t = box.dataset.suggestTarget;
+    if (!byTarget.has(t)) byTarget.set(t, []);
+    byTarget.get(t).push(box.dataset.suggestId);
+  });
+  const button = $('suggestApply');
+  button.disabled = true;
+  const batches = [];
+  let moved = 0;
+  const errors = [];
+  try {
+    const groups = [...byTarget].map(([target, ids]) => ({ target, ids }));
+    const data = await api('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ groups }) });
+    for (const b of data.batches || []) { batches.push(b.id); moved += b.items.length; }
+    errors.push(...(data.errors || []));
+  } catch (error) {
+    errors.push(error.message);
+  }
+  closeSuggestDialog();
+  document.querySelectorAll('.card[data-index]').forEach((card) => {
+    const item = state.items[Number(card.dataset.index)];
+    if (item && [...byTarget.values()].some((ids) => ids.includes(item.id))) card.classList.add('moved');
+  });
+  const message = `已按建议移动 ${moved} 个素材到 ${byTarget.size} 个分类${errors.length ? `；${errors.length} 组没有移动：${errors[0]}` : ''}`;
+  if (batches.length) {
+    toastAction(message, '全部撤销', async () => {
+      try {
+        await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: batches.reverse() }) });
+      } catch (error) { toast(error.message); return; }
+      toast('已撤销，素材搬回原位置，正在重新扫描');
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 400);
+    });
+  } else {
+    toast(message);
+  }
+  lastState = { ...(lastState || {}), scanning: true };
+  setTimeout(refreshState, 400);
+  button.disabled = false;
+}
+
+function bindSubdirsBar() {
+  $('subdirsToggle').addEventListener('click', () => {
+    store.set('subdirsOpen', !store.get('subdirsOpen', false));
+    updateSubdirsCollapse(updateSubdirsCollapse.count || 0);
+  });
+  $('subdirsBar').addEventListener('click', (event) => {
+    const b = event.target.closest('[data-subsort]');
+    if (!b) return;
+    store.set('subdirSort', b.dataset.subsort);
+    const node = state.dir ? findNode(state.dir) : state.tree;
+    renderLocation(node ? node.children : []);
+  });
+  let timer = 0;
+  window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => updateSubdirsCollapse(updateSubdirsCollapse.count || 0), 150); });
+}
+
+function bindSuggest() {
+  $('detailActions').addEventListener('click', (event) => {
+    if (event.target.closest('#boothRefresh')) refreshFromBooth();
+  });
+  $('updateIgnore').addEventListener('click', async () => {
+    const item = state.detail;
+    if (!item || !item.update) return;
+    try {
+      await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ignoreUpdate: { booth: item.booth, sig: item.update.sig } }) });
+      item.update = null;
+      renderUpdate(item);
+      refreshCard(item);
+      toast('已忽略这次更新；BOOTH 再有新变化时会重新提示');
+      setTimeout(refreshState, 1500);
+    } catch (error) { toast(error.message); }
+  });
+  $('dupPop').addEventListener('click', (event) => {
+    const open = event.target.closest('[data-dup-open]');
+    const locate = event.target.closest('[data-dup-locate]');
+    const others = showDupPop.others || [];
+    if (open) { hideDupPop(); openItemById(others[Number(open.dataset.dupOpen)].id); }
+    if (locate) { hideDupPop(); const o = others[Number(locate.dataset.dupLocate)]; locateItem(o.id, o.path); }
+    if (event.target.closest('[data-dup-merge]') && showDupPop.item) { hideDupPop(); openMergeDialog(showDupPop.item); }
+  });
+  document.addEventListener('mousedown', (event) => {
+    if (!$('dupPop').hidden && !event.target.closest('#dupPop, [data-dup-pop]')) hideDupPop();
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('dupPop').hidden) { event.stopImmediatePropagation(); hideDupPop(); } }, true);
+  document.addEventListener('scroll', () => { if (!$('dupPop').hidden) hideDupPop(); }, { capture: true, passive: true });
+  $('dupList').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-dup-index]');
+    if (button) openDetail(state.detailDups[Number(button.dataset.dupIndex)]);
+  });
+  $('suggestAllBtn').addEventListener('click', openSuggestDialog);
+  $('batchBarBtn').addEventListener('click', openBatchDialog);
+  $('renameAllBtn').addEventListener('click', fixAllNames);
+  $('renameOne').addEventListener('click', () => { if (state.detail) fixNames([state.detail.id]); });
+  $('batchDialog').addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-batch]')) closeBatchDialog();
+  });
+  $('batchResults').addEventListener('change', (event) => {
+    const box = event.target.closest('[data-batch-id]');
+    if (box) batchState.checked.set(box.dataset.batchId, box.checked);
+    updateBatchBind();
+  });
+  $('batchStart').addEventListener('click', () => batchAction({ action: 'start', dir: state.dir }));
+  $('batchStop').addEventListener('click', () => batchAction({ action: 'stop' }));
+  $('batchBind').addEventListener('click', bindBatch);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('batchDialog').hidden) { event.stopImmediatePropagation(); closeBatchDialog(); }
+  }, true);
+  $('suggestDialog').addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-suggest]')) closeSuggestDialog();
+  });
+  $('suggestGroups').addEventListener('change', updateSuggestApply);
+  // 详情里所有「在 BOOTH 上找 / 重新绑定」按钮（操作栏、商品介绍、识别不对？）
+  $('detail').addEventListener('click', (event) => { if (event.target.closest('[data-booth-find]')) openBoothFind(); });
+  $('boothFindDialog').addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-find]')) closeBoothFind();
+    const bind = event.target.closest('[data-bind-booth]');
+    if (bind) bindBooth(bind.dataset.bindBooth);
+  });
+  $('findForm').addEventListener('submit', (event) => { event.preventDefault(); searchBoothFor($('findQuery').value.trim()); });
+  $('findRefForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const ref = $('findRef').value.trim();
+    if (ref) bindBooth(ref);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('boothFindDialog').hidden) { event.stopImmediatePropagation(); closeBoothFind(); }
+  }, true);
+  $('suggestApply').addEventListener('click', applySuggestions);
+  $('suggestOptions').addEventListener('click', (event) => {
+    const option = event.target.closest('[data-suggest-path]');
+    if (option && state.detail) moveItemsTo([state.detail.id], option.dataset.suggestPath).catch((error) => toast(error.message));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('suggestDialog').hidden) { event.stopImmediatePropagation(); closeSuggestDialog(); }
+  }, true);
+}
+
+// 详情里切换上一个 / 下一个素材（按当前列表顺序，到末尾时自动加载更多）
+function detailIndex(item) {
+  return item ? state.items.findIndex((i) => i.id === item.id) : -1;
+}
+
+function updateItemNav(item) {
+  const at = detailIndex(item);
+  $('prevItem').disabled = at <= 0;
+  $('nextItem').disabled = at < 0 || (at >= state.items.length - 1 && state.done);
+  $('itemPos').textContent = at >= 0 ? `${at + 1} / ${state.total.toLocaleString()}` : '';
+}
+
+async function stepItem(delta) {
+  let at = detailIndex(state.detail);
+  if (at < 0) return;
+  // 刚移走的素材跳过（列表还没刷新时）
+  const moved = (i) => document.querySelector(`.card[data-index="${i}"]`)?.classList.contains('moved');
+  do {
+    at += delta;
+    if (at >= state.items.length && !state.done) await loadMore();
+  } while (at >= 0 && at < state.items.length && moved(at));
+  if (at < 0 || at >= state.items.length) return;
+  const card = document.querySelector(`.card[data-index="${at}"]`);
+  if (card) card.scrollIntoView({ block: 'nearest' });
+  openDetail(state.items[at]);
+}
+
+// 把素材移到目标文件夹（树路径）；失败时抛出错误。
+async function moveItemsTo(ids, path) {
+  const response = await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, target: path }) });
+  const data = await response.json();
+  if (!response.ok && !data.batch) throw new Error(data.error || `移动失败（${response.status}）`);
+  const batch = data.batch;
+  const target = findNode(path)?.name || path.split('/').pop() || '资源库';
+  const fromDetail = !$('detail').hidden && state.detail && ids.length === 1 && ids[0] === state.detail.id;
+  if (!$('detail').hidden && !fromDetail) closeDetail();
+  setSelecting(false);
+  // 立即从列表里拿掉已移动的卡片，扫描完成后会整体刷新
+  const movedTitles = new Set(batch.items.map((i) => i.title));
+  document.querySelectorAll('.card[data-index]').forEach((card) => {
+    const item = state.items[Number(card.dataset.index)];
+    if (item && ids.includes(item.id) && movedTitles.has(item.title)) card.classList.add('moved');
+  });
+  toastAction(response.ok ? `已移动 ${batch.items.length} 个素材到「${target}」` : data.error, '撤销', () => undoMove(batch.id));
+  lastState = { ...(lastState || {}), scanning: true };
+  setTimeout(refreshState, 400);
+  if (fromDetail) {
+    // 在详情里整理：移完直接看下一个，没有下一个就关闭
+    const at = detailIndex(state.detail);
+    const hasNext = state.items.slice(at + 1).some((_, k) => !document.querySelector(`.card[data-index="${at + 1 + k}"]`)?.classList.contains('moved')) || !state.done;
+    if (hasNext) stepItem(1); else closeDetail();
+  }
+}

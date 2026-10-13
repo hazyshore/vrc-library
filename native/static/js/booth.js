@@ -1,0 +1,240 @@
+'use strict';
+// 在 BOOTH 上找 / 绑定、从 BOOTH 重新获取、详情里的更新 / 压缩包检查 / 重复 / 相关素材。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+// 在 BOOTH 上找：按标题搜索，比对封面后由用户确认绑定；也可以粘贴链接或商品号
+const findState = { item: null, seq: 0 };
+
+function openBoothFind() {
+  const item = state.detail;
+  if (!item) return;
+  findState.item = item;
+  $('findQuery').value = '';
+  $('findRef').value = '';
+  $('boothFindDialog').hidden = false;
+  searchBoothFor('');
+}
+
+function closeBoothFind() {
+  findState.seq++;
+  findState.item = null;
+  $('boothFindDialog').hidden = true;
+}
+
+async function searchBoothFor(query) {
+  const item = findState.item;
+  if (!item) return;
+  const seq = ++findState.seq;
+  $('findStatus').textContent = '正在搜索 BOOTH，并比对封面…';
+  $('findResults').innerHTML = '';
+  $('findSearch').disabled = true;
+  try {
+    const data = await api(`api/booth-search?id=${encodeURIComponent(item.id)}${query ? '&q=' + encodeURIComponent(query) : ''}`);
+    if (seq !== findState.seq) return;
+    $('findQuery').value = data.query;
+    const results = data.results || [];
+    const matched = results.filter((c) => c.coverMatch).length;
+    $('findStatus').textContent = !results.length
+      ? '没有搜到。可以把搜索词改短一点（比如只留商品名的主要部分）再搜，或者直接在下面粘贴商品链接。'
+      : `搜到 ${results.length} 个结果。` + (!data.hasCover ? '这个素材没有预览图，只能按标题判断，请点开商品页确认。'
+        : matched ? `其中 ${matched} 个封面和本地预览图一致，排在最前。` : '没有封面一致的，请点开商品页仔细确认，或换个搜索词。');
+    $('findResults').innerHTML = results.map((c) => {
+      const tags = [];
+      if (c.current) tags.push('<b class="cur">当前</b>');
+      if (c.coverMatch) tags.push('<b class="ok">封面一致</b>');
+      else if (c.coverDist >= 0) tags.push('<b>封面不同</b>');
+      if (c.titleScore >= 0.8) tags.push('<b class="ok">标题相符</b>');
+      return `<li class="find-card${c.coverMatch ? ' match' : ''}">
+        ${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg"></div>'}
+        <div class="find-info">
+          <a class="t" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 打开">${esc(c.name || '#' + c.id)}</a>
+          <small>${esc(c.shop || '')}${c.price ? ' · ' + esc(c.price) : ''} · #${esc(c.id)}</small>
+          <span class="find-tags">${tags.join('')}</span>
+        </div>
+        <button class="btn${c.coverMatch ? ' primary' : ''}" type="button" data-bind-booth="${esc(c.id)}"${c.current ? ' disabled' : ''}>选择</button>
+      </li>`;
+    }).join('');
+  } catch (error) {
+    if (seq === findState.seq) $('findStatus').textContent = error.message;
+  } finally {
+    if (seq === findState.seq) $('findSearch').disabled = false;
+  }
+}
+
+async function bindBooth(ref) {
+  const item = findState.item;
+  if (!item) return;
+  $('findStatus').textContent = ref ? '正在绑定并从 BOOTH 读取资料…' : '正在解除绑定…';
+  const buttons = [...$('boothFindDialog').querySelectorAll('button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    const data = await api('api/booth-bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, booth: ref }) });
+    closeBoothFind();
+    if (data.unbound) {
+      toast('已解除绑定，正在重新扫描');
+      closeDetail();
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 400);
+      return;
+    }
+    item.booth = data.booth;
+    item.bound = true;
+    toast(data.fetchError ? `已绑定 Booth #${data.booth}，这次没能读到资料：${data.fetchError}（之后会自动重试）`
+      : data.gone ? `已绑定 Booth #${data.booth}，但这个商品已经下架`
+        : `已绑定 Booth #${data.booth}，资料已补上${data.coverError ? `；补预览图失败：${data.coverError}` : '，商品图在后台下载'}`);
+    if (state.detail === item) await openDetail(item, 1);
+    refreshCard(item);
+    for (const wait of [6000, 15000]) {
+      setTimeout(async () => { if (state.detail === item) { await openDetail(item, 9); refreshCard(item); } }, wait);
+    }
+  } catch (error) {
+    $('findStatus').textContent = error.message;
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// 手动补全单个素材的 BOOTH 资料与商品图
+async function refreshFromBooth() {
+  const item = state.detail;
+  const button = $('boothRefresh');
+  if (!item || !button) return;
+  button.disabled = true;
+  button.classList.add('refreshing');
+  button.lastChild.textContent = '获取中…';
+  try {
+    const data = await api('api/booth-refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) });
+    toast(data.gone ? 'BOOTH 商品已下架，保留之前的资料' : `已从 BOOTH 重新获取资料${data.coverError ? `；补预览图失败：${data.coverError}` : '，商品图在后台下载，几秒后出现'}`);
+    if (state.detail === item) await openDetail(item, 1);
+    refreshCard(item);
+    // 后台下载商品图：稍后再刷新两次
+    for (const wait of [6000, 15000]) {
+      setTimeout(async () => { if (state.detail === item) { await openDetail(item, 9); refreshCard(item); } }, wait);
+    }
+  } catch (error) {
+    toast(error.message);
+    if ($('boothRefresh')) {
+      $('boothRefresh').disabled = false;
+      $('boothRefresh').classList.remove('refreshing');
+      $('boothRefresh').lastChild.textContent = '从 BOOTH 重新获取';
+    }
+  }
+}
+
+function renderUpdate(item) {
+  const block = $('updateBlock');
+  block.hidden = !item.update && !item.gone;
+  if (block.hidden) return;
+  block.classList.toggle('gone', Boolean(item.gone));
+  $('updateTitle').textContent = item.gone ? 'BOOTH 已下架' : 'BOOTH 可能有新版本';
+  $('updateNote').textContent = item.gone
+    ? '商品页已经删除，现在买不到了。这份是你的备份，建议保留好。'
+    : `${item.update.note}。重新下载后提示会自动消失。`;
+  $('updateOpen').href = boothURL(item.booth);
+  $('updateOpen').hidden = Boolean(item.gone);
+  $('updateIgnore').hidden = Boolean(item.gone);
+}
+
+function renderHealth(item) {
+  const list = item.health || [];
+  $('healthBlock').hidden = list.length === 0;
+  $('healthList').innerHTML = list.map((h) => `<li class="${esc(h.kind)}"><b>${esc(h.file)}</b><span>${esc(h.msg)}</span></li>`).join('');
+}
+
+function renderDups(item, data) {
+  const others = (data && data.dups) || [];
+  state.detailDups = others;
+  $('dupBlock').hidden = !item.dup || others.length === 0;
+  if ($('dupBlock').hidden) return;
+  $('dupTitle').textContent = item.dup.kind === 'merge' ? `可补全 · 共 ${item.dup.count} 份` : `可能重复 · 共 ${item.dup.count} 处`;
+  $('dupNote').textContent = {
+    file: '同名、同大小的压缩包也在下面这些位置。',
+    booth: '同一个 BOOTH 商品也在下面这些位置（可能是不同版本，或者模型都已经有了）。可以「合并补全」到一个商品文件夹，顺便清理多余的包。',
+    merge: '同一个 BOOTH 商品分几次下载，各份装了不同的模型。「合并补全」把它们放进一个商品文件夹，变成一个素材。',
+  }[item.dup.kind] || '';
+  $('dupMergeWrap').hidden = !item.booth;
+  $('dupList').innerHTML = others.map((o, i) => `<li><button type="button" data-dup-index="${i}" title="${esc(o.title)}">
+    ${o.cover ? `<img src="${thumbURL(o, o.cover, 120)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
+    <span class="t"><b>${esc(shownTitle(o))}</b><small>${esc(pathLabel(o.path))}</small></span>
+    <span class="size">${formatSize(o.size)}</span></button></li>`).join('');
+}
+
+function boothTagURL(t) {
+  return `https://booth.pm/ja/items?tags%5B%5D=${encodeURIComponent(t)}`;
+}
+
+// 商品介绍下方：每个标签一张本地素材的封面 + 本地数量；同店铺的其他商品
+function renderRelated(item, data) {
+  const cards = (data && data.tagCards) || [];
+  $('tagSection').hidden = cards.length === 0;
+  $('tagStrip').innerHTML = cards.map((c) => {
+    const bg = c.coverId ? ` style="background-image:url('${thumbURL({ id: c.coverId }, c.cover, 240)}')"` : '';
+    return `<button class="tag-tile${c.count ? '' : ' empty'}" type="button" data-tag="${esc(c.tag)}"${bg} title="${c.count ? `本地还有 ${c.count} 个带「${esc(c.tag)}」标签的素材，点一下筛选` : `本地没有其他带「${esc(c.tag)}」的素材，点一下在 BOOTH 搜索`}">
+      <span class="name">${esc(c.tag)}</span><span class="num">${c.count ? `本地 ${c.count} 个` : '在 BOOTH 搜索'}</span>
+      <a class="ext-link" href="${boothTagURL(c.tag)}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 搜索「${esc(c.tag)}」" aria-label="在 BOOTH 搜索 ${esc(c.tag)}">${ICON.open}</a>
+    </button>`;
+  }).join('');
+  const shopItems = (data && data.shopItems) || [];
+  const shopName = data && data.booth && data.booth.shop;
+  $('shopSection').hidden = !shopName || shopItems.length === 0;
+  if (!$('shopSection').hidden) {
+    state.shopItems = shopItems;
+    $('shopTitle').innerHTML = `${esc(shopName)} <small>同店铺 · 本地 ${data.shopTotal} 个商品</small>`;
+    $('shopAll').textContent = '查看全部';
+    $('shopAll').dataset.shop = shopName;
+    $('shopStrip').innerHTML = shopItems.map((o, i) => `<button class="shop-card" type="button" data-shop-index="${i}" title="${esc(o.title)}">
+      <div class="img">${o.cover ? `<img src="${thumbURL(o, o.cover, 360)}" alt="" loading="lazy">` : ''}</div>
+      <span class="t">${esc(shownTitle(o))}</span><span class="d">${esc(pathLabel(o.path))}</span></button>`).join('');
+  }
+  requestAnimationFrame(updateRelArrows);
+}
+
+function updateRelArrows() {
+  document.querySelectorAll('.rel-scroller').forEach((box) => {
+    const strip = box.querySelector('.tag-strip, .shop-strip');
+    const max = strip.scrollWidth - strip.clientWidth;
+    box.querySelector('.prev').disabled = strip.scrollLeft <= 2;
+    box.querySelector('.next').disabled = strip.scrollLeft >= max - 2;
+  });
+}
+
+// 按标签 / 店铺筛选全部素材
+function setRelFilter(kind, value) {
+  state.tag = kind === 'tag' ? value : '';
+  state.shop = kind === 'shop' ? value : '';
+  closeDetail();
+  renderRelChip();
+  go('');
+}
+
+function renderRelChip() {
+  const chip = $('tagChip');
+  const label = state.tag ? `标签 ${state.tag}` : state.shop ? `店铺 ${state.shop}` : '';
+  chip.hidden = !label;
+  chip.innerHTML = label ? `${esc(label)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>` : '';
+  chip.setAttribute('aria-label', label ? `取消筛选：${label}` : '');
+}
+
+function bindRelated() {
+  $('tagStrip').addEventListener('click', (event) => {
+    if (event.target.closest('.ext-link')) return; // 角上的 ↗ 直接去 BOOTH
+    const tile = event.target.closest('[data-tag]');
+    if (!tile) return;
+    if (tile.classList.contains('empty')) window.open(boothTagURL(tile.dataset.tag), '_blank', 'noopener');
+    else setRelFilter('tag', tile.dataset.tag);
+  });
+  $('shopStrip').addEventListener('click', (event) => {
+    const card = event.target.closest('[data-shop-index]');
+    if (card) openDetail(state.shopItems[Number(card.dataset.shopIndex)]);
+  });
+  $('shopAll').addEventListener('click', (event) => setRelFilter('shop', event.currentTarget.dataset.shop));
+  $('tagChip').addEventListener('click', () => { state.tag = ''; state.shop = ''; renderRelChip(); reload(); });
+  document.querySelectorAll('.rel-scroller').forEach((box) => {
+    const strip = box.querySelector('.tag-strip, .shop-strip');
+    strip.addEventListener('scroll', updateRelArrows, { passive: true });
+    box.addEventListener('click', (event) => {
+      const arrow = event.target.closest('[data-scroll]');
+      if (arrow) strip.scrollBy({ left: Number(arrow.dataset.scroll) * strip.clientWidth * 0.8 });
+    });
+  });
+}

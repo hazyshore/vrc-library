@@ -1,0 +1,264 @@
+'use strict';
+// 扫描状态条、适配模型筛选。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+/* ---------- 扫描状态 ---------- */
+
+let lastState = null;
+let pollTimer = 0;
+
+async function refreshState() {
+  try {
+    const s = await api('api/state');
+    const wasScanning = lastState && (lastState.scanning || lastState.settling);
+    const wasAnalyzing = lastState && lastState.analysis && (lastState.analysis.running || (lastState.analysis.booth && lastState.analysis.booth.running));
+    const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
+    lastState = s;
+    if (deleteChanged) applyDeleteUI();
+    const analyzing = s.analysis && (s.analysis.running || (s.analysis.booth && s.analysis.booth.running));
+    renderProgress();
+    if (wasAnalyzing && !analyzing) {
+      loadAvatars();
+      if (!$('settings').hidden) api('api/insights').then((d) => { insightsData = d; renderInsights(); }).catch(() => {});
+    }
+    $('rescanBtn').classList.toggle('spinning', Boolean(s.scanning || s.settling));
+    updateCheckCounts(s);
+    $('scanState').textContent = s.scanning ? `扫描中 · ${s.walked} 个文件夹` : s.settling ? '等待导入完成' : '';
+    const roots = (s.roots || []).map((r) => esc(r)).join('<br>');
+    $('libraryFoot').innerHTML = s.ready
+      ? `${roots}<br>${(s.count || 0).toLocaleString()} 项 · ${new Date(s.scanTime).toLocaleString()} 更新`
+      : roots || '未授权目录';
+    const notice = $('notice');
+    const problems = [].concat(s.errors || [], s.error ? [s.error] : []);
+    notice.hidden = problems.length === 0;
+    notice.className = 'notice warn';
+    notice.textContent = problems.length ? `有 ${problems.length} 个目录无法读取：${problems.slice(0, 3).join('；')}` : '';
+    const busy = s.scanning || s.settling;
+    renderScanBar();
+    if (wasScanning && !busy) {
+      await loadTree();
+      softReload();
+      const ls = s.lastScan;
+      const changes = ls && (ls.added || ls.removed)
+        ? `新增 ${ls.added.toLocaleString()} 个${ls.removed ? `、移走 ${ls.removed.toLocaleString()} 个` : ''}${ls.added && s.analysis?.booth?.enabled ? '，后台开始补介绍与图片' : ''}`
+        : `共 ${(s.count || 0).toLocaleString()} 项`;
+      toast(`扫描完成，${changes}`, true);
+      if (!$('settings').hidden) loadMergePreview();
+    } else if (!state.tree && s.ready) {
+      await loadTree();
+    }
+    clearTimeout(pollTimer);
+    if (busy) pollTimer = setTimeout(refreshState, 1500);
+    else if (analyzing) pollTimer = setTimeout(refreshState, !$('settings').hidden ? 3000 : !$('scanBar').hidden ? 6000 : 15000);
+  } catch {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(refreshState, 5000);
+  }
+}
+
+// 扫描状态条：扫描中、等待导入完成、后台为新素材补资料
+function renderScanBar() {
+  const s = lastState || {};
+  const bar = $('scanBar');
+  const action = $('scanBarAction');
+  clearInterval(renderScanBar.timer);
+  const fresh = s.fresh;
+  const booth = s.analysis?.booth;
+  const freshBooth = fresh && booth?.enabled && fresh.booth > fresh.boothDone;
+  const listing = s.analysis?.running;
+  let title = '';
+  let detail = () => '';
+  let mode = '';
+  action.hidden = true;
+  if (s.scanning || s.settling) {
+    // 本地时钟走秒，只有和服务器差得较多时才校正，避免每次轮询时数字来回跳
+    const now = Date.now();
+    const start = now - (s.elapsed || 0) * 1000;
+    if (!renderScanBar.start || Math.abs(renderScanBar.start - start) > 2500) renderScanBar.start = start;
+    const until = now + (s.settleIn || 0) * 1000;
+    if (s.scanning || !renderScanBar.until || Math.abs(renderScanBar.until - until) > 2500) renderScanBar.until = until;
+    const clock = (sec) => { const t = Math.max(0, Math.round(sec)); return t >= 60 ? `${Math.floor(t / 60)} 分 ${t % 60} 秒` : `${t} 秒`; };
+    const added = s.freshCount ? `新增 ${s.freshCount.toLocaleString()} 个` : '';
+    if (s.scanning) {
+      mode = 'scanning';
+      title = s.round > 1 ? `正在扫描资源库（第 ${s.round} 轮）` : '正在扫描资源库';
+      detail = () => [`已读 ${(s.walked || 0).toLocaleString()} 个文件夹`, added, `用时 ${clock((Date.now() - renderScanBar.start) / 1000)}`].filter(Boolean).join(' · ');
+    } else {
+      mode = 'settling';
+      title = '资源库还在变化，等文件写完再扫一遍';
+      detail = () => [added, `${clock((renderScanBar.until - Date.now()) / 1000)}后第 ${(s.round || 1) + 1} 轮`].filter(Boolean).join(' · ');
+      action.textContent = '现在就扫';
+      action.hidden = false;
+      action.dataset.act = 'rescan';
+    }
+    renderScanBar.timer = setInterval(() => { $('scanBarDetail').textContent = detail(); }, 1000);
+  } else if (freshBooth || (fresh && listing)) {
+    mode = 'background';
+    title = `后台为 ${fresh.total.toLocaleString()} 个新素材补充资料`;
+    const parts = [];
+    if (freshBooth) parts.push(`BOOTH 介绍 ${fresh.boothDone}/${fresh.booth}`);
+    if (listing) parts.push('读取压缩包内文件');
+    if (booth.pausedUntil && new Date(booth.pausedUntil) > new Date()) parts.push('BOOTH 暂停中');
+    detail = () => parts.join(' · ');
+    action.textContent = '查看进度';
+    action.hidden = false;
+    action.dataset.act = 'settings';
+  }
+  if (mode !== 'scanning' && mode !== 'settling') renderScanBar.start = 0;
+  bar.hidden = !mode;
+  bar.className = `scanbar ${mode}`;
+  $('scanBarTitle').textContent = title;
+  $('scanBarDetail').textContent = detail();
+}
+
+// 从文件管理切回来时比对分类文件夹，有改动就自动重新扫描（10 秒内最多一次）
+async function checkDiskChanges() {
+  if (Date.now() - (checkDiskChanges.last || 0) < 10000) return;
+  checkDiskChanges.last = Date.now();
+  try {
+    const data = await api('api/check', { method: 'POST' });
+    if (data.changed) {
+      toast('发现资源库有改动，正在重新扫描', true);
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 400);
+    }
+  } catch { /* 忽略 */ }
+}
+
+async function loadTree() {
+  state.tree = sortTree(await api('api/tree'));
+  renderTree();
+}
+
+// 文件夹名按 A–Z 排：中文取拼音首字母、英文取首字母，同一个字母里中英文混排（按拼音 / 字母）；
+// 数字开头的排最前，日文等其他文字排最后。
+const zhCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+const PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+const PINYIN_BOUNDS = '阿八嚓哒妸发旮哈讥咔垃妈拏噢妑七呥仨他屲夕丫帀'; // 各拼音首字母的第一个字
+function nameInitial(name) {
+  const ch = String(name).trim().charAt(0);
+  if (/[0-9]/.test(ch)) return '0';
+  if (/[a-z]/i.test(ch)) return ch.toUpperCase();
+  if (/\p{Script=Han}/u.test(ch)) {
+    let letter = '';
+    for (let i = 0; i < PINYIN_BOUNDS.length; i++) {
+      if (zhCollator.compare(ch, PINYIN_BOUNDS[i]) >= 0) letter = PINYIN_LETTERS[i];
+    }
+    if (letter) return letter;
+  }
+  return '~';
+}
+function nameCompare(a, b) {
+  const ia = nameInitial(a), ib = nameInitial(b);
+  return ia === ib ? zhCollator.compare(a, b) : ia < ib ? -1 : 1;
+}
+function sortTree(node) {
+  if (node && node.children && node.children.length) {
+    node.children.sort((a, b) => nameCompare(a.name, b.name));
+    node.children.forEach(sortTree);
+  }
+  return node;
+}
+
+
+/* ---------- 适配模型 ---------- */
+
+const SRC_LABEL = { folder: '单模型文件夹', name: '素材名', archive: '压缩包内文件', booth: 'BOOTH' };
+
+async function loadAvatars() {
+  try {
+    state.avatars = await api('api/avatars');
+  } catch {
+    state.avatars = [];
+  }
+  renderAvatarList();
+  // 有「我的模型」时给已显示的卡片补上「✓ 模型」标记
+  if (mineSet().size) document.querySelectorAll('.card[data-index]').forEach((card) => refreshCard(state.items[Number(card.dataset.index)]));
+}
+
+function avatarLabel(name) {
+  return name === '@mine' ? '我的模型' : name;
+}
+
+async function toggleMine(name) {
+  const mine = new Set((state.avatars || []).filter((a) => a.mine).map((a) => a.name));
+  if (mine.has(name)) mine.delete(name); else mine.add(name);
+  try {
+    await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ myAvatars: [...mine] }) });
+    await loadAvatars();
+    if (state.avatar === '@mine' && mine.size === 0) setAvatar('');
+    else if (state.avatar === '@mine') reload();
+    else document.querySelectorAll('.card[data-index]').forEach((card) => refreshCard(state.items[Number(card.dataset.index)]));
+    toast(mine.has(name) ? `已把 ${name} 加入「我的模型」` : `已把 ${name} 移出「我的模型」`);
+  } catch (error) { toast(error.message); }
+}
+
+function mineSet() {
+  return new Set((state.avatars || []).filter((a) => a.mine).map((a) => a.name));
+}
+
+function setAvatar(name) {
+  state.avatar = name;
+  store.set('avatar', name);
+  $('avatarLabel').textContent = avatarLabel(name) || '适配模型';
+  $('avatarBtn').classList.toggle('active', Boolean(name));
+  const chip = $('avatarChip');
+  chip.hidden = !name;
+  chip.innerHTML = name ? `适配 ${esc(avatarLabel(name))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>` : '';
+  chip.setAttribute('aria-label', name ? `取消适配 ${name} 的筛选` : '');
+  closeAvatarPop();
+  reload();
+}
+
+function renderAvatarList() {
+  const list = $('avatarList');
+  if (!list) return;
+  const q = $('avatarSearch').value.trim().toLowerCase();
+  const rows = (state.avatars || []).filter((a) => !q || a.name.toLowerCase().includes(q) || (a.ja || '').toLowerCase().includes(q));
+  const byCount = [...rows].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const item = (a) => `<li class="row"><button type="button" role="option" data-avatar="${esc(a.name)}" aria-selected="${a.name === state.avatar}">
+      <span class="name">${esc(a.name)}${a.ja ? `<span class="ja">${esc(a.ja)}</span>` : ''}</span><span class="num">${a.count}</span></button><button class="star${a.mine ? ' on' : ''}" type="button" data-star="${esc(a.name)}" title="${a.mine ? '从「我的模型」移除' : '加入「我的模型」'}" aria-label="${a.mine ? '从我的模型移除' : '加入我的模型'} ${esc(a.name)}">${a.mine ? '★' : '☆'}</button></li>`;
+  const html = [];
+  const mine = (state.avatars || []).filter((a) => a.mine).map((a) => a.name);
+  if (!q && mine.length) html.push(`<li><button class="mine-all" type="button" role="option" data-avatar="@mine" aria-selected="${state.avatar === '@mine'}"><span class="name">只看我的模型能用的<small>${esc(mine.join('、'))}</small></span></button></li>`);
+  if (!q) html.push(`<li><button type="button" role="option" data-avatar="" aria-selected="${!state.avatar}"><span class="name">全部模型（不筛选）</span></button></li>`);
+  if (!q && !mine.length) html.push('<li class="hint">点模型右边的 ☆ 加入「我的模型」，就能一键只看你能用的素材，卡片上也会标出来。</li>');
+  html.push(...byCount.map(item));
+  if (!rows.length) html.push('<li class="group">没有匹配的模型</li>');
+  list.innerHTML = html.join('');
+}
+
+function openAvatarPop() {
+  $('avatarPop').hidden = false;
+  $('avatarBtn').setAttribute('aria-expanded', 'true');
+  $('avatarSearch').value = '';
+  renderAvatarList();
+  $('avatarSearch').focus();
+}
+
+function closeAvatarPop() {
+  $('avatarPop').hidden = true;
+  $('avatarBtn').setAttribute('aria-expanded', 'false');
+}
+
+function avatarJa(name) {
+  return ((state.avatars || []).find((a) => a.name === name) || {}).ja || '';
+}
+
+function renderFit(item) {
+  const refs = item.avatars || [];
+  const declared = avatarSupport(item.title);
+  $('fitTitle').textContent = refs.length ? `适配模型 · ${refs.length}` : '适配模型';
+  const mine = mineSet();
+  $('fitChips').innerHTML = refs.map((r) => `<button type="button" data-fit="${esc(r.name)}"${mine.has(r.name) ? ' class="mine"' : ''} title="${mine.has(r.name) ? '你的模型。' : ''}来源：${r.src.map((s) => SRC_LABEL[s] || s).join('、')}。点击只看适配 ${esc(r.name)} 的素材">
+      <span class="src-dots">${r.src.map((s) => `<i class="src-dot ${esc(s)}"></i>`).join('')}</span>${esc(r.name)}${avatarJa(r.name) ? `<span class="ja">${esc(avatarJa(r.name))}</span>` : ''}</button>`).join('');
+  const used = [...new Set(refs.flatMap((r) => r.src))];
+  const notes = [];
+  if (!refs.length) {
+    notes.push(item.kind === 'image' ? '仅图片，没有可识别的压缩包。' : '还没识别到适配模型。压缩包读取或 BOOTH 补充完成后会更新；也可以在设置里给模型补充别名。');
+  } else {
+    notes.push(used.map((s) => `<span class="legend"><i class="src-dot ${esc(s)}"></i>${SRC_LABEL[s] || s}</span>`).join(''));
+  }
+  if (declared && declared > refs.length) notes.push(`<span class="warn">标题写 ${declared} 个模型适配，已识别 ${refs.length} 个，可能不全。</span>`);
+  $('fitNote').innerHTML = notes.join('<br>');
+}

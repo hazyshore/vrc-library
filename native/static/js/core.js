@@ -1,0 +1,89 @@
+'use strict';
+// 工具函数、页面状态、接口请求、提示条。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+
+const $ = (id) => document.getElementById(id);
+const PAGE = 120;
+const state = {
+  dir: '', q: '', kind: '', sort: 'new',
+  items: [], total: 0, loading: false, done: false, token: 0,
+  tree: null, singleRoot: false, expanded: new Set(),
+  detail: null, imageIndex: 0,
+  avatar: '', avatars: [], direct: false,
+};
+
+const store = {
+  get(key, fallback) { try { const v = localStorage.getItem('vrclib.' + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem('vrclib.' + key, JSON.stringify(value)); } catch { /* 隐私模式下忽略 */ } },
+};
+
+const ICON = {
+  folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>',
+  stack: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg>',
+  open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/></svg>',
+  image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4 16 5-5 4 4 2-2 5 5"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2l.9-12.2M10.2 10.5v5.5M13.8 10.5v5.5"/></svg>',
+};
+
+function esc(text) {
+  return String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return (value >= 100 || unit === 0 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[unit];
+}
+
+function formatDate(seconds) {
+  if (!seconds) return '';
+  const d = new Date(seconds * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function thumbURL(item, name, width) {
+  return `thumb?id=${encodeURIComponent(item.id)}&n=${encodeURIComponent(name)}&w=${width}`;
+}
+function boothURL(id) {
+  return `https://booth.pm/ja/items/${encodeURIComponent(id)}`;
+}
+function rawURL(item, name, download) {
+  return `raw?id=${encodeURIComponent(item.id)}&n=${encodeURIComponent(name)}${download ? '&dl=1' : ''}`;
+}
+
+// 标题里的 "46アバター対応"、"10 avatars" 等，是 VRChat 素材最常用的适配信息。
+function avatarSupport(title) {
+  const m = /(\d{1,3})\s*(?:アバター|avatars?|体)\s*(?:対応|对应|support)/i.exec(title);
+  return m ? Number(m[1]) : 0;
+}
+
+function uniqueExts(item) {
+  return [...new Set((item.files || []).map((f) => f.e.toLowerCase()))];
+}
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    let message = `请求失败（${response.status}）`;
+    try { message = (await response.json()).error || message; } catch { /* 非 JSON */ }
+    throw new Error(message);
+  }
+  return response.json();
+}
+
+// quiet：后台状态类提示（如「扫描完成」），带操作按钮的提示（撤销）显示期间不顶掉它
+function toast(message, quiet) {
+  if (quiet && Date.now() < (toast.lockedUntil || 0)) return;
+  toast.lockedUntil = 0;
+  const el = $('toast');
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, 2200);
+}

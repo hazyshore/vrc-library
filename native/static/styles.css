@@ -217,8 +217,11 @@ body.is-admin .member-only { display: none !important; }
 .about-perms .no { color: var(--faint); }
 .about-perms small { color: var(--faint); }
 /* 上传 */
-.upload-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; }
+.upload-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; transition: color .12s, border-color .12s, background-color .12s; }
 .upload-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .upload-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); } }
+.upload-btn:active { background: var(--accent-soft); }
+.upload-btn:focus-visible, .suggest-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-panel { width: min(640px, 100%); }
 .upload-field { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; font-size: 13px; color: var(--muted); }

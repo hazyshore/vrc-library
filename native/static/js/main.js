@@ -233,9 +233,11 @@ async function init() {
   }
   loadAvatars();
   await refreshState();
-  try { await loadTree(); } catch { /* 首次扫描中 */ }
+  // refreshState 已经取过分类树时不再取第二遍
+  if (!state.tree) try { await loadTree(); } catch { /* 首次扫描中 */ }
   if (state.dir && !findNode(state.dir)) state.dir = '';
   renderTree();
+  state.started = true;
   reload();
 }
 

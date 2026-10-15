@@ -200,7 +200,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .node-link.drop-over { border-radius: 8px; }
 .drag-ghost { position: fixed; top: -200px; left: 0; display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 6px 12px 6px 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13px; font-weight: 600; color: var(--ink); }
 /* 触屏长按拖动：浮起的卡片跟着手指 */
-.touch .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.touch .card, .touch-pressing .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* 窄屏触屏拖动时左边的「分类」投放条：停一下拉出分类菜单（避开 iPhone 屏幕最左边的返回手势区） */
 .drag-edge { position: fixed; z-index: 21; left: 0; top: 50%; transform: translateY(-50%); width: 44px; height: 168px; display: grid; place-items: center;
   writing-mode: vertical-rl; letter-spacing: .1em; font-size: 13px; font-weight: 600; color: var(--accent);

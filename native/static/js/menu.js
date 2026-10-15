@@ -81,7 +81,7 @@ function wantsNativeMenu(target) {
 function bindContextMenu() {
   document.addEventListener('contextmenu', (event) => {
     // 触屏长按卡片由 bindTouchDrag 处理（拖动或松手后弹菜单），这里不再弹一次
-    if (TOUCH && event.target.closest('.card')) { event.preventDefault(); return; }
+    if (drag.touching && event.target.closest('.card')) { event.preventDefault(); return; }
     if (wantsNativeMenu(event.target)) { hideMenu(); return; }
     event.preventDefault();
     const card = event.target.closest('.card[data-index]');

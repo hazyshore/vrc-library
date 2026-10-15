@@ -171,6 +171,46 @@ try {
     expect(bad.length === 0, '没包进 @media (hover: hover) 的悬停样式：' + bad.join(' ; '));
   });
 
+  // 鼠标拖放卡片到左侧分类（浏览器自带的拖放）
+  const mouseDragToTree = async (title, folder) => {
+    await load(page); // 前面的测试可能留着设置窗口等，重新打开页面
+    // 不是纯触屏的设备上，页面平时不能带 touch 样式（卡片的触屏样式会让 Chrome / Edge 里真实鼠标拖动一开始就被取消；
+    // 模拟的拖放测不出这一点，0.34.1 就是这样坏的）
+    const cls = await page.eval(`return { TOUCH, touch: document.body.classList.contains('touch'), pressing: document.body.classList.contains('touch-pressing') }`);
+    expect(cls.TOUCH || (!cls.touch && !cls.pressing), '有鼠标的设备上页面带着触屏样式，真实鼠标拖动会被取消：' + JSON.stringify(cls));
+    await page.eval(`await __t.idle(); await __t.wait(1000); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(500); return true`);
+    const pos = await page.eval(`
+      const card = __t.card(${JSON.stringify(title)});
+      if (!card) throw new Error('找不到卡片');
+      card.scrollIntoView({ block: 'center' }); await __t.wait(200);
+      const node = document.querySelector('#tree [data-dir$=${JSON.stringify('/' + folder)}]');
+      node.scrollIntoView({ block: 'center' }); await __t.wait(200);
+      const c = card.querySelector('.cover').getBoundingClientRect(), n = node.getBoundingClientRect();
+      return [[c.x + c.width / 2, c.y + c.height / 2], [n.x + 30, n.y + n.height / 2]];`);
+    const started = await page.mouseDrag(pos[0], pos[1]);
+    expect(started, '浏览器没有开始拖动（拖动一开始就被取消了）');
+    expect(await fileAppears(join(libRoot, FULL, folder, title + '.zip')), '文件没有移进' + folder);
+  };
+  await test('鼠标拖放卡片到左侧分类', () => mouseDragToTree('Mouse Drag Test', '天使、魔女'));
+
+  await test('刚打开时列表只加载、只画一次（不会在前几秒把卡片换掉）', async () => {
+    const remove = await page.beforeLoad(`
+      window.__startup = { items: 0, tree: 0, removed: 0 };
+      const f = window.fetch; window.fetch = (u, o) => {
+        const p = String(u).split('?')[0];
+        if (p === 'api/items') __startup.items++; if (p === 'api/tree') __startup.tree++;
+        // 模拟 NAS 上较慢的状态接口：本机太快时测不出启动时抢跑的那次加载
+        if (p === 'api/state' && !__startup.slowed) { __startup.slowed = true; return new Promise((r) => setTimeout(r, 1500)).then(() => f(u, o)); }
+        return f(u, o); };
+      document.addEventListener('DOMContentLoaded', () => new MutationObserver((ms) => { for (const m of ms) for (const n of m.removedNodes) if (n.classList && n.classList.contains('card') && n.dataset.index) __startup.removed++; }).observe(document.getElementById('grid'), { childList: true }));`);
+    try {
+      await load(page);
+      await page.eval('await __t.wait(3000); return true');
+      const r = await page.eval('const { slowed, ...r } = __startup; return r');
+      expect(r.items === 1 && r.tree === 1 && r.removed === 0, '启动时重复加载：' + JSON.stringify(r));
+    } finally { await remove(); }
+  });
+
   await test('诊断页能打开，值都打码', async () => {
     await page.goto(base + 'diag');
     const r = await page.eval(`
@@ -179,6 +219,11 @@ try {
       return { text: document.body.textContent.includes('这次请求'), ua: d.current.headers.some((h) => h.name === 'User-Agent'), recent: d.recent.length };`);
     expect(r.text && r.ua && r.recent > 0, '诊断页内容不对：' + JSON.stringify(r));
   });
+
+  console.log('能触摸的电脑（1280×800，触屏笔记本：主要用鼠标，也报告支持触摸）');
+  await page.device({ width: 1280, height: 800, touch: true, trackpad: true });
+  await load(page, '', true);
+  await test('鼠标拖放照样能用', () => mouseDragToTree('Touch Laptop Test', '兽娘、玩偶'));
 
   console.log('手机（402×874，触屏）');
   page.errors.length = 0;
@@ -232,6 +277,51 @@ try {
     expect(!r.lifted, '滑动时不应浮起卡片');
   });
 
+  await test('手机上长按不拖动，直接弹出菜单', async () => {
+    const r = await page.eval(`
+      await __t.idle(); await __t.wait(800);
+      await go(${JSON.stringify('0/' + FULL)});
+      const card = __t.card('Drag Chip Test');
+      const [x, y] = __t.center(card);
+      __t.touch('touchstart', card, x, y); await __t.wait(600);
+      const menu = !$('ctxMenu').hidden;
+      __t.touch('touchmove', card, x + 80, y + 80); await __t.wait(100);
+      const r = { menu, ids: !!drag.ids, ghost: !$('dragGhost').hidden, bar: !$('dragEdge').hidden };
+      __t.touch('touchend', card, x + 80, y + 80); await __t.wait(200);
+      r.detail = !$('detail').hidden; hideMenu();
+      return r;`);
+    expect(r.menu, '长按应弹出菜单');
+    expect(!r.ids && !r.ghost && !r.bar, '手机上不应浮起拖动：' + JSON.stringify(r));
+    expect(!r.detail, '松手不应打开详情');
+  });
+
+  await test('筛选下拉切换类型', async () => {
+    const r = await page.eval(`
+      await __t.idle();
+      await go('');
+      const f = $('filterSelect'); f.value = 'archive'; f.dispatchEvent(new Event('change'));
+      await __t.until(() => !state.loading && state.kind === 'archive', 5000, '有压缩包');
+      const kinds = [...new Set(state.items.map((i) => i.kind))];
+      f.value = ''; f.dispatchEvent(new Event('change'));
+      return { kinds, active: f.classList.contains('active') };`);
+    expect(!r.kinds.includes('image'), '「有压缩包」里混进了仅图片');
+  });
+
+  await test('手机上没有脚本错误', async () => {
+    expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
+  });
+
+  console.log('平板竖屏（834×1194，触屏；分类菜单收起，靠左边投放条拉出）');
+  await page.device({ width: 834, height: 1194, mobile: true, touch: true });
+  await load(page, '', true);
+  await test('顶栏不超过两行，没有横向溢出', async () => {
+    const r = await page.eval(`return { h: document.querySelector('.topbar').offsetHeight, sw: document.documentElement.scrollWidth, w: innerWidth }`);
+    expect(r.h <= 110, '顶栏太高：' + r.h);
+    expect(r.sw <= r.w, '页面横向溢出：' + r.sw);
+    expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
+  });
+
+  // iPad 横屏：左侧分类一直显示着，长按卡片直接拖到左侧分类上
   await test('长按浮起时卡片不跳（上面的子分类标签展开有补偿）', async () => {
     const r = await page.eval(`
       await go(${JSON.stringify('0/' + FULL)});
@@ -252,6 +342,7 @@ try {
 
   await test('长按拖到子分类标签上移动', async () => {
     const r = await page.eval(`
+      await __t.idle(); await __t.wait(800); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(300);
       const m = document.querySelector('.main'); m.scrollTop = 0; await __t.wait(200);
       const card = __t.card('Drag Chip Test');
       const [x, y] = __t.center(card);
@@ -276,8 +367,9 @@ try {
       const [x, y] = __t.center(card);
       __t.touch('touchstart', card, x, y); await __t.wait(600);
       const bar = !$('dragEdge').hidden;
-      __t.touch('touchmove', card, 200, 450); await __t.wait(60);
-      __t.touch('touchmove', card, 40, 450); await __t.wait(100);
+      const br = $('dragEdge').getBoundingClientRect(); const by = br.y + br.height / 2;
+      __t.touch('touchmove', card, 200, by); await __t.wait(60);
+      __t.touch('touchmove', card, 30, by); await __t.wait(100);
       const active = $('dragEdge').classList.contains('active');
       try { await __t.until(() => $('sidebar').getBoundingClientRect().x > -2, 3000, '分类菜单滑出'); } catch (e) {
         const br = $('dragEdge').getBoundingClientRect();
@@ -296,31 +388,39 @@ try {
     expect(await fileAppears(join(libRoot, FULL, '地雷系', 'Drag Edge Test.zip')), '文件没有移进地雷系');
   });
 
-  await test('筛选下拉切换类型', async () => {
+  const dragToTree = async (title, folder) => {
+    await page.eval(`await __t.idle(); await __t.wait(1500); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(500); return true`);
     const r = await page.eval(`
-      await __t.idle();
-      await go('');
-      const f = $('filterSelect'); f.value = 'archive'; f.dispatchEvent(new Event('change'));
-      await __t.until(() => !state.loading && state.kind === 'archive', 5000, '有压缩包');
-      const kinds = [...new Set(state.items.map((i) => i.kind))];
-      f.value = ''; f.dispatchEvent(new Event('change'));
-      return { kinds, active: f.classList.contains('active') };`);
-    expect(!r.kinds.includes('image'), '「有压缩包」里混进了仅图片');
-  });
+      const card = __t.card(${JSON.stringify(title)});
+      if (!card) throw new Error('找不到卡片');
+      card.scrollIntoView({ block: 'center' }); await __t.wait(300);
+      const [x, y] = __t.center(card);
+      __t.touch('touchstart', card, x, y); await __t.wait(600);
+      const lifted = !!drag.ids;
+      const node = document.querySelector('#tree [data-dir$=${JSON.stringify('/' + folder)}]');
+      if (!node) throw new Error('左侧分类里找不到 ${folder}');
+      const [nx, ny] = __t.center(node);
+      for (let i = 1; i <= 6; i++) { __t.touch('touchmove', card, x + (nx - x) * i / 6, y + (ny - y) * i / 6); await __t.wait(60); }
+      const over = drag.over && drag.over.dataset.dir;
+      __t.touch('touchend', card, nx, ny); await __t.wait(300);
+      const draggableBack = card.getAttribute('draggable') === (TOUCH ? null : 'true');
+      return { lifted, over, touchClass: document.body.classList.contains('touch'), draggableBack };`);
+    expect(r.draggableBack, '松手后卡片的鼠标拖放应恢复原样');
+    expect(r.lifted, '长按没有浮起卡片：' + JSON.stringify(r));
+    expect(r.over && r.over.endsWith('/' + folder), '没有停在左侧「' + folder + '」上：' + JSON.stringify(r));
+    expect(await fileAppears(join(libRoot, FULL, folder, title + '.zip')), '文件没有移进' + folder);
+  };
 
-  await test('手机上没有脚本错误', async () => {
-    expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
-  });
-
-  console.log('平板竖屏（834×1194，触屏）');
-  await page.device({ width: 834, height: 1194, mobile: true, touch: true });
+  console.log('平板横屏（1194×834，触屏）');
+  await page.device({ width: 1194, height: 834, mobile: true, touch: true });
   await load(page, '', true);
-  await test('顶栏不超过两行，没有横向溢出', async () => {
-    const r = await page.eval(`return { h: document.querySelector('.topbar').offsetHeight, sw: document.documentElement.scrollWidth, w: innerWidth }`);
-    expect(r.h <= 110, '顶栏太高：' + r.h);
-    expect(r.sw <= r.w, '页面横向溢出：' + r.sw);
-    expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
-  });
+  await test('长按拖到左侧分类上移动', () => dragToTree('iPad Drag Test', '冬装、毛衣'));
+
+  console.log('平板横屏接触控板 / 键盘（能触摸，但报告为精确指针）');
+  await page.device({ width: 1194, height: 834, mobile: true, touch: true, trackpad: true });
+  await load(page, '', true);
+  await test('触摸长按照样能拖到左侧分类', () => dragToTree('iPad Trackpad Test', '夏装'));
+  await test('平板上没有脚本错误', async () => { expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | ')); });
 
   page.close();
 } catch (error) {

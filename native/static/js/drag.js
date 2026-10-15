@@ -4,7 +4,7 @@
 
 /* ---------- 拖到分类标签 / 左侧分类上移动 ---------- */
 
-const drag = { ids: null, over: null, springTimer: 0 };
+const drag = { ids: null, over: null, springTimer: 0, touching: false }; // touching：手指正按在卡片上
 
 // 拖放目标：子分类标签、「未分到子分类」（= 当前文件夹）、左侧分类树、顶部路径
 function dropPath(el) {
@@ -40,6 +40,10 @@ function endDrag() {
   document.body.classList.remove('dragging-items');
   $('dragGhost').hidden = true;
   drag.ids = null;
+  if (drag.reloadAfter) {
+    drag.reloadAfter = false;
+    softReload();
+  }
 }
 
 function bindDragMove() {
@@ -47,6 +51,8 @@ function bindDragMove() {
     const card = event.target.closest('.card[data-index]');
     const item = card && state.items[Number(card.dataset.index)];
     if (!item || (item.parts && item.parts.length)) { event.preventDefault(); return; }
+    // 手指长按引起的系统原生拖动（iPad 上卡片也可拖放时会有）交给触屏长按拖动处理，这里不接
+    if (drag.touching) { event.preventDefault(); return; }
     // 选择模式下拖已选中的卡片：移动全部已选
     drag.ids = selection.on && selection.ids.has(item.id) ? [...selection.ids] : [item.id];
     event.dataTransfer.effectAllowed = 'move';
@@ -95,9 +101,13 @@ function bindDragMove() {
 const EDGE_ZONE = 56; // 左侧投放条的宽度（px）
 
 function bindTouchDrag() {
-  if (!TOUCH) return;
-  document.body.classList.add('touch');
+  if (!CAN_TOUCH) return;
+  // 纯触屏设备：卡片一直禁止选中文字和系统长按菜单。能触摸的电脑 / 带触控板的 iPad 只在手指按着时禁止
+  // （Chrome / Edge 里可拖放的卡片禁止选中文字后，鼠标拖动一开始就会被取消）
+  if (TOUCH) document.body.classList.add('touch');
   const narrow = window.matchMedia('(max-width: 860px)');
+  // 手机（600px 以内）不拖动：屏幕太小，长按直接弹出菜单（里面有「移动到…」）；iPad 等平板照常长按拖动
+  const phone = window.matchMedia('(max-width: 600px)');
   let press = null;
   let scroll = { el: null, speed: 0, frame: 0 };
   const ghost = $('dragGhost');
@@ -136,6 +146,12 @@ function bindTouchDrag() {
   };
   const lift = () => {
     const { card, item } = press;
+    if (phone.matches) {
+      press.menuOnly = true;
+      navigator.vibrate?.(15);
+      showMenu(cardMenu(item, Number(card.dataset.index)), press.x, press.y);
+      return;
+    }
     press.lifted = true;
     drag.ids = selection.on && selection.ids.has(item.id) ? [...selection.ids] : [item.id];
     const cover = card.querySelector('.cover img');
@@ -197,6 +213,10 @@ function bindTouchDrag() {
     const item = card && state.items[Number(card.dataset.index)];
     if (!item || (item.parts && item.parts.length) || event.target.closest('.booth-link, [data-dup-pop], [data-suggest]')) return;
     const t = event.touches[0];
+    drag.touching = true;
+    document.body.classList.add('touch-pressing');
+    // 手指按着的这张卡片先关掉鼠标拖放：否则 iPad 可能抢先启动系统自带的拖动、取消这次触摸（松手后恢复）
+    if (card.getAttribute('draggable') === 'true') { card.removeAttribute('draggable'); card.dataset.undrag = '1'; }
     press = { card, item, x: t.clientX, y: t.clientY, cx: t.clientX, cy: t.clientY, lifted: false, moved: false, timer: 0, edgeTimer: 0, openedSidebar: false };
     press.timer = setTimeout(lift, 450);
   }, { passive: true });
@@ -206,6 +226,7 @@ function bindTouchDrag() {
     press.cx = t.clientX;
     press.cy = t.clientY;
     const far = Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10;
+    if (press.menuOnly) return; // 手机：菜单已弹出，手指移动不做什么
     if (!press.lifted) {
       if (far) { clearTimeout(press.timer); press = null; } // 是在滚动
       return;
@@ -217,6 +238,7 @@ function bindTouchDrag() {
   document.addEventListener('touchend', (event) => {
     if (!press) return;
     clearTimeout(press.timer);
+    if (press.menuOnly) { event.preventDefault(); press = null; return; } // 手机：已弹出菜单，松手不再打开详情
     if (!press.lifted) { press = null; return; }
     event.preventDefault(); // 不再触发点击（打开详情）
     const p = press;
@@ -233,7 +255,13 @@ function bindTouchDrag() {
       moveItemsTo(ids, target.path).catch((error) => toast(error.message));
     }
   }, { passive: false });
-  document.addEventListener('touchcancel', cancel);
+  const released = () => {
+    drag.touching = false;
+    document.body.classList.remove('touch-pressing');
+    document.querySelectorAll('.card[data-undrag]').forEach((c) => { c.setAttribute('draggable', 'true'); delete c.dataset.undrag; });
+  };
+  document.addEventListener('touchcancel', () => { released(); cancel(); });
+  document.addEventListener('touchend', released, true);
 }
 
 async function undoMove(id) {

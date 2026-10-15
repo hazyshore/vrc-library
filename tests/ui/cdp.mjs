@@ -87,16 +87,52 @@ export async function openPage(port) {
       throw new Error('页面没有加载完：' + url);
     },
     // 模拟设备：宽、高、是否触屏（触屏时页面里 (hover: none) and (pointer: coarse) 成立）
-    async device({ width, height, mobile = false, touch = false, dark = false }) {
+    // trackpad：能触摸、但主要指针是精确的（如接了妙控键盘 / 触控板的 iPad，或触屏笔记本）
+    async device({ width, height, mobile = false, touch = false, dark = false, trackpad = false }) {
+      const fine = !touch || trackpad;
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 3 : 1, mobile });
       await send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      const anyCoarse = touch;
+      // 开了触摸模拟后浏览器会忽略 hover / pointer 的媒体设置：带触控板时改写页面的 matchMedia，让脚本以为主要指针是精确的
+      if (page.trackpadScript) { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: page.trackpadScript }); page.trackpadScript = null; }
+      if (touch && trackpad) {
+        const source = `(() => { const real = window.matchMedia.bind(window);
+          window.matchMedia = (q) => { const t = String(q).replace(/\s+/g, ' ');
+            if (/\(hover: ?none\)|\(pointer: ?coarse\)/.test(t) && !/any-/.test(t)) return real('not all');
+            if (/\(hover: ?hover\)|\(pointer: ?fine\)/.test(t) && !/any-/.test(t)) return real('all');
+            return real(q); }; })();`;
+        page.trackpadScript = (await send('Page.addScriptToEvaluateOnNewDocument', { source })).identifier;
+      }
       await send('Emulation.setEmulatedMedia', { features: [
         { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
-        { name: 'hover', value: touch ? 'none' : 'hover' },
-        { name: 'any-hover', value: touch ? 'none' : 'hover' },
-        { name: 'pointer', value: touch ? 'coarse' : 'fine' },
-        { name: 'any-pointer', value: touch ? 'coarse' : 'fine' },
+        { name: 'hover', value: fine ? 'hover' : 'none' },
+        { name: 'any-hover', value: fine ? 'hover' : 'none' },
+        { name: 'pointer', value: fine ? 'fine' : 'coarse' },
+        { name: 'any-pointer', value: anyCoarse ? 'coarse' : 'fine' },
       ] });
+    },
+    // 用真实鼠标事件拖放（浏览器自带的拖放）：截住浏览器的拖动，再在目标处放下
+    async mouseDrag([x1, y1], [x2, y2]) {
+      await send('Input.setInterceptDrags', { enabled: true });
+      let data = null;
+      const got = new Promise((resolve) => page.on((msg) => { if (msg.method === 'Input.dragIntercepted') { data = msg.params.data; resolve(); } }));
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x1, y: y1, button: 'left', clickCount: 1 });
+      for (let i = 1; i <= 5; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1 + (x2 - x1) * i / 5, y: y1 + (y2 - y1) * i / 5, button: 'left', buttons: 1 });
+      await Promise.race([got, sleep(1500)]);
+      if (data) {
+        await send('Input.dispatchDragEvent', { type: 'dragEnter', x: x2, y: y2, data });
+        await send('Input.dispatchDragEvent', { type: 'dragOver', x: x2, y: y2, data });
+        await send('Input.dispatchDragEvent', { type: 'drop', x: x2, y: y2, data });
+      }
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: y2, button: 'left', clickCount: 1 });
+      await send('Input.setInterceptDrags', { enabled: false });
+      return Boolean(data);
+    },
+    // 每次打开页面时、页面自己的脚本运行之前先执行一段脚本；返回的函数用来取消
+    async beforeLoad(source) {
+      const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source });
+      return () => send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     },
     close() { ws.close(); },
   };

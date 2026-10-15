@@ -37,7 +37,8 @@ async function refreshState() {
     renderScanBar();
     if (wasScanning && !busy) {
       await loadTree();
-      softReload();
+      // 正在拖动时先不刷新列表（会把手里的卡片换掉、拖动中断），拖完再刷新
+      if (drag.ids) drag.reloadAfter = true; else softReload();
       const ls = s.lastScan;
       const changes = ls && (ls.added || ls.removed)
         ? `新增 ${ls.added.toLocaleString()} 个${ls.removed ? `、移走 ${ls.removed.toLocaleString()} 个` : ''}${ls.added && s.analysis?.booth?.enabled ? '，后台开始补介绍与图片' : ''}`

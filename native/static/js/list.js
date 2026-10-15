@@ -108,6 +108,8 @@ const INBOX_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4
 
 // 触屏（手机、平板）：浏览器自带的拖放不可用，改用长按拖动（见 bindTouchDrag）
 const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+// 能触摸的设备（含接了触控板 / 键盘、报告为精确指针的 iPad，和触屏笔记本）：长按拖动也要启用，鼠标拖放同时保留
+const CAN_TOUCH = TOUCH || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 
 function cardHTML(item, index) {
   const exts = uniqueExts(item);
@@ -260,7 +262,9 @@ async function softReload() {
 }
 
 async function loadMore() {
-  if (state.loading || state.done) return;
+  // 启动完成前不加载：列表底部的「自动加载下一页」在页面刚打开、列表还空着时就会触发，
+  // 抢在 init 之前加载一遍，随后 init 又清空重画，前几秒卡片被换掉、拖不动
+  if (!state.started || state.loading || state.done) return;
   state.loading = true;
   const token = state.token;
   const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: state.items.length, limit: PAGE });

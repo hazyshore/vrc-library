@@ -92,6 +92,10 @@ export function buildLibrary(root) {
   pair(FULL, 'Lure Me', ['LureMe/', 'LureMe/Maid_Apron.prefab', 'LureMe/Maid Dress.unitypackage']);
   pair(FULL, 'Drag Chip Test');
   pair(FULL, 'Drag Edge Test');
+  pair(FULL, 'iPad Drag Test');
+  pair(FULL, 'iPad Trackpad Test');
+  pair(FULL, 'Mouse Drag Test');
+  pair(FULL, 'Touch Laptop Test');
   // 名字被截短的图片（文件名不一致）
   put('未整理/Zettai Yakanai Full.zip', makeZip(['Zettai/Zettai.prefab']));
   put('未整理/Zettai Yakanai Full.png', makePng(10, 20, 30));

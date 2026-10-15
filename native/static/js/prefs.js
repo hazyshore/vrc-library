@@ -69,12 +69,27 @@ function renderSettingsExtras() {
   $('scanInfo').textContent = s.ready
     ? `共 ${(s.count || 0).toLocaleString()} 项，${new Date(s.scanTime).toLocaleString()} 扫描，用时 ${Math.max(1, Math.round(s.took || 0))} 秒。`
     : '正在建立索引…';
-  const rows = [
+  // 管理员：版本、授权目录、数据目录等；成员：版本、素材数、自己的账号和能做什么
+  const rows = isAdminUser() ? [
     ['版本', settingsData.version || ''],
     ['授权目录', (settingsData.roots || []).join('\n') || '未授权'],
     ['应用数据目录', settingsData.dataDir || ''],
     ['素材', s.ready ? `${(s.count || 0).toLocaleString()} 项` : '扫描中'],
     ['模型名单', `${settingsData.avatarCount || 0} 个（取自「${settingsData.singleDir || '单模型适配 Single'}」）`],
+  ] : [
+    ['版本', settingsData.version || ''],
+    ['素材', s.ready ? `${(s.count || 0).toLocaleString()} 项` : '扫描中'],
+    ['我的账号', `${me.name} · 成员`],
   ];
   $('aboutInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  if (!isAdminUser()) {
+    $('aboutMember').innerHTML = `<h3>我能做什么</h3>
+      <ul class="about-perms">
+        <li class="yes"><span class="mark">✓</span><span>浏览、搜索、看详情和 BOOTH 介绍，收藏，按适配模型筛选</span></li>
+        ${PERMS.map((p) => `<li class="${can(p.key) ? 'yes' : 'no'}"><span class="mark">${can(p.key) ? '✓' : '—'}</span><span>${esc(p.label)}<small> · ${esc(p.help)}</small></span></li>`).join('')}
+      </ul>
+      <p class="set-help">打 — 的需要的话请找管理员开通，开通后刷新页面生效。</p>
+      <h3>小提示</h3>
+      <p class="set-help">收藏（卡片右上角的星标、筛选里的「★ 收藏」）、我的模型（「适配模型」里点 ☆）和显示偏好（主题、卡片大小、精简标题等）都跟着你的账号走，换设备登录也一样。改密码、退出登录在「账号」页。</p>`;
+  }
 }

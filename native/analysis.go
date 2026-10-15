@@ -538,7 +538,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	writeJSON(w, 200, map[string]any{
+	out := map[string]any{
 		"boothEnabled": lib.settings.BoothEnabled,
 		"aliases":      lib.aliasText(),
 		"isDefault":    strings.TrimSpace(lib.settings.Aliases) == "",
@@ -555,7 +555,14 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"suggestLevel": lib.settings.SuggestLevel,
 		"version":      version,
 		"roots":        lib.roots,
-	})
+	}
+	if lib.accounts != nil && !isAdmin(r) {
+		// 成员用不到 NAS 上的内部路径和别名表（只在管理员的设置页里显示）
+		delete(out, "dataDir")
+		delete(out, "roots")
+		delete(out, "aliases")
+	}
+	writeJSON(w, 200, out)
 }
 
 func (lib *library) handleInsights(w http.ResponseWriter, r *http.Request) {

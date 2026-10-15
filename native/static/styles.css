@@ -209,6 +209,13 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
 /* 账号：成员看不到只有管理员能用的东西（后端也会拒绝） */
 body:not(.is-admin) .admin-only { display: none !important; }
+body.is-admin .member-only { display: none !important; }
+.about-perms { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.about-perms li { display: flex; gap: 8px; align-items: baseline; }
+.about-perms .mark { flex: none; width: 1.2em; font-weight: 700; }
+.about-perms .yes .mark { color: #2e9e5b; }
+.about-perms .no { color: var(--faint); }
+.about-perms small { color: var(--faint); }
 /* 上传 */
 .upload-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; }
 .upload-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

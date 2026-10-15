@@ -316,6 +316,10 @@ try {
         settings: (await fetch('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status,
         favs: (await fetch('api/items?kind=fav').then((r) => r.json())).total,
         uploadBtn: !!$('uploadBtn').offsetParent, upload: (await fetch('api/upload/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"target":"0","name":"x.zip","size":1}' })).status };
+      showSettingsTab('about'); await __t.wait(200);
+      const about = document.querySelector('.set-page[data-page="about"]').innerText;
+      const settings = await fetch('api/settings').then((r) => r.json());
+      out.about = { paths: /授权目录|应用数据目录/.test(about), can: about.includes('我能做什么'), dataDir: 'dataDir' in settings || 'roots' in settings };
       closeSettings();
       return out;`);
     expect(r.role === 'member', '应是成员：' + r.role);
@@ -324,6 +328,7 @@ try {
     expect(r.del === 403 && r.settings === 403, '成员调删除 / 改设置应被拒绝：' + JSON.stringify(r));
     expect(r.favs === 0, '收藏应每人一份，成员不应看到管理员的收藏');
     expect(!r.uploadBtn && r.upload === 403, '成员默认没有上传权限：' + JSON.stringify({ btn: r.uploadBtn, api: r.upload }));
+    expect(!r.about.paths && r.about.can && !r.about.dataDir, '成员的「关于」页不应显示 NAS 路径，应列出能做什么：' + JSON.stringify(r.about));
     await logout();
     await login(ADMIN);
   });

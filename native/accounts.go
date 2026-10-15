@@ -49,18 +49,57 @@ const (
 var pbkdfIter = 310000 // 测试里调小
 
 type account struct {
-	Name      string         `json:"name"`
-	Role      string         `json:"role"`
-	Salt      string         `json:"salt"`
-	Hash      string         `json:"hash"`
-	Iter      int            `json:"iter"`
-	Created   int64          `json:"created"`
-	Disabled  bool           `json:"disabled,omitempty"`
-	LastSeen  int64          `json:"lastSeen,omitempty"`
-	MyAvatars []string       `json:"myAvatars,omitempty"`
-	Favorites []string       `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
-	Prefs     map[string]any `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
+	Name      string          `json:"name"`
+	Role      string          `json:"role"`
+	Salt      string          `json:"salt"`
+	Hash      string          `json:"hash"`
+	Iter      int             `json:"iter"`
+	Created   int64           `json:"created"`
+	Disabled  bool            `json:"disabled,omitempty"`
+	LastSeen  int64           `json:"lastSeen,omitempty"`
+	MyAvatars []string        `json:"myAvatars,omitempty"`
+	Favorites []string        `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
+	Prefs     map[string]any  `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
+	Perms     map[string]bool `json:"perms,omitempty"`     // 成员的逐项权限（见 permNames）；没设过的项按 defaultPerms
 }
+
+// 成员可以逐项开关的权限；管理员始终全部拥有
+const (
+	permOrganize = "organize" // 整理：移动、新建文件夹、撤销、合并补全、统一文件名
+	permBooth    = "booth"    // BOOTH 绑定：在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取
+	permDelete   = "delete"   // 删除：删除素材（进回收站）、合并时删文件
+	permDownload = "download" // 下载原文件：下载压缩包、查看原图
+)
+
+var permNames = []string{permOrganize, permBooth, permDelete, permDownload}
+
+// 新建成员和没设过的项的默认值：除了删除都开
+var defaultPerms = map[string]bool{permOrganize: true, permBooth: true, permDelete: false, permDownload: true}
+
+// can：这个账号有没有某项权限。
+func (a *account) can(perm string) bool {
+	if a == nil {
+		return false
+	}
+	if a.Role == roleAdmin {
+		return true
+	}
+	if v, ok := a.Perms[perm]; ok {
+		return v
+	}
+	return defaultPerms[perm]
+}
+
+// effectivePerms：页面用的完整权限表。
+func (a *account) effectivePerms() map[string]bool {
+	out := map[string]bool{}
+	for _, p := range permNames {
+		out[p] = a.can(p)
+	}
+	return out
+}
+
+var permLabels = map[string]string{permOrganize: "整理", permBooth: "BOOTH 绑定", permDelete: "删除", permDownload: "下载原文件"}
 
 type session struct {
 	User    string `json:"user"`
@@ -383,16 +422,28 @@ func requiredRole(method, path string) string {
 	switch path {
 	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
-	case "/api/delete", "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
+	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/diag":
 		return roleAdmin
+	case "/api/delete":
+		return "perm:" + permDelete
+	case "/raw":
+		return "perm:" + permDownload
 	case "/api/settings", "/api/plan", "/api/subplan":
 		if method == http.MethodGet || method == http.MethodHead {
 			return roleMember
 		}
 		return roleAdmin
-	case "/api/move", "/api/undo", "/api/mkdir", "/api/merge", "/api/fix-names", "/api/booth-bind", "/api/booth-batch",
-		"/api/booth-refresh", "/api/booth-search", "/api/rescan", "/api/check", "/api/favorite":
+	case "/api/move", "/api/undo", "/api/mkdir", "/api/fix-names":
+		return "perm:" + permOrganize
+	case "/api/merge":
+		if method == http.MethodGet || method == http.MethodHead {
+			return roleMember // 看合并方案
+		}
+		return "perm:" + permOrganize
+	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search":
+		return "perm:" + permBooth
+	case "/api/rescan", "/api/check", "/api/favorite":
 		return roleMember
 	}
 	if method == http.MethodGet || method == http.MethodHead {
@@ -450,6 +501,10 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 		}
 		if need == roleAdmin && user.Role != roleAdmin {
 			writeJSON(w, 403, map[string]string{"error": "需要管理员权限"})
+			return
+		}
+		if perm, ok := strings.CutPrefix(need, "perm:"); ok && !user.can(perm) {
+			writeJSON(w, 403, map[string]string{"error": "这个账号没有「" + permLabels[perm] + "」权限，请找管理员开通"})
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -564,7 +619,7 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 		}
 		user = lib.accounts.userByName(user.Name)
 	}
-	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites)})
+	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites), "perms": user.effectivePerms()})
 }
 
 func nonNilMap(m map[string]any) map[string]any {
@@ -650,13 +705,14 @@ func myAvatarsOf(r *http.Request) []string {
 }
 
 type accountRow struct {
-	Name     string `json:"name"`
-	Role     string `json:"role"`
-	Created  int64  `json:"created"`
-	LastSeen int64  `json:"lastSeen,omitempty"`
-	Disabled bool   `json:"disabled,omitempty"`
-	Sessions int    `json:"sessions"`
-	Self     bool   `json:"self,omitempty"`
+	Name     string          `json:"name"`
+	Role     string          `json:"role"`
+	Created  int64           `json:"created"`
+	LastSeen int64           `json:"lastSeen,omitempty"`
+	Disabled bool            `json:"disabled,omitempty"`
+	Sessions int             `json:"sessions"`
+	Self     bool            `json:"self,omitempty"`
+	Perms    map[string]bool `json:"perms"`
 }
 
 // handleAccounts：管理员管理账号。GET 列表；POST {action: create|reset|role|disable|enable|delete, name, password, role}
@@ -665,17 +721,24 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 	s := lib.accounts
 	if r.Method == http.MethodPost {
 		var body struct {
-			Action   string `json:"action"`
-			Name     string `json:"name"`
-			Password string `json:"password"`
-			Role     string `json:"role"`
+			Action   string          `json:"action"`
+			Name     string          `json:"name"`
+			Password string          `json:"password"`
+			Role     string          `json:"role"`
+			Perms    map[string]bool `json:"perms"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
 			return
 		}
 		body.Name = strings.TrimSpace(body.Name)
-		if err := s.adminAction(me.Name, body.Action, body.Name, body.Password, body.Role); err != nil {
+		var err error
+		if body.Action == "perms" {
+			err = s.setPerms(body.Name, body.Perms)
+		} else {
+			err = s.adminAction(me.Name, body.Action, body.Name, body.Password, body.Role)
+		}
+		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
@@ -690,7 +753,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 				n++
 			}
 		}
-		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Self: strings.EqualFold(a.Name, me.Name)})
+		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms()})
 	}
 	s.mu.Unlock()
 	sort.Slice(rows, func(i, j int) bool {
@@ -796,7 +859,29 @@ func (lib *library) myAvatars(r *http.Request) []string {
 	return myAvatarsOf(r)
 }
 
-// canDelete：能不能删除文件（进回收站）——管理员才能；没有账号系统时（只在测试里）不限。
+// canDelete：能不能删除文件（进回收站）——管理员，或有「删除」权限的成员；没有账号系统时（只在测试里）不限。
 func (lib *library) canDelete(r *http.Request) bool {
-	return lib.accounts == nil || isAdmin(r)
+	return lib.accounts == nil || currentUser(r).can(permDelete)
+}
+
+// setPerms：改某个成员的逐项权限（只认 permNames 里的项）。
+func (s *accountStore) setPerms(name string, perms map[string]bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.findLocked(name)
+	if a == nil {
+		return errors.New("账号不存在")
+	}
+	if a.Role == roleAdmin {
+		return errors.New("管理员始终拥有全部权限")
+	}
+	if a.Perms == nil {
+		a.Perms = map[string]bool{}
+	}
+	for _, p := range permNames {
+		if v, ok := perms[p]; ok {
+			a.Perms[p] = v
+		}
+	}
+	return s.saveLocked()
 }

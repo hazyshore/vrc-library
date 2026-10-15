@@ -2,7 +2,19 @@
 // 账号：当前登录的账号、跟着账号走的显示偏好、收藏、设置里的「账号」页（改密码；管理员管理账号）。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
-const me = { name: '', role: '' };
+const me = { name: '', role: '', perms: {} };
+// 成员可以逐项开关的权限（管理员始终全部拥有）；后端也按这个检查
+const PERMS = [
+  { key: 'organize', label: '整理', help: '移动、新建文件夹、撤销、合并补全、统一文件名' },
+  { key: 'booth', label: 'BOOTH 绑定', help: '在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取' },
+  { key: 'delete', label: '删除', help: '删除素材（进回收站）、合并时删文件；还要「设置 → 回收站」里的总开关打开' },
+  { key: 'download', label: '下载原文件', help: '下载压缩包、查看原图；关掉后只能看缩略图和资料' },
+];
+
+// can：当前账号有没有某项权限
+function can(perm) {
+  return isAdminUser() || Boolean(me.perms[perm]);
+}
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z"/></svg>';
 
 // 跟着账号走、换设备登录也一样的显示偏好（其余如当前分类、展开的分类只记在这台设备上）
@@ -17,7 +29,10 @@ async function loadMe() {
   const data = await api('api/me');
   me.name = data.name;
   me.role = data.role;
+  me.perms = data.perms || {};
   document.body.classList.toggle('is-admin', isAdminUser());
+  // 没有的权限：页面上对应的按钮藏起来（styles.css 里 body.no-<权限>）
+  for (const p of PERMS) document.body.classList.toggle('no-' + p.key, !can(p.key));
   for (const [key, value] of Object.entries(data.prefs || {})) {
     if (!SYNC_KEYS.includes(key)) continue;
     store.set(key, value, true);
@@ -78,6 +93,7 @@ async function renderAccountPage() {
     list.innerHTML = data.accounts.map((a) => `<li class="account-row${a.disabled ? ' off' : ''}">
       <span class="who"><b>${esc(a.name)}</b>${a.self ? '<small>（你）</small>' : ''}
         <small>${a.role === 'admin' ? '管理员' : '成员'}${a.disabled ? ' · 已停用' : ''}${a.lastSeen ? ' · 最近 ' + esc(new Date(a.lastSeen * 1000).toLocaleDateString()) : ''}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
+      ${a.role === 'admin' ? '' : `<span class="perms">${PERMS.map((p) => `<label title="${esc(p.help)}"><input type="checkbox" data-perm="${p.key}" data-name="${esc(a.name)}"${a.perms && a.perms[p.key] ? ' checked' : ''}>${esc(p.label)}</label>`).join('')}</span>`}
       <span class="acts">
         <button class="text-btn" type="button" data-account="reset" data-name="${esc(a.name)}">重置密码</button>
         ${a.self ? '' : `<button class="text-btn" type="button" data-account="role" data-role="${a.role === 'admin' ? 'member' : 'admin'}" data-name="${esc(a.name)}">${a.role === 'admin' ? '改为成员' : '设为管理员'}</button>
@@ -133,6 +149,13 @@ function bindAccount() {
     const name = $('newAccountName').value.trim();
     const ok = await accountAction('create', name, { password: $('newAccountPassword').value, role: $('newAccountRole').value });
     if (ok) { $('accountCreate').reset(); toast(`已新建账号 ${name}`); }
+  });
+  $('accountList').addEventListener('change', async (event) => {
+    const box = event.target.closest('[data-perm]');
+    if (!box) return;
+    const ok = await accountAction('perms', box.dataset.name, { perms: { [box.dataset.perm]: box.checked } });
+    if (ok) toast(`已${box.checked ? '给' : '取消'} ${box.dataset.name} 的「${PERMS.find((p) => p.key === box.dataset.perm).label}」权限，对方刷新页面后生效`);
+    else box.checked = !box.checked;
   });
   $('accountList').addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-account]');

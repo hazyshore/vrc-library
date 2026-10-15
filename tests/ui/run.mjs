@@ -306,6 +306,40 @@ try {
     await logout();
     await login(ADMIN);
   });
+  await test('管理员关掉成员的「整理」和「下载原文件」：成员看不到移动 / 下载，拖不动，接口也被拒绝', async () => {
+    await load(page, '', true);
+    await page.eval(`
+      $('settingsBtn').click(); await __t.until(() => !$('settings').hidden, 3000, '设置');
+      showSettingsTab('account');
+      await __t.until(() => document.querySelector('[data-perm="organize"][data-name=${JSON.stringify(MEMBER.name)}]'), 3000, '权限勾选框');
+      for (const p of ['organize', 'download']) {
+        const box = document.querySelector('[data-perm="' + p + '"][data-name=${JSON.stringify(MEMBER.name)}]');
+        box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true }));
+        await __t.wait(400);
+      }
+      closeSettings(); return true;`);
+    await logout();
+    await login(MEMBER);
+    await load(page, '', true);
+    const r = await page.eval(`
+      const item = state.items.find((i) => i.files && i.files.length);
+      await openDetail(item); await __t.wait(500);
+      const shown = (sel) => { const e = document.querySelector(sel); return !!(e && e.offsetParent !== null); };
+      const out = { organize: me.perms.organize, move: shown('#detailActions [data-move-one]'), download: shown('#detailFiles .file a'),
+        moveApi: (await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"ids":[],"target":"0"}' })).status,
+        raw: (await fetch(rawURL(item, item.files[0].n))).status };
+      closeDetail(); await __t.wait(300);
+      out.draggable = document.querySelector('.card[draggable]') !== null;
+      const ev = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+      document.querySelector('.card[data-index]').dispatchEvent(ev);
+      out.dragBlocked = ev.defaultPrevented && !drag.ids;
+      return out;`);
+    expect(r.organize === false && !r.move && !r.download, '成员不应看到移动 / 下载：' + JSON.stringify(r));
+    expect(r.moveApi === 403 && r.raw === 403, '接口应拒绝：' + JSON.stringify(r));
+    expect(r.dragBlocked, '没有「整理」权限不应能拖动：' + JSON.stringify(r));
+    await logout();
+    await login(ADMIN);
+  });
 
   console.log('能触摸的电脑（1280×800，触屏笔记本：主要用鼠标，也报告支持触摸）');
   await page.device({ width: 1280, height: 800, touch: true, trackpad: true });

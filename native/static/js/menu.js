@@ -23,7 +23,7 @@ function cardMenu(item, index) {
   const movable = !(item.parts && item.parts.length);
   const inSelection = selection.on && selection.ids.has(item.id) && selection.ids.size > 1;
   const rows = [{ label: '打开详情', icon: 'open', run: () => openDetail(item) }];
-  if (movable) {
+  if (movable && can('organize')) {
     rows.push(inSelection
       ? { label: `移动选中的 ${selection.ids.size} 个…`, icon: 'move', run: () => openMover([...selection.ids]) }
       : { label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
@@ -34,7 +34,7 @@ function cardMenu(item, index) {
   rows.push({ label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) });
   rows.push('-');
   if (item.booth) rows.push({ label: '在 BOOTH 打开', icon: 'booth', href: boothURL(item.booth) });
-  if (item.cover) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
+  if (item.cover && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
   rows.push({ label: '复制名称', icon: 'copy', run: () => copyText(item.title, '名称') });
   rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
   return rows;
@@ -43,9 +43,9 @@ function cardMenu(item, index) {
 function stageMenu(item) {
   const name = (item.images || [])[state.imageIndex];
   const rows = [];
-  if (name) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
+  if (name && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
   rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
-  if (!(item.parts && item.parts.length)) rows.push({ label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
+  if (!(item.parts && item.parts.length) && can('organize')) rows.push({ label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
   return rows;
 }
 

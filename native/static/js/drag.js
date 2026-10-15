@@ -50,7 +50,7 @@ function bindDragMove() {
   $('grid').addEventListener('dragstart', (event) => {
     const card = event.target.closest('.card[data-index]');
     const item = card && state.items[Number(card.dataset.index)];
-    if (!item || (item.parts && item.parts.length)) { event.preventDefault(); return; }
+    if (!item || (item.parts && item.parts.length) || !can('organize')) { event.preventDefault(); return; }
     // 手指长按引起的系统原生拖动（iPad 上卡片也可拖放时会有）交给触屏长按拖动处理，这里不接
     if (drag.touching) { event.preventDefault(); return; }
     // 选择模式下拖已选中的卡片：移动全部已选
@@ -146,7 +146,7 @@ function bindTouchDrag() {
   };
   const lift = () => {
     const { card, item } = press;
-    if (phone.matches) {
+    if (phone.matches || !can('organize')) { // 手机不拖动；没有「整理」权限也不能拖
       press.menuOnly = true;
       navigator.vibrate?.(15);
       showMenu(cardMenu(item, Number(card.dataset.index)), press.x, press.y);

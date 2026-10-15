@@ -271,3 +271,55 @@ func TestAdminHandoffFile(t *testing.T) {
 		t.Fatalf("应创建管理员：%v", err)
 	}
 }
+
+// 成员的逐项权限：整理、BOOTH 绑定、删除、下载原文件
+func TestMemberPerms(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "A/x.zip", "A/x.png", "B/y.zip")
+	lib := newTestLibrary(t, root)
+	lib.accounts = loadAccounts(t.TempDir())
+	lib.accounts.bootstrap("boss", "boss-password", nil)
+	lib.accounts.adminAction("boss", "create", "kid", "kid-password", "member")
+	h := lib.routes()
+	token, a, _ := lib.accounts.login("kid", "kid-password", "7.7.7.7")
+	if !a.can(permOrganize) || !a.can(permBooth) || !a.can(permDownload) || a.can(permDelete) {
+		t.Fatalf("默认权限应是：整理、BOOTH、下载开，删除关：%v", a.effectivePerms())
+	}
+	status := func(method, path, body string) int {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+		r.Header.Set(csrfHeader, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	x := findItem(t, lib, "x")
+	if c := status("GET", "/raw?id="+x.ID+"&n=x.png", ""); c != 200 {
+		t.Fatalf("默认应能看原图：%d", c)
+	}
+	if err := lib.accounts.setPerms("kid", map[string]bool{permOrganize: false, permDownload: false, permDelete: true, "bogus": true}); err != nil {
+		t.Fatal(err)
+	}
+	if c := status("POST", "/api/move", `{"ids":[],"target":"0/B"}`); c != 403 {
+		t.Fatalf("关掉整理后不应能移动：%d", c)
+	}
+	if c := status("GET", "/raw?id="+x.ID+"&n=x.png", ""); c != 403 {
+		t.Fatalf("关掉下载后不应能看原图：%d", c)
+	}
+	if c := status("GET", "/thumb?id="+x.ID+"&n=x.png&w=360", ""); c == 403 || c == 401 {
+		t.Fatalf("缩略图照样能看：%d", c)
+	}
+	lib.settings.AllowDelete = true // 删除还要「设置 → 回收站」里的总开关打开
+	if c := status("POST", "/api/delete", `{"ids":[]}`); c == 403 || c == 401 {
+		t.Fatalf("打开删除后应能调删除：%d", c)
+	}
+	if c := status("POST", "/api/booth-search", `{}`); c == 403 {
+		t.Fatalf("BOOTH 绑定没关，不应拒绝：%d", c)
+	}
+	if lib.accounts.userByName("kid").Perms["bogus"] {
+		t.Fatal("不认识的权限项不应存")
+	}
+	if err := lib.accounts.setPerms("boss", map[string]bool{permDelete: false}); err == nil {
+		t.Fatal("管理员的权限不能改")
+	}
+}

@@ -209,6 +209,14 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
 /* 账号：成员看不到只有管理员能用的东西（后端也会拒绝） */
 body:not(.is-admin) .admin-only { display: none !important; }
+/* 成员没有的权限：对应按钮藏起来 */
+body.no-organize :is([data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
+body.no-booth :is([data-booth-find], #boothRefresh, #batchBar, #batchBarBtn),
+body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
+body.no-download :is(#rawLink, .file a) { display: none !important; }
+.account-row .perms { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.account-row .perms label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.account-row .perms input { accent-color: var(--accent); }
 #accountName { max-width: 8em; overflow: hidden; text-overflow: ellipsis; }
 .account-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 10px 0; }
 .account-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }

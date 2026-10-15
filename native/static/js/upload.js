@@ -12,30 +12,49 @@ function uploadDefaultTarget() {
   return inbox ? inbox.path : root || '0';
 }
 
-// 分类树展开成下拉选项（带缩进）
-function uploadTargetOptions() {
-  const out = [];
-  const walk = (nodes, depth) => {
-    for (const n of nodes || []) {
-      out.push(`<option value="${esc(n.path)}">${'　'.repeat(depth)}${esc(n.name)}</option>`);
-      walk(n.children, depth + 1);
-    }
-  };
-  if (state.singleRoot) {
-    out.push('<option value="0">（资源库根目录）</option>');
-    walk(state.tree?.children?.[0]?.children, 1);
-  } else {
-    walk(state.tree?.children, 0);
+// 上传位置：显示成「多模型适配衣服 FullSet / 护士、警察」，点「更改」逐层选分类文件夹（和「移动到…」一样，不列商品文件夹）
+function renderUploadTarget() {
+  $('uploadTargetPath').textContent = pathLabel(upload.target);
+  $('uploadTargetChange').hidden = upload.running;
+}
+
+async function loadUploadDir(path) {
+  const list = $('uploadDirList');
+  list.innerHTML = '<li class="move-empty">读取中…</li>';
+  let data;
+  try {
+    data = await api('api/dirs?path=' + encodeURIComponent(path) + '&only=category');
+  } catch (error) {
+    list.innerHTML = `<li class="move-empty">${esc(error.message)}</li>`;
+    return;
   }
-  return out.join('');
+  // 只有一个授权目录时直接从资源库里面开始
+  if (!data.path && state.singleRoot && data.dirs.length === 1) return loadUploadDir(data.dirs[0].path);
+  upload.picking = data.path;
+  const parts = data.path ? data.path.split('/') : [];
+  const crumbs = [];
+  for (let i = state.singleRoot ? 1 : 0; i <= parts.length; i++) {
+    const p = parts.slice(0, i).join('/');
+    if (i === 0) { crumbs.push({ name: '授权目录', path: '' }); continue; }
+    const node = findNode(p);
+    crumbs.push({ name: i === 1 && state.singleRoot ? '资源库' : node ? node.name : parts[i - 1], path: p });
+  }
+  $('uploadCrumbs').innerHTML = crumbs.map((c, i) => i < crumbs.length - 1
+    ? `<button type="button" data-upload-dir="${esc(c.path)}">${esc(c.name)}</button><span class="sep">/</span>`
+    : `<span class="here">${esc(c.name)}</span>`).join('');
+  data.dirs.sort((a, b) => nameCompare(a.name, b.name));
+  list.innerHTML = data.dirs.length
+    ? data.dirs.map((d) => `<li><button type="button" data-upload-dir="${esc(d.path)}"${d.path === upload.target ? ' class="current" aria-current="true"' : ''}>${ICON.folder}<span class="name">${esc(d.name)}</span>${d.count ? `<span class="num">${d.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
+    : '<li class="move-empty">这里没有子分类，可以直接传到这里。</li>';
+  $('uploadPickHere').disabled = !data.path;
+  $('uploadPickHere').textContent = data.path ? `传到「${crumbs.at(-1).name}」` : '先选一个文件夹';
 }
 
 function openUpload(files, target) {
   if (!can('upload')) { toast('这个账号没有「上传」权限，请找管理员开通'); return; }
   if (!upload.running) upload.target = target || uploadDefaultTarget();
-  $('uploadTarget').innerHTML = uploadTargetOptions();
-  $('uploadTarget').value = upload.target;
-  $('uploadTarget').disabled = upload.running;
+  $('uploadPicker').hidden = true;
+  renderUploadTarget();
   $('uploadDialog').hidden = false;
   if (files && files.length) addUploadFiles(files);
   renderUploadList();
@@ -109,10 +128,10 @@ async function uploadOne(f, booth) {
 
 async function startUpload() {
   if (upload.running) return;
-  upload.target = $('uploadTarget').value;
   const booth = $('uploadBooth').value.trim();
   upload.running = true;
-  $('uploadTarget').disabled = true;
+  $('uploadPicker').hidden = true;
+  renderUploadTarget();
   renderUploadList();
   let ok = 0;
   for (const f of upload.files) {
@@ -130,7 +149,7 @@ async function startUpload() {
     renderUploadList();
   }
   upload.running = false;
-  $('uploadTarget').disabled = false;
+  renderUploadTarget();
   renderUploadList();
   if (ok) {
     $('uploadBooth').value = '';
@@ -167,7 +186,23 @@ function bindUpload() {
   $('uploadInput').addEventListener('change', (event) => { addUploadFiles(event.target.files); event.target.value = ''; });
   $('uploadStart').addEventListener('click', startUpload);
   $('uploadCancel').addEventListener('click', cancelUploads);
-  $('uploadTarget').addEventListener('change', (event) => { upload.target = event.target.value; });
+  $('uploadTargetChange').addEventListener('click', () => {
+    $('uploadPicker').hidden = false;
+    // 从当前位置所在的那一层开始，当前位置高亮，同层的其他分类也能直接点
+    const parent = upload.target.includes('/') ? upload.target.slice(0, upload.target.lastIndexOf('/')) : '';
+    loadUploadDir(parent);
+  });
+  $('uploadPicker').addEventListener('click', (event) => {
+    const dir = event.target.closest('[data-upload-dir]');
+    if (dir) loadUploadDir(dir.dataset.uploadDir);
+  });
+  $('uploadPickCancel').addEventListener('click', () => { $('uploadPicker').hidden = true; });
+  $('uploadPickHere').addEventListener('click', () => {
+    if (!upload.picking) return;
+    upload.target = upload.picking;
+    $('uploadPicker').hidden = true;
+    renderUploadTarget();
+  });
   const zone = $('uploadZone');
   zone.addEventListener('dragover', (event) => { if (hasFiles(event)) { event.preventDefault(); zone.classList.add('over'); } });
   zone.addEventListener('dragleave', () => zone.classList.remove('over'));

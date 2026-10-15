@@ -292,13 +292,23 @@ try {
       const png = await (await fetch('icon.svg')).blob(); // 不需要真图片，扫描按扩展名配对
       upload.chunk = 7000; // 测试里切小块，走多块和最后一块不满的情况
       openUpload([new File([zipBytes], 'Uploaded Test.zip'), new File([png], 'Uploaded Test.png')]);
-      $('uploadTarget').value = '0/未整理'; $('uploadTarget').dispatchEvent(new Event('change'));
+      // 用「更改」选：打开时显示当前位置（未整理）所在的那一层，点「未整理」再「传到这里」
+      $('uploadTargetChange').click();
+      await __t.until(() => document.querySelector('#uploadDirList [data-upload-dir]'), 5000, '文件夹列表');
+      const top = [...document.querySelectorAll('#uploadDirList [data-upload-dir]')].map((b) => b.textContent.trim());
+      const current = document.querySelector('#uploadDirList .current')?.textContent.trim();
+      document.querySelector('#uploadDirList [data-upload-dir="0/未整理"]').click();
+      await __t.until(() => upload.picking === '0/未整理', 5000, '进入未整理');
+      $('uploadPickHere').click();
+      const shown = $('uploadTargetPath').textContent;
       await startUpload();
       const states = upload.files.map((f) => f.status + ':' + (f.error || ''));
       closeUpload(); upload.chunk = 8 << 20;
       await __t.idle(); await __t.wait(4000); await __t.idle();
       const items = await fetch('api/items?limit=500&q=' + encodeURIComponent('Uploaded Test')).then((r) => r.json());
-      return { states, items: items.items.map((i) => i.title + '|' + i.kind + '|' + i.path) };`, 60000);
+      return { states, top, shown, current, items: items.items.map((i) => i.title + '|' + i.kind + '|' + i.path) };`, 60000);
+    expect(r.top.some((t) => t.startsWith('未整理')) && r.shown === '未整理', '上传位置应能逐层选，显示成路径：' + JSON.stringify({ top: r.top, shown: r.shown }));
+    expect(r.current && r.current.startsWith('未整理'), '打开选择时应从当前位置那一层开始，并高亮当前位置：' + r.current);
     expect(r.states.every((s) => s.startsWith('done')), '应全部传完：' + r.states.join(' / '));
     const zip = join(libRoot, '未整理', 'Uploaded Test.zip');
     expect(existsSync(zip) && statSync(zip).size === 30000, '文件应完整传到「未整理」');

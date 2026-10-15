@@ -647,7 +647,21 @@
       </button>
     </header>
     <div class="move-body">
-      <label class="upload-field">传到<select id="uploadTarget"></select></label>
+      <div class="upload-field">传到
+        <div class="upload-target">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+          <span class="path" id="uploadTargetPath"></span>
+          <button class="text-btn" id="uploadTargetChange" type="button">更改</button>
+        </div>
+        <div class="upload-picker" id="uploadPicker" hidden>
+          <nav class="move-crumbs" id="uploadCrumbs" aria-label="选择上传位置"></nav>
+          <ul class="move-list" id="uploadDirList"></ul>
+          <div class="upload-picker-actions">
+            <button class="btn" id="uploadPickCancel" type="button">取消</button>
+            <button class="btn primary" id="uploadPickHere" type="button">传到这里</button>
+          </div>
+        </div>
+      </div>
       <div class="upload-zone" id="uploadZone">
         <p>把文件拖到这里，或 <button class="text-btn" id="uploadPick" type="button">选择文件</button></p>
         <small>压缩包、unitypackage、VRChat 模型 / 世界、预览图、下载说明都可以；同名的压缩包和图片会自动配成一个素材。大文件分块传，断了会接着传。</small>

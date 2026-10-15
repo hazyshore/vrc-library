@@ -222,6 +222,15 @@ body.is-admin .member-only { display: none !important; }
 body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-panel { width: min(640px, 100%); }
 .upload-field { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; font-size: 13px; color: var(--muted); }
+.upload-target { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.upload-target svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.upload-target .path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.upload-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
+.upload-picker .move-list { max-height: 260px; background: var(--surface); }
+.upload-picker .move-list button.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.upload-picker .move-crumbs button { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+.upload-picker .move-crumbs .sep { margin: 0 6px; color: var(--faint); }
+.upload-picker-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .upload-field select, .upload-field input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .upload-zone { padding: 22px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; color: var(--muted); }
 .upload-zone p { margin: 0 0 6px; font-size: 14px; color: var(--ink); }

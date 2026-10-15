@@ -209,6 +209,7 @@ async function init() {
   bindDragMove();
   bindTouchDrag();
   bindAccount();
+  bindUpload();
   bindSuggest();
   bindTrash();
   bindMerge();

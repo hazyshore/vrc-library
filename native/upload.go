@@ -1,0 +1,474 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// 上传素材：网页里选文件（或拖进页面），分块传到资源库，传完放进指定的分类文件夹。
+//   - 分块：每块最多 16 MB（页面默认 8 MB，被反向代理拒绝时自动减半），网络断了从已传的位置接着传；
+//   - 先放在授权目录里的隐藏文件夹 .vrc-上传中/<编号>/（扫描跳过以「.」开头的文件夹），传完、大小核对无误后
+//     一次改名移到目标文件夹（同一存储空间，瞬间完成），扫描不会看到传了一半的文件；
+//   - 目标文件夹里已有同名文件时自动改名「名字 (2).zip」，不覆盖；
+//   - 只接受素材常见的类型（压缩包、unitypackage、VRChat 模型 / 世界、图片、说明），文件名不能带路径；
+//   - 选填 BOOTH 链接：传完的压缩包绑定到这个商品，扫描后立即补资料、预览图和介绍；
+//   - 超过 24 小时没动静的上传自动清掉；需要「上传」权限，授权目录要是「读写」。
+
+const (
+	uploadMaxChunk = 16 << 20
+	uploadMaxSize  = 64 << 30 // 单个文件最大 64 GB
+	uploadStale    = 24 * time.Hour
+	uploadDirName  = ".vrc-上传中"
+)
+
+var uploadExts = map[string]bool{
+	".zip": true, ".rar": true, ".7z": true, ".unitypackage": true, ".vrca": true, ".vrcw": true,
+	".gz": true, ".tgz": true, ".tar": true, ".xz": true,
+	".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true,
+	".txt": true, ".url": true, ".md": true, ".html": true, ".htm": true, ".pdf": true,
+}
+
+type uploadMeta struct {
+	ID       string `json:"id"`
+	User     string `json:"user"`
+	Root     int    `json:"root"`
+	Target   string `json:"target"` // 目标文件夹，相对授权根目录
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Booth    string `json:"booth,omitempty"`
+	Created  int64  `json:"created"`
+	Updated  int64  `json:"updated"`
+	Received int64  `json:"received"`
+}
+
+var uploadMu sync.Mutex // 同一时间只处理一块，简单可靠（瓶颈在网络）
+
+// uploadAllowed：文件名能不能传。分卷（.7z.001、.part1.rar）的扩展名是数字时看前一段。
+func uploadAllowed(name string) error {
+	if name == "" || utf8.RuneCountInString(name) > 200 {
+		return errors.New("文件名为空或太长")
+	}
+	if strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." {
+		return errors.New("文件名不能带路径")
+	}
+	if skipName(name) {
+		return errors.New("不能上传以「.」「@」「#」开头的文件或系统文件")
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	if _, err := strconv.Atoi(strings.TrimPrefix(ext, ".")); err == nil && ext != "" {
+		ext = strings.ToLower(filepath.Ext(strings.TrimSuffix(name, filepath.Ext(name))))
+	}
+	if !uploadExts[ext] {
+		return fmt.Errorf("不支持上传 %s 文件（只接受压缩包、unitypackage、图片和说明）", ext)
+	}
+	return nil
+}
+
+func newUploadID() string {
+	buf := make([]byte, 12)
+	_, _ = rand.Read(buf)
+	return hex.EncodeToString(buf)
+}
+
+func (lib *library) uploadStaging(root int) string {
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	if root < 0 || root >= len(lib.roots) {
+		return ""
+	}
+	return filepath.Join(lib.roots[root], uploadDirName)
+}
+
+func readUploadMeta(dir string) (*uploadMeta, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "meta.json"))
+	if err != nil {
+		return nil, err
+	}
+	var m uploadMeta
+	return &m, json.Unmarshal(data, &m)
+}
+
+func writeUploadMeta(dir string, m *uploadMeta) error {
+	data, _ := json.Marshal(m)
+	return writeBytesAtomic(filepath.Join(dir, "meta.json"), data)
+}
+
+// findUpload：按编号找上传（各授权目录的临时文件夹里找），只认自己发起的。
+func (lib *library) findUpload(id, user string) (string, *uploadMeta, error) {
+	if len(id) != 24 || strings.Trim(id, "0123456789abcdef") != "" {
+		return "", nil, errors.New("上传编号不对")
+	}
+	lib.mu.RLock()
+	n := len(lib.roots)
+	lib.mu.RUnlock()
+	for root := 0; root < n; root++ {
+		dir := filepath.Join(lib.uploadStaging(root), id)
+		if m, err := readUploadMeta(dir); err == nil {
+			if m.User != user {
+				return "", nil, errors.New("这不是你发起的上传")
+			}
+			return dir, m, nil
+		}
+	}
+	return "", nil, errors.New("上传已失效（超过 24 小时没动静会自动清掉），请重新上传")
+}
+
+// cleanStaleUploads：清掉超过 24 小时没动静的上传；临时文件夹空了就删掉。
+func (lib *library) cleanStaleUploads() {
+	lib.mu.RLock()
+	n := len(lib.roots)
+	lib.mu.RUnlock()
+	for root := 0; root < n; root++ {
+		base := lib.uploadStaging(root)
+		entries, err := os.ReadDir(base)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			dir := filepath.Join(base, e.Name())
+			m, err := readUploadMeta(dir)
+			if err != nil || time.Since(time.Unix(m.Updated, 0)) > uploadStale {
+				_ = os.RemoveAll(dir)
+			}
+		}
+		_ = os.Remove(base) // 只有空了才删得掉
+	}
+}
+
+func uploadUser(r *http.Request) string {
+	if a := currentUser(r); a != nil {
+		return a.Name
+	}
+	return "" // 没有账号系统时（只在测试里）
+}
+
+// handleUploadStart：POST /api/upload/start {target, name, size, booth}
+// 同一个人往同一个位置传同名、同大小的文件时接着上次的进度。
+func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct {
+		Target string `json:"target"`
+		Name   string `json:"name"`
+		Size   int64  `json:"size"`
+		Booth  string `json:"booth"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	if err := uploadAllowed(body.Name); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if body.Size <= 0 || body.Size > uploadMaxSize {
+		writeJSON(w, 400, map[string]string{"error": "文件大小不对（单个文件最大 64 GB）"})
+		return
+	}
+	booth := ""
+	if strings.TrimSpace(body.Booth) != "" {
+		if booth = parseBoothRef(body.Booth); booth == "" {
+			writeJSON(w, 400, map[string]string{"error": "认不出 BOOTH 链接：请粘贴商品页链接（…/items/数字）或商品号"})
+			return
+		}
+	}
+	lib.mu.RLock()
+	root, rel, err := lib.parseTreePath(body.Target)
+	rootDir := ""
+	if err == nil {
+		rootDir = lib.roots[root]
+	}
+	lib.mu.RUnlock()
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if info, err := os.Stat(displayPath(rootDir, rel)); err != nil || !info.IsDir() {
+		writeJSON(w, 400, map[string]string{"error": "目标文件夹不存在"})
+		return
+	}
+	if free, ok := freeBytes(rootDir); ok && free < uint64(body.Size)+(512<<20) {
+		writeJSON(w, 507, map[string]string{"error": fmt.Sprintf("存储空间不够：还剩 %s，这个文件要 %s", formatBytes(int64(free)), formatBytes(body.Size))})
+		return
+	}
+	lib.cleanStaleUploads()
+	user := uploadUser(r)
+	uploadMu.Lock()
+	defer uploadMu.Unlock()
+	base := lib.uploadStaging(root)
+	// 接着上次的进度
+	if entries, err := os.ReadDir(base); err == nil {
+		for _, e := range entries {
+			dir := filepath.Join(base, e.Name())
+			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Name == body.Name && m.Size == body.Size {
+				if info, err := os.Stat(filepath.Join(dir, "data")); err == nil {
+					m.Received, m.Booth, m.Updated = info.Size(), booth, time.Now().Unix()
+					_ = writeUploadMeta(dir, m)
+					writeJSON(w, 200, map[string]any{"id": m.ID, "received": m.Received, "resumed": m.Received > 0})
+					return
+				}
+			}
+		}
+	}
+	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Name: body.Name, Size: body.Size, Booth: booth,
+		Created: time.Now().Unix(), Updated: time.Now().Unix()}
+	dir := filepath.Join(base, m.ID)
+	if err := os.MkdirAll(dir, 0o775); err != nil {
+		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, body.Name).Error()})
+		return
+	}
+	f, err := os.Create(filepath.Join(dir, "data"))
+	if err == nil {
+		f.Close()
+		err = writeUploadMeta(dir, m)
+	}
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, body.Name).Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": m.ID, "received": 0})
+}
+
+// handleUploadChunk：PUT /api/upload/chunk?id=&offset=  请求体是这一块的原始字节；offset 必须等于已收到的大小。
+func (lib *library) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut && r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 PUT"})
+		return
+	}
+	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || offset < 0 {
+		writeJSON(w, 400, map[string]string{"error": "offset 不对"})
+		return
+	}
+	dir, m, err := lib.findUpload(r.URL.Query().Get("id"), uploadUser(r))
+	if err != nil {
+		writeJSON(w, 404, map[string]string{"error": err.Error()})
+		return
+	}
+	uploadMu.Lock()
+	defer uploadMu.Unlock()
+	data := filepath.Join(dir, "data")
+	info, err := os.Stat(data)
+	if err != nil {
+		writeJSON(w, 404, map[string]string{"error": "上传已失效，请重新上传"})
+		return
+	}
+	if offset != info.Size() {
+		// 页面以为的进度和实际不一致（比如上一块其实已经写进去了）：告诉它从哪接着传
+		writeJSON(w, 409, map[string]any{"error": "进度不一致", "received": info.Size()})
+		return
+	}
+	f, err := os.OpenFile(data, os.O_WRONLY|os.O_APPEND, 0o664)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	limit := min(int64(uploadMaxChunk), m.Size-offset)
+	n, copyErr := io.Copy(f, io.LimitReader(r.Body, limit+1))
+	closeErr := f.Close()
+	if copyErr == nil && n > limit {
+		copyErr = errors.New("这一块太大，或超出了文件大小")
+	}
+	if copyErr == nil {
+		copyErr = closeErr
+	}
+	if copyErr != nil {
+		_ = os.Truncate(data, offset) // 写了一半的块不要，下次从 offset 重传
+		writeJSON(w, 400, map[string]string{"error": "这一块没传完：" + copyErr.Error()})
+		return
+	}
+	m.Received, m.Updated = offset+n, time.Now().Unix()
+	_ = writeUploadMeta(dir, m)
+	writeJSON(w, 200, map[string]any{"received": m.Received})
+}
+
+// handleUploadFinish：POST /api/upload/finish {id} —— 大小核对无误后移到目标文件夹，同名自动改名。
+func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	dir, m, err := lib.findUpload(body.ID, uploadUser(r))
+	if err != nil {
+		writeJSON(w, 404, map[string]string{"error": err.Error()})
+		return
+	}
+	uploadMu.Lock()
+	defer uploadMu.Unlock()
+	data := filepath.Join(dir, "data")
+	info, err := os.Stat(data)
+	if err != nil || info.Size() != m.Size {
+		got := int64(0)
+		if info != nil {
+			got = info.Size()
+		}
+		writeJSON(w, 409, map[string]any{"error": "文件还没传完", "received": got})
+		return
+	}
+	lib.mu.RLock()
+	rootDir := ""
+	if m.Root < len(lib.roots) {
+		rootDir = lib.roots[m.Root]
+	}
+	lib.mu.RUnlock()
+	targetDir := displayPath(rootDir, m.Target)
+	if st, err := os.Stat(targetDir); rootDir == "" || err != nil || !st.IsDir() {
+		writeJSON(w, 409, map[string]string{"error": "目标文件夹已经不在了（可能被移动或改名），请重新选择位置上传"})
+		return
+	}
+	name := freeName(targetDir, m.Name)
+	beginOwnWrite()
+	err = os.Rename(data, filepath.Join(targetDir, name))
+	endOwnWrite()
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, m.Name).Error()})
+		return
+	}
+	_ = os.RemoveAll(dir)
+	_ = os.Remove(filepath.Dir(dir)) // 临时文件夹空了就删
+	log.Printf("上传：%s 传入 %s（%s）", m.User, path.Join(m.Target, name), formatBytes(m.Size))
+	if m.Booth != "" && listableOrArchive(name) {
+		lib.bindUploaded(name, m.Size, m.Booth)
+	}
+	lib.scheduleUploadRescan()
+	writeJSON(w, 200, map[string]any{"ok": true, "name": name, "renamed": name != m.Name, "path": treePath(m.Root, path.Join(m.Target, name))})
+}
+
+// handleUploadCancel：POST /api/upload/cancel {id}
+func (lib *library) handleUploadCancel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	dir, _, err := lib.findUpload(body.ID, uploadUser(r))
+	if err == nil {
+		uploadMu.Lock()
+		_ = os.RemoveAll(dir)
+		_ = os.Remove(filepath.Dir(dir))
+		uploadMu.Unlock()
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// freeName：目标文件夹里已有同名文件时改成「名字 (2).zip」。
+func freeName(dir, name string) string {
+	if _, err := os.Lstat(filepath.Join(dir, name)); os.IsNotExist(err) {
+		return name
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for n := 2; ; n++ {
+		candidate := fmt.Sprintf("%s (%d)%s", stem, n, ext)
+		if _, err := os.Lstat(filepath.Join(dir, candidate)); os.IsNotExist(err) {
+			return candidate
+		}
+	}
+}
+
+func listableOrArchive(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".zip", ".rar", ".7z", ".unitypackage", ".vrca", ".vrcw", ".gz", ".tgz", ".tar", ".xz":
+		return true
+	}
+	return listable(name)
+}
+
+var uploadBinds = struct {
+	sync.Mutex
+	keys  map[string]string // 素材识别键（压缩包名 + 大小）→ 商品号：扫描后立即补资料
+	timer *time.Timer
+}{keys: map[string]string{}}
+
+// bindUploaded：把传上来的压缩包绑定到填的 BOOTH 商品（和「在 BOOTH 上找」的绑定相同，移动、改名后仍认得）。
+func (lib *library) bindUploaded(name string, size int64, booth string) {
+	key := strings.ToLower(name) + "\x00" + strconv.FormatInt(size, 10)
+	lib.mu.Lock()
+	if lib.settings.BoothBinds == nil {
+		lib.settings.BoothBinds = map[string]string{}
+	}
+	lib.settings.BoothBinds[key] = booth
+	lib.mu.Unlock()
+	if err := lib.saveSettings(); err != nil {
+		log.Printf("上传：保存 BOOTH 绑定失败：%v", err)
+	}
+	uploadBinds.Lock()
+	uploadBinds.keys[key] = booth
+	uploadBinds.Unlock()
+}
+
+// scheduleUploadRescan：一批文件传完后 3 秒内没有新的就扫描一次；扫描完给绑定了 BOOTH 链接的素材立即补资料。
+func (lib *library) scheduleUploadRescan() {
+	uploadBinds.Lock()
+	defer uploadBinds.Unlock()
+	if uploadBinds.timer != nil {
+		uploadBinds.timer.Stop()
+	}
+	uploadBinds.timer = time.AfterFunc(3*time.Second, func() {
+		lib.rescan()
+		for i := 0; i < 600 && lib.scanBusy(); i++ {
+			time.Sleep(time.Second)
+		}
+		uploadBinds.Lock()
+		keys := uploadBinds.keys
+		uploadBinds.keys = map[string]string{}
+		uploadBinds.Unlock()
+		if len(keys) == 0 {
+			return
+		}
+		lib.mu.RLock()
+		var items []*Item
+		seen := map[string]bool{}
+		if lib.index != nil {
+			for _, item := range lib.index.Items {
+				if keys[bindKey(item)] != "" && !seen[item.Booth] {
+					seen[item.Booth] = true
+					items = append(items, item)
+				}
+			}
+		}
+		lib.mu.RUnlock()
+		for _, item := range items {
+			if _, err := lib.refreshBooth(item); err != nil {
+				log.Printf("上传：补 BOOTH 资料失败 #%s：%v", item.Booth, err)
+			}
+		}
+	})
+}
+
+func formatBytes(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	default:
+		return fmt.Sprintf("%d KB", (n+1023)/1024)
+	}
+}

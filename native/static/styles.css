@@ -209,11 +209,33 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
 /* 账号：成员看不到只有管理员能用的东西（后端也会拒绝） */
 body:not(.is-admin) .admin-only { display: none !important; }
+/* 上传 */
+.upload-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; }
+.upload-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
+.upload-panel { width: min(640px, 100%); }
+.upload-field { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; font-size: 13px; color: var(--muted); }
+.upload-field select, .upload-field input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.upload-zone { padding: 22px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; color: var(--muted); }
+.upload-zone p { margin: 0 0 6px; font-size: 14px; color: var(--ink); }
+.upload-zone small { font-size: 12px; }
+.upload-zone.over, .upload-dragging #tree .upload-over { border-color: var(--accent); background: var(--accent-soft); }
+.upload-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
+.upload-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.upload-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-row .size, .upload-row .state { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.upload-row.error .state { color: var(--danger); white-space: normal; }
+.upload-row.done .state { color: #2e9e5b; }
+.upload-row .bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--sunken); overflow: hidden; }
+.upload-row .bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.upload-row.done .bar i { background: #2e9e5b; }
+.upload-empty { color: var(--faint); font-size: 13px; padding: 6px 2px; }
 /* 成员没有的权限：对应按钮藏起来 */
 body.no-organize :is([data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
 body.no-booth :is([data-booth-find], #boothRefresh, #batchBar, #batchBarBtn),
 body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
-body.no-download :is(#rawLink, .file a) { display: none !important; }
+body.no-download :is(#rawLink, .file a),
+body.no-upload :is(#uploadBtn) { display: none !important; }
 .account-row .perms { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 .account-row .perms label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .account-row .perms input { accent-color: var(--accent); }

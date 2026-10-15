@@ -1,0 +1,144 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestUploadAllowed(t *testing.T) {
+	for name, ok := range map[string]bool{
+		"Dress.zip": true, "Dress.7z.001": true, "Dress.part1.rar": true, "cover.PNG": true, "readme.txt": true,
+		"evil.exe": false, "../x.zip": false, "a/b.zip": false, ".hidden.zip": false, "@eaDir.zip": false, "": false, "x.sh": false,
+	} {
+		if err := uploadAllowed(name); (err == nil) != ok {
+			t.Errorf("uploadAllowed(%q) = %v", name, err)
+		}
+	}
+}
+
+func TestUploadFlow(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "衣装/Old.zip", "衣装/Dress.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	call := func(method, path string, body []byte) (int, map[string]any) {
+		r := httptest.NewRequest(method, path, bytes.NewReader(body))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	content := bytes.Repeat([]byte("vrc-"), 2500) // 10000 字节
+	start := func(name, booth string) (string, float64) {
+		body, _ := json.Marshal(map[string]any{"target": "0/衣装", "name": name, "size": len(content), "booth": booth})
+		code, out := call("POST", "/api/upload/start", body)
+		if code != 200 {
+			t.Fatalf("start %s：%d %v", name, code, out)
+		}
+		return out["id"].(string), out["received"].(float64)
+	}
+	id, got := start("Dress.zip", "https://booth.pm/ja/items/1234567")
+	if got != 0 {
+		t.Fatal("新上传应从 0 开始")
+	}
+	if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=0", content[:4000]); code != 200 {
+		t.Fatalf("第一块：%d", code)
+	}
+	// 页面以为还在 0（比如网络断了没收到回复）：应告诉它实际进度
+	if code, out := call("PUT", "/api/upload/chunk?id="+id+"&offset=0", content[:4000]); code != 409 || out["received"].(float64) != 4000 {
+		t.Fatalf("进度不一致时应返回实际进度：%d %v", code, out)
+	}
+	// 断点续传：同一个文件重新开始，接着 4000
+	if id2, got := start("Dress.zip", "1234567"); id2 != id || got != 4000 {
+		t.Fatalf("应接着上次的进度：%s %v", id2, got)
+	}
+	if code, _ := call("POST", "/api/upload/finish", []byte(`{"id":"`+id+`"}`)); code != 409 {
+		t.Fatalf("没传完不应能完成：%d", code)
+	}
+	if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=4000", content[4000:]); code != 200 {
+		t.Fatalf("第二块：%d", code)
+	}
+	if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=10000", []byte("extra")); code == 200 {
+		t.Fatal("超出文件大小的数据应拒绝")
+	}
+	code, out := call("POST", "/api/upload/finish", []byte(`{"id":"`+id+`"}`))
+	if code != 200 || out["name"] != "Dress (2).zip" || out["renamed"] != true {
+		t.Fatalf("同名文件应改名：%d %v", code, out)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "衣装", "Dress (2).zip"))
+	if err != nil || !bytes.Equal(data, content) {
+		t.Fatalf("传上去的内容不对：%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, uploadDirName)); !os.IsNotExist(err) {
+		t.Fatal("传完后临时文件夹应删掉")
+	}
+	if lib.settings.BoothBinds["dress (2).zip\x0010000"] != "1234567" {
+		t.Fatalf("填了 BOOTH 链接应绑定：%v", lib.settings.BoothBinds)
+	}
+	// 不接受的类型、跳出目标文件夹的名字、不存在的目标
+	for _, body := range []string{
+		`{"target":"0/衣装","name":"evil.exe","size":10}`,
+		`{"target":"0/衣装","name":"../x.zip","size":10}`,
+		`{"target":"0/../..","name":"x.zip","size":10}`,
+		`{"target":"0/不存在","name":"x.zip","size":10}`,
+		`{"target":"0/衣装","name":"x.zip","size":10,"booth":"not a link"}`,
+	} {
+		if code, _ := call("POST", "/api/upload/start", []byte(body)); code == 200 {
+			t.Errorf("应拒绝：%s", body)
+		}
+	}
+	// 取消
+	id3, _ := start("Cancel.zip", "")
+	call("POST", "/api/upload/cancel", []byte(`{"id":"`+id3+`"}`))
+	if _, err := os.Stat(filepath.Join(root, uploadDirName, id3)); !os.IsNotExist(err) {
+		t.Fatal("取消后应删掉")
+	}
+	// 超过 24 小时没动静的清掉
+	id4, _ := start("Stale.zip", "")
+	dir := filepath.Join(root, uploadDirName, id4)
+	m, _ := readUploadMeta(dir)
+	m.Updated = time.Now().Add(-25 * time.Hour).Unix()
+	_ = writeUploadMeta(dir, m)
+	lib.cleanStaleUploads()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("过期的上传应清掉")
+	}
+}
+
+// 上传需要「上传」权限：成员默认没有，管理员勾上后才有
+func TestUploadPermission(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "A/x.zip")
+	lib := newTestLibrary(t, root)
+	lib.accounts = loadAccounts(t.TempDir())
+	lib.accounts.bootstrap("boss", "boss-password", nil)
+	lib.accounts.adminAction("boss", "create", "kid", "kid-password", "member")
+	token, a, _ := lib.accounts.login("kid", "kid-password", "8.8.8.8")
+	if a.can(permUpload) {
+		t.Fatal("成员默认不应能上传")
+	}
+	h := lib.routes()
+	try := func() int {
+		r := httptest.NewRequest("POST", "/api/upload/start", strings.NewReader(`{"target":"0/A","name":"y.zip","size":5}`))
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+		r.Header.Set(csrfHeader, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := try(); c != 403 {
+		t.Fatalf("没有上传权限应拒绝：%d", c)
+	}
+	lib.accounts.setPerms("kid", map[string]bool{permUpload: true})
+	if c := try(); c != 200 {
+		t.Fatalf("勾上后应能上传：%d", c)
+	}
+}

@@ -69,12 +69,13 @@ const (
 	permBooth    = "booth"    // BOOTH 绑定：在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取
 	permDelete   = "delete"   // 删除：删除素材（进回收站）、合并时删文件
 	permDownload = "download" // 下载原文件：下载压缩包、查看原图
+	permUpload   = "upload"   // 上传素材
 )
 
-var permNames = []string{permOrganize, permBooth, permDelete, permDownload}
+var permNames = []string{permOrganize, permBooth, permDelete, permDownload, permUpload}
 
-// 新建成员和没设过的项的默认值：除了删除都开
-var defaultPerms = map[string]bool{permOrganize: true, permBooth: true, permDelete: false, permDownload: true}
+// 新建成员和没设过的项的默认值：除了删除和上传都开
+var defaultPerms = map[string]bool{permOrganize: true, permBooth: true, permDelete: false, permDownload: true, permUpload: false}
 
 // can：这个账号有没有某项权限。
 func (a *account) can(perm string) bool {
@@ -99,7 +100,7 @@ func (a *account) effectivePerms() map[string]bool {
 	return out
 }
 
-var permLabels = map[string]string{permOrganize: "整理", permBooth: "BOOTH 绑定", permDelete: "删除", permDownload: "下载原文件"}
+var permLabels = map[string]string{permOrganize: "整理", permBooth: "BOOTH 绑定", permDelete: "删除", permDownload: "下载原文件", permUpload: "上传"}
 
 type session struct {
 	User    string `json:"user"`
@@ -443,6 +444,8 @@ func requiredRole(method, path string) string {
 		return "perm:" + permOrganize
 	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search":
 		return "perm:" + permBooth
+	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
+		return "perm:" + permUpload
 	case "/api/rescan", "/api/check", "/api/favorite":
 		return roleMember
 	}

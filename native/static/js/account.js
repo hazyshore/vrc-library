@@ -9,6 +9,7 @@ const PERMS = [
   { key: 'booth', label: 'BOOTH 绑定', help: '在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取' },
   { key: 'delete', label: '删除', help: '删除素材（进回收站）、合并时删文件；还要「设置 → 回收站」里的总开关打开' },
   { key: 'download', label: '下载原文件', help: '下载压缩包、查看原图；关掉后只能看缩略图和资料' },
+  { key: 'upload', label: '上传', help: '上传素材到资源库（会往 NAS 里写新文件、占空间）' },
 ];
 
 // can：当前账号有没有某项权限

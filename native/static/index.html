@@ -98,6 +98,9 @@
       <span class="count" id="count"></span>
       <button class="filter-chip" id="avatarChip" type="button" hidden></button>
       <button class="filter-chip" id="tagChip" type="button" hidden></button>
+      <button class="upload-btn" id="uploadBtn" type="button" title="上传素材到当前分类（也可以直接把文件拖进页面）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 16v3h14v-3"/></svg>上传
+      </button>
       <button class="suggest-all" id="suggestAllBtn" type="button" hidden></button>
     </div>
     <div class="subdirs" id="subdirs"></div>
@@ -579,7 +582,7 @@
           </div>
           <div class="set-block admin-only">
             <h3>账号管理</h3>
-            <p class="set-help">管理员能做所有事。成员能浏览、搜索、收藏，另外可以逐项勾选：<b>整理</b>（移动、新建文件夹、撤销、合并补全、统一文件名）、<b>BOOTH 绑定</b>（在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取）、<b>删除</b>（进回收站；还要「回收站」页的总开关打开）、<b>下载原文件</b>（下载压缩包、查看原图）。成员不能改全局设置、不能管账号、不能恢复或清空回收站。改了权限，对方刷新页面后生效。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>
+            <p class="set-help">管理员能做所有事。成员能浏览、搜索、收藏，另外可以逐项勾选：<b>整理</b>（移动、新建文件夹、撤销、合并补全、统一文件名）、<b>BOOTH 绑定</b>（在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取）、<b>删除</b>（进回收站；还要「回收站」页的总开关打开）、<b>下载原文件</b>（下载压缩包、查看原图）、<b>上传</b>（默认关）。成员不能改全局设置、不能管账号、不能恢复或清空回收站。改了权限，对方刷新页面后生效。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>
             <ul class="account-list" id="accountList"></ul>
             <form class="account-form" id="accountCreate" autocomplete="off">
               <label>用户名<input id="newAccountName" maxlength="32" required></label>
@@ -629,6 +632,34 @@
     <footer class="move-foot">
       <button class="btn" type="button" data-close-suggest>取消</button>
       <button class="btn primary" id="suggestApply" type="button">移动</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="uploadDialog" hidden role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+  <div class="detail-backdrop" data-close-upload></div>
+  <article class="move-panel upload-panel">
+    <header class="settings-head">
+      <h2 id="uploadTitle">上传素材</h2>
+      <button class="icon-btn" type="button" data-close-upload aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <label class="upload-field">传到<select id="uploadTarget"></select></label>
+      <div class="upload-zone" id="uploadZone">
+        <p>把文件拖到这里，或 <button class="text-btn" id="uploadPick" type="button">选择文件</button></p>
+        <small>压缩包、unitypackage、VRChat 模型 / 世界、预览图、下载说明都可以；同名的压缩包和图片会自动配成一个素材。大文件分块传，断了会接着传。</small>
+        <input id="uploadInput" type="file" multiple hidden>
+      </div>
+      <label class="upload-field">BOOTH 链接（选填）<input id="uploadBooth" type="text" placeholder="https://booth.pm/ja/items/…" autocomplete="off" spellcheck="false"></label>
+      <p class="set-help">填了的话，这次传的压缩包会绑定到这个商品，传完马上补上资料、预览图和介绍；不填的话，文件名里有商品号也会自动识别。目标文件夹里已有同名文件时自动改名，不会覆盖。</p>
+      <ul class="upload-list" id="uploadList"></ul>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" id="uploadCancel" type="button">取消上传</button>
+      <button class="btn" type="button" data-close-upload>关闭</button>
+      <button class="btn primary" id="uploadStart" type="button" disabled>开始上传</button>
     </footer>
   </article>
 </div>
@@ -772,6 +803,7 @@
 <script src="js/plan.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>
+<script src="js/upload.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

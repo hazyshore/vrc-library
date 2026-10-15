@@ -3,7 +3,7 @@
 //   node tests/ui/run.mjs [预览程序路径]
 // 只写临时目录，不碰真实资源库。失败时退出码为 1。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -285,6 +285,25 @@ try {
     expect(v === false, '偏好应从服务器读回：' + v);
     await page.eval(`setPref('cleanTitle', true); await __t.wait(1500); return true`);
   });
+  await test('上传：选两个文件（分多块）传到「未整理」，同名的压缩包和图片配成一个素材', async () => {
+    await load(page, '', true);
+    const r = await page.eval(`
+      const zipBytes = new Uint8Array(30000).map((_, i) => i % 251);
+      const png = await (await fetch('icon.svg')).blob(); // 不需要真图片，扫描按扩展名配对
+      upload.chunk = 7000; // 测试里切小块，走多块和最后一块不满的情况
+      openUpload([new File([zipBytes], 'Uploaded Test.zip'), new File([png], 'Uploaded Test.png')]);
+      $('uploadTarget').value = '0/未整理'; $('uploadTarget').dispatchEvent(new Event('change'));
+      await startUpload();
+      const states = upload.files.map((f) => f.status + ':' + (f.error || ''));
+      closeUpload(); upload.chunk = 8 << 20;
+      await __t.idle(); await __t.wait(4000); await __t.idle();
+      const items = await fetch('api/items?limit=500&q=' + encodeURIComponent('Uploaded Test')).then((r) => r.json());
+      return { states, items: items.items.map((i) => i.title + '|' + i.kind + '|' + i.path) };`, 60000);
+    expect(r.states.every((s) => s.startsWith('done')), '应全部传完：' + r.states.join(' / '));
+    const zip = join(libRoot, '未整理', 'Uploaded Test.zip');
+    expect(existsSync(zip) && statSync(zip).size === 30000, '文件应完整传到「未整理」');
+    expect(r.items.length === 1 && r.items[0].includes('|pair|'), '压缩包和图片应配成一个素材：' + r.items.join(' / '));
+  });
   await test('成员：看不到删除和管理员设置，调删除接口也被拒绝；收藏和管理员分开', async () => {
     await logout();
     await login(MEMBER);
@@ -295,7 +314,8 @@ try {
       const out = { role: me.role, booth: tab('booth'), trash: tab('trash'), account: tab('account'), deleteOn: deleteOn(),
         del: (await fetch('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"ids":[]}' })).status,
         settings: (await fetch('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status,
-        favs: (await fetch('api/items?kind=fav').then((r) => r.json())).total };
+        favs: (await fetch('api/items?kind=fav').then((r) => r.json())).total,
+        uploadBtn: !!$('uploadBtn').offsetParent, upload: (await fetch('api/upload/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"target":"0","name":"x.zip","size":1}' })).status };
       closeSettings();
       return out;`);
     expect(r.role === 'member', '应是成员：' + r.role);
@@ -303,6 +323,7 @@ try {
     expect(!r.deleteOn, '成员不应有删除');
     expect(r.del === 403 && r.settings === 403, '成员调删除 / 改设置应被拒绝：' + JSON.stringify(r));
     expect(r.favs === 0, '收藏应每人一份，成员不应看到管理员的收藏');
+    expect(!r.uploadBtn && r.upload === 403, '成员默认没有上传权限：' + JSON.stringify({ btn: r.uploadBtn, api: r.upload }));
     await logout();
     await login(ADMIN);
   });

@@ -6,6 +6,7 @@
 // 删除 = 移进资源库里的隐藏文件夹 .vrc-回收站，可以恢复；默认关闭，在 设置 → 回收站 里打开。
 
 function deleteOn() {
+  if (!isAdminUser()) return false; // 只有管理员能删除（后端也会拒绝）
   return Boolean((lastState && lastState.allowDelete) || (settingsData && settingsData.allowDelete));
 }
 

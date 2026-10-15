@@ -185,7 +185,7 @@ async function toggleMine(name) {
   const mine = new Set((state.avatars || []).filter((a) => a.mine).map((a) => a.name));
   if (mine.has(name)) mine.delete(name); else mine.add(name);
   try {
-    await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ myAvatars: [...mine] }) });
+    await api('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ myAvatars: [...mine] }) }); // 我的模型每人一份
     await loadAvatars();
     if (state.avatar === '@mine' && mine.size === 0) setAvatar('');
     else if (state.avatar === '@mine') reload();

@@ -1,0 +1,9 @@
+#!/bin/bash
+# 应用设置保存后：把填的管理员账号交给素材库（见 admin_handoff.sh），应用在运行时重启一次让它生效。
+DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$DIR/admin_handoff.sh"
+if "$DIR/main" status; then
+    "$DIR/main" stop
+    "$DIR/main" start
+fi
+exit 0

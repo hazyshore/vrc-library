@@ -7,6 +7,7 @@
 const CTX_ICONS = {
   open: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/></svg>',
   move: MOVE_ICON,
+  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z"/></svg>',
   select: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
   booth: ICON.open,
   image: ICON.image,
@@ -30,6 +31,7 @@ function cardMenu(item, index) {
   rows.push(selection.on && selection.ids.has(item.id)
     ? { label: '取消选择', icon: 'select', run: () => toggleCard(index, false) }
     : { label: '选择这个素材', icon: 'select', run: () => { if (!selection.on) setSelecting(true); toggleCard(index, false); } });
+  rows.push({ label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) });
   rows.push('-');
   if (item.booth) rows.push({ label: '在 BOOTH 打开', icon: 'booth', href: boothURL(item.booth) });
   if (item.cover) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });

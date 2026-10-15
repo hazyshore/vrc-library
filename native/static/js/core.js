@@ -13,9 +13,39 @@ const state = {
   avatar: '', avatars: [], direct: false,
 };
 
+// 本地存储按账号分开（同一台设备上换账号登录互不影响）；账号名来自登录时设的 vrc_user Cookie。
+// 新账号第一次读不到时沿用这台设备以前不分账号时存的值。
+const STORE_PREFIX = (() => {
+  const m = document.cookie.match(/(?:^|;\s*)vrc_user=([^;]*)/);
+  return 'vrclib.' + (m && m[1] ? decodeURIComponent(m[1]) + '.' : '');
+})();
 const store = {
-  get(key, fallback) { try { const v = localStorage.getItem('vrclib.' + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem('vrclib.' + key, JSON.stringify(value)); } catch { /* 隐私模式下忽略 */ } },
+  get(key, fallback) {
+    try {
+      let v = localStorage.getItem(STORE_PREFIX + key);
+      if (v === null && STORE_PREFIX !== 'vrclib.') v = localStorage.getItem('vrclib.' + key);
+      return v === null ? fallback : JSON.parse(v);
+    } catch { return fallback; }
+  },
+  set(key, value, local) {
+    try { localStorage.setItem(STORE_PREFIX + key, JSON.stringify(value)); } catch { /* 隐私模式下忽略 */ }
+    if (!local && store.onSet) store.onSet(key, value); // 跟着账号走的显示偏好同步到服务器（account.js）
+  },
+};
+
+// 改动类请求一律带上 X-VRC-Request 头（服务器据此拒绝别的网站伪造的请求）；登录失效时回到登录页。
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init = {}) => {
+  const method = String(init.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    const headers = new Headers(init.headers || {});
+    headers.set('X-VRC-Request', '1');
+    init = { ...init, headers };
+  }
+  return nativeFetch(input, init).then((response) => {
+    if (response.status === 401 && !String(input).includes('api/login')) location.href = 'login';
+    return response;
+  });
 };
 
 const ICON = {

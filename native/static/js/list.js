@@ -133,7 +133,7 @@ function cardHTML(item, index) {
     ? `<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
     : '';
   return `<div class="card" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
-    <div class="cover">${cover}${badge}${booth}</div>
+    <div class="cover">${cover}${favButton(item, index)}${badge}${booth}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
     <div class="card-meta">${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${mineBadge(item)}${fitBadge(item)}${typeTags(item)}<span class="size">${formatSize(item.size)}</span></div>
     ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}

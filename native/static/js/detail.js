@@ -172,6 +172,7 @@ function renderDetail(item, data) {
 
   const actions = [];
   if (item.booth) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
+  actions.push(favDetailButton(item));
   if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
   if (!item.booth) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
   if (item.booth) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);

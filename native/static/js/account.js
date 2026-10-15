@@ -1,0 +1,150 @@
+'use strict';
+// 账号：当前登录的账号、跟着账号走的显示偏好、收藏、设置里的「账号」页（改密码；管理员管理账号）。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+const me = { name: '', role: '' };
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z"/></svg>';
+
+// 跟着账号走、换设备登录也一样的显示偏好（其余如当前分类、展开的分类只记在这台设备上）
+const SYNC_KEYS = ['theme', 'slide', 'showDir', 'showFit', 'showTags', 'moveCategories', 'cleanTitle', 'showSuggest', 'density', 'fit', 'sort', 'subdirSort'];
+
+function isAdminUser() {
+  return me.role === 'admin';
+}
+
+// 启动时先取当前账号：把服务器上存的偏好写进本地，再往下初始化
+async function loadMe() {
+  const data = await api('api/me');
+  me.name = data.name;
+  me.role = data.role;
+  document.body.classList.toggle('is-admin', isAdminUser());
+  for (const [key, value] of Object.entries(data.prefs || {})) {
+    if (!SYNC_KEYS.includes(key)) continue;
+    store.set(key, value, true);
+    if (key in prefs) prefs[key] = value;
+  }
+  const pending = {};
+  let timer = 0;
+  store.onSet = (key, value) => {
+    if (!SYNC_KEYS.includes(key)) return;
+    pending[key] = value;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const body = JSON.stringify({ prefs: { ...pending } });
+      for (const k of Object.keys(pending)) delete pending[k];
+      fetch('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
+    }, 800);
+  };
+  $('accountName').textContent = me.name;
+}
+
+async function logout() {
+  try { await fetch('api/logout', { method: 'POST' }); } catch { /* 照样回到登录页 */ }
+  location.href = 'login';
+}
+
+/* ---------- 收藏 ---------- */
+
+function favButton(item, index) {
+  return `<button class="fav-btn" type="button" data-fav="${index}" aria-pressed="${item.fav ? 'true' : 'false'}" title="${item.fav ? '取消收藏' : '收藏'}" aria-label="${item.fav ? '取消收藏' : '收藏'}">${STAR}</button>`;
+}
+
+async function setFavorite(item, on) {
+  try {
+    await api('api/favorite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, on }) });
+    item.fav = on;
+    refreshCard(item);
+    const btn = document.querySelector('#detailActions [data-fav-detail]');
+    if (btn && state.detail === item) btn.outerHTML = favDetailButton(item);
+    toast(on ? '已收藏，在「★ 收藏」里能看到' : '已取消收藏');
+    if (!on && state.kind === 'fav') softReload();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function favDetailButton(item) {
+  return `<button class="btn fav-detail${item.fav ? ' on' : ''}" type="button" data-fav-detail aria-pressed="${item.fav ? 'true' : 'false'}">${STAR}${item.fav ? '已收藏' : '收藏'}</button>`;
+}
+
+/* ---------- 设置里的「账号」页 ---------- */
+
+async function renderAccountPage() {
+  $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${isAdminUser() ? '管理员' : '成员'}`;
+  if (!isAdminUser()) return;
+  const list = $('accountList');
+  try {
+    const data = await api('api/accounts');
+    list.innerHTML = data.accounts.map((a) => `<li class="account-row${a.disabled ? ' off' : ''}">
+      <span class="who"><b>${esc(a.name)}</b>${a.self ? '<small>（你）</small>' : ''}
+        <small>${a.role === 'admin' ? '管理员' : '成员'}${a.disabled ? ' · 已停用' : ''}${a.lastSeen ? ' · 最近 ' + esc(new Date(a.lastSeen * 1000).toLocaleDateString()) : ''}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
+      <span class="acts">
+        <button class="text-btn" type="button" data-account="reset" data-name="${esc(a.name)}">重置密码</button>
+        ${a.self ? '' : `<button class="text-btn" type="button" data-account="role" data-role="${a.role === 'admin' ? 'member' : 'admin'}" data-name="${esc(a.name)}">${a.role === 'admin' ? '改为成员' : '设为管理员'}</button>
+        <button class="text-btn" type="button" data-account="${a.disabled ? 'enable' : 'disable'}" data-name="${esc(a.name)}">${a.disabled ? '启用' : '停用'}</button>
+        <button class="text-btn danger" type="button" data-account="delete" data-name="${esc(a.name)}">删除</button>`}
+      </span>
+    </li>`).join('');
+  } catch (error) {
+    list.innerHTML = `<li class="account-row">${esc(error.message)}</li>`;
+  }
+}
+
+async function accountAction(action, name, extra = {}) {
+  try {
+    await api('api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, name, ...extra }) });
+    renderAccountPage();
+    return true;
+  } catch (error) {
+    toast(error.message);
+    return false;
+  }
+}
+
+function bindAccount() {
+  $('accountBtn').addEventListener('click', async () => { await openSettings(); showSettingsTab('account'); });
+  $('logoutBtn').addEventListener('click', logout);
+  // 卡片上的星标：先于打开详情处理
+  $('grid').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-fav]');
+    if (!btn) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const item = state.items[Number(btn.dataset.fav)];
+    if (item) setFavorite(item, !item.fav);
+  }, true);
+  $('detailActions').addEventListener('click', (event) => {
+    if (event.target.closest('[data-fav-detail]') && state.detail) setFavorite(state.detail, !state.detail.fav);
+  });
+  $('passwordForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const [oldPassword, newPassword, again] = ['pwOld', 'pwNew', 'pwAgain'].map((id) => $(id).value);
+    if (newPassword !== again) { toast('两次输入的新密码不一样'); return; }
+    try {
+      await api('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oldPassword, newPassword }) });
+      $('passwordForm').reset();
+      toast('密码已修改，其他设备上的登录已退出');
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+  $('accountCreate').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = $('newAccountName').value.trim();
+    const ok = await accountAction('create', name, { password: $('newAccountPassword').value, role: $('newAccountRole').value });
+    if (ok) { $('accountCreate').reset(); toast(`已新建账号 ${name}`); }
+  });
+  $('accountList').addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-account]');
+    if (!btn) return;
+    const { account: action, name, role } = btn.dataset;
+    if (action === 'reset') {
+      const password = prompt(`给 ${name} 设一个新密码（至少 6 位）。改后这个账号在所有设备上都要重新登录。`);
+      if (password && await accountAction('reset', name, { password })) toast(`已重置 ${name} 的密码`);
+    } else if (action === 'delete') {
+      if (confirm(`删除账号 ${name}？它的收藏、我的模型和偏好也会一起删掉，不影响素材文件。`)) accountAction('delete', name);
+    } else {
+      accountAction(action, name, { role });
+    }
+  });
+}

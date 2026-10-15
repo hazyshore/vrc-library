@@ -208,7 +208,7 @@ async function load() {
 let inFrame = false;
 try { inFrame = window.top !== window.self; } catch { inFrame = true; }
 const ancestor = location.ancestorOrigins && location.ancestorOrigins.length ? Array.from(location.ancestorOrigins).join(' / ') : '';
-fetch('api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ href: location.href, referrer: document.referrer, inFrame, ancestor }) })
+fetch('api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' }, body: JSON.stringify({ href: location.href, referrer: document.referrer, inFrame, ancestor }) })
   .finally(load);
 </script>
 </body>

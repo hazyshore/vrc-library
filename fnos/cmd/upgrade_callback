@@ -1,0 +1,5 @@
+#!/bin/bash
+# 安装 / 升级向导结束后：把填的管理员账号交给素材库（见 admin_handoff.sh）。
+DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$DIR/admin_handoff.sh"
+exit 0

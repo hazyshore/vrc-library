@@ -189,6 +189,8 @@ function bind() {
 }
 
 async function init() {
+  // 先取当前账号：服务器上存的显示偏好写进本地后，下面读到的就是这个账号的设置
+  try { await loadMe(); } catch { return; } // 没登录时已跳到登录页
   state.expanded = new Set(store.get('expanded', []));
   state.kind = store.get('kind', '');
   state.sort = store.get('sort', 'new');
@@ -206,6 +208,7 @@ async function init() {
   bindSettingsPages();
   bindDragMove();
   bindTouchDrag();
+  bindAccount();
   bindSuggest();
   bindTrash();
   bindMerge();
@@ -213,7 +216,7 @@ async function init() {
   bindRelated();
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });
-  setTimeout(checkRestoreOffer, 1500);
+  if (isAdminUser()) setTimeout(checkRestoreOffer, 1500);
   $('prevItem').addEventListener('click', () => stepItem(-1));
   $('nextItem').addEventListener('click', () => stepItem(1));
   // 列表从工具栏下面开始，留出工具栏的高度（工具栏会随窗口宽度换行）

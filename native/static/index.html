@@ -38,6 +38,7 @@
         <button type="button" data-kind="" aria-pressed="true">全部</button>
         <button type="button" data-kind="archive" aria-pressed="false">有压缩包</button>
         <button type="button" data-kind="image" aria-pressed="false">仅图片</button>
+        <button type="button" data-kind="fav" aria-pressed="false">★ 收藏</button>
       </div>
       <select id="checkSelect" aria-label="检查">
         <option value="">检查…</option>
@@ -69,6 +70,10 @@
       <button class="text-icon-btn" id="selectBtn" type="button" aria-pressed="false" title="选择素材后可以移动到其他文件夹">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
         <span>选择</span>
+      </button>
+      <button class="text-icon-btn" id="accountBtn" type="button" title="账号：改密码、退出登录">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
+        <span id="accountName"></span>
       </button>
       <button class="text-icon-btn" id="settingsBtn" type="button" title="适配识别与 BOOTH 补充设置">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -266,13 +271,14 @@
     <div class="settings-layout">
       <nav class="settings-nav" role="tablist" aria-label="设置分页">
         <button type="button" role="tab" data-tab="general" aria-selected="true">常规</button>
-        <button type="button" role="tab" data-tab="booth" aria-selected="false">BOOTH</button>
-        <button type="button" role="tab" data-tab="fit" aria-selected="false">适配识别</button>
-        <button type="button" role="tab" data-tab="merge" aria-selected="false">整体识别</button>
+        <button type="button" role="tab" data-tab="account" aria-selected="false">账号</button>
+        <button class="admin-only" type="button" role="tab" data-tab="booth" aria-selected="false">BOOTH</button>
+        <button class="admin-only" type="button" role="tab" data-tab="fit" aria-selected="false">适配识别</button>
+        <button class="admin-only" type="button" role="tab" data-tab="merge" aria-selected="false">整体识别</button>
         <button type="button" role="tab" data-tab="moves" aria-selected="false">移动记录</button>
-        <button type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
-        <button type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
-        <button type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
+        <button class="admin-only" type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
+        <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
+        <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
       </nav>
       <div class="settings-body">
@@ -307,7 +313,7 @@
               </div>
               <label class="switch" for="showSuggestToggle"><input id="showSuggestToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示整理建议</span></label>
             </div>
-            <div class="set-line">
+            <div class="set-line admin-only">
               <div>
                 <span>推荐力度</span>
                 <p class="set-help">保守：用已分好的素材回测，猜对率能到 80% 才给建议，建议少但准。平衡：65%，大约每 3 个建议错 1 个。积极：50%，建议最多，也最常错。建议只是提示，点了才移动，移错了可以撤销。</p>
@@ -342,7 +348,7 @@
               <label class="switch" for="moveCatToggle"><input id="moveCatToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">移动时只列出分类文件夹</span></label>
             </div>
           </div>
-          <div class="set-block">
+          <div class="set-block admin-only">
             <h3>资源库</h3>
             <p class="set-status" id="scanInfo"></p>
             <div class="set-line">
@@ -557,12 +563,39 @@
           </div>
         </section>
 
+        <section class="set-page" data-page="account" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>我的账号</h3>
+            <p class="set-help" id="accountSelf"></p>
+            <form class="account-form" id="passwordForm" autocomplete="on">
+              <input type="text" name="username" autocomplete="username" hidden>
+              <label>原密码<input id="pwOld" type="password" autocomplete="current-password" required></label>
+              <label>新密码<input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
+              <label>再输一次<input id="pwAgain" type="password" autocomplete="new-password" minlength="6" required></label>
+              <button class="btn" type="submit">修改密码</button>
+            </form>
+            <p class="set-help">修改后，其他设备上的登录会退出。收藏、我的模型和显示偏好（主题、卡片大小、精简标题等）都跟着账号走，换设备登录也一样。</p>
+            <div class="set-actions start"><button class="btn" id="logoutBtn" type="button">退出登录</button></div>
+          </div>
+          <div class="set-block admin-only">
+            <h3>账号管理</h3>
+            <p class="set-help">管理员能做所有事；成员能浏览和整理（移动、合并、改名、绑定 Booth 号），不能删除、不能改全局设置、不能管账号。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>
+            <ul class="account-list" id="accountList"></ul>
+            <form class="account-form" id="accountCreate" autocomplete="off">
+              <label>用户名<input id="newAccountName" maxlength="32" required></label>
+              <label>密码<input id="newAccountPassword" type="password" autocomplete="new-password" minlength="6" required></label>
+              <label>角色<select id="newAccountRole"><option value="member">成员</option><option value="admin">管理员</option></select></label>
+              <button class="btn" type="submit">新建账号</button>
+            </form>
+          </div>
+        </section>
+
         <section class="set-page" data-page="about" role="tabpanel" hidden>
           <div class="set-block">
             <h3>VRC 素材库</h3>
             <dl class="about-list" id="aboutInfo"></dl>
             <p class="set-help">写入只有：BOOTH 资料写回下载说明、补预览图和商品图、你发起的移动与新建文件夹、删除（移进回收站）。只有在回收站里确认「彻底删除」时才真正删除文件。</p>
-            <p class="set-help"><a href="diag">诊断信息</a>：看飞牛转发给素材库的请求里带了什么（值打码），用来判断能不能直接用 NAS 账号认人。</p>
+            <p class="set-help admin-only"><a href="diag">诊断信息</a>：看飞牛转发给素材库的请求里带了什么（值打码），用来判断能不能直接用 NAS 账号认人。</p>
           </div>
         </section>
       </div>
@@ -738,6 +771,7 @@
 <script src="js/prefs.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/account.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

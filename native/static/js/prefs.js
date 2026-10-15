@@ -34,6 +34,7 @@ function setPref(key, value) {
 function showSettingsTab(tab) {
   document.querySelectorAll('.settings-nav [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('.set-page').forEach((p) => { p.hidden = p.dataset.page !== tab; });
+  if (tab === 'account') renderAccountPage();
   document.querySelector('.settings-body').scrollTop = 0;
   store.set('settingsTab', tab);
   if (tab === 'merge') loadMergePreview();

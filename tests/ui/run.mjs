@@ -21,7 +21,10 @@ const appPort = 18950 + Math.floor(Math.random() * 40);
 const cdpPort = 9300 + Math.floor(Math.random() * 40);
 const base = `http://127.0.0.1:${appPort}/`;
 
-const server = spawn(exe, ['-listen', `127.0.0.1:${appPort}`, '-data', join(work, 'data'), '-roots', libRoot], { stdio: ['ignore', 'ignore', 'pipe'] });
+// 测试用管理员（本机预览程序的 --admin；飞牛上在应用设置里填）
+const ADMIN = { name: 'tester', password: 'tester-pass' };
+const MEMBER = { name: '家人', password: 'member-pass' };
+const server = spawn(exe, ['-listen', `127.0.0.1:${appPort}`, '-data', join(work, 'data'), '-roots', libRoot, '-admin', `${ADMIN.name}:${ADMIN.password}`], { stdio: ['ignore', 'ignore', 'pipe'] });
 let serverLog = '';
 server.stderr.on('data', (d) => { serverLog += d; });
 
@@ -87,6 +90,45 @@ try {
   }
   browser = await launchBrowser(cdpPort);
   const page = await openPage(cdpPort);
+
+  // 登录：在登录页里调用登录接口，浏览器记住会话 Cookie
+  const login = async (who) => {
+    await page.goto(base + 'login');
+    const r = await page.eval(`const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
+      body: JSON.stringify(${JSON.stringify({ name: who.name, password: who.password })}) }); return r.status;`);
+    if (r !== 200) throw new Error(`${who.name} 登录失败：${r}`);
+  };
+  const logout = async () => { await page.goto(base + 'login'); await page.eval(`await fetch('api/logout', { method: 'POST', headers: { 'X-VRC-Request': '1' } }); return true`); };
+
+  console.log('账号与登录');
+  await page.device({ width: 1280, height: 800 });
+  await test('没登录：打开素材库跳到登录页，接口和缩略图都拿不到', async () => {
+    await page.goto(base);
+    const r = await page.eval(`return { url: location.pathname, form: !!document.getElementById('form'),
+      items: (await fetch('api/items')).status, thumb: (await fetch('thumb?id=x&n=x')).status,
+      noHeader: (await fetch('api/login', { method: 'POST', body: '{}' })).status }`);
+    expect(r.url === '/login' && r.form, '应跳到登录页：' + JSON.stringify(r));
+    expect(r.items === 401 && r.thumb === 401, '没登录不应拿到数据：' + JSON.stringify(r));
+    expect(r.noHeader === 403, '没有防伪请求头的改动请求应被拒绝：' + r.noHeader);
+  });
+  await test('密码错误不能登录，正确能登录', async () => {
+    await page.goto(base + 'login');
+    const bad = await page.eval(`
+      document.getElementById('name').value = ${JSON.stringify(ADMIN.name)};
+      document.getElementById('password').value = 'wrong-pass';
+      document.getElementById('form').requestSubmit();
+      await __t_wait(800); return document.getElementById('msg').textContent;`.replace('__t_wait', '((ms) => new Promise((r) => setTimeout(r, ms)))'));
+    expect(bad.includes('不对'), '错误密码应提示：' + bad);
+    await login(ADMIN);
+    await page.goto(base);
+    const ok = await page.eval(`for (let i = 0; i < 50 && typeof me === 'undefined'; i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 50 && !me.name; i++) await new Promise((r) => setTimeout(r, 100)); return { path: location.pathname, name: me.name, role: me.role }`);
+    expect(ok.path === '/' && ok.name === ADMIN.name && ok.role === 'admin', '登录后应进入素材库：' + JSON.stringify(ok));
+  });
+  // 新建一个成员账号，后面用
+  await page.eval(`const r = await fetch('api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
+    body: JSON.stringify({ action: 'create', name: ${JSON.stringify(MEMBER.name)}, password: ${JSON.stringify(MEMBER.password)}, role: 'member' }) });
+    if (!r.ok) throw new Error('新建成员失败 ' + r.status); return true`);
 
   console.log('电脑（1280×800，鼠标）');
   await page.device({ width: 1280, height: 800 });
@@ -218,6 +260,51 @@ try {
       const d = await fetch('api/diag').then((r) => r.json());
       return { text: document.body.textContent.includes('这次请求'), ua: d.current.headers.some((h) => h.name === 'User-Agent'), recent: d.recent.length };`);
     expect(r.text && r.ua && r.recent > 0, '诊断页内容不对：' + JSON.stringify(r));
+  });
+
+  console.log('成员账号、收藏、偏好跟着账号走');
+  await test('收藏：卡片星标、★ 收藏筛选，每人一份', async () => {
+    await load(page, '', true);
+    const r = await page.eval(`
+      const card = __t.card('Ring') || document.querySelector('.card[data-index]');
+      const title = state.items[Number(card.dataset.index)].title;
+      card.querySelector('.fav-btn').click();
+      await __t.until(() => state.items.find((i) => i.title === title)?.fav, 5000, '收藏');
+      document.querySelector('#kindGroup [data-kind="fav"]').click();
+      await __t.until(() => !state.loading && state.kind === 'fav', 5000, '收藏筛选');
+      await __t.wait(300);
+      const titles = state.items.map((i) => i.title);
+      document.querySelector('#kindGroup [data-kind=""]').click();
+      return { title, titles };`);
+    expect(r.titles.length === 1 && r.titles[0] === r.title, '「★ 收藏」应只列出收藏的那个：' + JSON.stringify(r));
+  });
+  await test('显示偏好跟着账号走（换设备 / 清掉本地记录后照样是自己的设置）', async () => {
+    await page.eval(`setPref('cleanTitle', false); await __t.wait(1500); return true`);
+    await load(page, '', true); // 清掉本地记录
+    const v = await page.eval(`return prefs.cleanTitle`);
+    expect(v === false, '偏好应从服务器读回：' + v);
+    await page.eval(`setPref('cleanTitle', true); await __t.wait(1500); return true`);
+  });
+  await test('成员：看不到删除和管理员设置，调删除接口也被拒绝；收藏和管理员分开', async () => {
+    await logout();
+    await login(MEMBER);
+    await load(page, '', true);
+    const r = await page.eval(`
+      $('settingsBtn').click(); await __t.until(() => !$('settings').hidden, 3000, '设置');
+      const tab = (t) => { const b = document.querySelector('.settings-nav [data-tab="' + t + '"]'); return b && b.offsetParent !== null; };
+      const out = { role: me.role, booth: tab('booth'), trash: tab('trash'), account: tab('account'), deleteOn: deleteOn(),
+        del: (await fetch('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"ids":[]}' })).status,
+        settings: (await fetch('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status,
+        favs: (await fetch('api/items?kind=fav').then((r) => r.json())).total };
+      closeSettings();
+      return out;`);
+    expect(r.role === 'member', '应是成员：' + r.role);
+    expect(!r.booth && !r.trash && r.account, '成员不应看到管理员设置页：' + JSON.stringify(r));
+    expect(!r.deleteOn, '成员不应有删除');
+    expect(r.del === 403 && r.settings === 403, '成员调删除 / 改设置应被拒绝：' + JSON.stringify(r));
+    expect(r.favs === 0, '收藏应每人一份，成员不应看到管理员的收藏');
+    await logout();
+    await login(ADMIN);
   });
 
   console.log('能触摸的电脑（1280×800，触屏笔记本：主要用鼠标，也报告支持触摸）');

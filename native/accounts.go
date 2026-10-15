@@ -1,0 +1,802 @@
+package main
+
+import (
+	"context"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// 素材库自己的账号：
+//   - 账号存在应用数据目录的 accounts.json；密码只存加盐的 PBKDF2-SHA256 慢哈希；
+//   - 登录后发一个随机会话号（HttpOnly Cookie，30 天，快到期时自动续），服务端只存它的 SHA-256；
+//   - 同一账号连续输错 5 次锁 5 分钟，同一 IP 连续输错 20 次锁 10 分钟；
+//   - 第一个管理员来自飞牛「应用设置」里填的用户名和密码（环境变量 wizard_admin_user / wizard_admin_password）。
+//     只在填的值变化时才创建或重置，之后在素材库里改的密码不会被重启改回去；
+//   - 没登录什么都看不到；改动类请求必须带 X-VRC-Request 请求头（别的网站发不出来，防跨站伪造）；
+//   - 管理员能做所有事；成员能浏览和整理（移动、合并、改名、绑定 Booth 号），不能删除、不能改全局设置、不能管账号。
+
+const (
+	roleAdmin      = "admin"
+	roleMember     = "member"
+	sessionCookie  = "vrc_session"
+	userCookie     = "vrc_user" // 只给页面用来区分各账号的本地存储，不用于认证
+	sessionTTL     = 30 * 24 * time.Hour
+	csrfHeader     = "X-VRC-Request"
+	maxNameFails   = 5
+	nameLockTime   = 5 * time.Minute
+	maxIPFails     = 20
+	ipLockTime     = 10 * time.Minute
+	minPasswordLen = 6
+)
+
+var pbkdfIter = 310000 // 测试里调小
+
+type account struct {
+	Name      string         `json:"name"`
+	Role      string         `json:"role"`
+	Salt      string         `json:"salt"`
+	Hash      string         `json:"hash"`
+	Iter      int            `json:"iter"`
+	Created   int64          `json:"created"`
+	Disabled  bool           `json:"disabled,omitempty"`
+	LastSeen  int64          `json:"lastSeen,omitempty"`
+	MyAvatars []string       `json:"myAvatars,omitempty"`
+	Favorites []string       `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
+	Prefs     map[string]any `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
+}
+
+type session struct {
+	User    string `json:"user"`
+	Expires int64  `json:"expires"`
+	Created int64  `json:"created"`
+}
+
+type failure struct {
+	count int
+	until time.Time
+}
+
+type accountStore struct {
+	mu       sync.Mutex
+	dir      string
+	Accounts []*account          `json:"accounts"`
+	AdminSig string              `json:"adminSig,omitempty"` // 最近一次按应用设置创建 / 重置管理员时，用户名和密码的 SHA-256
+	sessions map[string]*session // 会话号的 SHA-256 → 会话
+	fails    map[string]*failure
+}
+
+func loadAccounts(dir string) *accountStore {
+	s := &accountStore{dir: dir, sessions: map[string]*session{}, fails: map[string]*failure{}}
+	if data, err := os.ReadFile(s.path()); err == nil {
+		if err := json.Unmarshal(data, s); err != nil {
+			log.Printf("账号文件读取失败：%v", err)
+		}
+	}
+	if data, err := os.ReadFile(s.sessionPath()); err == nil {
+		_ = json.Unmarshal(data, &s.sessions)
+		if s.sessions == nil {
+			s.sessions = map[string]*session{}
+		}
+	}
+	return s
+}
+
+func (s *accountStore) path() string { return s.dir + string(os.PathSeparator) + "accounts.json" }
+func (s *accountStore) sessionPath() string {
+	return s.dir + string(os.PathSeparator) + "sessions.json"
+}
+
+// saveLocked：调用方持有锁。
+func (s *accountStore) saveLocked() error {
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeBytesAtomic(s.path(), data)
+}
+
+func (s *accountStore) saveSessionsLocked() {
+	now := time.Now().Unix()
+	for k, v := range s.sessions {
+		if v.Expires < now {
+			delete(s.sessions, k)
+		}
+	}
+	data, err := json.Marshal(s.sessions)
+	if err == nil {
+		err = writeBytesAtomic(s.sessionPath(), data)
+	}
+	if err != nil {
+		log.Printf("登录状态保存失败：%v", err)
+	}
+}
+
+func hashPassword(password string, salt []byte, iter int) string {
+	key, err := pbkdf2.Key(sha256.New, password, salt, iter, 32)
+	if err != nil {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(key)
+}
+
+func (a *account) setPassword(password string) {
+	salt := make([]byte, 16)
+	_, _ = rand.Read(salt)
+	a.Salt, a.Iter = base64.StdEncoding.EncodeToString(salt), pbkdfIter
+	a.Hash = hashPassword(password, salt, a.Iter)
+}
+
+func (a *account) checkPassword(password string) bool {
+	salt, err := base64.StdEncoding.DecodeString(a.Salt)
+	if err != nil || a.Hash == "" {
+		return false
+	}
+	got := hashPassword(password, salt, a.Iter)
+	return subtle.ConstantTimeCompare([]byte(got), []byte(a.Hash)) == 1
+}
+
+func validName(name string) error {
+	if name == "" || utf8.RuneCountInString(name) > 32 {
+		return errors.New("用户名要 1–32 个字")
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || r == '/' || r == '\\' {
+			return errors.New("用户名不能包含斜杠或控制字符")
+		}
+	}
+	return nil
+}
+
+func validPassword(p string) error {
+	if utf8.RuneCountInString(p) < minPasswordLen {
+		return errors.New("密码至少 6 个字")
+	}
+	if len(p) > 256 {
+		return errors.New("密码太长")
+	}
+	return nil
+}
+
+func (s *accountStore) findLocked(name string) *account {
+	for _, a := range s.Accounts {
+		if strings.EqualFold(a.Name, name) {
+			return a
+		}
+	}
+	return nil
+}
+
+func (s *accountStore) activeAdminsLocked() int {
+	n := 0
+	for _, a := range s.Accounts {
+		if a.Role == roleAdmin && !a.Disabled {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *accountStore) empty() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.Accounts) == 0
+}
+
+// bootstrap：按飞牛应用设置里填的管理员创建账号，或在密码改了时重置。返回是否新建了账号。
+func (s *accountStore) bootstrap(name, password string, migrateAvatars []string) (bool, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || password == "" {
+		return false, nil
+	}
+	if err := validName(name); err != nil {
+		return false, err
+	}
+	if err := validPassword(password); err != nil {
+		return false, err
+	}
+	sum := sha256.Sum256([]byte(name + "\x00" + password))
+	sig := hex.EncodeToString(sum[:])
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sig == s.AdminSig && s.findLocked(name) != nil {
+		return false, nil
+	}
+	created := false
+	a := s.findLocked(name)
+	if a == nil {
+		a = &account{Name: name, Created: time.Now().Unix(), MyAvatars: migrateAvatars}
+		s.Accounts = append(s.Accounts, a)
+		created = true
+	} else {
+		s.revokeLocked(a.Name)
+	}
+	a.Role, a.Disabled = roleAdmin, false
+	a.setPassword(password)
+	s.AdminSig = sig
+	if err := s.saveLocked(); err != nil {
+		return created, err
+	}
+	s.saveSessionsLocked()
+	return created, nil
+}
+
+func (s *accountStore) revokeLocked(name string) {
+	for k, v := range s.sessions {
+		if strings.EqualFold(v.User, name) {
+			delete(s.sessions, k)
+		}
+	}
+}
+
+func tokenKey(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// login：核对用户名和密码，成功时返回新的会话号。
+func (s *accountStore) login(name, password, ip string) (string, *account, error) {
+	name = strings.TrimSpace(name)
+	nameKey, ipKey := "n:"+strings.ToLower(name), "i:"+ip
+	s.mu.Lock()
+	now := time.Now()
+	for _, k := range []string{nameKey, ipKey} {
+		if f := s.fails[k]; f != nil && now.Before(f.until) {
+			s.mu.Unlock()
+			return "", nil, errors.New("输错次数太多，请 " + itoa(int64(time.Until(f.until).Minutes())+1) + " 分钟后再试")
+		}
+	}
+	a := s.findLocked(name)
+	var snap account
+	if a != nil {
+		snap = *a
+	}
+	s.mu.Unlock()
+	// 哈希放在锁外算（三十多万轮）；用户不存在时也算一次，响应时间不暴露用户名是否存在
+	ok := false
+	if a != nil {
+		ok = snap.checkPassword(password)
+	} else {
+		(&account{Salt: "AAAAAAAAAAAAAAAAAAAAAA==", Hash: "x", Iter: pbkdfIter}).checkPassword(password)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !ok || a == nil || a.Disabled {
+		for k, limit := range map[string]int{nameKey: maxNameFails, ipKey: maxIPFails} {
+			f := s.fails[k]
+			if f == nil || now.After(f.until) && !f.until.IsZero() {
+				f = &failure{}
+				s.fails[k] = f
+			}
+			f.count++
+			if f.count >= limit {
+				lock := nameLockTime
+				if k == ipKey {
+					lock = ipLockTime
+				}
+				f.until, f.count = now.Add(lock), 0
+			}
+		}
+		if ok && a != nil && a.Disabled {
+			return "", nil, errors.New("这个账号已停用")
+		}
+		return "", nil, errors.New("用户名或密码不对")
+	}
+	delete(s.fails, nameKey)
+	delete(s.fails, ipKey)
+	buf := make([]byte, 32)
+	_, _ = rand.Read(buf)
+	token := base64.RawURLEncoding.EncodeToString(buf)
+	s.sessions[tokenKey(token)] = &session{User: a.Name, Created: now.Unix(), Expires: now.Add(sessionTTL).Unix()}
+	a.LastSeen = now.Unix()
+	_ = s.saveLocked()
+	s.saveSessionsLocked()
+	out := *a
+	return token, &out, nil
+}
+
+// userByToken：会话有效时返回账号的一份拷贝；快到期时自动续期。
+func (s *accountStore) userByToken(token string) *account {
+	if token == "" {
+		return nil
+	}
+	key := tokenKey(token)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess := s.sessions[key]
+	now := time.Now()
+	if sess == nil || sess.Expires < now.Unix() {
+		return nil
+	}
+	a := s.findLocked(sess.User)
+	if a == nil || a.Disabled {
+		delete(s.sessions, key)
+		return nil
+	}
+	if time.Unix(sess.Expires, 0).Sub(now) < sessionTTL/2 {
+		sess.Expires = now.Add(sessionTTL).Unix()
+		s.saveSessionsLocked()
+	}
+	if now.Unix()-a.LastSeen > 3600 {
+		a.LastSeen = now.Unix()
+		_ = s.saveLocked()
+	}
+	out := *a
+	out.Favorites = append([]string(nil), a.Favorites...)
+	out.MyAvatars = append([]string(nil), a.MyAvatars...)
+	return &out
+}
+
+func (s *accountStore) logout(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.sessions, tokenKey(token))
+	s.saveSessionsLocked()
+}
+
+// update：在锁内修改某个账号并保存。
+func (s *accountStore) update(name string, fn func(a *account) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.findLocked(name)
+	if a == nil {
+		return errors.New("账号不存在")
+	}
+	if err := fn(a); err != nil {
+		return err
+	}
+	return s.saveLocked()
+}
+
+/* ---------- 请求里的当前账号 ---------- */
+
+type ctxKey struct{}
+
+func currentUser(r *http.Request) *account {
+	a, _ := r.Context().Value(ctxKey{}).(*account)
+	return a
+}
+
+func isAdmin(r *http.Request) bool {
+	a := currentUser(r)
+	return a != nil && a.Role == roleAdmin
+}
+
+// requiredRole：public 不用登录；member 登录就行；admin 只有管理员。没列出的改动类请求默认要管理员。
+func requiredRole(method, path string) string {
+	switch path {
+	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
+		return "public"
+	case "/api/delete", "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
+		"/api/accounts", "/api/diag", "/diag":
+		return roleAdmin
+	case "/api/settings", "/api/plan", "/api/subplan":
+		if method == http.MethodGet || method == http.MethodHead {
+			return roleMember
+		}
+		return roleAdmin
+	case "/api/move", "/api/undo", "/api/mkdir", "/api/merge", "/api/fix-names", "/api/booth-bind", "/api/booth-batch",
+		"/api/booth-refresh", "/api/booth-search", "/api/rescan", "/api/check", "/api/favorite":
+		return roleMember
+	}
+	if method == http.MethodGet || method == http.MethodHead {
+		return roleMember
+	}
+	return roleAdmin
+}
+
+func clientIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("X-Real-Ip")); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func secureRequest(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// authMiddleware：认证、防跨站伪造、按角色放行。
+func (lib *library) authMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		need := requiredRole(r.Method, r.URL.Path)
+		var user *account
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			user = lib.accounts.userByToken(c.Value)
+		}
+		if user != nil {
+			r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, user))
+		}
+		// 改动类请求必须带自定义请求头：别的网站（包括飞牛上同域名下的其他应用）发跨域请求带不上它
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(csrfHeader) == "" {
+			writeJSON(w, 403, map[string]string{"error": "请求缺少 " + csrfHeader + " 头"})
+			return
+		}
+		if need == "public" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if user == nil {
+			if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/thumb" || r.URL.Path == "/raw" {
+				writeJSON(w, 401, map[string]string{"error": "请先登录", "login": "1"})
+				return
+			}
+			if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+				http.Redirect(w, r, "login", http.StatusFound)
+				return
+			}
+			http.Error(w, "请先登录", http.StatusUnauthorized)
+			return
+		}
+		if need == roleAdmin && user.Role != roleAdmin {
+			writeJSON(w, 403, map[string]string{"error": "需要管理员权限"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func setSessionCookies(w http.ResponseWriter, r *http.Request, token, name string, maxAge int) {
+	secure := secureRequest(r)
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: userCookie, Value: url.QueryEscape(name), Path: "/", MaxAge: maxAge, Secure: secure, SameSite: http.SameSiteLaxMode})
+}
+
+/* ---------- 接口 ---------- */
+
+// handleLogin：POST /api/login {name, password}
+func (lib *library) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	if lib.accounts.empty() {
+		writeJSON(w, 409, map[string]string{"error": "还没有管理员账号", "setup": "1"})
+		return
+	}
+	token, a, err := lib.accounts.login(body.Name, body.Password, clientIP(r))
+	if err != nil {
+		log.Printf("登录失败：%q 来自 %s：%v", body.Name, clientIP(r), err)
+		writeJSON(w, 401, map[string]string{"error": err.Error()})
+		return
+	}
+	setSessionCookies(w, r, token, a.Name, int(sessionTTL.Seconds()))
+	writeJSON(w, 200, map[string]any{"ok": true, "name": a.Name, "role": a.Role})
+}
+
+func (lib *library) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		lib.accounts.logout(c.Value)
+	}
+	setSessionCookies(w, r, "", "", -1)
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// handleMe：GET 当前账号；POST 改自己的密码 {oldPassword, newPassword}、显示偏好 {prefs}、我的模型 {myAvatars}。
+func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
+	user := currentUser(r)
+	if user == nil {
+		writeJSON(w, 401, map[string]any{"error": "请先登录", "login": "1", "setup": lib.accounts.empty()})
+		return
+	}
+	if r.Method == http.MethodPost {
+		var body struct {
+			OldPassword *string        `json:"oldPassword"`
+			NewPassword *string        `json:"newPassword"`
+			Prefs       map[string]any `json:"prefs"`
+			MyAvatars   *[]string      `json:"myAvatars"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+			return
+		}
+		if body.NewPassword != nil {
+			if err := validPassword(*body.NewPassword); err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			if body.OldPassword == nil || !user.checkPassword(*body.OldPassword) {
+				writeJSON(w, 400, map[string]string{"error": "原密码不对"})
+				return
+			}
+		}
+		err := lib.accounts.update(user.Name, func(a *account) error {
+			if body.NewPassword != nil {
+				a.setPassword(*body.NewPassword)
+			}
+			if body.Prefs != nil {
+				if a.Prefs == nil {
+					a.Prefs = map[string]any{}
+				}
+				for k, v := range body.Prefs {
+					if len(k) <= 40 && len(a.Prefs) < 100 {
+						a.Prefs[k] = v
+					}
+				}
+			}
+			if body.MyAvatars != nil {
+				a.MyAvatars = *body.MyAvatars
+			}
+			return nil
+		})
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+			return
+		}
+		if body.NewPassword != nil {
+			// 改密码后其他设备上的登录全部失效，当前设备换一个新会话
+			lib.accounts.mu.Lock()
+			lib.accounts.revokeLocked(user.Name)
+			lib.accounts.saveSessionsLocked()
+			lib.accounts.mu.Unlock()
+			token, a, err := lib.accounts.login(user.Name, *body.NewPassword, clientIP(r))
+			if err == nil {
+				setSessionCookies(w, r, token, a.Name, int(sessionTTL.Seconds()))
+			}
+		}
+		user = lib.accounts.userByName(user.Name)
+	}
+	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites)})
+}
+
+func nonNilMap(m map[string]any) map[string]any {
+	if m == nil {
+		return map[string]any{}
+	}
+	return m
+}
+
+func (s *accountStore) userByName(name string) *account {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.findLocked(name)
+	if a == nil {
+		return nil
+	}
+	out := *a
+	return &out
+}
+
+// handleFavorite：POST /api/favorite {id, on}
+func (lib *library) handleFavorite(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+		On bool   `json:"on"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	lib.mu.RLock()
+	item := lib.byID[body.ID]
+	key := ""
+	if item != nil {
+		key = bindKey(item)
+	}
+	lib.mu.RUnlock()
+	if item == nil {
+		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
+		return
+	}
+	err := lib.accounts.update(currentUser(r).Name, func(a *account) error {
+		kept := a.Favorites[:0]
+		for _, f := range a.Favorites {
+			if f != key {
+				kept = append(kept, f)
+			}
+		}
+		a.Favorites = kept
+		if body.On {
+			a.Favorites = append(a.Favorites, key)
+		}
+		return nil
+	})
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "fav": body.On})
+}
+
+// favSet：当前账号收藏的素材（bindKey 集合）。
+func favSet(r *http.Request) map[string]bool {
+	out := map[string]bool{}
+	if a := currentUser(r); a != nil {
+		for _, f := range a.Favorites {
+			out[f] = true
+		}
+	}
+	return out
+}
+
+// myAvatarsOf：当前账号的「我的模型」。
+func myAvatarsOf(r *http.Request) []string {
+	if a := currentUser(r); a != nil {
+		return a.MyAvatars
+	}
+	return nil
+}
+
+type accountRow struct {
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Created  int64  `json:"created"`
+	LastSeen int64  `json:"lastSeen,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
+	Sessions int    `json:"sessions"`
+	Self     bool   `json:"self,omitempty"`
+}
+
+// handleAccounts：管理员管理账号。GET 列表；POST {action: create|reset|role|disable|enable|delete, name, password, role}
+func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
+	me := currentUser(r)
+	s := lib.accounts
+	if r.Method == http.MethodPost {
+		var body struct {
+			Action   string `json:"action"`
+			Name     string `json:"name"`
+			Password string `json:"password"`
+			Role     string `json:"role"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+			return
+		}
+		body.Name = strings.TrimSpace(body.Name)
+		if err := s.adminAction(me.Name, body.Action, body.Name, body.Password, body.Role); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		log.Printf("账号：%s 对 %q 执行了 %s", me.Name, body.Name, body.Action)
+	}
+	s.mu.Lock()
+	rows := []accountRow{}
+	for _, a := range s.Accounts {
+		n := 0
+		for _, sess := range s.sessions {
+			if strings.EqualFold(sess.User, a.Name) && sess.Expires > time.Now().Unix() {
+				n++
+			}
+		}
+		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Self: strings.EqualFold(a.Name, me.Name)})
+	}
+	s.mu.Unlock()
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Role != rows[j].Role {
+			return rows[i].Role == roleAdmin
+		}
+		return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name)
+	})
+	writeJSON(w, 200, map[string]any{"accounts": rows})
+}
+
+func (s *accountStore) adminAction(me, action, name, password, role string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.findLocked(name)
+	self := strings.EqualFold(name, me)
+	switch action {
+	case "create":
+		if err := validName(name); err != nil {
+			return err
+		}
+		if a != nil {
+			return errors.New("已经有这个用户名了")
+		}
+		if err := validPassword(password); err != nil {
+			return err
+		}
+		if role != roleAdmin {
+			role = roleMember
+		}
+		a = &account{Name: name, Role: role, Created: time.Now().Unix()}
+		a.setPassword(password)
+		s.Accounts = append(s.Accounts, a)
+	case "reset":
+		if a == nil {
+			return errors.New("账号不存在")
+		}
+		if err := validPassword(password); err != nil {
+			return err
+		}
+		a.setPassword(password)
+		s.revokeLocked(a.Name)
+	case "role":
+		if a == nil {
+			return errors.New("账号不存在")
+		}
+		if role != roleAdmin && role != roleMember {
+			return errors.New("未知角色")
+		}
+		if a.Role == roleAdmin && role != roleAdmin && !a.Disabled && s.activeAdminsLocked() <= 1 {
+			return errors.New("至少要留一个管理员")
+		}
+		a.Role = role
+	case "disable":
+		if a == nil {
+			return errors.New("账号不存在")
+		}
+		if self {
+			return errors.New("不能停用自己")
+		}
+		if a.Role == roleAdmin && !a.Disabled && s.activeAdminsLocked() <= 1 {
+			return errors.New("至少要留一个管理员")
+		}
+		a.Disabled = true
+		s.revokeLocked(a.Name)
+	case "enable":
+		if a == nil {
+			return errors.New("账号不存在")
+		}
+		a.Disabled = false
+	case "delete":
+		if a == nil {
+			return errors.New("账号不存在")
+		}
+		if self {
+			return errors.New("不能删除自己")
+		}
+		if a.Role == roleAdmin && !a.Disabled && s.activeAdminsLocked() <= 1 {
+			return errors.New("至少要留一个管理员")
+		}
+		kept := s.Accounts[:0]
+		for _, x := range s.Accounts {
+			if x != a {
+				kept = append(kept, x)
+			}
+		}
+		s.Accounts = kept
+		s.revokeLocked(name)
+	default:
+		return errors.New("未知操作")
+	}
+	s.saveSessionsLocked()
+	return s.saveLocked()
+}
+
+// myAvatars：当前账号的「我的模型」；没有账号系统时（只在测试里）用全局设置。
+func (lib *library) myAvatars(r *http.Request) []string {
+	if lib.accounts == nil {
+		lib.mu.RLock()
+		defer lib.mu.RUnlock()
+		return append([]string(nil), lib.settings.MyAvatars...)
+	}
+	return myAvatarsOf(r)
+}
+
+// canDelete：能不能删除文件（进回收站）——管理员才能；没有账号系统时（只在测试里）不限。
+func (lib *library) canDelete(r *http.Request) bool {
+	return lib.accounts == nil || isAdmin(r)
+}

@@ -207,6 +207,30 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
   background: color-mix(in srgb, var(--accent-soft) 85%, var(--surface)); border: 1.5px dashed var(--accent); border-left: 0; border-radius: 0 14px 14px 0;
   box-shadow: var(--shadow); pointer-events: none; transition: width .15s, background-color .15s; }
 .drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
+/* 账号：成员看不到只有管理员能用的东西（后端也会拒绝） */
+body:not(.is-admin) .admin-only { display: none !important; }
+#accountName { max-width: 8em; overflow: hidden; text-overflow: ellipsis; }
+.account-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 10px 0; }
+.account-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.account-form input, .account-form select { height: 34px; min-width: 150px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.account-list { list-style: none; margin: 8px 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.account-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.account-row:last-child { border-bottom: 0; }
+.account-row.off { opacity: .55; }
+.account-row .who { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+.account-row .who small { color: var(--faint); font-size: 12px; }
+.account-row .acts { display: flex; gap: 12px; flex-wrap: wrap; }
+/* 收藏：卡片封面右上角的星标（收藏了的一直显示，没收藏的鼠标移上去才出现），详情里的按钮 */
+.fav-btn { position: absolute; top: 6px; right: 6px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgba(10, 16, 22, .5); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.fav-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.fav-btn[aria-pressed="true"] { opacity: 1; color: #ffc53d; }
+.fav-btn[aria-pressed="true"] svg { fill: currentColor; }
+@media (hover: hover) { .card:hover .fav-btn { opacity: 1; } }
+.cover:has(.fav-btn[aria-pressed="true"]) .health-badge { right: 42px; }
+@media (hover: hover) { .card:hover .cover:has(.fav-btn) .health-badge { right: 42px; } }
+.fav-detail svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.fav-detail.on { color: #c98a00; border-color: #e0b44a; }
+.fav-detail.on svg { fill: #ffc53d; stroke: #c98a00; }
 .drag-ghost.touch-ghost { top: 0; z-index: 60; pointer-events: none; will-change: transform; }
 .drag-ghost img { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
 .drag-ghost span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -808,7 +832,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   #filterSelect { order: 6; display: block; flex: 1 1 0; min-width: 0; }
   #sortSelect { order: 7; flex: none; width: 96px; }
   #selectBtn { order: 8; }
-  .segmented, #checkSelect { display: none; }
+  .segmented, #checkSelect, #accountBtn { display: none; } /* 手机上账号在 设置 → 账号 里 */
   .tools > :last-child { margin-right: 0; }
   #filterSelect.active { border-color: var(--warn); color: var(--ink); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); font-weight: 600; }
 }

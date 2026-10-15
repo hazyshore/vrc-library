@@ -95,10 +95,13 @@ def main():
         for size, data in icons.items():
             add(tar, f'ui/images/app-{size}.png', data)
         for name in ('install_init', 'install_callback', 'uninstall_init', 'uninstall_callback', 'upgrade_init', 'upgrade_callback', 'config_init', 'config_callback'):
-            add(tar, f'cmd/{name}', b'#!/bin/bash\nexit 0\n', 0o755)
+            if not (ROOT / 'fnos' / 'cmd' / name).is_file():  # fnos/cmd 里没有的回调给一个空脚本
+                add(tar, f'cmd/{name}', b'#!/bin/bash\nexit 0\n', 0o755)
     with tarfile.open(target) as tar:
         assert hashlib.md5(tar.extractfile('app.tgz').read()).hexdigest() in tar.extractfile('manifest').read().decode()
         assert tar.getmember('cmd/main').mode == 0o755
+        for name in ('config_callback', 'install_callback', 'upgrade_callback', 'admin_handoff.sh'):
+            assert tar.getmember(f'cmd/{name}').mode == 0o755
         assert len(tar.getnames()) == len(set(tar.getnames()))
         with tarfile.open(fileobj=io.BytesIO(tar.extractfile('app.tgz').read())) as app:
             elf = app.extractfile('vrc-library').read(20)

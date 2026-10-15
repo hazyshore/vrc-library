@@ -29,7 +29,8 @@ var version = "dev"
 var staticFiles embed.FS
 
 type library struct {
-	batch    batchFind // 批量找 Booth 号（batchfind.go），有自己的锁
+	batch    batchFind     // 批量找 Booth 号（batchfind.go），有自己的锁
+	accounts *accountStore // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
 	mu       sync.RWMutex
 	index    *Index
 	byID     map[string]*Item
@@ -113,6 +114,7 @@ func main() {
 	dataDir := flag.String("data", "", "应用数据目录")
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
+	adminFlag := flag.String("admin", "", "管理员「用户名:密码」（本机预览和测试用；飞牛上在应用设置里填）")
 	flag.Parse()
 
 	if *healthcheck {
@@ -126,6 +128,8 @@ func main() {
 	}
 	lib := &library{dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
 	lib.loadAnalysisState()
+	lib.accounts = loadAccounts(*dataDir)
+	lib.bootstrapAdmin(*adminFlag)
 	plan := lib.currentPlan()
 	setPlanKeywords(&plan)
 	setResourceTypes(lib.currentSubPlan())
@@ -375,6 +379,12 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
 	mux.HandleFunc("/thumb", lib.handleThumb)
 	mux.HandleFunc("/raw", lib.handleRaw)
+	mux.HandleFunc("/api/login", lib.handleLogin)
+	mux.HandleFunc("/api/logout", lib.handleLogout)
+	mux.HandleFunc("/api/me", lib.handleMe)
+	mux.HandleFunc("/api/favorite", lib.handleFavorite)
+	mux.HandleFunc("/api/accounts", lib.handleAccounts)
+	mux.HandleFunc("/login", lib.handleLoginPage)
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -385,7 +395,10 @@ func (lib *library) routes() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		files.ServeHTTP(w, r)
 	})
-	return securityHeaders(mux)
+	if lib.accounts == nil {
+		return securityHeaders(mux)
+	}
+	return securityHeaders(lib.authMiddleware(mux))
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -485,6 +498,7 @@ type itemView struct {
 	Update   *updateRef    `json:"update,omitempty"` // BOOTH 可能有新版本
 	Gone     bool          `json:"gone,omitempty"`   // BOOTH 已下架      // 可能重复
 	Bound    bool          `json:"bound,omitempty"`  // 手动绑定的 BOOTH 商品号
+	Fav      bool          `json:"fav,omitempty"`    // 当前账号收藏了
 }
 
 // view 输出副本：图片、文件列表为空时给空数组（前端不必判空），也不在读锁下改动共享的 Item。
@@ -550,6 +564,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, result)
 		return
 	}
+	mine, favs := lib.myAvatars(r), favSet(r) // 当前账号的「我的模型」和收藏
 	var matched []*Item
 	for _, item := range lib.index.Items {
 		if dir != "" {
@@ -562,7 +577,8 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && item.Cover != "" || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge") ||
 			kind == "merge" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind != "merge") ||
 			kind == "problem" && !lib.hasProblem(item.ID) || kind == "updated" && lib.updates[item.ID] == nil ||
-			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "rename" && len(item.Renames) == 0 {
+			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "rename" && len(item.Renames) == 0 ||
+			kind == "fav" && !favs[bindKey(item)] {
 			continue
 		}
 		if tag != "" && !hasTag(lib.boothCache[item.Booth], tag) {
@@ -572,7 +588,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if avatar == "@mine" {
-			if !hasAnyAvatar(lib.avatarsByID[item.ID], lib.settings.MyAvatars) {
+			if !hasAnyAvatar(lib.avatarsByID[item.ID], mine) {
 				continue
 			}
 		} else if avatar != "" && !hasAvatar(lib.avatarsByID[item.ID], avatar) {
@@ -626,7 +642,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	}
 	views := []itemView{}
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
-		views = append(views, lib.view(matched[i]))
+		v := lib.view(matched[i])
+		v.Fav = favs[bindKey(matched[i])]
+		views = append(views, v)
 	}
 	result["total"] = len(matched)
 	result["items"] = views
@@ -718,6 +736,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	view := lib.view(item)
+	view.Fav = favSet(r)[bindKey(item)]
 	var shop map[string]any
 	tagCards := []tagCard{}
 	shopViews, shopTotal := []itemView{}, 0

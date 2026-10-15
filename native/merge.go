@@ -558,6 +558,16 @@ func (lib *library) handleMerge(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
 		return
 	}
+	if !lib.canDelete(r) {
+		deletes := len(body.Extra) > 0
+		for _, c := range body.Choices {
+			deletes = deletes || strings.HasPrefix(c, "delete")
+		}
+		if deletes {
+			writeJSON(w, 403, map[string]string{"error": "删除文件需要管理员权限：同名文件请选「两个都留」，不要勾选顺手删掉的压缩包"})
+			return
+		}
+	}
 	result, err := lib.applyMerge(body.ID, body.Choices, body.Extra)
 	if err != nil {
 		if result == nil {

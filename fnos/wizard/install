@@ -7,5 +7,44 @@
         "helpText": "安装后进入「应用中心 → VRC 素材库 → 应用设置 → 授权目录」，添加 VRChat Resource Library，权限选「读写」，保存后停用再启用应用。读写权限只用于把 BOOTH 补充到的资料追加进各素材的下载说明（原有内容不改，没有说明的新建同名说明），以及给没有预览图的素材保存 BOOTH 商品图，不修改、不移动、不删除任何素材；选「只读」也能浏览，BOOTH 资料则只存在应用数据目录。使用 18891 端口，无需 Docker。"
       }
     ]
+  },
+  {
+    "stepTitle": "管理员账号",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "素材库有自己的账号：没登录看不到任何内容。这里设置第一个管理员，登录后可以在「设置 → 账号」里给家人建账号（管理员或成员）。之后在素材库里改的密码不会被这里覆盖；只有在这里换一个新密码时，才会把这个管理员的密码重置成它（忘了密码时用）。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_admin_user",
+        "label": "管理员用户名",
+        "rules": [
+          {
+            "required": true,
+            "message": "请填写管理员用户名"
+          },
+          {
+            "max": 32,
+            "message": "用户名最多 32 个字"
+          }
+        ]
+      },
+      {
+        "type": "password",
+        "field": "wizard_admin_password",
+        "label": "管理员密码",
+        "rules": [
+          {
+            "required": true,
+            "message": "请填写管理员密码"
+          },
+          {
+            "min": 6,
+            "message": "密码至少 6 位"
+          }
+        ]
+      }
+    ]
   }
 ]

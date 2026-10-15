@@ -406,6 +406,7 @@ func (lib *library) requestAnalyze() {
 /* ---------- 接口 ---------- */
 
 func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
+	mine := lib.myAvatars(r)
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	single := map[string]bool{}
@@ -422,7 +423,7 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 	rows := []row{}
 	configured := parseAliasText(lib.aliasText())
 	for _, name := range lib.avatarNames {
-		rows = append(rows, row{Name: name, Count: lib.avatarCounts[name], Folder: single[name], Mine: containsString(lib.settings.MyAvatars, name),
+		rows = append(rows, row{Name: name, Count: lib.avatarCounts[name], Folder: single[name], Mine: containsString(mine, name),
 			Ja: japaneseName(name, configured)})
 	}
 	writeJSON(w, 200, rows)
@@ -456,8 +457,8 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if body.AutoBackup != nil {
 			lib.settings.NoAutoBackup = !*body.AutoBackup
 		}
-		if body.MyAvatars != nil {
-			lib.settings.MyAvatars = *body.MyAvatars
+		if body.MyAvatars != nil && lib.accounts == nil {
+			lib.settings.MyAvatars = *body.MyAvatars // 有账号时「我的模型」每人一份，走 /api/me
 		}
 		if body.AllowDelete != nil {
 			lib.settings.AllowDelete = *body.AllowDelete

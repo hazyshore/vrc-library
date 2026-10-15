@@ -223,6 +223,8 @@ body.is-admin .member-only { display: none !important; }
 .upload-btn:active { background: var(--accent-soft); }
 .upload-btn:focus-visible, .suggest-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
+/* 标题行按文字基线排；这两个按钮（一个带图标）改为垂直居中，内部排版一致，才能对齐 */
+.location .upload-btn, .location .suggest-all { align-self: center; box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; line-height: 1; padding: 0 14px; font-size: 13px; }
 .upload-panel { width: min(640px, 100%); }
 .upload-field { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; font-size: 13px; color: var(--muted); }
 .upload-target { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; }

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // 可能重复的素材：
 //   - 同一个文件：文件名（不分大小写）和大小都相同的压缩包出现在不同素材里；
+//   - 已解压（kind = unzip）：压缩包和它解压出来的文件夹（名字一样、大小差不多）各算一个素材；
 //   - 同一个 BOOTH 商品：同一个商品号、同一个版本出现在不同分类文件夹里。多模型版（FullSet 等）和
 //     「单模型适配」下某个模型的单独版是不同购买选项，不算；同一文件夹里按包拆开的也不算。
 // 同一个商品的几份（多模型版）各自装了不同的模型、后来的那份带来了之前没有的模型时，不算重复，标为「可补全」
@@ -83,6 +87,8 @@ func (lib *library) buildDups() {
 			byBooth[item.Booth] = append(byBooth[item.Booth], item)
 		}
 	}
+	// 压缩包和它解压出来的文件夹：名字一样（去掉商品号、版本号、符号后）、大小差不多
+	unzipLinked := linkUnzipped(items, union)
 	for _, list := range byBooth {
 		if len(list) < 2 {
 			continue
@@ -142,6 +148,13 @@ func (lib *library) buildDups() {
 		if mergeable[ids[0]] {
 			kind = "merge"
 		}
+		allUnzip := true
+		for _, id := range ids {
+			allUnzip = allUnzip && unzipLinked[id]
+		}
+		if allUnzip {
+			kind = "unzip"
+		}
 		for _, id := range ids {
 			if fileLinked[id] {
 				kind = "file"
@@ -157,6 +170,81 @@ func (lib *library) buildDups() {
 	lib.mu.Lock()
 	lib.dups, lib.dupMembers = result, members
 	lib.mu.Unlock()
+}
+
+// 解压对应：压缩包大小和解压后的文件夹大小在这个倍数范围内才算（unitypackage 解压后通常差不多大）
+const unzipMinRatio, unzipMaxRatio = 0.5, 4.0
+
+var (
+	unzipBoothPrefix = regexp.MustCompile(`^\d{5,9}[\s_-]+`)
+	unzipVersionTail = regexp.MustCompile(`(?i)[\s_-]*v(er)?\.?\s*\d+([._]\d+)*$|[\s_-]+\d+([._]\d+)+$`)
+)
+
+// unzipKey：比较「压缩包名」和「解压出来的文件夹名」用的名字：去掉开头的商品号、结尾的版本号、
+// 精简标题去掉的噪声、大小写和所有符号。太短（少于 4 个字）的不比，免得误认。
+func unzipKey(name string) string {
+	s := strings.TrimSpace(name)
+	s = unzipBoothPrefix.ReplaceAllString(s, "")
+	s = cleanTitle(s)
+	s = unzipVersionTail.ReplaceAllString(s, "")
+	var b strings.Builder
+	for _, r := range foldText(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	if len([]rune(b.String())) < 4 {
+		return ""
+	}
+	return b.String()
+}
+
+// linkUnzipped：把解压文件夹和对应的压缩包素材连成一组，返回参与的素材。
+func linkUnzipped(items []*Item, union func(a, b string)) map[string]bool {
+	type archiveRef struct {
+		item *Item
+		size int64
+	}
+	byKey := map[string][]archiveRef{}
+	for _, item := range items {
+		if item.Kind != "pair" && item.Kind != "folder" {
+			continue
+		}
+		for _, f := range item.Files {
+			if strings.Contains(f.Name, "/") || f.Size < dupMinSize {
+				continue
+			}
+			ext := strings.ToLower(path.Ext(f.Name))
+			if ext != ".zip" && ext != ".rar" && ext != ".7z" {
+				continue
+			}
+			if key := unzipKey(strings.TrimSuffix(f.Name, path.Ext(f.Name))); key != "" {
+				byKey[key] = append(byKey[key], archiveRef{item, f.Size})
+			}
+		}
+	}
+	linked := map[string]bool{}
+	for _, item := range items {
+		if item.Kind != "extracted" || len(item.Parts) > 0 || item.Size <= 0 {
+			continue
+		}
+		key := unzipKey(item.Title)
+		if key == "" {
+			continue
+		}
+		for _, a := range byKey[key] {
+			if a.item.ID == item.ID {
+				continue
+			}
+			ratio := float64(item.Size) / float64(a.size)
+			if ratio < unzipMinRatio || ratio > unzipMaxRatio {
+				continue
+			}
+			union(a.item.ID, item.ID)
+			linked[a.item.ID], linked[item.ID] = true, true
+		}
+	}
+	return linked
 }
 
 // itemAvatarSet：素材里各压缩包的模型合在一起；看不出的返回 nil。

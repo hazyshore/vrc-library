@@ -83,6 +83,9 @@
   </header>
 
   <aside class="sidebar" id="sidebar" aria-label="分类">
+    <button class="tag-page-btn" id="tagPageBtn" type="button" title="按风格、服装、颜色、饰品、功能等标签浏览">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>按标签浏览
+    </button>
     <div class="sidebar-head">
       <span>分类</span>
       <span class="scan-state" id="scanState"></span>
@@ -103,6 +106,7 @@
       </button>
       <button class="suggest-all" id="suggestAllBtn" type="button" hidden></button>
     </div>
+    <div class="ctag-bar" id="ctagBar" hidden></div>
     <div class="subdirs" id="subdirs"></div>
     <div class="subdirs-bar" id="subdirsBar" hidden>
       <button class="text-btn" id="subdirsToggle" type="button" aria-controls="subdirs"></button>
@@ -260,6 +264,26 @@
       </section>
     </aside>
 
+  </article>
+</div>
+
+<div class="detail" id="tagPage" hidden role="dialog" aria-modal="true" aria-labelledby="tagPageTitle">
+  <div class="detail-backdrop" data-close-tags></div>
+  <article class="tag-panel">
+    <header class="settings-head">
+      <div>
+        <h2 id="tagPageTitle">标签</h2>
+        <p class="tag-summary" id="tagSummary"></p>
+      </div>
+      <button class="icon-btn" type="button" data-close-tags aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="tag-tools">
+      <input id="tagSearch" type="search" placeholder="找标签：如 猫耳、白、lilToon、メイド" autocomplete="off" spellcheck="false">
+      <nav class="tag-nav" id="tagNav" aria-label="标签分组"></nav>
+    </div>
+    <div class="tag-body" id="tagBody"></div>
   </article>
 </div>
 
@@ -865,6 +889,7 @@
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>
 <script src="js/upload.js"></script>
+<script src="js/tags.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

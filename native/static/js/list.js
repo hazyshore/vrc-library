@@ -231,13 +231,16 @@ async function softReload() {
   try {
     const items = [];
     let data = null;
+    let facets = null;
     while (items.length < want) {
       const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: items.length, limit: Math.min(500, want - items.length) });
       if (state.direct && state.dir) params.set('direct', '1');
       if (state.tag) params.set('tag', state.tag);
+      for (const t of state.ctags) params.append('ctag', t.key);
       if (state.shop) params.set('shop', state.shop);
       data = await api('api/items?' + params);
       if (token !== state.token) return;
+      if (items.length === 0) facets = data.facets;
       items.push(...data.items);
       if (data.items.length === 0 || items.length >= data.total) break;
     }
@@ -245,6 +248,7 @@ async function softReload() {
     state.total = data.total;
     state.done = items.length >= data.total;
     renderLocation(data.subdirs);
+    renderCtagBar(facets);
     refreshSuggestAll();
     $('grid').innerHTML = data.total === 0 ? emptyHTML() : items.map((item, i) => cardHTML(item, i)).join('');
     $('count').textContent = `${data.total.toLocaleString()} 项`;
@@ -270,6 +274,7 @@ async function loadMore() {
   const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: state.items.length, limit: PAGE });
   if (state.direct && state.dir) params.set('direct', '1');
   if (state.tag) params.set('tag', state.tag);
+  for (const t of state.ctags) params.append('ctag', t.key);
   if (state.shop) params.set('shop', state.shop);
   try {
     const data = await api('api/items?' + params);
@@ -278,6 +283,7 @@ async function loadMore() {
     if (state.items.length === 0) {
       grid.innerHTML = '';
       renderLocation(data.subdirs);
+      renderCtagBar(data.facets);
       renderTemps(data.temps);
       renderBatchBar(data.total);
       renderRenameBar(data.total);
@@ -336,7 +342,7 @@ function pathLabel(path) {
 
 /* ---------- 重复素材：其他位置 ---------- */
 
-const DUP_KIND = { file: '同一个压缩包', booth: '同一个 BOOTH 商品', merge: '同一个 BOOTH 商品的其他款式' };
+const DUP_KIND = { file: '同一个压缩包', booth: '同一个 BOOTH 商品', merge: '同一个 BOOTH 商品的其他款式', unzip: '压缩包 / 解压出来的文件夹' };
 
 function showDupPop(item, anchor) {
   const pop = $('dupPop');

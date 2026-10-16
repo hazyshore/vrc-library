@@ -11,6 +11,7 @@ const state = {
   tree: null, singleRoot: false, expanded: new Set(),
   detail: null, imageIndex: 0,
   avatar: '', avatars: [], direct: false,
+  ctags: [], // 「标签」页选的规范标签 [{ key, name }]，可以叠加
 };
 
 // 本地存储按账号分开（同一台设备上换账号登录互不影响）；账号名来自登录时设的 vrc_user Cookie。

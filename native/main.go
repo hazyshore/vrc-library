@@ -100,6 +100,9 @@ type library struct {
 	freshInstall     bool
 	gone             map[string]bool     // BOOTH 已下架
 	tagItems         map[string][]string // BOOTH 标签（折叠后）→ 素材 ID
+	canonItems       map[string][]string // 规范标签（分组/中文名，见 tagdict.go）→ 素材 ID
+	canonGroups      []tagGroupStat      // 「标签」页用的分组统计
+	itemCanon        map[string][]string // 素材 ID → 规范标签 Key（算「常一起出现的标签」）
 	shopItems        map[string][]string // BOOTH 店铺 → 素材 ID
 }
 
@@ -395,6 +398,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/favorite", lib.handleFavorite)
 	mux.HandleFunc("/api/accounts", lib.handleAccounts)
 	mux.HandleFunc("/api/activity", lib.handleActivity)
+	mux.HandleFunc("/api/tags", lib.handleTags)
 	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("/login", lib.handleLoginPage)
@@ -561,6 +565,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	kind := query.Get("kind")
 	avatar := query.Get("avatar")
 	tag := foldText(query.Get("tag"))
+	ctags := query["ctag"] // 规范标签（「标签」页），可以叠加几个：都带才算
 	shop := query.Get("shop")
 	direct := query.Get("direct") == "1" // 只看直接放在这一层、没分到子分类的素材
 	sortBy := query.Get("sort")
@@ -578,6 +583,10 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine, favs := lib.myAvatars(r), favSet(r) // 当前账号的「我的模型」和收藏
+	var ctagSet map[string]bool
+	if len(ctags) > 0 {
+		ctagSet = lib.canonSet(ctags)
+	}
 	var matched []*Item
 	for _, item := range lib.index.Items {
 		if dir != "" {
@@ -595,6 +604,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if tag != "" && !hasTag(lib.boothCache[item.Booth], tag) {
+			continue
+		}
+		if ctagSet != nil && !ctagSet[item.ID] {
 			continue
 		}
 		if shop != "" && (lib.boothCache[item.Booth] == nil || lib.boothCache[item.Booth].Shop != shop) {
@@ -666,6 +678,13 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	}
 	result["total"] = len(matched)
 	result["items"] = views
+	if len(ctags) > 0 && offset == 0 {
+		selected := map[string]bool{}
+		for _, k := range ctags {
+			selected[k] = true
+		}
+		result["facets"] = lib.tagFacets(matched, selected, lib.itemCanon)
+	}
 	if kind == "problem" && offset == 0 {
 		// 未下载完的临时文件（不是素材，单独列出）
 		temps := []tempFile{}

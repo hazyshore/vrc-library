@@ -193,13 +193,14 @@ function renderDups(item, data) {
   state.detailDups = others;
   $('dupBlock').hidden = !item.dup || others.length === 0;
   if ($('dupBlock').hidden) return;
-  $('dupTitle').textContent = item.dup.kind === 'merge' ? `可补全 · 共 ${item.dup.count} 份` : `可能重复 · 共 ${item.dup.count} 处`;
+  $('dupTitle').textContent = item.dup.kind === 'merge' ? `可补全 · 共 ${item.dup.count} 份` : item.dup.kind === 'unzip' ? `已解压的另一份 · 共 ${item.dup.count} 处` : `可能重复 · 共 ${item.dup.count} 处`;
   $('dupNote').textContent = {
     file: '同名、同大小的压缩包也在下面这些位置。',
     booth: '同一个 BOOTH 商品也在下面这些位置（可能是不同版本，或者模型都已经有了）。可以「合并补全」到一个商品文件夹，顺便清理多余的包。',
     merge: '同一个 BOOTH 商品分几次下载，各份装了不同的模型。「合并补全」把它们放进一个商品文件夹，变成一个素材。',
+    unzip: '这是同一个东西的压缩包和解压出来的文件夹（名字一样、大小差不多），各算了一个素材。移动或删除时记得两个一起处理，或者只留一份。',
   }[item.dup.kind] || '';
-  $('dupMergeWrap').hidden = !item.booth;
+  $('dupMergeWrap').hidden = !item.booth || item.dup.kind === 'unzip';
   $('dupList').innerHTML = others.map((o, i) => `<li><button type="button" data-dup-index="${i}" title="${esc(o.title)}">
     ${o.cover ? `<img src="${thumbURL(o, o.cover, 120)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
     <span class="t"><b>${esc(shownTitle(o))}</b><small>${esc(pathLabel(o.path))}</small></span>
@@ -249,6 +250,7 @@ function updateRelArrows() {
 function setRelFilter(kind, value) {
   state.tag = kind === 'tag' ? value : '';
   state.shop = kind === 'shop' ? value : '';
+  state.ctags = [];
   closeDetail();
   renderRelChip();
   go('');

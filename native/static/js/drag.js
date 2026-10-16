@@ -109,6 +109,7 @@ function bindTouchDrag() {
   // 手机（600px 以内）不拖动：屏幕太小，长按直接弹出菜单（里面有「移动到…」）；iPad 等平板照常长按拖动
   const phone = window.matchMedia('(max-width: 600px)');
   let press = null;
+  const EDGE_SCROLL_DELAY = 350; // 手指在上下边缘停多久才开始自动滚动（毫秒）
   let scroll = { el: null, speed: 0, frame: 0 };
   const ghost = $('dragGhost');
   const main = document.querySelector('.main');
@@ -133,6 +134,7 @@ function bindTouchDrag() {
     if (!press) return;
     clearTimeout(press.timer);
     clearTimeout(press.edgeTimer);
+    clearTimeout(press.edgeScrollTimer);
     $('dragEdge').hidden = true;
     $('dragEdge').classList.remove('active');
     if (press.lifted) {
@@ -178,7 +180,18 @@ function bindTouchDrag() {
     const top = rect.top + covered; // 列表的上沿被顶栏盖住
     const edge = 56;
     // 刚浮起、手指还没动时不自动滚动（长按的位置可能本来就靠近边缘）
-    const speed = !press.moved ? 0 : y < top + edge ? -Math.ceil((top + edge - y) / 4) : y > rect.bottom - edge ? Math.ceil((y - rect.bottom + edge) / 4) : 0;
+    let speed = !press.moved ? 0 : y < top + edge ? -Math.ceil((top + edge - y) / 4) : y > rect.bottom - edge ? Math.ceil((y - rect.bottom + edge) / 4) : 0;
+    // 在边缘停一会儿才开始滚：只是路过、或者要放的分类正好在边上时，列表不会被滚走、放错地方
+    if (!speed) {
+      press.edgeSince = 0;
+    } else if (!scroll.speed) {
+      if (!press.edgeSince) {
+        press.edgeSince = performance.now();
+        clearTimeout(press.edgeScrollTimer);
+        press.edgeScrollTimer = setTimeout(() => { if (press && press.edgeSince) moveTo(press.cx, press.cy); }, EDGE_SCROLL_DELAY + 20);
+      }
+      if (performance.now() - press.edgeSince < EDGE_SCROLL_DELAY) speed = 0;
+    }
     scroll.el = box;
     scroll.speed = speed;
     if (speed && !scroll.frame) scroll.frame = requestAnimationFrame(runScroll);
@@ -202,6 +215,7 @@ function bindTouchDrag() {
         }, 300);
       } else {
         clearTimeout(press.edgeTimer);
+    clearTimeout(press.edgeScrollTimer);
         press.edgeTimer = 0;
       }
     }
@@ -286,6 +300,16 @@ function toastAction(message, label, action) {
   toast.timer = setTimeout(() => { el.hidden = true; toast.lockedUntil = 0; }, 10000);
 }
 
+// 移动记录里的路径（相对授权目录）：所在文件夹，和「衣服 / 女仆」这样的显示
+function moveDirOf(p) {
+  const i = (p || '').lastIndexOf('/');
+  return i < 0 ? '' : p.slice(0, i);
+}
+
+function movePretty(dir) {
+  return dir ? dir.split('/').join(' / ') : '资源库';
+}
+
 async function loadMoves() {
   const list = $('moveLog');
   let batches = [];
@@ -294,9 +318,18 @@ async function loadMoves() {
     ? batches.map((b) => {
       const names = b.items.map((i) => i.title);
       const target = b.target.split('/').pop() || '资源库';
+      // 从哪儿搬到哪儿：原来所在的文件夹（几个不同的就写「N 个文件夹」），展开能看到每个文件
+      const entries = b.items.flatMap((i) => i.entries || []);
+      const froms = [...new Set(entries.map((e) => moveDirOf(e.from)))];
+      const from = froms.length === 1 ? movePretty(froms[0]) : `${froms.length} 个文件夹`;
+      const where = b.kind === 'rename'
+        ? ` · <b>统一文件名</b>（在 ${esc(from)}）`
+        : ` · 从 ${esc(from)} → <b>${esc(movePretty(b.target))}</b>`;
+      const files = entries.slice(0, 40).map((e) => `<li><span>${esc(e.from.split('/').pop())}</span>${moveDirOf(e.from) === moveDirOf(e.to) ? ` → ${esc(e.to.split('/').pop())}` : ''}<small>${esc(movePretty(moveDirOf(e.from)))} → ${esc(movePretty(moveDirOf(e.to)))}</small></li>`).join('');
       return `<li>
-        <span class="path" title="${esc(names.join('、'))}">${new Date(b.time).toLocaleString()}${isAdminUser() ? ` · ${b.user ? esc(b.user) : '系统'}` : ''} · ${b.items.length} 个${b.kind === 'rename' ? ' · <b>统一文件名</b>' : ` → <b>${esc(target)}</b>`}<small>${esc(names.slice(0, 3).join('、'))}${names.length > 3 ? ' 等' : ''}${b.partial ? ' · 中途停止：' + esc(b.partial) : ''}</small></span>
+        <span class="path" title="${esc(names.join('、'))}">${new Date(b.time).toLocaleString()}${isAdminUser() ? ` · ${b.user ? esc(b.user) : '系统'}` : ''} · ${b.items.length} 个${where}<small>${esc(names.slice(0, 3).join('、'))}${names.length > 3 ? ' 等' : ''}${b.partial ? ' · 中途停止：' + esc(b.partial) : ''}</small></span>
         <span class="num">${b.undone ? '已撤销' : `<button class="text-btn" type="button" data-undo="${esc(b.id)}">撤销</button>`}</span>
+        ${entries.length ? `<details class="move-files"><summary>搬动的文件（${entries.length}）</summary><ul>${files}${entries.length > 40 ? `<li><small>还有 ${entries.length - 40} 个…</small></li>` : ''}</ul></details>` : ''}
       </li>`;
     }).join('')
     : '<li><span class="path">还没有移动过素材</span></li>';

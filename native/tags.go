@@ -1,6 +1,11 @@
 package main
 
-import "sort"
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+)
 
 // 详情里的「标签」和「同店铺」：都只用本地资源库里的素材。
 //   - 每个 BOOTH 标签显示本地带这个标签的素材数和一张封面，点一下筛出全部；
@@ -22,8 +27,42 @@ func (lib *library) buildTagIndex() {
 	}
 	tags := map[string][]string{}
 	shops := map[string][]string{}
+	// 规范标签（tagdict.go）：模型名和别名不进「其他」
+	avatarWords := map[string]bool{}
+	for name, aliases := range parseAliasText(lib.aliasText()) {
+		avatarWords[foldText(name)] = true
+		for _, a := range aliases {
+			avatarWords[foldText(a)] = true
+		}
+	}
+	for _, name := range lib.avatarNames {
+		avatarWords[foldText(name)] = true
+	}
+	canonItems := map[string][]string{}
+	canonRaw := map[string]map[string]bool{}
+	otherNames := map[string]string{} // 折叠后 → 第一次见到的写法
 	for _, item := range lib.index.Items {
 		info := lib.boothCache[item.Booth]
+		if info != nil && info.Status != "ok" && len(info.Tags) == 0 {
+			info = nil
+		}
+		keys, others := itemCanonTags(item, info, avatarWords, canonRaw)
+		for _, k := range keys {
+			canonItems[k] = append(canonItems[k], item.ID)
+		}
+		seenOther := map[string]bool{}
+		for _, t := range others {
+			f := foldText(t)
+			if seenOther[f] {
+				continue
+			}
+			seenOther[f] = true
+			if otherNames[f] == "" {
+				otherNames[f] = strings.TrimSpace(t)
+			}
+			key := "其他/" + otherNames[f]
+			canonItems[key] = append(canonItems[key], item.ID)
+		}
 		if info == nil || info.Status != "ok" {
 			continue
 		}
@@ -39,10 +78,201 @@ func (lib *library) buildTagIndex() {
 			shops[info.Shop] = append(shops[info.Shop], item.ID)
 		}
 	}
+	groups := summarizeCanon(canonItems, canonRaw, lib.byID)
+	itemCanon := map[string][]string{}
+	for key, ids := range canonItems {
+		for _, id := range ids {
+			itemCanon[id] = append(itemCanon[id], key)
+		}
+	}
+	for gi := range groups {
+		if groups[gi].Name == "其他" {
+			continue
+		}
+		for ti := range groups[gi].Tags {
+			t := &groups[gi].Tags[ti]
+			t.Hint = facetHint(lib.tagFacets(lib.itemsOf(canonItems[t.Key]), nil, nil))
+		}
+	}
 	lib.mu.RUnlock()
 	lib.mu.Lock()
 	lib.tagItems, lib.shopItems = tags, shops
+	lib.canonItems, lib.canonGroups, lib.itemCanon = canonItems, groups, itemCanon
 	lib.mu.Unlock()
+}
+
+type facetCount struct {
+	Name  string `json:"name"`
+	Key   string `json:"key,omitempty"` // 规范标签 Key（常一起出现的标签）
+	Count int    `json:"count"`
+}
+
+// tagFacets：一批素材主要是哪类（分类）、常适配哪些模型、还常带哪些别的标签。
+// 选了标签后列表上方显示，用来接着缩小范围；「标签」页的悬停提示也用它。调用方持有读锁。
+type tagFacets struct {
+	Types   []facetCount `json:"types"`
+	Avatars []facetCount `json:"avatars"`
+	Paired  []facetCount `json:"paired"`
+}
+
+// tagFacets：paired 为 nil 时不统计常一起出现的标签；selected 是已经选了的规范标签（不再列出）。
+func (lib *library) tagFacets(items []*Item, selected map[string]bool, paired map[string][]string) tagFacets {
+	types, avatars, pair := map[string]int{}, map[string]int{}, map[string]int{}
+	for _, item := range items {
+		if c, _ := lib.itemCategory(item); c != "" {
+			types[shortCategory(c)]++
+		}
+		seen := map[string]bool{}
+		for _, a := range lib.avatarsByID[item.ID] {
+			if !seen[a.Name] {
+				seen[a.Name] = true
+				avatars[a.Name]++
+			}
+		}
+		if paired != nil {
+			for _, k := range paired[item.ID] {
+				if !selected[k] {
+					pair[k]++
+				}
+			}
+		}
+	}
+	top := func(m map[string]int, n int, keyed bool) []facetCount {
+		out := []facetCount{}
+		for k, c := range m {
+			if keyed && c >= len(items) {
+				continue // 每个都有，选了也缩小不了范围
+			}
+			f := facetCount{Name: k, Count: c}
+			if keyed {
+				_, f.Name, _ = strings.Cut(k, "/")
+				f.Key = k
+			}
+			out = append(out, f)
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if out[i].Count != out[j].Count {
+				return out[i].Count > out[j].Count
+			}
+			return out[i].Name < out[j].Name
+		})
+		if len(out) > n {
+			out = out[:n]
+		}
+		return out
+	}
+	return tagFacets{Types: top(types, 4, false), Avatars: top(avatars, 6, false), Paired: top(pair, 14, true)}
+}
+
+// facetHint：「多为 衣服 120、头发 30 · 常配 Manuka 40」
+func facetHint(f tagFacets) string {
+	var parts []string
+	var types []string
+	for i, t := range f.Types {
+		if i == 2 {
+			break
+		}
+		types = append(types, fmt.Sprintf("%s %d", t.Name, t.Count))
+	}
+	if len(types) > 0 {
+		parts = append(parts, "多为 "+strings.Join(types, "、"))
+	}
+	if len(f.Avatars) > 0 {
+		parts = append(parts, fmt.Sprintf("常配 %s %d", f.Avatars[0].Name, f.Avatars[0].Count))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// shortCategory：「衣服 Clothes」→「衣服」，「本体」→「模型本体」
+func shortCategory(c string) string {
+	if c == "本体" {
+		return "模型本体"
+	}
+	if head, _, ok := strings.Cut(c, " "); ok && head != "" && !isASCII(head) {
+		return head
+	}
+	return c
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// itemsOf：ID → 素材（跳过已经不在的）。调用方持有读锁。
+func (lib *library) itemsOf(ids []string) []*Item {
+	out := make([]*Item, 0, len(ids))
+	for _, id := range ids {
+		if it := lib.byID[id]; it != nil {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// handleTags：GET /api/tags。「标签」页：按分组列出规范标签和本地素材数，外加几个热门标签（带封面）。
+func (lib *library) handleTags(w http.ResponseWriter, r *http.Request) {
+	lib.mu.RLock()
+	groups := lib.canonGroups
+	tagged := map[string]bool{}
+	for key, ids := range lib.canonItems {
+		if !strings.HasPrefix(key, "其他/") {
+			for _, id := range ids {
+				tagged[id] = true
+			}
+		}
+	}
+	total := 0
+	if lib.index != nil {
+		total = len(lib.index.Items)
+	}
+	lib.mu.RUnlock()
+	if groups == nil {
+		groups = []tagGroupStat{}
+	}
+	// 热门：风格、颜色、服装、主题里素材最多、封面不重复的 8 个
+	var featured []tagStat
+	usedCover := map[string]bool{}
+	var pool []tagStat
+	for _, g := range groups {
+		if g.Name == "风格" || g.Name == "颜色" || g.Name == "服装" || g.Name == "季节" || g.Name == "主题" {
+			pool = append(pool, g.Tags...)
+		}
+	}
+	sort.SliceStable(pool, func(i, j int) bool { return pool[i].Count > pool[j].Count })
+	for _, t := range pool {
+		if len(featured) == 8 {
+			break
+		}
+		if t.CoverID == "" || usedCover[t.CoverID] {
+			continue
+		}
+		usedCover[t.CoverID] = true
+		featured = append(featured, t)
+	}
+	if featured == nil {
+		featured = []tagStat{}
+	}
+	writeJSON(w, 200, map[string]any{"groups": groups, "featured": featured, "tagged": len(tagged), "total": total})
+}
+
+// canonSet：同时带这几个规范标签的素材。调用方持有读锁。
+func (lib *library) canonSet(keys []string) map[string]bool {
+	set := map[string]bool{}
+	for i, key := range keys {
+		next := map[string]bool{}
+		for _, id := range lib.canonItems[key] {
+			if i == 0 || set[id] {
+				next[id] = true
+			}
+		}
+		set = next
+	}
+	return set
 }
 
 // tagCards：这个素材每个标签的本地情况。调用方需持有读锁。

@@ -64,3 +64,37 @@ func TestDuplicates(t *testing.T) {
 		}
 	}
 }
+
+// 压缩包和它解压出来的文件夹：名字一样（去掉商品号、版本号、符号）、大小差不多，互相标「已解压」
+func TestUnzippedDup(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "日模/Maya/4349917 GG_Maya.zip", "日模/Maya/4349917 GG_Maya.jpg",
+		"衣服/GG_Maya/GG_Maya.unitypackage", "衣服/GG_Maya/Texture/a.png",
+		"衣服/Other/Other.unitypackage", "衣服/Small.zip", "衣服/Small.jpg")
+	big := func(rel string, n int) {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), make([]byte, n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	big("日模/Maya/4349917 GG_Maya.zip", 200<<10)
+	big("衣服/GG_Maya/GG_Maya.unitypackage", 210<<10)
+	big("衣服/Other/Other.unitypackage", 210<<10)
+	lib := newTestLibrary(t, root)
+	lib.install(scanLibrary([]string{root}, nil, nil, scanOptions{MergeFolders: true}))
+	lib.buildDups()
+	zip, folder := findItem(t, lib, "Maya"), findItem(t, lib, "GG_Maya") // 压缩包所在的文件夹整体算一个素材「Maya」
+	if folder.Kind != "extracted" {
+		t.Fatalf("前提：GG_Maya 应是解压文件夹，得到 %s", folder.Kind)
+	}
+	for _, it := range []*Item{zip, folder} {
+		if d := lib.dups[it.ID]; d == nil || d.Kind != "unzip" || d.Count != 2 {
+			t.Fatalf("%s 应标为已解压的另一份：%+v", it.Title, d)
+		}
+	}
+	if lib.dups[findItem(t, lib, "Other").ID] != nil {
+		t.Fatal("名字对不上的不应标")
+	}
+	if unzipKey("Maya_Disorder_1.00") != unzipKey("Maya Disorder v1.0") || unzipKey("abc") != "" {
+		t.Fatal("unzipKey：版本号、符号不影响；太短的不比")
+	}
+}

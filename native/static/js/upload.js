@@ -75,6 +75,9 @@ function addUploadFiles(fileList) {
 
 function renderUploadList() {
   const list = $('uploadList');
+  const panel = $('uploadDialog').querySelector('.upload-panel');
+  panel.classList.toggle('has-files', upload.files.length > 0);
+  panel.classList.toggle('running', upload.running);
   list.innerHTML = upload.files.map((f, i) => {
     const pct = f.file.size ? Math.floor((f.received / f.file.size) * 100) : 100;
     const label = { wait: '等待', run: `${pct}%`, done: f.renamed ? `完成（改名为 ${esc(f.renamed)}）` : '完成', error: esc(f.error), cancel: '已取消' }[f.status];
@@ -132,6 +135,8 @@ async function startUpload() {
   upload.running = true;
   $('uploadPicker').hidden = true;
   renderUploadTarget();
+  renderUploadList();
+  $('uploadList').scrollIntoView({ block: 'nearest' }); // 窗口矮时也让队列露出来
   renderUploadList();
   let ok = 0;
   for (const f of upload.files) {

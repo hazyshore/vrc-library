@@ -251,6 +251,14 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-row .bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 .upload-row.done .bar i { background: #2e9e5b; }
 .upload-empty { color: var(--faint); font-size: 13px; padding: 6px 2px; }
+/* 选了文件后拖放区缩成一行，上传中收起拖放区和 BOOTH 链接，窗口矮时也能看到队列 */
+.upload-zone .short { display: none; }
+.upload-panel.has-files .upload-zone { padding: 8px 12px; }
+.upload-panel.has-files .upload-zone small, .upload-panel.has-files .upload-zone .full { display: none; }
+.upload-panel.has-files .upload-zone .short { display: inline; }
+.upload-panel.has-files .upload-zone p { margin: 0; font-size: 13px; }
+.upload-panel.running .upload-zone, .upload-panel.running .upload-booth { display: none; }
+.upload-panel.has-files .upload-list { max-height: none; }
 /* 绑定 BOOTH 时「顺便改名」 */
 .rename-opt { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 13px; color: var(--muted); cursor: pointer; }
 .rename-opt input { accent-color: var(--accent); }

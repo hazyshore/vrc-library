@@ -112,10 +112,10 @@ func downloadCovers(base string, item *Item, id string, urls []string) ([]string
 		ext := coverExts[strings.Split(response.Header.Get("Content-Type"), ";")[0]]
 		if response.StatusCode != http.StatusOK || ext == "" {
 			response.Body.Close()
-			if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests {
-				return saved, statusError(response.StatusCode)
+			if response.StatusCode == http.StatusTooManyRequests {
+				return saved, imageRefused()
 			}
-			continue
+			continue // 403 / 404 等：这张图已失效，跳过
 		}
 		name := stem + ext
 		target := filepath.Join(base, name)
@@ -163,7 +163,7 @@ func existingImage(base, stem string) string {
 func (lib *library) nextCoverItem() *Item {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) || lib.settings.NoCoverFill {
+	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) || time.Now().Before(lib.imagePausedUntil) || lib.settings.NoCoverFill {
 		return nil
 	}
 	for _, item := range lib.order {
@@ -242,11 +242,28 @@ func (lib *library) fillCover(item *Item) error {
 			delete(lib.coverTried, item.ID)
 			lib.mu.Unlock()
 		} else {
-			lib.pauseBooth(err)
+			lib.pauseImages(err)
 		}
 		return err
 	}
 	return nil
+}
+
+// imageRefused：图片服务器说请求太多（429）——只暂停下图 10 分钟。
+func imageRefused() error {
+	return &boothFetchError{pause: 10 * time.Minute, msg: "BOOTH 图片服务器暂时拒绝请求（429），10 分钟后继续下图"}
+}
+
+// pauseImages：图片服务器出问题时只暂停补图和下商品图（单张图失效不会走到这里），搜索和补资料照常。
+func (lib *library) pauseImages(err error) {
+	var fe *boothFetchError
+	if !errors.As(err, &fe) {
+		return
+	}
+	lib.mu.Lock()
+	lib.imagePausedUntil = time.Now().Add(fe.pause)
+	lib.mu.Unlock()
+	log.Printf("暂停下载 BOOTH 图片 %v：%s", fe.pause, fe.msg)
 }
 
 // currentItems：调用方持有写锁。返回这个素材对象本身，以及当前索引里同 ID 的对象（如果不同）。
@@ -273,7 +290,7 @@ func (lib *library) pauseBooth(err error) {
 func (lib *library) ensureCover(item *Item) {
 	lib.mu.RLock()
 	enabled := lib.settings.BoothEnabled && !lib.settings.NoCoverFill
-	paused := time.Now().Before(lib.boothPausedUntil) || time.Now().Before(lib.noteBlockedUntil)
+	paused := time.Now().Before(lib.boothPausedUntil) || time.Now().Before(lib.noteBlockedUntil) || time.Now().Before(lib.imagePausedUntil)
 	need := item.Booth != "" && item.Cover == "" && item.Kind != "image" && !lib.coverTried[item.ID]
 	lib.mu.RUnlock()
 	if enabled && !paused && need {

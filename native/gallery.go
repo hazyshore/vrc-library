@@ -86,7 +86,7 @@ func galleryNeeded(item *Item, info *boothInfo) bool {
 func (lib *library) nextGalleryItem() *Item {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) {
+	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) || time.Now().Before(lib.imagePausedUntil) {
 		return nil
 	}
 	for _, item := range lib.order {
@@ -207,7 +207,7 @@ func (lib *library) fillGallery(item *Item) error {
 			delete(lib.galleryTried, key)
 			lib.mu.Unlock()
 		} else {
-			lib.pauseBooth(failure)
+			lib.pauseImages(failure)
 		}
 		return failure
 	}
@@ -232,8 +232,8 @@ func downloadGalleryImage(url, base, stem string) (string, error) {
 		return "", &boothFetchError{pause: 5 * time.Minute, msg: "无法连接 BOOTH 图片服务器：" + err.Error()}
 	}
 	defer response.Body.Close()
-	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests {
-		return "", statusError(response.StatusCode)
+	if response.StatusCode == http.StatusTooManyRequests {
+		return "", imageRefused()
 	}
 	ext := coverExts[strings.Split(response.Header.Get("Content-Type"), ";")[0]]
 	if response.StatusCode != http.StatusOK || ext == "" {

@@ -80,6 +80,7 @@ type library struct {
 
 	noteError        string
 	noteBlockedUntil time.Time
+	imagePausedUntil time.Time // 图片服务器拒绝访问或连不上：只暂停补图和下商品图，不影响搜索和补资料
 	noteWritten      int
 	coverTried       map[string]bool
 	coversAdded      int
@@ -134,6 +135,8 @@ func main() {
 	setPlanKeywords(&plan)
 	setResourceTypes(lib.currentSubPlan())
 	lib.loadIndex()
+	lib.batch.alive = lib.batchAlive
+	lib.loadBatch()
 	go lib.analyzeLoop()
 	go lib.watchLoop()
 	go lib.boothLoop()
@@ -599,7 +602,12 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if len(terms) > 0 {
-			haystack := strings.ToLower(item.Title + " " + item.Dir + " " + item.Booth)
+			// 素材名、所在文件夹、Booth 商品号，以及补到的 BOOTH 资料里的店铺名和商品名
+			text := item.Title + " " + item.Dir + " " + item.Booth
+			if info := lib.boothCache[item.Booth]; info != nil {
+				text += " " + info.Shop + " " + info.Name
+			}
+			haystack := strings.ToLower(text)
 			ok := true
 			for _, t := range terms {
 				if !strings.Contains(haystack, t) {

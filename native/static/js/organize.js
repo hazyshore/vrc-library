@@ -100,7 +100,8 @@ function renderBatch(b) {
   const found = b.hits.length;
   let text;
   if (b.running) {
-    text = `正在找第 ${Math.min(b.done + 1, b.total)} / ${b.total} 个${b.current ? `「${b.current}」` : ''}`;
+    // 等 BOOTH 暂停结束时显示原因和大概还要多久
+    text = b.message ? `${b.message}（已找 ${b.done} / ${b.total} 个）` : `正在找第 ${Math.min(b.done + 1, b.total)} / ${b.total} 个${b.current ? `「${b.current}」` : ''}`;
   } else if (b.total) {
     text = (b.message ? b.message + '。' : b.done >= b.total ? '找完了。' : '') + `已找 ${b.done} / ${b.total} 个`;
   } else {

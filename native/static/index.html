@@ -19,7 +19,7 @@
     </a>
     <label class="search" for="searchInput">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-      <input id="searchInput" type="search" placeholder="搜索素材名、模型或 Booth 商品号" autocomplete="off">
+      <input id="searchInput" type="search" placeholder="搜索素材名、店铺、模型或 Booth 商品号" autocomplete="off">
       <kbd>/</kbd>
     </label>
     <div class="tools">
@@ -663,12 +663,12 @@
         </div>
       </div>
       <div class="upload-zone" id="uploadZone">
-        <p>把文件拖到这里，或 <button class="text-btn" id="uploadPick" type="button">选择文件</button></p>
+        <p><span class="full">把文件拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 再添加文件</span></button><span class="short">（也可以拖到这里）</span></p>
         <small>压缩包、unitypackage、VRChat 模型 / 世界、预览图、下载说明都可以；同名的压缩包和图片会自动配成一个素材。大文件分块传，断了会接着传。</small>
         <input id="uploadInput" type="file" multiple hidden>
       </div>
-      <label class="upload-field">BOOTH 链接（选填）<input id="uploadBooth" type="text" placeholder="https://booth.pm/ja/items/…" autocomplete="off" spellcheck="false"></label>
-      <p class="set-help">填了的话，这次传的压缩包会绑定到这个商品，传完马上补上资料、预览图和介绍；不填的话，文件名里有商品号也会自动识别。目标文件夹里已有同名文件时自动改名，不会覆盖。</p>
+      <label class="upload-field upload-booth">BOOTH 链接（选填）<input id="uploadBooth" type="text" placeholder="https://booth.pm/ja/items/…" autocomplete="off" spellcheck="false"></label>
+      <p class="set-help upload-booth">填了的话，这次传的压缩包会绑定到这个商品，传完马上补上资料、预览图和介绍；不填的话，文件名里有商品号也会自动识别。目标文件夹里已有同名文件时自动改名，不会覆盖。</p>
       <ul class="upload-list" id="uploadList"></ul>
     </div>
     <footer class="move-foot">
@@ -689,7 +689,7 @@
       </button>
     </header>
     <div class="move-body">
-      <p class="set-help">逐个按精简标题搜 BOOTH（每 3 秒一个，关掉这个窗口也会继续），把商品图和本地预览图一致的列在下面；标题也相符的默认勾选。没有预览图的素材比对不了，会跳过。点商品名可以打开 BOOTH 页面确认，勾好后点「绑定」。</p>
+      <p class="set-help">逐个按精简标题搜 BOOTH（每 3 秒一个，关掉这个窗口也会继续；BOOTH 暂时拒绝访问时会等一会儿自动接着找；找到的结果存在应用里，重启、升级后还在），把商品图和本地预览图一致的列在下面；标题也相符的默认勾选。没有预览图的素材比对不了，会跳过。点商品名可以打开 BOOTH 页面确认，勾好后点「绑定」。</p>
       <div class="batch-status">
         <p id="batchStatus"></p>
         <button class="btn" id="batchStart" type="button">开始</button>

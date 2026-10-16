@@ -3,7 +3,10 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -12,7 +15,7 @@ import (
 
 // 批量找 Booth 号：后台逐个搜索「没有 Booth 号」的素材（与其他 BOOTH 访问共用每 3 秒 1 次的节奏），
 // 把有候选封面和本地预览图一致的汇总成表；标题也相符的默认勾选，由用户确认后一次绑定。
-// 没有预览图的素材比对不了封面，直接跳过。结果只存在内存里，应用重启后重新找。
+// 没有预览图的素材比对不了封面，直接跳过。结果和找过的素材存在应用数据目录（batchfind.json），重启、升级后还在。
 
 const (
 	batchTitleMin = 0.6 // 标题相符：本地精简标题的字大多出现在商品名里
@@ -44,14 +47,17 @@ type batchFind struct {
 	message  string // 停下的原因
 	started  time.Time
 	finished time.Time
+	alive    func(id string) bool // 结果里的素材是否还在、还没有商品号（重启或扫描后可能变了）
 }
 
 func (b *batchFind) snapshot() map[string]any {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	hits := b.hits
-	if hits == nil {
-		hits = []batchHit{}
+	hits := []batchHit{}
+	for _, h := range b.hits {
+		if b.alive == nil || b.alive(h.ID) {
+			hits = append(hits, h)
+		}
 	}
 	return map[string]any{
 		"running": b.running, "total": len(b.queue), "done": b.pos, "current": b.current,
@@ -129,10 +135,12 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 
 func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
 	fails := 0
+	sinceSave := 0
 	finish := func(msg string) {
 		b.mu.Lock()
 		b.running, b.current, b.message, b.finished = false, "", msg, time.Now()
 		b.mu.Unlock()
+		lib.saveBatch()
 	}
 	for {
 		select {
@@ -141,14 +149,25 @@ func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
 			return
 		default:
 		}
+		// BOOTH 暂停访问期间（其他 BOOTH 操作被拒绝过）：不停下，等暂停结束自动接着找
 		lib.mu.RLock()
-		paused := time.Now().Before(lib.boothPausedUntil)
+		pausedUntil, reason := lib.boothPausedUntil, lib.boothError
 		lib.mu.RUnlock()
-		if paused {
-			finish("BOOTH 暂时拒绝访问，已停下，过一会儿再继续")
-			return
+		if wait := time.Until(pausedUntil); wait > 0 {
+			b.mu.Lock()
+			b.message = fmt.Sprintf("BOOTH 暂时拒绝访问（%s），约 %d 分钟后自动接着找", strings.TrimSuffix(reason, "。"), int(wait.Minutes())+1)
+			b.current = ""
+			b.mu.Unlock()
+			select {
+			case <-stop:
+				finish("已停止")
+				return
+			case <-time.After(min(wait, 15*time.Second)):
+			}
+			continue
 		}
 		b.mu.Lock()
+		b.message = ""
 		if b.pos >= len(b.queue) {
 			b.mu.Unlock()
 			finish("")
@@ -165,6 +184,16 @@ func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
 			b.current = item.Title
 			b.mu.Unlock()
 			hits, noCover, err := lib.batchSearch(item)
+			var fe *boothFetchError
+			if errors.As(err, &fe) && fe.pause > 0 {
+				// BOOTH 拒绝或连不上：暂停一会儿，这一个之后重试（不算找过）
+				lib.mu.Lock()
+				if time.Now().After(lib.boothPausedUntil) {
+					lib.boothPausedUntil, lib.boothError = time.Now().Add(min(fe.pause, 10*time.Minute)), err.Error()
+				}
+				lib.mu.Unlock()
+				continue
+			}
 			b.mu.Lock()
 			switch {
 			case err != nil:
@@ -188,29 +217,75 @@ func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
 				b.done[id] = true
 			}
 			b.mu.Unlock()
-			var fe *boothFetchError
-			refused := errors.As(err, &fe) && fe.pause >= 30*time.Minute // 429 / 403：BOOTH 拒绝请求，立即停下
-			if fails >= batchMaxFails || refused {
-				msg := "连续几次搜索失败，已停下：" + err.Error()
-				if refused {
-					msg = err.Error() + "；已停下，之后点「继续」接着找"
-				}
-				if fe != nil && fe.pause > 0 {
-					lib.mu.Lock()
-					lib.boothPausedUntil = time.Now().Add(fe.pause)
-					lib.boothError = err.Error()
-					lib.mu.Unlock()
-				}
+			if fails >= batchMaxFails {
 				b.mu.Lock()
 				b.pos++
 				b.mu.Unlock()
-				finish(msg)
+				finish("连续几次搜索失败，已停下：" + err.Error())
 				return
+			}
+			if sinceSave++; sinceSave >= 5 {
+				sinceSave = 0
+				lib.saveBatch()
 			}
 		}
 		b.mu.Lock()
 		b.pos++
 		b.mu.Unlock()
+	}
+}
+
+/* ---------- 存盘：结果和找过的素材存在应用数据目录，重启、升级后还在 ---------- */
+
+type batchSaved struct {
+	Hits    []batchHit      `json:"hits"`
+	Done    map[string]bool `json:"done"`
+	Misses  int             `json:"misses"`
+	Skipped int             `json:"skipped"`
+	Errors  int             `json:"errors"`
+	Total   int             `json:"total"`
+	Pos     int             `json:"pos"`
+	Message string          `json:"message,omitempty"`
+}
+
+func (lib *library) saveBatch() {
+	b := &lib.batch
+	b.mu.Lock()
+	data, err := json.Marshal(batchSaved{Hits: b.hits, Done: b.done, Misses: b.misses, Skipped: b.skipped, Errors: b.errors,
+		Total: len(b.queue), Pos: b.pos, Message: b.message})
+	b.mu.Unlock()
+	if err == nil {
+		err = writeBytesAtomic(lib.dataPath("batchfind.json"), data)
+	}
+	if err != nil {
+		log.Printf("批量找 Booth 号：保存进度失败：%v", err)
+	}
+}
+
+// loadBatch：启动时读回上次的结果。上次没找完的，点「继续」接着没找过的往下找。
+func (lib *library) loadBatch() {
+	data, err := os.ReadFile(lib.dataPath("batchfind.json"))
+	if err != nil {
+		return
+	}
+	var saved batchSaved
+	if json.Unmarshal(data, &saved) != nil {
+		return
+	}
+	b := &lib.batch
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.hits, b.done = saved.Hits, saved.Done
+	if b.done == nil {
+		b.done = map[string]bool{}
+	}
+	b.misses, b.skipped, b.errors = saved.Misses, saved.Skipped, saved.Errors
+	// 进度条：上次的总数和找到的位置；没找完的提示接着找
+	b.queue, b.pos = make([]string, saved.Total), min(saved.Pos, saved.Total)
+	if saved.Pos < saved.Total {
+		b.message = "应用重启过，上次没找完：点「继续」接着没找过的往下找"
+	} else {
+		b.message = saved.Message
 	}
 }
 
@@ -319,6 +394,7 @@ func (lib *library) batchBind(w http.ResponseWriter, ids []string, rename bool) 
 	b.mu.Lock()
 	b.hits = kept
 	b.mu.Unlock()
+	lib.saveBatch()
 	result := map[string]any{"ok": true, "bound": len(bound)}
 	if rename && len(bound) > 0 {
 		// 顺便改名：用搜索结果里的商品名；改好的扫描后按新名字补资料，没改成的照常补
@@ -387,4 +463,12 @@ func (lib *library) fillBound(items []*Item) {
 	}
 	lib.saveBooth()
 	lib.rematch()
+}
+
+// batchAlive：结果里的素材还在、还没有商品号。
+func (lib *library) batchAlive(id string) bool {
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	item := lib.byID[id]
+	return item != nil && needsBooth(item)
 }

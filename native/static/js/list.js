@@ -18,18 +18,25 @@ function renderTree() {
   container.innerHTML = '<ul>' + renderNode(allNode, true) + top.map((n) => renderNode(n)).join('') + '</ul>';
 }
 
-function renderNode(node, isAll) {
+function renderNode(node, isAll, depth = 0) {
   const children = isAll ? [] : node.children || [];
   const open = state.expanded.has(node.path);
   const active = state.dir === node.path || (isAll && state.singleRoot && state.dir === '0');
-  return `<li>
+  // 当前所在分支：从顶层到正在看的文件夹，整条路径都标出来
+  const onPath = !isAll && !active && state.dir && state.dir.startsWith(node.path + '/');
+  const ava = !isAll && avatarByDir(node.path);
+  const thumb = isAll ? '' : ava ? avatarFace(ava, 48, 'xs') : node.coverId
+    ? `<span class="node-thumb"><img src="${thumbURL({ id: node.coverId }, node.cover, 48)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')"></span>`
+    : `<span class="node-thumb none">${ICON.folder}</span>`;
+  const cls = ['tree-li', `d${Math.min(depth, 3)}`, children.length && open ? 'open' : '', onPath ? 'on-path' : ''].filter(Boolean).join(' ');
+  return `<li class="${cls}" style="--d:${depth}">
     <div class="node${active ? ' active' : ''}">
       <button class="twisty${children.length ? '' : ' leaf'}" type="button" data-toggle="${esc(node.path)}" aria-expanded="${open}" aria-label="展开 ${esc(node.name)}" tabindex="${children.length ? 0 : -1}">${ICON.chevron}</button>
       <button class="node-link" type="button" data-dir="${esc(node.path)}" title="${esc(node.name)}${planRule(node.name) ? '\n放：' + esc(planRule(node.name)) : ''}">
-        <span class="node-name">${esc(nodeLabel(node))}</span><span class="node-count">${node.count}</span>
+        ${thumb}<span class="node-name">${esc(nodeLabel(node))}</span><span class="node-count">${node.count}</span>
       </button>
     </div>
-    ${children.length && open ? '<ul>' + children.map((c) => renderNode(c)).join('') + '</ul>' : ''}
+    ${children.length && open ? '<ul>' + children.map((c) => renderNode(c, false, depth + 1)).join('') + '</ul>' : ''}
   </li>`;
 }
 
@@ -55,6 +62,7 @@ function expandTo(path) {
 /* ---------- 位置与子文件夹 ---------- */
 
 function renderLocation(subdirs) {
+  state.lastSubdirs = subdirs;
   const crumbs = $('crumbs');
   const parts = state.dir ? state.dir.split('/') : [];
   const start = state.singleRoot ? 1 : 0;
@@ -80,8 +88,15 @@ function renderLocation(subdirs) {
   const directChip = direct > 0 || state.direct
     ? `<button class="folder-chip direct-chip" type="button" data-direct aria-pressed="${state.direct}" title="只看直接放在「${esc(node ? node.name : '')}」这一层、还没分到子分类的素材">${INBOX_ICON}<span>未分到子分类</span>${state.avatar ? '' : `<small>${direct}</small>`}</button>`
     : '';
-  $('subdirs').innerHTML = state.q ? '' : directChip + dirs.map((d) =>
-    `<button class="folder-chip${d.count ? '' : ' empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : '（空文件夹）'}${planRule(d.name) ? '\n放：' + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`).join('');
+  // 大多是模型文件夹（「单模型适配」这一层）时，子分类显示成带头像的模型卡片
+  const avaDirs = dirs.filter((d) => avatarByDir(d.path)).length;
+  const avaGrid = !state.q && avaDirs >= 2 && avaDirs >= dirs.length * 0.6;
+  $('subdirs').classList.toggle('ava-grid', avaGrid);
+  $('subdirs').innerHTML = state.q ? '' : directChip + dirs.map((d) => {
+    const a = avaGrid && avatarByDir(d.path);
+    if (a) return `<button class="folder-chip ava-card${d.count ? '' : ' empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${a.ja ? ' ' + esc(a.ja) : ''}">${avatarFace(a, 240, 'card')}<span class="ava-card-name">${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
+    return `<button class="folder-chip${d.count ? '' : ' empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : '（空文件夹）'}${planRule(d.name) ? '\n放：' + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
+  }).join('');
   updateSubdirsCollapse(state.q ? 0 : dirs.length);
 }
 
@@ -91,7 +106,7 @@ function updateSubdirsCollapse(count) {
   const bar = $('subdirsBar');
   const open = store.get('subdirsOpen', false);
   box.classList.remove('collapsed');
-  const overflow = box.scrollHeight > 72;
+  const overflow = box.scrollHeight > (box.classList.contains('ava-grid') ? 330 : 72);
   box.classList.toggle('collapsed', overflow && !open);
   bar.hidden = !(overflow || count > 8);
   $('subdirsToggle').hidden = !overflow;
@@ -133,9 +148,9 @@ function cardHTML(item, index) {
     ? `<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
     : '';
   return `<div class="card" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
-    <div class="cover">${cover}${favButton(item, index)}${badge}${booth}</div>
+    <div class="cover">${cover}${favButton(item, index)}${quickButtons(item)}${badge}${booth}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
-    <div class="card-meta">${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${mineBadge(item)}${fitBadge(item)}${typeTags(item)}<span class="size">${formatSize(item.size)}</span></div>
+    <div class="card-meta"><span class="meta-chips">${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${mineBadge(item)}${fitBadge(item)}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
     ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}
     ${item.suggest && item.suggest.length ? `<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? '\n依据：' + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
   </div>`;

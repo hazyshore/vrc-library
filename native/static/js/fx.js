@@ -1,0 +1,333 @@
+'use strict';
+// 界面上的小交互：模型头像（适配模型菜单、选中标签、分类树、子分类卡片）、卡片划过换图、
+// 卡片上的快捷按钮（下载 / 移动）、打开详情时从卡片放大。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+/* ---------- 模型头像 ---------- */
+
+function avatarInfo(name) {
+  return (state.avatars || []).find((a) => a.name === name) || null;
+}
+
+// 模型文件夹（树路径）→ 模型
+function avatarByDir(path) {
+  if (!avatarByDir.map || avatarByDir.src !== state.avatars) {
+    avatarByDir.src = state.avatars;
+    avatarByDir.map = new Map((state.avatars || []).filter((a) => a.dir).map((a) => [a.dir, a]));
+  }
+  return avatarByDir.map.get(path) || null;
+}
+
+// 没有封面时用名字首字的彩色圆
+function avatarHue(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) % 360;
+  return h;
+}
+
+function avatarFace(a, width, cls) {
+  const name = a ? a.name : '';
+  if (a && a.coverId) {
+    return `<span class="ava-face ${cls || ''}"><img src="${thumbURL({ id: a.coverId }, a.cover, width || 96)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')"></span>`;
+  }
+  const letter = [...(name || '?')][0].toUpperCase();
+  return `<span class="ava-face ava-letter ${cls || ''}" style="--hue:${avatarHue(name)}">${esc(letter)}</span>`;
+}
+
+// 顶部「适配模型」按钮和列表上方的「适配 xx ×」带上头像
+function renderAvatarChip() {
+  const name = state.avatar;
+  const a = name && name !== '@mine' ? avatarInfo(name) : null;
+  const chip = $('avatarChip');
+  chip.hidden = !name;
+  chip.innerHTML = name ? `${a ? avatarFace(a, 64, 'sm') : ''}适配 ${esc(avatarLabel(name))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>` : '';
+  chip.classList.toggle('with-face', Boolean(a));
+  chip.setAttribute('aria-label', name ? `取消适配 ${avatarLabel(name)} 的筛选` : '');
+  const btn = $('avatarBtn');
+  const old = btn.querySelector('.ava-face');
+  if (old) old.remove();
+  btn.querySelector('svg').hidden = Boolean(a);
+  if (a) btn.insertAdjacentHTML('afterbegin', avatarFace(a, 64, 'sm'));
+}
+
+// 适配模型菜单右边的预览：大头像、素材构成（点类型直接筛「这个模型的这类素材」）
+function renderAvatarPreview(name) {
+  const box = $('avatarPreview');
+  if (!box) return;
+  const a = avatarInfo(name);
+  if (!a) {
+    box.innerHTML = '<p class="ava-preview-hint">鼠标移到模型上看预览</p>';
+    return;
+  }
+  if (box.dataset.name === name) return;
+  box.dataset.name = name;
+  const big = a.coverId
+    ? `<img src="${thumbURL({ id: a.coverId }, a.cover, 480)}" alt="" decoding="async" onload="this.classList.add('loaded')">`
+    : `<span class="ava-letter" style="--hue:${avatarHue(a.name)}">${esc([...a.name][0].toUpperCase())}</span>`;
+  const types = (a.types || []).map((t) => `<button type="button" data-ava-cat="${esc(t.name)}" data-ava-name="${esc(a.name)}">${esc(t.name)}<span>${t.count.toLocaleString()}</span></button>`).join('');
+  box.innerHTML = `
+    <div class="ava-preview-img">${big}</div>
+    <div class="ava-preview-name"><b>${esc(a.name)}</b>${a.ja ? `<span>${esc(a.ja)}</span>` : ''}</div>
+    <div class="ava-preview-count">${a.count.toLocaleString()} 个素材${a.mine ? ' · 我的模型' : ''}</div>
+    ${types ? `<div class="ava-preview-types">${types}</div>` : ''}`;
+}
+
+function bindAvatarFx() {
+  const pop = $('avatarPop');
+  const show = (event) => {
+    const b = event.target.closest('[data-avatar]');
+    if (b && b.dataset.avatar && b.dataset.avatar !== '@mine') renderAvatarPreview(b.dataset.avatar);
+  };
+  pop.addEventListener('pointerover', show);
+  pop.addEventListener('focusin', show);
+  pop.addEventListener('click', (event) => {
+    const t = event.target.closest('[data-ava-cat]');
+    if (!t) return;
+    event.stopPropagation();
+    state.ctags = [];
+    state.cat = t.dataset.avaCat;
+    setAvatar(t.dataset.avaName);
+  });
+}
+
+/* ---------- 卡片：划过换图、快捷按钮 ---------- */
+
+const SCRUB_MAX = 8;
+
+function quickButtons(item) {
+  const out = [];
+  if (can('download') && item.files && item.files.length) {
+    out.push(item.files.length === 1
+      ? `<a class="quick-btn" href="${rawURL(item, item.files[0].n, true)}" download data-quick title="下载 ${esc(item.files[0].n)}" aria-label="下载">${QUICK_ICON.download}</a>`
+      : `<button class="quick-btn" type="button" data-quick="files" title="下载（有 ${item.files.length} 个文件，打开详情选择）" aria-label="下载">${QUICK_ICON.download}</button>`);
+  }
+  if (can('organize') && !(item.parts && item.parts.length)) {
+    out.push(`<button class="quick-btn" type="button" data-quick="move" title="移动到…" aria-label="移动到…">${QUICK_ICON.move}</button>`);
+  }
+  return out.length ? `<span class="quick">${out.join('')}</span>` : '';
+}
+
+const QUICK_ICON = {
+  download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>',
+  move: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8H12l-2-2.5H5.5A1.5 1.5 0 0 0 4 7v.5"/><path d="M10 13.5h6m-2.5-2.5 2.5 2.5-2.5 2.5"/></svg>',
+};
+
+function scrubImages(item) {
+  const imgs = (item.images || []).slice(0, SCRUB_MAX);
+  if (item.cover && !imgs.includes(item.cover)) imgs.unshift(item.cover);
+  return imgs;
+}
+
+function bindCardFx() {
+  const grid = $('grid');
+  let current = null; // { cover, item, imgs, at }
+
+  const reset = () => {
+    if (!current) return;
+    const img = current.cover.querySelector('img');
+    if (img && current.item.cover) img.src = thumbURL(current.item, current.item.cover, 360);
+    const dots = current.cover.querySelector('.scrub-dots');
+    if (dots) dots.remove();
+    current = null;
+  };
+
+  grid.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse' || event.buttons) return;
+    const cover = event.target.closest('.card[data-index] .cover');
+    if (!cover || event.target.closest('.quick, .fav-btn, .booth-link, .dup-badge')) { if (!cover) reset(); return; }
+    if (!current || current.cover !== cover) {
+      reset();
+      const item = state.items[Number(cover.closest('.card').dataset.index)];
+      const img = cover.querySelector('img');
+      if (!item || !img) return;
+      const imgs = scrubImages(item);
+      if (imgs.length < 2) return;
+      current = { cover, item, imgs, at: Math.max(0, imgs.indexOf(item.cover)) };
+      for (const n of imgs) { const pre = new Image(); pre.src = thumbURL(item, n, 360); }
+      cover.insertAdjacentHTML('beforeend', `<span class="scrub-dots">${imgs.map(() => '<i></i>').join('')}</span>`);
+    }
+    const rect = cover.getBoundingClientRect();
+    const at = Math.min(current.imgs.length - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * current.imgs.length)));
+    const dots = cover.querySelectorAll('.scrub-dots i');
+    dots.forEach((d, i) => d.classList.toggle('on', i === at));
+    if (at === current.at && cover.querySelector('img').dataset.scrub) return;
+    current.at = at;
+    const img = cover.querySelector('img');
+    img.dataset.scrub = '1';
+    img.src = thumbURL(current.item, current.imgs[at], 360);
+  });
+  grid.addEventListener('pointerleave', reset);
+  grid.addEventListener('dragstart', reset);
+
+  // 快捷按钮：先于打开详情处理
+  grid.addEventListener('click', (event) => {
+    const q = event.target.closest('[data-quick]');
+    if (!q) return;
+    event.stopPropagation();
+    const item = state.items[Number(q.closest('.card').dataset.index)];
+    if (!item) return;
+    if (q.dataset.quick === 'move') { event.preventDefault(); openMover([item.id], item.path); return; }
+    if (q.dataset.quick === 'files') { event.preventDefault(); openDetail(item); return; }
+    checkDownload(event); // 限量账号先问能不能开始；不限量时照常下载
+  }, true);
+}
+
+/* ---------- 打开详情：从卡片放大 ---------- */
+
+function bindDetailZoom() {
+  const open = openDetail;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // eslint-disable-next-line no-global-assign
+  openDetail = function (item, attempt) {
+    const wasHidden = $('detail').hidden;
+    const result = open.apply(this, arguments);
+    if (!attempt && wasHidden && item && !reduce.matches) {
+      const at = state.items.indexOf(item);
+      const card = at >= 0 && document.querySelector(`.card[data-index="${at}"] .cover`);
+      const panel = $('detailPanel');
+      if (card) {
+        const r = card.getBoundingClientRect();
+        const p = panel.getBoundingClientRect();
+        panel.style.transformOrigin = `${r.left + r.width / 2 - p.left}px ${r.top + r.height / 2 - p.top}px`;
+      } else {
+        panel.style.transformOrigin = '';
+      }
+      panel.classList.remove('zoom-in');
+      void panel.offsetWidth; // 重新开始动画
+      panel.classList.add('zoom-in');
+    }
+    return result;
+  };
+  $('detailPanel').addEventListener('animationend', (event) => {
+    if (event.animationName === 'detail-zoom') $('detailPanel').classList.remove('zoom-in');
+  });
+}
+
+/* ---------- 移动：卡片缩小飞向目标分类 ---------- */
+
+// 目标：左侧分类树里的那一项 / 上面的子分类 / 路径；都看不见时飞向左侧分类栏（手机上飞向顶部）
+function moveTargetRect(path) {
+  const visible = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? r : null;
+  };
+  const sel = `[data-dir="${CSS.escape(path)}"]`;
+  for (const scope of ['#tree', '#subdirs', '#crumbs']) {
+    const r = visible(document.querySelector(`${scope} ${sel}`));
+    if (r) return r;
+  }
+  // 往上找最近的、能看见的上层分类
+  const parts = path.split('/');
+  for (let i = parts.length - 1; i > 0; i--) {
+    const r = visible(document.querySelector(`#tree [data-dir="${CSS.escape(parts.slice(0, i).join('/'))}"]`));
+    if (r) return r;
+  }
+  return visible(document.querySelector('.sidebar')) || { left: innerWidth / 2 - 20, top: 0, width: 40, height: 40 };
+}
+
+function flyCardsTo(cards, path) {
+  if (!cards.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
+  const to = moveTargetRect(path);
+  const tx = to.left + to.width / 2;
+  const ty = to.top + to.height / 2;
+  cards.slice(0, 8).forEach((card, i) => {
+    const img = card.querySelector('.cover img, .cover .placeholder');
+    const from = (img || card).getBoundingClientRect();
+    if (!from.width) return;
+    const ghost = document.createElement('div');
+    ghost.className = 'fly-ghost';
+    if (img && img.tagName === 'IMG') ghost.style.backgroundImage = `url("${img.src}")`;
+    Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    document.body.appendChild(ghost);
+    const dx = tx - (from.left + from.width / 2);
+    const dy = ty - (from.top + from.height / 2);
+    const scale = Math.max(0.08, 36 / from.width);
+    ghost.animate([
+      { transform: 'translate(0, 0) scale(1)', opacity: 1, borderRadius: '10px' },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 40}px) scale(${(1 + scale) / 2})`, opacity: 0.95, offset: 0.55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.2, borderRadius: '50%' },
+    ], { duration: 520 + i * 40, delay: i * 50, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' }).finished
+      .catch(() => {}).finally(() => {
+        ghost.remove();
+        const target = document.querySelector(`#tree [data-dir="${CSS.escape(path)}"], #subdirs [data-dir="${CSS.escape(path)}"]`);
+        if (target && i === Math.min(cards.length, 8) - 1) {
+          target.classList.remove('fly-hit');
+          void target.offsetWidth;
+          target.classList.add('fly-hit');
+        }
+      });
+  });
+}
+
+/* ---------- 收藏：星标弹一下（setFavorite 刷新卡片后调用） ---------- */
+
+function popFav(item) {
+  const at = state.items.indexOf(item);
+  const btns = [document.querySelector(`.fav-btn[data-fav="${at}"]`), document.querySelector('#detailActions [data-fav-detail]')];
+  for (const b of btns) {
+    if (!b || (b.matches('[data-fav-detail]') && state.detail !== item)) continue;
+    b.classList.remove('pop');
+    void b.offsetWidth;
+    b.classList.add('pop');
+  }
+}
+
+/* ---------- 左侧分类：悬停半秒弹出小卡片（最新 4 张封面、素材数、子分类数） ---------- */
+
+const peekCache = new Map();
+
+function bindTreePeek() {
+  const tree = $('tree');
+  let timer = 0;
+  let shownFor = '';
+  const box = document.createElement('div');
+  box.className = 'tree-peek';
+  box.hidden = true;
+  document.body.appendChild(box);
+  const hide = () => { clearTimeout(timer); box.hidden = true; shownFor = ''; };
+
+  tree.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const link = event.target.closest('.node-link[data-dir]');
+    if (!link || link.dataset.dir === shownFor) return;
+    clearTimeout(timer);
+    box.hidden = true;
+    shownFor = '';
+    const dir = link.dataset.dir;
+    if (!dir) return; // 「全部素材」不弹
+    timer = setTimeout(async () => {
+      let data = peekCache.get(dir);
+      if (!data) {
+        try { data = await api('api/peek?dir=' + encodeURIComponent(dir)); } catch { return; }
+        peekCache.set(dir, data);
+        setTimeout(() => peekCache.delete(dir), 60000);
+      }
+      if (!link.isConnected || !link.matches(':hover') || document.body.classList.contains('dragging')) return;
+      const node = findNode(dir);
+      const covers = data.covers.map((c) => `<img src="${thumbURL({ id: c.id }, c.cover, 160)}" alt="" decoding="async" onload="this.classList.add('loaded')">`).join('');
+      box.innerHTML = `
+        ${covers ? `<div class="tree-peek-covers n${data.covers.length}">${covers}</div>` : ''}
+        <b>${esc(node ? node.name : dir.split('/').pop())}</b>
+        <span>${data.count.toLocaleString()} 个素材${data.subdirs ? ` · ${data.subdirs} 个子分类` : ''}</span>`;
+      const r = link.getBoundingClientRect();
+      const side = $('sidebar').getBoundingClientRect();
+      box.hidden = false;
+      const h = box.offsetHeight;
+      box.style.left = `${side.right + 8}px`;
+      box.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
+      shownFor = dir;
+    }, 480);
+  });
+  tree.addEventListener('pointerleave', hide);
+  tree.addEventListener('scroll', hide, { passive: true });
+  tree.addEventListener('pointerdown', hide);
+  document.addEventListener('dragstart', hide);
+}
+
+function bindFx() {
+  bindTreePeek();
+  bindAvatarFx();
+  bindCardFx();
+  bindDetailZoom();
+}

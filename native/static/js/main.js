@@ -220,6 +220,7 @@ async function init() {
   bindSubdirsBar();
   bindRelated();
   bindTagPage();
+  bindFx();
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });
   if (isAdminUser()) setTimeout(checkRestoreOffer, 1500);
@@ -237,8 +238,7 @@ async function init() {
     state.avatar = avatar;
     $('avatarLabel').textContent = avatarLabel(avatar);
     $('avatarBtn').classList.add('active');
-    $('avatarChip').hidden = false;
-    $('avatarChip').innerHTML = `适配 ${esc(avatarLabel(avatar))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
+    renderAvatarChip();
   }
   loadAvatars();
   await refreshState();

@@ -415,17 +415,29 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 		single[n] = true
 	}
 	type row struct {
-		Name   string `json:"name"`
-		Count  int    `json:"count"`
-		Folder bool   `json:"folder"`
-		Mine   bool   `json:"mine,omitempty"`
-		Ja     string `json:"ja,omitempty"` // 日文名（显示用）
+		Name    string       `json:"name"`
+		Count   int          `json:"count"`
+		Folder  bool         `json:"folder"`
+		Mine    bool         `json:"mine,omitempty"`
+		Ja      string       `json:"ja,omitempty"`      // 日文名（显示用）
+		Dir     string       `json:"dir,omitempty"`     // 「单模型适配」里这个模型的文件夹（树路径），分类树和子分类卡片配头像用
+		CoverID string       `json:"coverId,omitempty"` // 头像：本体的封面
+		Cover   string       `json:"cover,omitempty"`
+		Types   []facetCount `json:"types,omitempty"` // 素材构成：衣服 812 · 头发 120 …
 	}
 	rows := []row{}
 	configured := parseAliasText(lib.aliasText())
+	portraits, types := lib.avatarOverview()
 	for _, name := range lib.avatarNames {
-		rows = append(rows, row{Name: name, Count: lib.avatarCounts[name], Folder: single[name], Mine: containsString(mine, name),
-			Ja: japaneseName(name, configured)})
+		rw := row{Name: name, Count: lib.avatarCounts[name], Folder: single[name], Mine: containsString(mine, name),
+			Ja: japaneseName(name, configured), Types: types[name]}
+		if single[name] && lib.singleDir != "" {
+			rw.Dir = treePath(lib.singleRoot, lib.singleDir+"/"+name)
+		}
+		if p, ok := portraits[name]; ok {
+			rw.CoverID, rw.Cover = p.ID, p.Cover
+		}
+		rows = append(rows, rw)
 	}
 	writeJSON(w, 200, rows)
 }

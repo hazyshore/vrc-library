@@ -431,10 +431,13 @@ async function moveItemsTo(ids, path) {
   setSelecting(false);
   // 立即从列表里拿掉已移动的卡片，扫描完成后会整体刷新
   const movedTitles = new Set(batch.items.map((i) => i.title));
+  const movedCards = [];
   document.querySelectorAll('.card[data-index]').forEach((card) => {
     const item = state.items[Number(card.dataset.index)];
-    if (item && ids.includes(item.id) && movedTitles.has(item.title)) card.classList.add('moved');
+    if (item && ids.includes(item.id) && movedTitles.has(item.title)) movedCards.push(card);
   });
+  flyCardsTo(movedCards, path);
+  movedCards.forEach((card) => card.classList.add('moved'));
   toastAction(response.ok ? `已移动 ${batch.items.length} 个素材到「${target}」` : data.error, '撤销', () => undoMove(batch.id));
   lastState = { ...(lastState || {}), scanning: true };
   setTimeout(refreshState, 400);

@@ -112,7 +112,18 @@ type treeNode struct {
 	Path     string      `json:"path"`
 	Count    int         `json:"count"`
 	Children []*treeNode `json:"children,omitempty"`
+	CoverID  string      `json:"coverId,omitempty"` // 分类树里的小封面：这个文件夹（含子文件夹）里最新一个有图的素材
+	Cover    string      `json:"cover,omitempty"`
 	childMap map[string]*treeNode
+	coverAt  int64
+}
+
+// takeCover：更新的、有封面的素材当这个文件夹的小封面
+func (n *treeNode) takeCover(item *Item) {
+	if item.Cover == "" || n.CoverID != "" && item.Added <= n.coverAt {
+		return
+	}
+	n.CoverID, n.Cover, n.coverAt = item.ID, item.Cover, item.Added
 }
 
 func main() {
@@ -326,6 +337,7 @@ func buildTree(index *Index) *treeNode {
 			continue
 		}
 		node.Count++
+		node.takeCover(item)
 		if item.Dir == "" {
 			continue
 		}
@@ -338,6 +350,7 @@ func buildTree(index *Index) *treeNode {
 				current.Children = append(current.Children, child)
 			}
 			child.Count++
+			child.takeCover(item)
 			current = child
 		}
 	}
@@ -401,6 +414,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/activity", lib.handleActivity)
 	mux.HandleFunc("/api/tags", lib.handleTags)
 	mux.HandleFunc("/api/gap", lib.handleGap)
+	mux.HandleFunc("/api/peek", lib.handlePeek)
 	mux.HandleFunc("/api/shops", lib.handleShops)
 	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })

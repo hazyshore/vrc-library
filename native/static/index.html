@@ -30,9 +30,12 @@
           <span id="avatarLabel">适配模型</span>
           <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
         </button>
-        <div class="popover" id="avatarPop" hidden>
-          <input id="avatarSearch" type="search" placeholder="搜索模型名" autocomplete="off" aria-label="搜索模型名">
-          <ul class="avatar-list" id="avatarList" role="listbox" aria-label="适配模型"></ul>
+        <div class="popover ava-pop" id="avatarPop" hidden>
+          <div class="ava-main">
+            <input id="avatarSearch" type="search" placeholder="搜索模型名" autocomplete="off" aria-label="搜索模型名">
+            <ul class="avatar-list" id="avatarList" role="listbox" aria-label="适配模型"></ul>
+          </div>
+          <aside class="ava-preview" id="avatarPreview" aria-live="polite"></aside>
         </div>
       </div>
       <div class="segmented" role="group" aria-label="素材类型" id="kindGroup">
@@ -900,6 +903,7 @@
 <script src="js/account.js"></script>
 <script src="js/upload.js"></script>
 <script src="js/tags.js"></script>
+<script src="js/fx.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

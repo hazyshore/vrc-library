@@ -211,3 +211,87 @@ func (lib *library) handleShops(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"shops": out})
 }
+
+// avatarOverview：每个模型的头像和素材构成。调用方持有读锁。
+// 头像优先用「单模型适配/模型名/」下本体的封面，其次是这个模型文件夹里的其他素材，最后是只适配这一个模型的素材。
+func (lib *library) avatarOverview() (map[string]shopCover, map[string][]facetCount) {
+	portraits := map[string]shopCover{}
+	rank := map[string]int{}
+	counts := map[string]map[string]int{}
+	if lib.index == nil {
+		return portraits, nil
+	}
+	set := func(name string, r int, item *Item) {
+		if old, ok := rank[name]; !ok || r < old {
+			rank[name] = r
+			portraits[name] = shopCover{ID: item.ID, Cover: item.Cover}
+		}
+	}
+	for _, item := range lib.index.Items {
+		refs := lib.avatarsByID[item.ID]
+		c := lib.catOf(item)
+		seen := map[string]bool{}
+		for _, ref := range refs {
+			if seen[ref.Name] {
+				continue
+			}
+			seen[ref.Name] = true
+			if counts[ref.Name] == nil {
+				counts[ref.Name] = map[string]int{}
+			}
+			if c != "" {
+				counts[ref.Name][c]++
+			}
+		}
+		if item.Cover == "" {
+			continue
+		}
+		if m := lib.singleAvatarOf(item); m != "" {
+			if c == "模型本体" {
+				set(m, 0, item)
+			} else {
+				set(m, 1, item)
+			}
+		} else if len(seen) == 1 {
+			for name := range seen {
+				set(name, 2, item)
+			}
+		}
+	}
+	types := map[string][]facetCount{}
+	for name, m := range counts {
+		types[name] = topCounts(m, 5)
+	}
+	return portraits, types
+}
+
+// handlePeek：GET /api/peek?dir=。左侧分类悬停时的小卡片：最新 4 张封面、素材数、子分类数。
+func (lib *library) handlePeek(w http.ResponseWriter, r *http.Request) {
+	dir := strings.Trim(r.URL.Query().Get("dir"), "/")
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	var items []*Item
+	if lib.index != nil {
+		for _, item := range lib.index.Items {
+			p := treePath(item.Root, item.Dir)
+			if dir == "" || p == dir || strings.HasPrefix(p, dir+"/") {
+				items = append(items, item)
+			}
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Added > items[j].Added })
+	covers := []shopCover{}
+	for _, it := range items {
+		if it.Cover != "" {
+			covers = append(covers, shopCover{ID: it.ID, Cover: it.Cover})
+			if len(covers) == 4 {
+				break
+			}
+		}
+	}
+	subdirs := 0
+	if node := findNode(lib.tree, dir); node != nil {
+		subdirs = len(node.Children)
+	}
+	writeJSON(w, 200, map[string]any{"covers": covers, "count": len(items), "subdirs": subdirs})
+}

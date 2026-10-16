@@ -173,6 +173,9 @@ async function loadAvatars() {
     state.avatars = [];
   }
   renderAvatarList();
+  renderAvatarChip();
+  renderTree(); // 模型文件夹配上头像
+  if (state.lastSubdirs) renderLocation(state.lastSubdirs);
   // 有「我的模型」时给已显示的卡片补上「✓ 模型」标记
   if (mineSet().size) document.querySelectorAll('.card[data-index]').forEach((card) => refreshCard(state.items[Number(card.dataset.index)]));
 }
@@ -203,10 +206,7 @@ function setAvatar(name) {
   store.set('avatar', name);
   $('avatarLabel').textContent = avatarLabel(name) || '适配模型';
   $('avatarBtn').classList.toggle('active', Boolean(name));
-  const chip = $('avatarChip');
-  chip.hidden = !name;
-  chip.innerHTML = name ? `适配 ${esc(avatarLabel(name))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>` : '';
-  chip.setAttribute('aria-label', name ? `取消适配 ${name} 的筛选` : '');
+  renderAvatarChip();
   closeAvatarPop();
   reload();
 }
@@ -218,10 +218,14 @@ function renderAvatarList() {
   const rows = (state.avatars || []).filter((a) => !q || a.name.toLowerCase().includes(q) || (a.ja || '').toLowerCase().includes(q));
   const byCount = [...rows].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const item = (a) => `<li class="row"><button type="button" role="option" data-avatar="${esc(a.name)}" aria-selected="${a.name === state.avatar}">
-      <span class="name">${esc(a.name)}${a.ja ? `<span class="ja">${esc(a.ja)}</span>` : ''}</span><span class="num">${a.count}</span></button><button class="star${a.mine ? ' on' : ''}" type="button" data-star="${esc(a.name)}" title="${a.mine ? '从「我的模型」移除' : '加入「我的模型」'}" aria-label="${a.mine ? '从我的模型移除' : '加入我的模型'} ${esc(a.name)}">${a.mine ? '★' : '☆'}</button></li>`;
+      ${avatarFace(a, 80)}<span class="name">${esc(a.name)}${a.ja ? `<span class="ja">${esc(a.ja)}</span>` : ''}</span><span class="num">${a.count}</span></button><button class="star${a.mine ? ' on' : ''}" type="button" data-star="${esc(a.name)}" title="${a.mine ? '从「我的模型」移除' : '加入「我的模型」'}" aria-label="${a.mine ? '从我的模型移除' : '加入我的模型'} ${esc(a.name)}">${a.mine ? '★' : '☆'}</button></li>`;
   const html = [];
   const mine = (state.avatars || []).filter((a) => a.mine).map((a) => a.name);
-  if (!q && mine.length) html.push(`<li><button class="mine-all" type="button" role="option" data-avatar="@mine" aria-selected="${state.avatar === '@mine'}"><span class="name">只看我的模型能用的<small>${esc(mine.join('、'))}</small></span></button></li>`);
+  if (!q && mine.length) {
+    // 我的模型：一排大头像，常用的一下就点到
+    html.push(`<li class="ava-mine">${(state.avatars || []).filter((a) => a.mine).map((a) => `<button type="button" data-avatar="${esc(a.name)}" aria-selected="${a.name === state.avatar}" title="${esc(a.name)}${a.ja ? ' ' + esc(a.ja) : ''} · ${a.count}">${avatarFace(a, 160, 'lg')}<span>${esc(a.name)}</span></button>`).join('')}</li>`);
+    html.push(`<li><button class="mine-all" type="button" role="option" data-avatar="@mine" aria-selected="${state.avatar === '@mine'}"><span class="name">只看我的模型能用的<small>${esc(mine.join('、'))}</small></span></button></li>`);
+  }
   if (!q) html.push(`<li><button type="button" role="option" data-avatar="" aria-selected="${!state.avatar}"><span class="name">全部模型（不筛选）</span></button></li>`);
   if (!q && !mine.length) html.push('<li class="hint">点模型右边的 ☆ 加入「我的模型」，就能一键只看你能用的素材，卡片上也会标出来。</li>');
   html.push(...byCount.map(item));
@@ -234,6 +238,9 @@ function openAvatarPop() {
   $('avatarBtn').setAttribute('aria-expanded', 'true');
   $('avatarSearch').value = '';
   renderAvatarList();
+  const first = state.avatar && state.avatar !== '@mine' ? state.avatar : ((state.avatars || []).find((a) => a.mine) || [...(state.avatars || [])].sort((a, b) => b.count - a.count)[0] || {}).name;
+  $('avatarPreview').dataset.name = '';
+  renderAvatarPreview(first);
   $('avatarSearch').focus();
 }
 

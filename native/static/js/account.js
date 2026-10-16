@@ -73,6 +73,7 @@ async function setFavorite(item, on) {
     refreshCard(item);
     const btn = document.querySelector('#detailActions [data-fav-detail]');
     if (btn && state.detail === item) btn.outerHTML = favDetailButton(item);
+    popFav(item);
     toast(on ? '已收藏，在「★ 收藏」里能看到' : '已取消收藏');
     if (!on && state.kind === 'fav') softReload();
   } catch (error) {

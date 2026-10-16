@@ -106,7 +106,11 @@ type session struct {
 	User    string `json:"user"`
 	Expires int64  `json:"expires"`
 	Created int64  `json:"created"`
+	active  int64  // 最近一次请求（只在内存里，用来显示是否在线）
 }
+
+// 页面开着时每分钟发一次心跳；这么久没动静就算离线
+const onlineWindow = 150
 
 type failure struct {
 	count int
@@ -343,7 +347,7 @@ func (s *accountStore) login(name, password, ip string) (string, *account, error
 	buf := make([]byte, 32)
 	_, _ = rand.Read(buf)
 	token := base64.RawURLEncoding.EncodeToString(buf)
-	s.sessions[tokenKey(token)] = &session{User: a.Name, Created: now.Unix(), Expires: now.Add(sessionTTL).Unix()}
+	s.sessions[tokenKey(token)] = &session{User: a.Name, Created: now.Unix(), Expires: now.Add(sessionTTL).Unix(), active: now.Unix()}
 	a.LastSeen = now.Unix()
 	_ = s.saveLocked()
 	s.saveSessionsLocked()
@@ -369,6 +373,7 @@ func (s *accountStore) userByToken(token string) *account {
 		delete(s.sessions, key)
 		return nil
 	}
+	sess.active = now.Unix()
 	if time.Unix(sess.Expires, 0).Sub(now) < sessionTTL/2 {
 		sess.Expires = now.Add(sessionTTL).Unix()
 		s.saveSessionsLocked()
@@ -547,6 +552,7 @@ func (lib *library) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSessionCookies(w, r, token, a.Name, int(sessionTTL.Seconds()))
+	lib.activity.add(a.Name, "login", "登录（"+clientIP(r)+"）")
 	writeJSON(w, 200, map[string]any{"ok": true, "name": a.Name, "role": a.Role})
 }
 
@@ -714,6 +720,8 @@ type accountRow struct {
 	LastSeen int64           `json:"lastSeen,omitempty"`
 	Disabled bool            `json:"disabled,omitempty"`
 	Sessions int             `json:"sessions"`
+	Online   int             `json:"online"`           // 现在开着页面的设备数
+	Active   int64           `json:"active,omitempty"` // 最近一次活动（应用启动以来）
 	Self     bool            `json:"self,omitempty"`
 	Perms    map[string]bool `json:"perms"`
 }
@@ -746,17 +754,23 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("账号：%s 对 %q 执行了 %s", me.Name, body.Name, body.Action)
+		lib.note(r, "account", accountActionText(body.Action, body.Name, body.Role))
 	}
 	s.mu.Lock()
 	rows := []accountRow{}
 	for _, a := range s.Accounts {
-		n := 0
+		n, online, active := 0, 0, int64(0)
+		now := time.Now().Unix()
 		for _, sess := range s.sessions {
-			if strings.EqualFold(sess.User, a.Name) && sess.Expires > time.Now().Unix() {
+			if strings.EqualFold(sess.User, a.Name) && sess.Expires > now {
 				n++
+				if now-sess.active < onlineWindow {
+					online++
+				}
+				active = max(active, sess.active)
 			}
 		}
-		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms()})
+		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms()})
 	}
 	s.mu.Unlock()
 	sort.Slice(rows, func(i, j int) bool {
@@ -887,4 +901,27 @@ func (s *accountStore) setPerms(name string, perms map[string]bool) error {
 		}
 	}
 	return s.saveLocked()
+}
+
+func accountActionText(action, name, role string) string {
+	switch action {
+	case "create":
+		return "新建账号「" + name + "」"
+	case "reset":
+		return "重置「" + name + "」的密码"
+	case "role":
+		if role == roleAdmin {
+			return "把「" + name + "」设为管理员"
+		}
+		return "把「" + name + "」设为成员"
+	case "disable":
+		return "停用账号「" + name + "」"
+	case "enable":
+		return "启用账号「" + name + "」"
+	case "delete":
+		return "删除账号「" + name + "」"
+	case "perms":
+		return "修改「" + name + "」的权限"
+	}
+	return action + "「" + name + "」"
 }

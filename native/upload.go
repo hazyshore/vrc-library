@@ -355,6 +355,11 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 		lib.bindUploaded(name, m.Size, m.Booth)
 	}
 	lib.scheduleUploadRescan()
+	where := m.Target
+	if where == "" {
+		where = "根目录"
+	}
+	lib.note(r, "upload", "上传 "+name+"（"+formatBytes(m.Size)+"）到 "+where)
 	writeJSON(w, 200, map[string]any{"ok": true, "name": name, "renamed": name != m.Name, "path": treePath(m.Root, path.Join(m.Target, name))})
 }
 

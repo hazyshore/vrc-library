@@ -49,6 +49,7 @@ type moveBatch struct {
 	UndoTime *time.Time       `json:"undoTime,omitempty"`
 	Partial  string           `json:"partial,omitempty"` // 中途失败时的说明
 	Kind     string           `json:"kind,omitempty"`    // rename：统一文件名（只在原文件夹里改名）
+	User     string           `json:"user,omitempty"`    // 谁做的；空的是系统或旧版本记的（成员看不到）
 	// 合并补全：新建的商品文件夹（撤销后移空就删掉）、移空后删掉的旧素材文件夹（撤销前先建回来）
 	CreatedDir  string   `json:"createdDir,omitempty"`
 	RemovedDirs []string `json:"removedDirs,omitempty"`
@@ -184,12 +185,24 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if len(batches) > 0 {
+			moved := 0
+			for _, b := range batches {
+				lib.tagMoves(r, b.ID)
+				b.User = currentUserName(r)
+				moved += len(b.Items)
+			}
+			lib.note(r, "move", fmt.Sprintf("按建议整理：%d 个素材移到 %d 个分类", moved, len(batches)))
 			go lib.rescan()
 		}
 		writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "batches": batches, "errors": errs})
 		return
 	}
 	batch, err := lib.moveItems(body.IDs, body.Target)
+	if batch != nil && len(batch.Items) > 0 {
+		lib.tagMoves(r, batch.ID)
+		batch.User = currentUserName(r)
+		lib.note(r, "move", moveSummary(batch))
+	}
 	if err != nil {
 		writeJSON(w, 409, map[string]any{"error": err.Error(), "batch": batch})
 		return
@@ -363,6 +376,21 @@ func (lib *library) handleUndo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "缺少移动记录"})
 		return
 	}
+	if isMember(r) {
+		// 成员只能撤销自己做的
+		mine := map[string]bool{}
+		for _, b := range lib.loadMoves() {
+			if b.User != "" && b.User == currentUserName(r) {
+				mine[b.ID] = true
+			}
+		}
+		for _, id := range append([]string{body.ID}, body.IDs...) {
+			if id != "" && !mine[id] {
+				writeJSON(w, 403, map[string]string{"error": "只能撤销自己做的移动"})
+				return
+			}
+		}
+	}
 	if len(body.IDs) > 0 {
 		undone := 0
 		var failure error
@@ -373,6 +401,7 @@ func (lib *library) handleUndo(w http.ResponseWriter, r *http.Request) {
 			undone++
 		}
 		if undone > 0 {
+			lib.note(r, "undo", fmt.Sprintf("撤销了 %d 批移动", undone))
 			go lib.rescan()
 		}
 		if failure != nil {
@@ -386,6 +415,7 @@ func (lib *library) handleUndo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": err.Error()})
 		return
 	}
+	lib.note(r, "undo", "撤销了 1 批移动")
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -470,6 +500,17 @@ func (lib *library) undoMoveWith(id string, rescan bool) error {
 
 func (lib *library) handleMoves(w http.ResponseWriter, r *http.Request) {
 	batches := lib.loadMoves()
+	if isMember(r) {
+		// 成员只看自己做的移动，不看别人和系统的
+		me := currentUserName(r)
+		mine := batches[:0]
+		for _, b := range batches {
+			if b.User != "" && b.User == me {
+				mine = append(mine, b)
+			}
+		}
+		batches = mine
+	}
 	sort.Slice(batches, func(i, j int) bool { return batches[i].Time.After(batches[j].Time) })
 	if len(batches) > 50 {
 		batches = batches[:50]

@@ -449,7 +449,7 @@
         <section class="set-page" data-page="moves" role="tabpanel" hidden>
           <div class="set-block">
             <h3>移动记录</h3>
-            <p class="set-help">最近 50 批移动。撤销会把素材搬回原位置；原位置已有同名文件或原文件夹已不在时不会撤销。</p>
+            <p class="set-help">最近 50 批移动<span class="member-only">（只有你自己做的）</span>。撤销会把素材搬回原位置；原位置已有同名文件或原文件夹已不在时不会撤销。</p>
             <ul class="merge-list" id="moveLog"></ul>
           </div>
         </section>
@@ -590,6 +590,29 @@
               <label>角色<select id="newAccountRole"><option value="member">成员</option><option value="admin">管理员</option></select></label>
               <button class="btn" type="submit">新建账号</button>
             </form>
+          </div>
+          <div class="set-block" id="activityBlock">
+            <h3><span class="admin-only">操作记录</span><span class="member-only">我的操作记录</span></h3>
+            <p class="set-help"><span class="admin-only">各账号的</span>登录、下载、上传、移动、删除、绑定 Booth 号等操作，最新的在前（最多保留最近 5000 条）。</p>
+            <div class="activity-filters">
+              <select class="admin-only" id="activityUser" aria-label="账号"><option value="">所有账号</option></select>
+              <select id="activityKind" aria-label="类型">
+                <option value="">全部类型</option>
+                <option value="login">登录</option>
+                <option value="download">下载</option>
+                <option value="upload">上传</option>
+                <option value="move">移动</option>
+                <option value="undo">撤销</option>
+                <option value="delete">删除 / 回收站</option>
+                <option value="merge">合并补全</option>
+                <option value="rename">改名</option>
+                <option value="bind">绑定 Booth 号</option>
+                <option value="organize" class="admin-only">按方案整理</option>
+                <option value="account" class="admin-only">账号管理</option>
+              </select>
+            </div>
+            <ul class="activity-list" id="activityList"></ul>
+            <div class="set-actions start"><button class="btn" id="activityMore" type="button" hidden>更早的记录</button></div>
           </div>
         </section>
 

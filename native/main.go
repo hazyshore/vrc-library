@@ -31,6 +31,7 @@ var staticFiles embed.FS
 type library struct {
 	batch    batchFind     // 批量找 Booth 号（batchfind.go），有自己的锁
 	accounts *accountStore // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
+	activity *activityLog  // 操作记录（activity.go），有自己的锁
 	mu       sync.RWMutex
 	index    *Index
 	byID     map[string]*Item
@@ -130,6 +131,7 @@ func main() {
 	lib := &library{dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
+	lib.activity = loadActivity(lib.dataPath("activity.json"))
 	lib.bootstrapAdmin(*adminFlag)
 	plan := lib.currentPlan()
 	setPlanKeywords(&plan)
@@ -391,6 +393,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/me", lib.handleMe)
 	mux.HandleFunc("/api/favorite", lib.handleFavorite)
 	mux.HandleFunc("/api/accounts", lib.handleAccounts)
+	mux.HandleFunc("/api/activity", lib.handleActivity)
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("/login", lib.handleLoginPage)
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/diag", handleDiagPage)
@@ -815,7 +819,7 @@ func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	name := query.Get("n")
-	file, _, ok := lib.resolveFile(query.Get("id"), name)
+	file, item, ok := lib.resolveFile(query.Get("id"), name)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -835,6 +839,9 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	disposition := "inline"
 	if query.Get("dl") == "1" || archiveExts[ext] {
 		disposition = "attachment"
+		if a := currentUser(r); a != nil {
+			lib.activity.download(a.Name, file, "下载「"+item.Title+"」的 "+path.Base(name)+"（"+formatBytes(info.Size())+"）")
+		}
 	}
 	if ct := mime.TypeByExtension(ext); ct != "" && !archiveExts[ext] {
 		if strings.HasPrefix(ct, "text/") {

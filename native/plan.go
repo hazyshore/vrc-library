@@ -371,6 +371,14 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 		}
 		fileOpsMu.Unlock()
 		if changed {
+			var ids []string
+			moved := 0
+			for _, res := range results {
+				ids = append(ids, res.BatchID)
+				moved += res.Moved
+			}
+			lib.tagMoves(r, ids...)
+			lib.note(r, "organize", fmt.Sprintf("按分类方案合并文件夹：移动 %d 项", moved))
 			go lib.rescan()
 		}
 		writeJSON(w, 200, map[string]any{"results": results})

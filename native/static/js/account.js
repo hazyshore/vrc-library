@@ -87,24 +87,85 @@ function favDetailButton(item) {
 
 async function renderAccountPage() {
   $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${isAdminUser() ? '管理员' : '成员'}`;
+  loadActivity();
   if (!isAdminUser()) return;
   const list = $('accountList');
   try {
     const data = await api('api/accounts');
     list.innerHTML = data.accounts.map((a) => `<li class="account-row${a.disabled ? ' off' : ''}">
-      <span class="who"><b>${esc(a.name)}</b>${a.self ? '<small>（你）</small>' : ''}
-        <small>${a.role === 'admin' ? '管理员' : '成员'}${a.disabled ? ' · 已停用' : ''}${a.lastSeen ? ' · 最近 ' + esc(new Date(a.lastSeen * 1000).toLocaleDateString()) : ''}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
+      <span class="who"><b>${esc(a.name)}<i class="online-dot${a.online ? ' on' : ''}" title="${a.online ? '在线' : '离线'}"></i></b>${a.self ? '<small>（你）</small>' : ''}
+        <small>${a.role === 'admin' ? '管理员' : '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
       ${a.role === 'admin' ? '' : `<span class="perms">${PERMS.map((p) => `<label title="${esc(p.help)}"><input type="checkbox" data-perm="${p.key}" data-name="${esc(a.name)}"${a.perms && a.perms[p.key] ? ' checked' : ''}>${esc(p.label)}</label>`).join('')}</span>`}
       <span class="acts">
+        <button class="text-btn" type="button" data-account="activity" data-name="${esc(a.name)}">操作记录</button>
         <button class="text-btn" type="button" data-account="reset" data-name="${esc(a.name)}">重置密码</button>
         ${a.self ? '' : `<button class="text-btn" type="button" data-account="role" data-role="${a.role === 'admin' ? 'member' : 'admin'}" data-name="${esc(a.name)}">${a.role === 'admin' ? '改为成员' : '设为管理员'}</button>
         <button class="text-btn" type="button" data-account="${a.disabled ? 'enable' : 'disable'}" data-name="${esc(a.name)}">${a.disabled ? '启用' : '停用'}</button>
         <button class="text-btn danger" type="button" data-account="delete" data-name="${esc(a.name)}">删除</button>`}
       </span>
     </li>`).join('');
+    const pick = $('activityUser');
+    const chosen = pick.value;
+    pick.innerHTML = '<option value="">所有账号</option>' + data.accounts.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+    pick.value = data.accounts.some((a) => a.name === chosen) ? chosen : '';
   } catch (error) {
     list.innerHTML = `<li class="account-row">${esc(error.message)}</li>`;
   }
+}
+
+// 在线：现在开着页面的设备；离线时写最近一次活动（应用重启前的只有日期）
+function onlineText(a) {
+  if (a.online) return `<span class="online-text">在线${a.online > 1 ? `（${a.online} 台设备）` : ''}</span>`;
+  const last = a.active || a.lastSeen;
+  if (!last) return '从未登录';
+  return `离线 · 最近 ${esc(a.active ? timeAgo(a.active) : new Date(last * 1000).toLocaleDateString())}`;
+}
+
+function timeAgo(sec) {
+  const d = Date.now() / 1000 - sec;
+  if (d < 3600) return `${Math.max(1, Math.round(d / 60))} 分钟前`;
+  if (d < 86400) return `${Math.round(d / 3600)} 小时前`;
+  return new Date(sec * 1000).toLocaleDateString();
+}
+
+/* ---------- 操作记录 ---------- */
+
+const ACTIVITY_KINDS = { login: '登录', download: '下载', upload: '上传', move: '移动', undo: '撤销', delete: '删除', merge: '合并', rename: '改名', bind: '绑定', organize: '整理', account: '账号' };
+const activity = { shown: 0 };
+
+async function loadActivity(more = false) {
+  const list = $('activityList');
+  if (!more) activity.shown = 0;
+  const q = new URLSearchParams({ user: isAdminUser() ? $('activityUser').value : '', kind: $('activityKind').value });
+  if (activity.shown) q.set('skip', activity.shown);
+  try {
+    const data = await api('api/activity?' + q);
+    const showUser = isAdminUser() && !$('activityUser').value;
+    const rows = data.entries.map((e) => {
+      const t = new Date(e.time * 1000);
+      return `<li><time datetime="${t.toISOString()}" title="${esc(t.toLocaleString())}">${esc(activityTime(t))}</time><span class="kind">${esc(ACTIVITY_KINDS[e.kind] || e.kind)}</span><span class="text">${showUser ? `<span class="user">${esc(e.user)}</span>` : ''}${esc(e.text)}</span></li>`;
+    }).join('');
+    if (more) list.insertAdjacentHTML('beforeend', rows);
+    else list.innerHTML = rows || '<li><span class="empty">还没有记录</span></li>';
+    activity.shown += data.entries.length;
+    $('activityMore').hidden = !data.more;
+  } catch (error) {
+    list.innerHTML = `<li><span class="empty">${esc(error.message)}</span></li>`;
+  }
+}
+
+function activityTime(t) {
+  const now = new Date();
+  const hm = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (t.toDateString() === now.toDateString()) return hm;
+  if (t.getFullYear() === now.getFullYear()) return `${t.getMonth() + 1}/${t.getDate()} ${hm}`;
+  return t.toLocaleDateString();
+}
+
+// 页面开着时每分钟告诉服务器一声，账号列表里据此显示「在线」
+function startHeartbeat() {
+  setInterval(() => { if (!document.hidden) api('api/ping').catch(() => {}); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) api('api/ping').catch(() => {}); });
 }
 
 async function accountAction(action, name, extra = {}) {
@@ -121,6 +182,10 @@ async function accountAction(action, name, extra = {}) {
 function bindAccount() {
   $('accountBtn').addEventListener('click', async () => { await openSettings(); showSettingsTab('account'); });
   $('logoutBtn').addEventListener('click', logout);
+  $('activityUser').addEventListener('change', () => loadActivity());
+  $('activityKind').addEventListener('change', () => loadActivity());
+  $('activityMore').addEventListener('click', () => loadActivity(true));
+  startHeartbeat();
   // 卡片上的星标：先于打开详情处理
   $('grid').addEventListener('click', (event) => {
     const btn = event.target.closest('[data-fav]');
@@ -162,7 +227,11 @@ function bindAccount() {
     const btn = event.target.closest('[data-account]');
     if (!btn) return;
     const { account: action, name, role } = btn.dataset;
-    if (action === 'reset') {
+    if (action === 'activity') {
+      $('activityUser').value = name;
+      loadActivity();
+      $('activityBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (action === 'reset') {
       const password = prompt(`给 ${name} 设一个新密码（至少 6 位）。改后这个账号在所有设备上都要重新登录。`);
       if (password && await accountAction('reset', name, { password })) toast(`已重置 ${name} 的密码`);
     } else if (action === 'delete') {

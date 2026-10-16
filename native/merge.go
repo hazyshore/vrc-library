@@ -526,6 +526,7 @@ func (lib *library) applyMerge(id string, choices map[string]string, extra []str
 		moved += len(rec.Entries)
 	}
 	result["moved"] = moved
+	result["title"] = plan.Title
 	log.Printf("合并 %s：移动 %d 项到 %s", plan.Booth, moved, plan.Target)
 	go lib.rescan()
 	if failure != nil {
@@ -569,6 +570,11 @@ func (lib *library) handleMerge(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	result, err := lib.applyMerge(body.ID, body.Choices, body.Extra)
+	if id, ok := result["batch"].(string); ok {
+		lib.tagMoves(r, id)
+		title, _ := result["title"].(string)
+		lib.note(r, "merge", "合并补全「"+title+"」")
+	}
 	if err != nil {
 		if result == nil {
 			result = map[string]any{}

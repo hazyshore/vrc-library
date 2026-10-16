@@ -295,7 +295,7 @@ async function loadMoves() {
       const names = b.items.map((i) => i.title);
       const target = b.target.split('/').pop() || '资源库';
       return `<li>
-        <span class="path" title="${esc(names.join('、'))}">${new Date(b.time).toLocaleString()} · ${b.items.length} 个${b.kind === 'rename' ? ' · <b>统一文件名</b>' : ` → <b>${esc(target)}</b>`}<small>${esc(names.slice(0, 3).join('、'))}${names.length > 3 ? ' 等' : ''}${b.partial ? ' · 中途停止：' + esc(b.partial) : ''}</small></span>
+        <span class="path" title="${esc(names.join('、'))}">${new Date(b.time).toLocaleString()}${isAdminUser() ? ` · ${b.user ? esc(b.user) : '系统'}` : ''} · ${b.items.length} 个${b.kind === 'rename' ? ' · <b>统一文件名</b>' : ` → <b>${esc(target)}</b>`}<small>${esc(names.slice(0, 3).join('、'))}${names.length > 3 ? ' 等' : ''}${b.partial ? ' · 中途停止：' + esc(b.partial) : ''}</small></span>
         <span class="num">${b.undone ? '已撤销' : `<button class="text-btn" type="button" data-undo="${esc(b.id)}">撤销</button>`}</span>
       </li>`;
     }).join('')

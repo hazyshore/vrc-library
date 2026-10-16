@@ -439,6 +439,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if booth == "" {
+		lib.note(r, "bind", "解除「"+item.Title+"」的 Booth 号 "+previous)
 		// 解除后回到自动识别：重新扫描一次
 		go lib.rescan()
 		writeJSON(w, 200, map[string]any{"ok": true, "unbound": true})
@@ -447,6 +448,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 	if previous != "" && previous != booth {
 		lib.resetOwnNote(item, previous)
 	}
+	lib.note(r, "bind", "给「"+item.Title+"」绑定 Booth 号 "+booth)
 	if body.Rename && lib.canOrganize(r) {
 		// 先取商品名，改名后扫描，再按新名字补资料（下载说明、商品图就直接用新名字写）
 		if err := lib.fetchAndStore(booth); err == nil {
@@ -460,6 +462,8 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 			if name != "" {
 				done, skipped, err := lib.renameForBooth([]boothRenameReq{{item: item, booth: booth, name: name}})
 				if err == nil && len(done) > 0 {
+					lib.tagMoves(r, renameBatchIDs(done)...)
+					lib.note(r, "rename", "按 BOOTH 商品名改名为「"+done[0].NewName+"」")
 					lib.carryKeys(done, map[string]string{item.ID: booth})
 					lib.queueRefresh(done[0].newKey, booth)
 					lib.scheduleUploadRescan()

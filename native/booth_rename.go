@@ -60,6 +60,7 @@ type boothRenameDone struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	NewName string `json:"newName"`
+	batch   string // 记在哪一批移动记录里
 	oldKey  string
 	newKey  string
 }
@@ -224,7 +225,7 @@ func (lib *library) renameForBooth(reqs []boothRenameReq) ([]boothRenameDone, []
 		rec := moveItemRecord{Title: item.Title, Entries: moved}
 		b.Items = append(b.Items, rec)
 		lib.migrateListings(rootDir, []moveItemRecord{rec}, false)
-		d := boothRenameDone{ID: item.ID, Title: item.Title, NewName: newName, oldKey: bindKey(item), newKey: renamedKey(item, moved)}
+		d := boothRenameDone{ID: item.ID, Title: item.Title, NewName: newName, batch: b.ID, oldKey: bindKey(item), newKey: renamedKey(item, moved)}
 		addRenameAlias(d.oldKey, d.newKey)
 		done = append(done, d)
 	}
@@ -282,4 +283,15 @@ func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 // canOrganize：能不能改文件（「整理」权限）；没有账号系统时（只在测试里）不限。
 func (lib *library) canOrganize(r *http.Request) bool {
 	return lib.accounts == nil || currentUser(r).can(permOrganize)
+}
+
+// batchIDs：改名记在哪些移动记录里。
+func renameBatchIDs(done []boothRenameDone) []string {
+	var ids []string
+	for _, d := range done {
+		if len(ids) == 0 || ids[len(ids)-1] != d.batch {
+			ids = append(ids, d.batch)
+		}
+	}
+	return ids
 }

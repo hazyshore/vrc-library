@@ -346,13 +346,13 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		b.mu.Unlock()
 		writeJSON(w, 200, b.snapshot())
 	case "bind":
-		lib.batchBind(w, body.IDs, body.Rename && lib.canOrganize(r))
+		lib.batchBind(w, r, body.IDs, body.Rename && lib.canOrganize(r))
 	default:
 		writeJSON(w, 400, map[string]string{"error": "未知操作"})
 	}
 }
 
-func (lib *library) batchBind(w http.ResponseWriter, ids []string, rename bool) {
+func (lib *library) batchBind(w http.ResponseWriter, r *http.Request, ids []string, rename bool) {
 	b := &lib.batch
 	want := map[string]bool{}
 	for _, id := range ids {
@@ -395,6 +395,9 @@ func (lib *library) batchBind(w http.ResponseWriter, ids []string, rename bool) 
 	b.hits = kept
 	b.mu.Unlock()
 	lib.saveBatch()
+	if len(bound) > 0 {
+		lib.note(r, "bind", fmt.Sprintf("批量绑定 Booth 号：%d 个素材", len(bound)))
+	}
 	result := map[string]any{"ok": true, "bound": len(bound)}
 	if rename && len(bound) > 0 {
 		// 顺便改名：用搜索结果里的商品名；改好的扫描后按新名字补资料，没改成的照常补
@@ -416,6 +419,8 @@ func (lib *library) batchBind(w http.ResponseWriter, ids []string, rename bool) 
 			result["renameSkipped"] = skipped
 		}
 		if len(done) > 0 {
+			lib.tagMoves(r, renameBatchIDs(done)...)
+			lib.note(r, "rename", fmt.Sprintf("按 BOOTH 商品名改名：%d 个素材", len(done)))
 			lib.carryKeys(done, booths)
 			renamed := map[string]bool{}
 			for _, d := range done {

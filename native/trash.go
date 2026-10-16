@@ -262,6 +262,7 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 409, map[string]any{"error": err.Error(), "removed": removed, "batch": batch})
 			return
 		}
+		lib.note(r, "delete", fmt.Sprintf("删除 %d 个空文件夹（进回收站）", removed))
 		writeJSON(w, 200, map[string]any{"ok": true, "removed": removed, "batch": batch})
 		return
 	}
@@ -309,6 +310,13 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 		targets = append(targets, trashTarget{title: item.Title, cover: itemCoverRel(item), paths: paths})
 	}
 	batch, err := lib.moveToTrash(root, targets)
+	if batch != nil && len(batch.Items) > 0 {
+		what := fmt.Sprintf("%d 个素材", len(batch.Items))
+		if len(targets) == 1 {
+			what = "「" + targets[0].title + "」"
+		}
+		lib.note(r, "delete", "删除"+what+"（进回收站）")
+	}
 	if err != nil {
 		writeJSON(w, 409, map[string]any{"error": err.Error(), "batch": batch})
 		return
@@ -553,6 +561,7 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 409, map[string]any{"error": err.Error(), "restored": n})
 			return
 		}
+		lib.note(r, "delete", fmt.Sprintf("从回收站还原 %d 项", n))
 		writeJSON(w, 200, map[string]any{"ok": true, "restored": n})
 	case "purge", "purgeAll":
 		if !lib.deleteAllowed() {
@@ -571,6 +580,7 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]any{"error": err.Error(), "purged": n})
 			return
 		}
+		lib.note(r, "delete", fmt.Sprintf("彻底删除回收站里的 %d 项", n))
 		writeJSON(w, 200, map[string]any{"ok": true, "purged": n})
 	default:
 		writeJSON(w, 400, map[string]string{"error": "未知操作"})

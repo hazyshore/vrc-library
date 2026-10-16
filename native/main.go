@@ -394,6 +394,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/favorite", lib.handleFavorite)
 	mux.HandleFunc("/api/accounts", lib.handleAccounts)
 	mux.HandleFunc("/api/activity", lib.handleActivity)
+	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("/login", lib.handleLoginPage)
 	mux.HandleFunc("/api/diag", handleDiag)
@@ -840,6 +841,12 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	if query.Get("dl") == "1" || archiveExts[ext] {
 		disposition = "attachment"
 		if a := currentUser(r); a != nil {
+			// 每日下载限量：只在开始一个新文件前检查，已经开始的（续传）照常下完
+			if q, err := lib.accounts.startDownload(a.Name, downloadKey(file), info.Size()); err != nil {
+				lib.activity.download(a.Name, "quota\x00"+file, "下载额度已用完，没能下载「"+item.Title+"」的 "+path.Base(name))
+				refuseQuota(w, q)
+				return
+			}
 			lib.activity.download(a.Name, file, "下载「"+item.Title+"」的 "+path.Base(name)+"（"+formatBytes(info.Size())+"）")
 		}
 	}

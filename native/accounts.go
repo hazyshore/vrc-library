@@ -61,6 +61,11 @@ type account struct {
 	Favorites []string        `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
 	Prefs     map[string]any  `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
 	Perms     map[string]bool `json:"perms,omitempty"`     // 成员的逐项权限（见 permNames）；没设过的项按 defaultPerms
+	// 每日下载限量（quota.go）：上限（字节，0 不限）、今天的日期、今天已用、今天开始下载过的文件
+	DailyLimit int64    `json:"dailyLimit,omitempty"`
+	DLDay      string   `json:"dlDay,omitempty"`
+	DLUsed     int64    `json:"dlUsed,omitempty"`
+	DLFiles    []string `json:"dlFiles,omitempty"`
 }
 
 // 成员可以逐项开关的权限；管理员始终全部拥有
@@ -628,7 +633,8 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 		}
 		user = lib.accounts.userByName(user.Name)
 	}
-	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites), "perms": user.effectivePerms()})
+	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites), "perms": user.effectivePerms(),
+		"quota": lib.accounts.quota(user.Name)})
 }
 
 func nonNilMap(m map[string]any) map[string]any {
@@ -724,6 +730,8 @@ type accountRow struct {
 	Active   int64           `json:"active,omitempty"` // 最近一次活动（应用启动以来）
 	Self     bool            `json:"self,omitempty"`
 	Perms    map[string]bool `json:"perms"`
+	Limit    int64           `json:"limit"` // 每日下载上限（字节，0 不限）
+	Today    int64           `json:"today"` // 今天已下载
 }
 
 // handleAccounts：管理员管理账号。GET 列表；POST {action: create|reset|role|disable|enable|delete, name, password, role}
@@ -737,6 +745,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			Password string          `json:"password"`
 			Role     string          `json:"role"`
 			Perms    map[string]bool `json:"perms"`
+			LimitGB  float64         `json:"limitGB"` // action=limit：每日下载上限（GB，0 不限）
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -746,6 +755,12 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if body.Action == "perms" {
 			err = s.setPerms(body.Name, body.Perms)
+		} else if body.Action == "limit" {
+			if body.LimitGB < 0 || body.LimitGB > 1e6 {
+				err = errors.New("上限请填 0（不限）或正数（GB）")
+			} else {
+				err = s.setLimit(body.Name, int64(body.LimitGB*(1<<30)))
+			}
 		} else {
 			err = s.adminAction(me.Name, body.Action, body.Name, body.Password, body.Role)
 		}
@@ -770,7 +785,9 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 				active = max(active, sess.active)
 			}
 		}
-		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms()})
+		rollQuotaLocked(a, time.Now())
+		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms(),
+			Limit: a.DailyLimit, Today: a.DLUsed})
 	}
 	s.mu.Unlock()
 	sort.Slice(rows, func(i, j int) bool {
@@ -922,6 +939,8 @@ func accountActionText(action, name, role string) string {
 		return "删除账号「" + name + "」"
 	case "perms":
 		return "修改「" + name + "」的权限"
+	case "limit":
+		return "修改「" + name + "」的每日下载上限"
 	}
 	return action + "「" + name + "」"
 }

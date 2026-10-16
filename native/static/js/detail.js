@@ -163,7 +163,7 @@ function renderDetail(item, data) {
   }
 
   const chips = [];
-  if (item.booth) chips.push(`<span class="chip accent">Booth #${esc(item.booth)}</span>`);
+  if (item.booth) chips.push(`<span class="chip accent">Booth #${esc(item.booth)}<button class="chip-btn" type="button" data-booth-find title="绑错了？换成正确的商品号：旧的商品图和下载说明里的旧资料会删掉，按新的重新补">换一个</button></span>`);
   const declared = avatarSupport(item.title);
   if (declared) chips.push(`<span class="chip">标题：${declared} 个模型适配</span>`);
   chips.push(`<span class="chip">${KIND_LABEL[item.kind] || item.kind}</span>`);
@@ -210,6 +210,7 @@ function renderDetail(item, data) {
       <span class="file-size">说明</span>
       <a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>
     </li>`);
+  setTimeout(renderQuotaNote);
   $('filesTitle').textContent = extracted
     ? `${KIND_LABEL[item.kind]} · ${item.count || 0} 个文件 · ${formatSize(item.size)}（不提供下载，可复制 NAS 位置到文件管理打开）`
     : item.files && item.files.length ? `文件 · ${item.files.length} 个 · ${formatSize(item.size)}` : '文件';

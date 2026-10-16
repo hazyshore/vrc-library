@@ -2,10 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"image"
 	"io"
-	"log"
 	"math/bits"
 	"net/http"
 	"net/url"
@@ -438,17 +438,26 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
 		return
 	}
+	// 换绑 / 解除：先删掉按旧商品号写的下载说明资料和下载的商品图
+	var purged boothPurge
+	if previous != "" && previous != booth {
+		purged = lib.purgeBoothData(item, previous)
+	}
 	if booth == "" {
-		lib.note(r, "bind", "解除「"+item.Title+"」的 Booth 号 "+previous)
+		lib.note(r, "bind", "解除「"+item.Title+"」的 Booth 号 "+previous+purgeText(purged))
 		// 解除后回到自动识别：重新扫描一次
 		go lib.rescan()
-		writeJSON(w, 200, map[string]any{"ok": true, "unbound": true})
+		writeJSON(w, 200, map[string]any{"ok": true, "unbound": true, "purged": purged})
 		return
 	}
 	if previous != "" && previous != booth {
-		lib.resetOwnNote(item, previous)
+		lib.note(r, "bind", "把「"+item.Title+"」的 Booth 号从 "+previous+" 换成 "+booth+purgeText(purged))
+		if purged.Images > 0 {
+			lib.scheduleUploadRescan() // 删了图：扫描一次，列表里的预览图跟着变
+		}
+	} else {
+		lib.note(r, "bind", "给「"+item.Title+"」绑定 Booth 号 "+booth)
 	}
-	lib.note(r, "bind", "给「"+item.Title+"」绑定 Booth 号 "+booth)
 	if body.Rename && lib.canOrganize(r) {
 		// 先取商品名，改名后扫描，再按新名字补资料（下载说明、商品图就直接用新名字写）
 		if err := lib.fetchAndStore(booth); err == nil {
@@ -467,7 +476,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 					lib.carryKeys(done, map[string]string{item.ID: booth})
 					lib.queueRefresh(done[0].newKey, booth)
 					lib.scheduleUploadRescan()
-					writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "renamed": done[0].NewName})
+					writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "renamed": done[0].NewName, "purged": purged})
 					return
 				}
 				// 没改成（扫描中、同名太多、权限不够等）：绑定照常，按原名补资料，把原因告诉页面
@@ -482,7 +491,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 					if ferr != nil {
 						result = map[string]any{"ok": true, "fetchError": ferr.Error()}
 					}
-					result["booth"], result["renameError"] = booth, msg
+					result["booth"], result["renameError"], result["purged"] = booth, msg, purged
 					writeJSON(w, 200, result)
 					return
 				}
@@ -492,44 +501,12 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 	result, err := lib.refreshBooth(item)
 	if err != nil {
 		// 绑定已保存，只是这次没抓到资料；后台会照常重试
-		writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "fetchError": err.Error()})
+		writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "fetchError": err.Error(), "purged": purged})
 		go lib.rematch()
 		return
 	}
-	result["booth"] = booth
+	result["booth"], result["purged"] = booth, purged
 	writeJSON(w, 200, result)
-}
-
-// resetOwnNote：重新绑定到别的商品时，应用自己新建的下载说明（只有标题、旧链接和 BOOTH 资料区块）清空，
-// 随后按新商品重写；用户或插件写的说明不动（应用里以绑定为准）。
-func (lib *library) resetOwnNote(item *Item, oldID string) {
-	lib.mu.RLock()
-	if item.Root >= len(lib.roots) {
-		lib.mu.RUnlock()
-		return
-	}
-	base := displayPath(lib.roots[item.Root], item.Base)
-	lib.mu.RUnlock()
-	name, create := noteTarget(item)
-	if create {
-		return
-	}
-	file := filepath.Join(base, name)
-	data, err := os.ReadFile(file)
-	if err != nil || len(data) > maxNoteSize {
-		return
-	}
-	_, _, rest := parseBoothBlock(strings.ReplaceAll(string(data), "\r\n", "\n"))
-	own := oneLine(item.Title) + "\n\nBOOTH：\nhttps://booth.pm/ja/items/" + oldID
-	if strings.TrimSpace(rest) != own {
-		return
-	}
-	beginOwnWrite()
-	if err := writeBytesAtomic(file, nil); err != nil {
-		log.Printf("重置下载说明 %s 失败：%v", file, err)
-	}
-	lib.touchWatch(item.Root, item.Base)
-	endOwnWrite()
 }
 
 // readsNotes：读包里说明文件找商品号的压缩包（ZIP、RAR）；7z 多为固实压缩，读一个文件要解出前面的全部，不读。
@@ -597,4 +574,16 @@ func (lib *library) applyArchiveBoothLocked() {
 		lib.applyArchiveBooth(lib.index.Items)
 	}
 	lib.mu.Unlock()
+}
+
+func purgeText(p boothPurge) string {
+	switch {
+	case p.Images > 0 && p.Note:
+		return fmt.Sprintf("，删掉了旧的 %d 张商品图和下载说明里的旧资料", p.Images)
+	case p.Images > 0:
+		return fmt.Sprintf("，删掉了旧的 %d 张商品图", p.Images)
+	case p.Note:
+		return "，删掉了下载说明里的旧资料"
+	}
+	return ""
 }

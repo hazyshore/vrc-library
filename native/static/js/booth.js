@@ -11,6 +11,13 @@ function openBoothFind() {
   findState.item = item;
   $('findQuery').value = '';
   $('findRef').value = '';
+  $('findTitle').textContent = item.booth ? '更换 Booth 号' : '在 BOOTH 上找';
+  // 换绑时总是先勾上「顺便改名」：不然文件名里还是旧的商品号（上次取消勾选也不沿用）
+  if (item.booth) $('findRename').checked = true;
+  $('findRebind').hidden = !item.booth;
+  $('findRebind').innerHTML = item.booth
+    ? `现在是 <b>Booth #${esc(item.booth)}</b>。换成别的商品后，按 #${esc(item.booth)} 下载的商品图和写进下载说明的旧资料会删掉，再按新的商品重新补；自己放的图片、自己写的说明不动。${can('organize') ? '下面的「顺便改名」已勾上，文件名也会换成新的商品号和商品名。' : '这个账号没有「整理」权限，文件名不会改（里面还是旧的商品号），需要的话请管理员来换。'}`
+    : '';
   $('boothFindDialog').hidden = false;
   searchBoothFor('');
 }
@@ -80,16 +87,19 @@ async function bindBooth(ref) {
     }
     item.booth = data.booth;
     item.bound = true;
+    const p = data.purged || {};
+    const cleaned = p.images || p.note ? `；已删掉旧的${p.images ? ` ${p.images} 张商品图` : ''}${p.images && p.note ? '和' : ''}${p.note ? '下载说明里的旧资料' : ''}` : '';
+    const say = (message) => toast(message + cleaned);
     if (data.renamed) {
       // 改了名：素材在重新扫描后以新名字出现，详情先关上
-      toast(`已绑定 Booth #${data.booth}，文件改名为「${data.renamed}」，资料和商品图随后补上`);
+      say(`已绑定 Booth #${data.booth}，文件改名为「${data.renamed}」，资料和商品图随后补上`);
       closeDetail();
       lastState = { ...(lastState || {}), scanning: true };
       setTimeout(refreshState, 4000);
       return;
     }
-    if (data.renameError) toast(`已绑定 Booth #${data.booth}，但没有改名：${data.renameError}`);
-    else toast(data.fetchError ? `已绑定 Booth #${data.booth}，这次没能读到资料：${data.fetchError}（之后会自动重试）`
+    if (data.renameError) say(`已绑定 Booth #${data.booth}，但没有改名：${data.renameError}`);
+    else say(data.fetchError ? `已绑定 Booth #${data.booth}，这次没能读到资料：${data.fetchError}（之后会自动重试）`
       : data.gone ? `已绑定 Booth #${data.booth}，但这个商品已经下架`
         : `已绑定 Booth #${data.booth}，资料已补上${data.coverError ? `；补预览图失败：${data.coverError}` : '，商品图在后台下载'}`);
     if (state.detail === item) await openDetail(item, 1);

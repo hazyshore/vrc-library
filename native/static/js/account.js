@@ -2,7 +2,7 @@
 // 账号：当前登录的账号、跟着账号走的显示偏好、收藏、设置里的「账号」页（改密码；管理员管理账号）。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
-const me = { name: '', role: '', perms: {} };
+const me = { name: '', role: '', perms: {}, quota: { limit: 0, used: 0 } };
 // 成员可以逐项开关的权限（管理员始终全部拥有）；后端也按这个检查
 const PERMS = [
   { key: 'organize', label: '整理', help: '移动、新建文件夹、撤销、合并补全、统一文件名' },
@@ -31,6 +31,7 @@ async function loadMe() {
   me.name = data.name;
   me.role = data.role;
   me.perms = data.perms || {};
+  me.quota = data.quota || { limit: 0, used: 0 };
   document.body.classList.toggle('is-admin', isAdminUser());
   // 没有的权限：页面上对应的按钮藏起来（styles.css 里 body.no-<权限>）
   for (const p of PERMS) document.body.classList.toggle('no-' + p.key, !can(p.key));
@@ -86,7 +87,8 @@ function favDetailButton(item) {
 /* ---------- 设置里的「账号」页 ---------- */
 
 async function renderAccountPage() {
-  $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${isAdminUser() ? '管理员' : '成员'}`;
+  try { me.quota = (await api('api/me')).quota || me.quota; } catch { /* 用上次的 */ }
+  $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${isAdminUser() ? '管理员' : '成员'}${me.quota.limit ? ` · ${quotaText()}` : ''}`;
   loadActivity();
   if (!isAdminUser()) return;
   const list = $('accountList');
@@ -96,6 +98,7 @@ async function renderAccountPage() {
       <span class="who"><b>${esc(a.name)}<i class="online-dot${a.online ? ' on' : ''}" title="${a.online ? '在线' : '离线'}"></i></b>${a.self ? '<small>（你）</small>' : ''}
         <small>${a.role === 'admin' ? '管理员' : '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
       ${a.role === 'admin' ? '' : `<span class="perms">${PERMS.map((p) => `<label title="${esc(p.help)}"><input type="checkbox" data-perm="${p.key}" data-name="${esc(a.name)}"${a.perms && a.perms[p.key] ? ' checked' : ''}>${esc(p.label)}</label>`).join('')}</span>`}
+      ${a.role === 'admin' ? '' : `<label class="limit" title="家里宽带上行太多可能被封：每天 0 点重新计算；超了之后不能再开始新的下载，正在下的照常下完">每天最多<input type="number" min="0" step="0.5" inputmode="decimal" data-limit data-name="${esc(a.name)}" value="${a.limit ? +(a.limit / 2 ** 30).toPrecision(3) : ''}" placeholder="不限">GB<small>${a.today ? `今天已下载 ${formatSize(a.today)}` : '今天还没下载'}${a.limit && a.today >= a.limit ? '（已用完）' : ''}</small></label>`}
       <span class="acts">
         <button class="text-btn" type="button" data-account="activity" data-name="${esc(a.name)}">操作记录</button>
         <button class="text-btn" type="button" data-account="reset" data-name="${esc(a.name)}">重置密码</button>
@@ -126,6 +129,56 @@ function timeAgo(sec) {
   if (d < 3600) return `${Math.max(1, Math.round(d / 60))} 分钟前`;
   if (d < 86400) return `${Math.round(d / 3600)} 小时前`;
   return new Date(sec * 1000).toLocaleDateString();
+}
+
+/* ---------- 每日下载限量 ---------- */
+
+function quotaText() {
+  const q = me.quota;
+  if (!q.limit) return '';
+  const left = q.limit - q.used;
+  return left > 0
+    ? `今天还能下载 ${formatSize(left)}（每天 ${formatSize(q.limit)}，0 点重置）`
+    : `今天的下载额度（${formatSize(q.limit)}）已用完，明天 0 点后恢复`;
+}
+
+// 详情文件列表上方的额度提示（只有被限量的账号看得到）
+function renderQuotaNote() {
+  const note = $('quotaNote');
+  const show = Boolean(me.quota.limit) && !$('detail').hidden && document.querySelector('#detailFiles a[download]');
+  note.hidden = !show;
+  if (!show) return;
+  note.textContent = quotaText() + '。超出后正在下的照常下完，只是不能再开始新的下载。';
+  note.classList.toggle('out', me.quota.used >= me.quota.limit);
+}
+
+// 被限量的账号点下载：先问一声能不能开始，不能就说明原因（不然浏览器只显示「下载失败」）
+async function checkDownload(event) {
+  const link = event.target.closest('a[download]');
+  if (!link || !me.quota.limit || link.dataset.checked) return;
+  event.preventDefault();
+  const url = new URL(link.href, location.href);
+  try {
+    const data = await api(`api/download-check?id=${encodeURIComponent(url.searchParams.get('id'))}&n=${encodeURIComponent(url.searchParams.get('n'))}`);
+    if (data.quota) me.quota = data.quota;
+    if (!data.ok) {
+      toast(data.error);
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => { $('toast').hidden = true; }, 8000);
+      renderQuotaNote();
+      return;
+    }
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  const go = document.createElement('a'); // 不放进页面，点它不会再进这个检查
+  go.href = link.href;
+  go.download = '';
+  go.dataset.checked = '1';
+  go.click();
+  // 记账在服务器开始发文件时，稍后刷新一下显示
+  setTimeout(async () => { try { me.quota = (await api('api/me')).quota || me.quota; renderQuotaNote(); } catch { /* 忽略 */ } }, 1500);
 }
 
 /* ---------- 操作记录 ---------- */
@@ -182,6 +235,7 @@ async function accountAction(action, name, extra = {}) {
 function bindAccount() {
   $('accountBtn').addEventListener('click', async () => { await openSettings(); showSettingsTab('account'); });
   $('logoutBtn').addEventListener('click', logout);
+  $('detail').addEventListener('click', checkDownload);
   $('activityUser').addEventListener('change', () => loadActivity());
   $('activityKind').addEventListener('change', () => loadActivity());
   $('activityMore').addEventListener('click', () => loadActivity(true));
@@ -217,6 +271,15 @@ function bindAccount() {
     if (ok) { $('accountCreate').reset(); toast(`已新建账号 ${name}`); }
   });
   $('accountList').addEventListener('change', async (event) => {
+    const limit = event.target.closest('[data-limit]');
+    if (limit) {
+      const gb = Number(limit.value || 0);
+      if (!(gb >= 0)) { toast('上限请填数字（GB），空着就是不限'); return; }
+      if (await accountAction('limit', limit.dataset.name, { limitGB: gb })) {
+        toast(gb ? `${limit.dataset.name} 每天最多下载 ${gb} GB，0 点重置` : `${limit.dataset.name} 下载不限量`);
+      }
+      return;
+    }
     const box = event.target.closest('[data-perm]');
     if (!box) return;
     const ok = await accountAction('perms', box.dataset.name, { perms: { [box.dataset.perm]: box.checked } });

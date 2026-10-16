@@ -586,6 +586,9 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .set-line select { min-width: 140px; }
 .set-actions.start { justify-content: flex-start; }
 .booth-sub.off { opacity: .55; }
+.nobooth-dirs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13.5px; }
+.nobooth-dirs label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.nobooth-dirs input { accent-color: var(--accent); }
 /* BOOTH 有更新 / 已下架 */
 .upd-chip, .gone-chip { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; }
 .upd-chip { color: #fff; background: var(--accent); }
@@ -651,7 +654,30 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .suggest-option small { flex: 1; min-width: 0; color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest-option .go { color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .suggest-panel { width: min(720px, 100%); }
-.find-panel { width: min(680px, 100%); }
+.find-panel { width: min(980px, 100%); }
+/* 左边固定放本地预览图（和鼠标指着的 BOOTH 商品图），右边是搜索结果，方便对比是不是同一款 */
+.find-body { flex-direction: row; align-items: flex-start; gap: 18px; }
+.find-local { position: sticky; top: 0; flex: none; width: 260px; display: flex; flex-direction: column; gap: 8px; }
+.find-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.find-fig { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.find-fig-img { height: clamp(120px, calc((min(100vh, 720px) - 310px) / 2), 260px); border-radius: 10px; overflow: hidden; background: var(--sunken); display: grid; place-items: center; color: var(--faint); font-size: 12px; text-align: center; }
+.find-fig-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.find-fig figcaption { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-local-thumbs { display: flex; flex-wrap: wrap; gap: 4px; }
+.find-local-thumbs:empty { display: none; }
+.find-local-thumbs button { width: 40px; height: 40px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: var(--sunken); cursor: pointer; }
+.find-local-thumbs button.on { border-color: var(--accent); }
+.find-local-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.find-local-tip { margin: 0; font-size: 12px; color: var(--faint); }
+.find-card img { cursor: zoom-in; }
+.find-card.comparing { border-color: var(--accent); }
+@media (max-width: 720px) {
+  .find-body { flex-direction: column; align-items: stretch; }
+  .find-local { position: static; width: auto; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  .find-local .find-fig { width: calc(50% - 4px); }
+  .find-local .find-fig-img { height: auto; aspect-ratio: 1; }
+  .find-local-thumbs, .find-local-tip { width: 100%; order: 2; }
+}
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 @media (hover: hover) { .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 10%, var(--surface)); border-color: var(--danger); } }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }

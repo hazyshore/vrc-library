@@ -65,6 +65,9 @@ function renderSettingsExtras() {
   $('galleryToggle').checked = Boolean(settingsData.boothGallery);
   $('recheckToggle').checked = settingsData.recheck !== false;
   document.querySelector('.booth-sub').classList.toggle('off', !settingsData.boothEnabled);
+  const skip = new Set((settingsData.noBoothDirs || []).map((n) => n.toLowerCase()));
+  $('noBoothDirs').innerHTML = (settingsData.topDirs || []).map((n) => `<label><input type="checkbox" data-nobooth-dir="${esc(n)}"${skip.has(n.toLowerCase()) ? ' checked' : ''}>${esc(n)}</label>`).join('')
+    || '<span class="set-help">扫描完成后显示各个分类。</span>';
   const s = lastState || {};
   $('scanInfo').textContent = s.ready
     ? `共 ${(s.count || 0).toLocaleString()} 项，${new Date(s.scanTime).toLocaleString()} 扫描，用时 ${Math.max(1, Math.round(s.took || 0))} 秒。`

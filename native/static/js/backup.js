@@ -85,6 +85,15 @@ function bindSettingsPages() {
   $('autoSyncToggle').addEventListener('change', (e) => saveSettings({ autoSync: e.target.checked }, e.target.checked ? '已开启自动同步' : '已关闭自动同步，改动后请手动重新扫描'));
   $('noteWriteToggle').addEventListener('change', (e) => saveSettings({ noteWrite: e.target.checked }, e.target.checked ? '已开启写回下载说明' : '已关闭写回下载说明，BOOTH 资料只存在应用里'));
   $('coverFillToggle').addEventListener('change', (e) => saveSettings({ coverFill: e.target.checked }, e.target.checked ? '已开启补预览图' : '已关闭补预览图'));
+  $('noBoothDirs').addEventListener('change', (e) => {
+    const box = e.target.closest('[data-nobooth-dir]');
+    if (!box) return;
+    // 只改动顶层分类里的勾选；设置里记着的其他名字（分类暂时不在）照样保留
+    const shown = new Set([...document.querySelectorAll('[data-nobooth-dir]')].map((b) => b.dataset.noboothDir.toLowerCase()));
+    const kept = (settingsData.noBoothDirs || []).filter((n) => !shown.has(n.toLowerCase()));
+    const dirs = kept.concat([...document.querySelectorAll('[data-nobooth-dir]:checked')].map((b) => b.dataset.noboothDir));
+    saveSettings({ noBoothDirs: dirs }, box.checked ? `「${box.dataset.noboothDir}」里的素材不再算没有 Booth 号` : `「${box.dataset.noboothDir}」里的素材恢复按 Booth 号检查`);
+  });
   $('recheckToggle').addEventListener('change', (e) => saveSettings({ recheck: e.target.checked }, e.target.checked ? '已开启定期检查商品更新与下架' : '已关闭定期检查'));
   $('galleryToggle').addEventListener('change', (e) => saveSettings({ boothGallery: e.target.checked }, e.target.checked ? '已开启下载全部商品图，后台开始下载' : '已关闭下载全部商品图'));
   $('rescanNow').addEventListener('click', () => $('rescanBtn').click());

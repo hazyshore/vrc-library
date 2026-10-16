@@ -410,6 +410,11 @@
             </div>
             <p class="set-help">这些写入都需要授权目录为「读写」。</p>
           </div>
+          <div class="set-block">
+            <h3>不需要 Booth 号的分类</h3>
+            <p class="set-help">勾选的顶层分类里的素材（比如 VRCA、VRCW、别处来的模型）不算「没有 Booth 号」：不进这个筛选和计数，「批量在 BOOTH 上找」也跳过。文件全是 .vrca / .vrcw 的素材不管在哪都不算。真要绑定，详情里照样可以手动找。</p>
+            <div class="nobooth-dirs" id="noBoothDirs"></div>
+          </div>
         </section>
 
         <section class="set-page" data-page="fit" role="tabpanel" hidden>
@@ -776,7 +781,20 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </header>
-    <div class="move-body">
+    <div class="move-body find-body">
+      <aside class="find-local" id="findLocal">
+        <figure class="find-fig">
+          <div class="find-fig-img" id="findLocalImg"></div>
+          <figcaption>本地预览图</figcaption>
+        </figure>
+        <div class="find-local-thumbs" id="findLocalThumbs"></div>
+        <figure class="find-fig" id="findCompare" hidden>
+          <div class="find-fig-img"><img id="findCompareImg" alt="" referrerpolicy="no-referrer"></div>
+          <figcaption id="findCompareCap">BOOTH 商品图</figcaption>
+        </figure>
+        <p class="find-local-tip" id="findCompareTip">把鼠标移到（或点一下）右边的商品图，会放大显示在这里对比。</p>
+      </aside>
+      <div class="find-main">
       <form class="find-form" id="findForm">
         <input id="findQuery" type="search" placeholder="搜索词" autocomplete="off" spellcheck="false">
         <button class="btn" id="findSearch" type="submit">搜索</button>
@@ -790,6 +808,7 @@
         <button class="btn" type="submit">绑定</button>
       </form>
       <p class="set-help">「封面一致」是把本地预览图和 BOOTH 商品图做相似度比对的结果，一般就是同一个商品；没有封面一致的，请点商品名打开 BOOTH 页面确认。绑定记在应用设置里（移动、改名后仍有效），并写进下载说明。绑错了就点详情里 Booth 号旁边的「换一个」，选对的那个重新绑定：按旧商品号下载的商品图和写进下载说明的旧资料会删掉，再按新的重新补（自己放的图片、自己写的说明不动）。</p>
+      </div>
     </div>
     <footer class="move-foot">
       <button class="btn" type="button" data-close-find>关闭</button>

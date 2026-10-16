@@ -32,7 +32,8 @@ type settings struct {
 	SubPlan        *subPlan          `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
 	AllowDelete    bool              `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
 	BoothBinds     map[string]string `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
-	SuggestLevel   string            `json:"suggestLevel,omitempty"`   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
+	SuggestLevel   string            `json:"suggestLevel,omitempty"`
+	NoBoothDirs    *[]string         `json:"noBoothDirs,omitempty"` // 不需要 Booth 号的顶层分类；nil = 默认 VRCA、VRCW   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
 }
 
 type coverageRow struct {
@@ -444,6 +445,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			Recheck      *bool     `json:"recheck"`
 			AllowDelete  *bool     `json:"allowDelete"`
 			SuggestLevel *string   `json:"suggestLevel"`
+			NoBoothDirs  *[]string `json:"noBoothDirs"`
 			IgnoreUpdate *struct {
 				Booth string `json:"booth"`
 				Sig   string `json:"sig"`
@@ -490,6 +492,11 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.BoothGallery != nil {
 			lib.settings.BoothGallery = *body.BoothGallery
+		}
+		if body.NoBoothDirs != nil {
+			dirs := append([]string{}, *body.NoBoothDirs...)
+			lib.settings.NoBoothDirs = &dirs
+			setNoBoothDirs(dirs)
 		}
 		if body.AutoSync != nil {
 			lib.settings.NoAutoSync = !*body.AutoSync
@@ -553,6 +560,8 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"recheck":      !lib.settings.NoRecheck,
 		"allowDelete":  lib.settings.AllowDelete,
 		"suggestLevel": lib.settings.SuggestLevel,
+		"noBoothDirs":  lib.currentNoBoothDirs(),
+		"topDirs":      lib.topDirs(),
 		"version":      version,
 		"roots":        lib.roots,
 	}
@@ -655,4 +664,22 @@ func containsString(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// topDirs：各授权目录下的顶层分类名（设置里勾「不需要 Booth 号」用）。调用方持有读锁。
+func (lib *library) topDirs() []string {
+	out := []string{}
+	seen := map[string]bool{}
+	if lib.tree == nil {
+		return out
+	}
+	for _, root := range lib.tree.Children {
+		for _, c := range root.Children {
+			if key := strings.ToLower(c.Name); !seen[key] {
+				seen[key] = true
+				out = append(out, c.Name)
+			}
+		}
+	}
+	return out
 }

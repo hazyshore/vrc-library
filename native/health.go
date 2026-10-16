@@ -1,11 +1,13 @@
 package main
 
 import (
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // 压缩包健康检查：利用读取适配模型时已经读过的压缩包目录，标出
@@ -139,7 +141,57 @@ func (lib *library) problemCount() int {
 
 // 有压缩包、还没有 Booth 商品号的素材（「检查…」里的「没有 Booth 号」）；仅图片的不算
 func needsBooth(item *Item) bool {
-	return item.Booth == "" && item.Kind != "image" && item.Kind != "pack"
+	return item.Booth == "" && item.Kind != "image" && item.Kind != "pack" && !noBoothNeeded(item)
+}
+
+// 不需要 Booth 号的顶层分类（设置 → BOOTH 里勾选；没设过时是 VRCA、VRCW）：里面多是 .vrca / .vrcw、
+// 别处来的模型等，一般不是 BOOTH 商品。
+var defaultNoBoothDirs = []string{"VRCA", "VRCW"}
+
+var noBoothDirs = struct {
+	sync.RWMutex
+	m map[string]bool
+}{m: map[string]bool{"vrca": true, "vrcw": true}}
+
+func setNoBoothDirs(names []string) {
+	m := map[string]bool{}
+	for _, n := range names {
+		if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
+			m[n] = true
+		}
+	}
+	noBoothDirs.Lock()
+	noBoothDirs.m = m
+	noBoothDirs.Unlock()
+}
+
+// currentNoBoothDirs：调用方持有读锁。
+func (lib *library) currentNoBoothDirs() []string {
+	if lib.settings.NoBoothDirs == nil {
+		return defaultNoBoothDirs
+	}
+	return *lib.settings.NoBoothDirs
+}
+
+// noBoothNeeded：放在上面这些分类下，或者文件全是 .vrca / .vrcw 的素材，不算缺 Booth 号
+// （不进「缺 Booth 号」筛选和批量找）。真要绑定也可以在详情里手动找。
+func noBoothNeeded(item *Item) bool {
+	top, _, _ := strings.Cut(item.Base, "/")
+	noBoothDirs.RLock()
+	skip := noBoothDirs.m[strings.ToLower(strings.TrimSpace(top))]
+	noBoothDirs.RUnlock()
+	if skip {
+		return true
+	}
+	if len(item.Files) == 0 {
+		return false
+	}
+	for _, f := range item.Files {
+		if ext := strings.ToLower(path.Ext(f.Name)); ext != ".vrca" && ext != ".vrcw" {
+			return false
+		}
+	}
+	return true
 }
 
 func (lib *library) noBoothCount() int {

@@ -363,10 +363,17 @@ function bindSuggest() {
   $('detail').addEventListener('click', (event) => { if (event.target.closest('[data-booth-find]')) openBoothFind(); });
   $('boothFindDialog').addEventListener('click', (event) => {
     if (event.target.closest('[data-close-find]')) closeBoothFind();
+    const local = event.target.closest('[data-local-img]');
+    if (local && findState.item) renderFindLocal(findState.item, Number(local.dataset.localImg));
+    if (event.target.closest('.find-card img')) showFindCompare(event.target.closest('.find-card'));
     const bind = event.target.closest('[data-bind-booth]');
     if (bind) bindBooth(bind.dataset.bindBooth);
   });
   $('findForm').addEventListener('submit', (event) => { event.preventDefault(); searchBoothFor($('findQuery').value.trim()); });
+  // 鼠标指到商品图上就放大到左边对比（触屏上点一下）
+  $('findResults').addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'mouse' && event.target.closest('.find-card img')) showFindCompare(event.target.closest('.find-card'));
+  });
   $('findRefForm').addEventListener('submit', (event) => {
     event.preventDefault();
     const ref = $('findRef').value.trim();

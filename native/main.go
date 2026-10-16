@@ -136,6 +136,7 @@ func main() {
 	plan := lib.currentPlan()
 	setPlanKeywords(&plan)
 	setResourceTypes(lib.currentSubPlan())
+	setNoBoothDirs(lib.currentNoBoothDirs())
 	lib.loadIndex()
 	lib.batch.alive = lib.batchAlive
 	lib.loadBatch()

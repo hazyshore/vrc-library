@@ -18,8 +18,35 @@ function openBoothFind() {
   $('findRebind').innerHTML = item.booth
     ? `现在是 <b>Booth #${esc(item.booth)}</b>。换成别的商品后，按 #${esc(item.booth)} 下载的商品图和写进下载说明的旧资料会删掉，再按新的商品重新补；自己放的图片、自己写的说明不动。${can('organize') ? '下面的「顺便改名」已勾上，文件名也会换成新的商品号和商品名。' : '这个账号没有「整理」权限，文件名不会改（里面还是旧的商品号），需要的话请管理员来换。'}`
     : '';
+  renderFindLocal(item);
+  $('findCompare').hidden = true;
+  $('findCompareTip').hidden = false;
   $('boothFindDialog').hidden = false;
   searchBoothFor('');
+}
+
+// 左边：本地预览图（有几张就能切换），下面放鼠标指着的 BOOTH 商品图对比
+function renderFindLocal(item, index = 0) {
+  const images = item.images || [];
+  const name = images[index];
+  $('findLocalImg').innerHTML = name
+    ? `<img src="${thumbURL(item, name, 600)}" alt="">`
+    : '没有本地预览图<br>只能看标题和店铺判断';
+  $('findLocal').querySelector('figcaption').textContent = name ? `本地预览图 · ${name}` : '本地预览图';
+  $('findLocalThumbs').innerHTML = images.length > 1
+    ? images.slice(0, 12).map((n, i) => `<button type="button" data-local-img="${i}" class="${i === index ? 'on' : ''}" title="${esc(n)}"><img src="${thumbURL(item, n, 120)}" alt="" loading="lazy"></button>`).join('')
+    : '';
+}
+
+function showFindCompare(card) {
+  const img = card && card.querySelector('img');
+  if (!img) return;
+  document.querySelectorAll('#findResults .find-card.comparing').forEach((c) => c.classList.remove('comparing'));
+  card.classList.add('comparing');
+  $('findCompareImg').src = img.src;
+  $('findCompareCap').textContent = `BOOTH · ${card.querySelector('.t')?.textContent || ''}`;
+  $('findCompare').hidden = false;
+  $('findCompareTip').hidden = true;
 }
 
 function closeBoothFind() {

@@ -18,39 +18,40 @@ import (
 var tagGroupOrder = []string{"素材", "风格", "服装", "外观", "颜色", "饰品", "功能", "体型", "平台", "季节", "主题"}
 
 const tagDictText = `
-素材|发型|髪型,ヘア,ヘアー,髪,ヘアスタイル,髪の毛,ヘアモデル,髪モデル,hair,hairstyle,3dヘアモデル|ヘアモデル,髪型,ヘアスタイル
-素材|眼睛贴图|eyetexture,eye texture,アイテクスチャ,瞳テクスチャ,瞳テクスチャー,目テクスチャ,目,瞳,eye,eyes|アイテクスチャ,瞳テクスチャ,目テクスチャ
-素材|妆容贴图|makeuptexture,makeup texture,メイクテクスチャ,make up,メイクアップ,make,フェイステクスチャ,face texture|メイクテクスチャ,フェイステクスチャ
-素材|皮肤贴图|body texture,skin texture,肌,skin,body,ボディテクスチャ,肌テクスチャ|ボディテクスチャ,肌テクスチャ
-素材|贴图材质|テクスチャ,テクスチャー,textures,material,マテリアル,テクスチャ素材|テクスチャ素材
+素材|发型|髪型,ヘア,ヘアー,髪,ヘアスタイル,髪の毛,ヘアモデル,髪モデル,hair,hairstyle,3dヘアモデル,vrc hair,3dヘア|ヘアモデル,髪型,ヘアスタイル
+素材|眼睛贴图|eyetexture,eye texture,アイテクスチャ,瞳テクスチャ,瞳テクスチャー,目テクスチャ,目,瞳,eye,eyes,eye tex,eyetextures,eye textures,eyes texture,eyestextures,眼|アイテクスチャ,瞳テクスチャ,目テクスチャ
+素材|妆容贴图|makeuptexture,makeup texture,メイクテクスチャ,make up,メイクアップ,make,フェイステクスチャ,face texture,make up texture,makeup set,顔,フェイス|メイクテクスチャ,フェイステクスチャ
+素材|皮肤贴图|body texture,skin texture,肌,skin,body,ボディテクスチャ,肌テクスチャ,bodytexture,肌マテリアル|ボディテクスチャ,肌テクスチャ
+素材|贴图材质|テクスチャ,テクスチャー,textures,material,マテリアル,テクスチャ素材,materials,hair texture|テクスチャ素材
 素材|动作动画|アニメーション,モーション,animation,motion|モーション
 素材|世界|ワールド,vrchatワールド,world,ワールド素材|ワールド
-素材|机关 Gimmick|ギミック,gimmick,アバターギミック,vrchatギミック,ギミック付き|ギミック
+素材|机关 Gimmick|ギミック,gimmick,アバターギミック,vrchatギミック,ギミック付き,ギミック付きアイテム,vrc ギミック,vrcギミック|ギミック
 
-风格|可爱|かわいい,可愛い,カワイイ,cute,kawaii,可爱,きゃわ,萌え|
+风格|可爱|かわいい,可愛い,カワイイ,cute,kawaii,可爱,きゃわ,萌え,キュート,可愛さ|
 风格|酷|かっこいい,カッコいい,格好いい,クール,cool,帅气,酷,かっこかわいい|
 风格|少女|ガーリー,girly,女の子らしい,乙女,少女,女の子|ガーリー
-风格|性感|セクシー,sexy,性感,えっち,エッチ,色っぽい,妖艶,大人セクシー|セクシー
+风格|性感|セクシー,sexy,性感,えっち,エッチ,色っぽい,妖艶,大人セクシー,セクシー衣装|セクシー
 风格|暗黑|ダーク,dark,闇,ダークファンタジー|ダーク
 风格|休闲|カジュアル,casual,休闲,カジュアルコーデ|カジュアル
-风格|街头|ストリート,street,街头,ストリート系|ストリート
+风格|街头|ストリート,street,街头,ストリート系,streetwear,ストリートファッション|ストリート
 风格|奇幻|ファンタジー,fantasy,幻想,奇幻,幻想的|ファンタジー
 风格|哥特|ゴシック,ゴス,gothic,goth,哥特|ゴシック
 风格|哥特萝莉|ゴスロリ,ゴシックロリータ,gothic lolita|ゴスロリ
 风格|洛丽塔|ロリィタ,ロリータ,lolita,甘ロリ,クラロリ|ロリィタ,甘ロリ
-风格|优雅|エレガント,elegant,上品,优雅|エレガント
+风格|优雅|エレガント,elegant,上品,优雅,シック,chic|エレガント
 风格|自然|ナチュラル,natural|ナチュラル
 风格|森女|森ガール|森ガール
 风格|梦幻可爱|ゆめかわ,ゆめかわいい,夢かわいい,yumekawaii|ゆめかわ
-风格|病娇可爱|やみかわ,やみかわいい,病みかわいい,病みかわ|やみかわ,病みかわ
-风格|地雷系|地雷系,地雷,地雷女|地雷系
+风格|病娇可爱|やみかわ,やみかわいい,病みかわいい,病みかわ,病み|やみかわ,病みかわ
+风格|地雷系|地雷系,地雷,地雷女,地雷系女子|地雷系
 风格|量产型|量産型,量産|量産型
-风格|病娇|メンヘラ,ヤンデレ,yandere|メンヘラ,ヤンデレ
+风格|病娇|メンヘラ,ヤンデレ,yandere,menhera|メンヘラ,ヤンデレ
 风格|简约|シンプル,simple,minimal,ミニマル|シンプル
+风格|清纯|清楚,清楚系,清楚系女子|清楚系
 风格|古典|クラシカル,クラシック,classical,classic|クラシカル
-风格|复古|レトロ,retro,ヴィンテージ,vintage,昭和,昭和レトロ,ノスタルジック|レトロ,ヴィンテージ
+风格|复古|レトロ,retro,ヴィンテージ,vintage,昭和,昭和レトロ,ノスタルジック,平成,平成レトロ|レトロ,ヴィンテージ
 风格|大正浪漫|大正ロマン,大正|大正ロマン
-风格|和风|和風,和,japanese,和柄,和モダン|和風
+风格|和风|和風,和,japanese,和柄,和モダン,japan|和風
 风格|中华风|中華,チャイナ,中華風,chinese,中国風|中華
 风格|韩系|韓国,韓国風,korean,オルチャン|韓国
 风格|民族风|エスニック,ethnic,民族衣装|エスニック
@@ -61,12 +62,14 @@ const tagDictText = `
 风格|机能风|テックウェア,techwear,タクティカル,tactical,機能性|テックウェア,タクティカル
 风格|军装|ミリタリー,military,軍服,軍装|ミリタリー,軍服
 风格|朋克|パンク,punk|パンク
+风格|Grunge|grunge,グランジ|グランジ
+风格|Emo|emo,エモ,エモい|エモい
 风格|摇滚|ロック,rock,バンド|
 风格|蒸汽朋克|スチームパンク,steampunk|スチームパンク
 风格|末日废土|ポストアポカリプス,終末,廃墟,荒廃|ポストアポカリプス,終末
 风格|故障风|グリッチ,glitch|グリッチ
 风格|霓虹|ネオン調,ネオンサイン,蛍光|ネオン
-风格|运动|スポーティ,スポーツ,sporty,sports|スポーティ
+风格|运动|スポーティ,スポーツ,sporty,sports,スポーティー|スポーティ
 风格|学院|スクール,school,学生,学校,アカデミック|
 风格|上班族|オフィス,office,ol,ビジネス|オフィス
 风格|正装|フォーマル,formal,礼装,ドレスアップ|フォーマル
@@ -79,16 +82,17 @@ const tagDictText = `
 风格|神圣|神秘,神聖,宗教,holy,教会|神聖
 风格|空灵|儚い,エーテル,透明感,ethereal|儚い
 风格|闪亮|キラキラ,きらきら,sparkle,sparkly,ラメ|キラキラ
+风格|金属感|メタル,metal,メタリック,metallic|メタリック
 风格|恐怖|ホラー,horror,ゾンビ,zombie|ホラー,ゾンビ
-风格|猎奇|グロ,グロテスク,grotesque,猟奇|
+风格|猎奇|グロ,グロテスク,grotesque,猟奇,血,流血|
 风格|搞笑|ネタ,ジョーク,joke,funny,おもしろ,ネタ枠,面白|
 风格|中二|中二病,厨二,厨二病|中二病,厨二
 风格|日常|日常,普段着,デイリー,daily,日常服|普段着,日常服
 风格|实穿系|リアルクローズ,リアクロ,3dリアルクローズ,real clothes|リアルクローズ,リアクロ
 风格|亚文化|サブカル,サブカルチャー,subculture|サブカル
 风格|Y2K|y2k|y2k
-风格|R18|r18,r-18,nsfw,成人向け|r18,r-18
-风格|居家|部屋着,ルームウェア,おうち|ルームウェア
+风格|R18|r18,r-18,nsfw,成人向け,pussy,おまんこ|r18,r-18
+风格|居家|部屋着,ルームウェア,おうち,cozy|ルームウェア
 风格|偶像|アイドル,idol|アイドル
 风格|辣妹|ギャル,gyaru,黒ギャル,白ギャル|ギャル
 风格|太妹|ヤンキー,不良,スケバン|ヤンキー,スケバン
@@ -98,7 +102,7 @@ const tagDictText = `
 风格|小恶魔|小悪魔|小悪魔
 风格|魔法少女|魔法少女,魔女っ子|魔法少女
 风格|魔女|魔女,witch|魔女
-风格|天使|天使,エンジェル,angel|天使
+风格|天使|天使,エンジェル,angel,天使界隈|天使
 风格|恶魔|悪魔,デビル,devil,demon|悪魔
 风格|魅魔|サキュバス,succubus,淫魔|サキュバス
 风格|吸血鬼|吸血鬼,ヴァンパイア,vampire|ヴァンパイア,吸血鬼
@@ -109,9 +113,9 @@ const tagDictText = `
 风格|骑士|騎士,ナイト,knight|騎士
 风格|战斗|バトル,戦闘,battle,戦闘服|戦闘服
 风格|巫女|巫女|巫女
-风格|修女|シスター,修道女,nun,修道服|修道服,シスター
+风格|修女|シスター,修道女,nun,修道服,sister|修道服,シスター
 风格|女仆|メイド,maid,女仆|メイド
-风格|兔女郎|バニー,バニーガール,bunny,逆バニー|バニー
+风格|兔女郎|バニー,バニーガール,bunny,逆バニー,bunnygirl,bunny girl|バニー
 风格|护士|ナース,nurse|ナース
 风格|警察|ポリス,警察,police,婦警|ポリス
 风格|cosplay|コスプレ,cosplay,コス|コスプレ
@@ -126,7 +130,7 @@ const tagDictText = `
 风格|艺术|アート,art,アーティスティック|
 风格|萌系角色|マスコット,mascot,ゆるキャラ|マスコット
 
-服装|连衣裙|ワンピース,one-piece,ドレス,dress,连衣裙|ワンピース,ドレス
+服装|连衣裙|ワンピース,one-piece,ドレス,dress,连衣裙,onepiece|ワンピース,ドレス
 服装|迷你连衣裙|ミニワンピ,ミニワンピース,ミニドレス|ミニワンピ,ミニドレス
 服装|长裙礼服|ロングドレス,イブニングドレス,ガウン,gown|ロングドレス
 服装|针织连衣裙|ニットワンピ,ニットワンピース|ニットワンピ
@@ -139,25 +143,25 @@ const tagDictText = `
 服装|长裙|ロングスカート,マキシスカート,long skirt|ロングスカート
 服装|包臀裙|タイトスカート,ペンシルスカート|タイトスカート
 服装|格子裙|チェックスカート,チェック柄スカート|チェックスカート
-服装|短裤|ショートパンツ,短パン,ショーパン,shorts,ホットパンツ,ハーフパンツ|ショートパンツ,ショーパン,短パン,ハーフパンツ
+服装|短裤|ショートパンツ,短パン,ショーパン,shorts,ホットパンツ,ハーフパンツ,dolphin pants,ドルフィンパンツ|ショートパンツ,ショーパン,短パン,ハーフパンツ
 服装|长裤|パンツ,ズボン,pants,ワイドパンツ,カーゴパンツ,スラックス,スキニー,ジョガーパンツ|ワイドパンツ,カーゴパンツ,スラックス,ジョガーパンツ
 服装|阔腿裤|ワイドパンツ,バギーパンツ,wide pants|ワイドパンツ,バギーパンツ
 服装|工装裤|カーゴパンツ,cargo pants,カーゴ|カーゴパンツ
 服装|运动裤|スウェットパンツ,ジョガーパンツ,トラックパンツ|スウェットパンツ
-服装|牛仔|デニム,denim,ジーンズ,jeans,ダメージジーンズ|デニム,ジーンズ
+服装|牛仔|デニム,denim,ジーンズ,jeans,ダメージジーンズ,jean|デニム,ジーンズ
 服装|背带裤|サロペット,オーバーオール,overalls|サロペット,オーバーオール
 服装|连体衣|オールインワン,ジャンプスーツ,jumpsuit,つなぎ|オールインワン,ジャンプスーツ
-服装|衬衫|シャツ,shirt,ブラウス,blouse,ワイシャツ|シャツ,ブラウス
+服装|衬衫|シャツ,shirt,ブラウス,blouse,ワイシャツ,shirts|シャツ,ブラウス
 服装|宽大衬衫|オーバーサイズシャツ,彼シャツ,ビッグシャツ|彼シャツ,ビッグシャツ
 服装|夏威夷衫|アロハシャツ,アロハ,aloha|アロハ
 服装|Polo 衫|ポロシャツ,polo|ポロシャツ
 服装|T恤|tシャツ,t-shirt,tee,ロンt,ビッグt|tシャツ,ロンt
 服装|卫衣|パーカー,パーカ,フーディー,hoodie,スウェット,トレーナー,sweatshirt|パーカー,フーディー,スウェット,トレーナー
-服装|针织|ニット,knit,セーター,sweater,カーディガン,cardigan|ニット,セーター,カーディガン
+服装|针织|ニット,knit,セーター,sweater,カーディガン,cardigan,wool,ウール|ニット,セーター,カーディガン
 服装|开衫|カーディガン,cardigan|カーディガン
 服装|高领|タートルネック,ハイネック,turtleneck,タートル|タートルネック,ハイネック
 服装|马甲|ベスト,vest,ジレ,ニットベスト|ジレ,ニットベスト
-服装|夹克外套|ジャケット,jacket,コート,coat,アウター,ブルゾン,ジャンパー|ジャケット,コート,アウター,ブルゾン
+服装|夹克外套|ジャケット,jacket,コート,coat,アウター,ブルゾン,ジャンパー,outer|ジャケット,コート,アウター,ブルゾン
 服装|皮夹克|レザージャケット,ライダース,ライダースジャケット|レザージャケット,ライダース
 服装|棒球服|スタジャン,スカジャン,ma-1,ボンバージャケット,フライトジャケット|スタジャン,スカジャン,ma-1
 服装|羽绒服|ダウン,ダウンジャケット,ダウンコート,パファー|ダウンジャケット,ダウンコート
@@ -165,18 +169,19 @@ const tagDictText = `
 服装|毛皮外套|ファーコート,ファージャケット|ファーコート
 服装|西装|スーツ,suit,ブレザー,blazer,テーラードジャケット|スーツ,ブレザー
 服装|燕尾服|燕尾服,タキシード,tuxedo,テールコート|燕尾服,タキシード
-服装|露脐上衣|クロップド,クロップトップ,crop top,へそ出し,ショート丈|クロップド,へそ出し
+服装|露脐上衣|クロップド,クロップトップ,crop top,へそ出し,ショート丈,croptop|クロップド,へそ出し
 服装|背心吊带|タンクトップ,キャミソール,キャミ,tanktop,camisole|タンクトップ,キャミソール
 服装|抹胸|チューブトップ,ベアトップ,tube top,ビスチェ,bustier|チューブトップ,ベアトップ,ビスチェ
 服装|露背|背中見せ,背中開き,バックレス,backless|背中開き
 服装|挂脖|ホルターネック,halterneck|ホルターネック
 服装|无袖|ノースリーブ,sleeveless,袖なし|ノースリーブ
+服装|长袖|長袖,sleeves,sleeve,long sleeve,ロングスリーブ|長袖
 服装|露肩|オフショル,オフショルダー,off-shoulder,肩出し,肩見せ|オフショル,肩出し
 服装|宽松|オーバーサイズ,oversized,ビッグシルエット,ゆったり|オーバーサイズ,ビッグシルエット
 服装|萌袖|萌え袖,オーバースリーブ|萌え袖
 服装|泡泡袖|パフスリーブ,パフ袖,puff sleeve|パフスリーブ
-服装|泳装|水着,swimsuit,スイムウェア,swimwear,泳装|水着
-服装|比基尼|ビキニ,bikini,マイクロビキニ|ビキニ
+服装|泳装|水着,swimsuit,スイムウェア,swimwear,泳装,mizugi|水着
+服装|比基尼|ビキニ,bikini,マイクロビキニ,ビキニ水着|ビキニ
 服装|连体泳衣|ワンピース水着,モノキニ|ワンピース水着
 服装|学校泳衣|スク水,スクール水着,旧スク|スク水,スクール水着
 服装|竞速泳衣|競泳水着,競泳|競泳水着
@@ -190,14 +195,14 @@ const tagDictText = `
 服装|羽织|羽織,haori|羽織
 服装|袴|袴,hakama|袴
 服装|巫女服|巫女服,巫女装束|巫女服
-服装|旗袍|チャイナドレス,チャイナ服,旗袍|チャイナドレス,チャイナ服
+服装|旗袍|チャイナドレス,チャイナ服,旗袍,qipao|チャイナドレス,チャイナ服
 服装|汉服|漢服,hanfu|漢服
 服装|韩服|チマチョゴリ,韓服,hanbok|チマチョゴリ
-服装|内衣|下着,ランジェリー,lingerie,underwear,ブラ,インナー,ショーツ,ブラジャー,panty,panties|下着,ランジェリー
+服装|内衣|下着,ランジェリー,lingerie,underwear,ブラ,インナー,ショーツ,ブラジャー,panty,panties,bra|下着,ランジェリー
 服装|情趣内衣|ベビードール,ネグリジェ,babydoll,テディ|ベビードール,ネグリジェ
-服装|睡衣|パジャマ,pajamas,ナイトウェア,寝間着|パジャマ
+服装|睡衣|パジャマ,pajamas,ナイトウェア,寝間着,sleepwear|パジャマ
 服装|浴巾浴袍|バスタオル,バスローブ,タオル|バスタオル,バスローブ
-服装|紧身衣|ボディスーツ,bodysuit,ラバースーツ,ぴっちり,latex,ラテックス|ボディスーツ,ラバースーツ
+服装|紧身衣|ボディスーツ,bodysuit,ラバースーツ,ぴっちり,latex,ラテックス,ボディースーツ,rubber,ラバー|ボディスーツ,ラバースーツ
 服装|连体紧身衣|レオタード,leotard,ハイレグ|レオタード,ハイレグ
 服装|运动服|ジャージ,スポーツウェア,jersey,トラックジャケット,sportswear|ジャージ,スポーツウェア
 服装|运动内衣|スポブラ,スポーツブラ,sports bra|スポブラ
@@ -215,13 +220,13 @@ const tagDictText = `
 服装|偶像服|アイドル衣装,ステージ衣装|アイドル衣装,ステージ衣装
 服装|魔女服|魔女服,魔女衣装|魔女服
 服装|围裙|エプロン,apron,エプロンドレス|エプロン
-服装|袜子|ソックス,靴下,socks|ソックス,靴下
+服装|袜子|ソックス,靴下,socks,レッグウェア,legwear|ソックス,靴下
 服装|过膝袜|ニーハイ,ニーソ,ニーハイソックス,オーバーニー,thigh highs|ニーハイ,ニーソ
 服装|泡泡袜|ルーズソックス,loose socks|ルーズソックス
 服装|腿套|レッグウォーマー,leg warmers|レッグウォーマー
 服装|丝袜|タイツ,ストッキング,tights,stockings,stocking,パンスト|タイツ,ストッキング
 服装|网袜|網タイツ,fishnet,網タイ,網ソックス|網タイツ
-服装|吊带袜|ガーター,ガーターベルト,garter,ガーターストッキング|ガーター
+服装|吊带袜|ガーター,ガーターベルト,garter,ガーターストッキング,garterbelt|ガーター
 服装|靴子|ブーツ,boots,ロングブーツ,厚底ブーツ,ニーハイブーツ,ショートブーツ|ブーツ
 服装|厚底|厚底,厚底ブーツ,厚底スニーカー,platform|厚底
 服装|鞋|靴,シューズ,shoes|シューズ
@@ -232,7 +237,7 @@ const tagDictText = `
 服装|木屐草履|下駄,草履,geta|下駄,草履
 服装|手套|手袋,グローブ,gloves,ロンググローブ,オペラグローブ|手袋,グローブ
 服装|束腰|コルセット,corset|コルセット
-服装|套装|セットアップ,セット,fullset,フルセット,衣装セット|セットアップ,フルセット
+服装|套装|セットアップ,セット,fullset,フルセット,衣装セット,3d衣装セット,セット衣装,フルセット衣装,コーディネートセット|セットアップ,フルセット
 服装|叠穿|レイヤード,layered,重ね着|レイヤード
 服装|蕾丝|レース,lace|レース
 服装|荷叶边|フリル,frill,フリフリ|フリル
@@ -248,10 +253,11 @@ const tagDictText = `
 外观|长发|ロングヘア,ロング,long hair,longhair,スーパーロング,ロングヘアー,long|ロングヘア
 外观|短发|ショートヘア,ショート,short hair,shorthair|ショートヘア
 外观|中长发|ミディアム,ミディアムヘア,セミロング,medium hair|ミディアム,セミロング
-外观|波波头|ボブ,bob,ボブヘア,ショートボブ|ボブ
+外观|波波头|ボブ,bob,ボブヘア,ショートボブ,bob hair|ボブ
 外观|蘑菇头|マッシュ,マッシュルーム,マッシュヘア|マッシュ
 外观|公主切|姫カット,hime cut|姫カット
 外观|齐刘海|ぱっつん,ぱっつん前髪|ぱっつん
+外观|刘海|前髪,bangs|前髪
 外观|中分|センターパート,センター分け|センターパート,センター分け
 外观|露额头|おでこ,デコ出し|おでこ
 外观|遮眼刘海|目隠れ,片目隠れ|目隠れ
@@ -263,7 +269,7 @@ const tagDictText = `
 外观|丸子头|お団子,おだんご,シニヨン,bun,団子|お団子,おだんご,シニヨン
 外观|半扎发|ハーフアップ,half up|ハーフアップ
 外观|编发|三つ編み,編み込み,braid,みつあみ|三つ編み,編み込み
-外观|卷发|ウェーブ,パーマ,カール,ウェーブヘア,wavy,curly,ゆるふわ|ウェーブ,パーマ
+外观|卷发|ウェーブ,パーマ,カール,ウェーブヘア,wavy,curly,ゆるふわ,wavy hair|ウェーブ,パーマ
 外观|螺旋卷|縦ロール,ドリル,ドリルヘア|縦ロール,ドリル
 外观|直发|ストレート,ストレートヘア,straight|ストレートヘア
 外观|外翘|外ハネ|外ハネ
@@ -273,7 +279,7 @@ const tagDictText = `
 外观|呆毛|アホ毛,ahoge|アホ毛
 外观|挑染|インナーカラー,メッシュヘア,ツートン,バイカラー|インナーカラー
 外观|渐变发|グラデーション,グラデ,グラデーションヘア|グラデ
-外观|兽耳|ケモミミ,獣耳,animal ears,耳|ケモミミ,獣耳
+外观|兽耳|ケモミミ,獣耳,animal ears,耳,ear|ケモミミ,獣耳
 外观|猫耳|猫耳,ねこみみ,cat ears,ネコ耳|猫耳,ねこみみ
 外观|兔耳|うさみみ,うさ耳,兔耳,bunny ears,ウサミミ|うさみみ,うさ耳
 外观|狐耳|狐耳,きつね耳,fox ears|狐耳
@@ -281,7 +287,7 @@ const tagDictText = `
 外观|犬耳|犬耳,いぬ耳,dog ears|犬耳
 外观|熊耳|くま耳,熊耳,bear ears|くま耳
 外观|羊角|羊角,ひつじ,羊|羊角
-外观|尾巴|しっぽ,尻尾,tail,テール|しっぽ,尻尾
+外观|尾巴|しっぽ,尻尾,tail,テール,尾|しっぽ,尻尾
 外观|角|角,ツノ,horns,鬼|ツノ
 外观|翅膀|翼,羽,ウィング,wings,羽根|ウィング
 外观|恶魔翅膀|悪魔の羽,悪魔羽,コウモリ羽,蝙蝠|悪魔の羽
@@ -301,12 +307,13 @@ const tagDictText = `
 外观|鲨鱼齿|ギザ歯,ギザっ歯,サメ歯|ギザ歯
 外观|吐舌|舌,舌出し,ベロ|舌出し
 外观|妆容|メイク,化粧,makeup,アイシャドウ,チーク|フェイスメイク,アイメイク
-外观|纹身|タトゥー,tattoo,刺青,ボディペイント|タトゥー
+外观|纹身|タトゥー,tattoo,刺青,ボディペイント,tattoo texture|タトゥー
 外观|雀斑|そばかす|そばかす
 外观|伤痕|傷,傷跡,scar|傷跡
 外观|深色肤|褐色,褐色肌,日焼け,ダークスキン|褐色,日焼け
 外观|白皙|色白,白肌|色白
 外观|肉垫|肉球,paw pads|肉球
+外观|脚|足,feet,foot,素足|素足
 外观|毛茸茸|ファー,もふもふ,ケモ毛,fur|もふもふ
 外观|胡子|髭,ヒゲ,beard|ヒゲ
 外观|触手|触手,tentacle|触手
@@ -333,7 +340,7 @@ const tagDictText = `
 颜色|霓虹|ネオン,neon,蛍光色|
 颜色|黑白|モノクロ,モノトーン,monotone,白黒|
 颜色|彩虹|レインボー,虹色,rainbow,オーロラ|
-颜色|透明|クリア,透明,clear|
+颜色|透明|クリア,透明,clear,transparent|
 
 饰品|蝴蝶结|リボン,ribbon,ボウ|リボン
 饰品|项圈 Choker|チョーカー,choker,首輪,collar|チョーカー,首輪
@@ -356,7 +363,7 @@ const tagDictText = `
 饰品|草帽|麦わら帽子,ストローハット|麦わら帽子
 饰品|礼帽|シルクハット,ミニハット,top hat|シルクハット,ミニハット
 饰品|军帽|軍帽,制帽|軍帽
-饰品|发饰|髪飾り,ヘアアクセ,ヘアアクセサリー,hair ornament|髪飾り,ヘアアクセ
+饰品|发饰|髪飾り,ヘアアクセ,ヘアアクセサリー,hair ornament,hairaccessory|髪飾り,ヘアアクセ
 饰品|发夹|ヘアピン,ヘアクリップ,hairpin,バレッタ|ヘアピン,ヘアクリップ
 饰品|发箍|カチューシャ,ヘアバンド,ヘッドバンド|カチューシャ,ヘアバンド
 饰品|头饰|ヘッドドレス,headdress,ブリム|ヘッドドレス
@@ -372,9 +379,9 @@ const tagDictText = `
 饰品|口罩|マスク,mask,口マスク|マスク
 饰品|面具|仮面,お面,狐面,ペストマスク|仮面,お面,狐面
 饰品|防毒面具|ガスマスク,gas mask|ガスマスク
-饰品|耳机|ヘッドホン,ヘッドフォン,headphones,イヤホン|ヘッドホン,ヘッドフォン
+饰品|耳机|ヘッドホン,ヘッドフォン,headphones,イヤホン,headphone|ヘッドホン,ヘッドフォン
 饰品|耳麦|ヘッドセット,インカム,headset|ヘッドセット,インカム
-饰品|包|バッグ,bag,ポーチ,ショルダーバッグ,ハンドバッグ,pouch|バッグ,ポーチ
+饰品|包|バッグ,bag,ポーチ,ショルダーバッグ,ハンドバッグ,pouch,かばん,鞄|バッグ,ポーチ
 饰品|背包|リュック,バックパック,backpack,ランドセル|リュック,ランドセル
 饰品|武器|武器,weapon|武器
 饰品|剑|剣,sword,大剣,ソード|大剣
@@ -391,7 +398,7 @@ const tagDictText = `
 饰品|腰带|ベルト,belt|ベルト
 饰品|束带|ハーネス,harness,レッグベルト,太ももベルト|ハーネス,レッグベルト
 饰品|绷带|包帯,絆創膏,ばんそうこう,bandage|包帯,絆創膏
-饰品|美甲|ネイル,nail,ネイルチップ,つけ爪|ネイル
+饰品|美甲|ネイル,nail,ネイルチップ,つけ爪,爪|ネイル
 饰品|花饰|花,フラワー,flower,花飾り|フラワー,花飾り
 饰品|玫瑰|薔薇,バラ,rose,ローズ|薔薇
 饰品|羽毛|羽根飾り,フェザー,feather|フェザー
@@ -401,7 +408,7 @@ const tagDictText = `
 饰品|星星|星モチーフ,スター,star|
 饰品|月亮|月,ムーン,moon,三日月|三日月
 饰品|蝴蝶|蝶,バタフライ,butterfly,蝶々|
-饰品|领带|ネクタイ,necktie|ネクタイ
+饰品|领带|ネクタイ,necktie,tie|ネクタイ
 饰品|领结|蝶ネクタイ,ボウタイ,リボンタイ,bow tie|蝶ネクタイ,ボウタイ
 饰品|铃铛|鈴,ベル,bell|
 饰品|围巾|マフラー,スカーフ,scarf,ストール|マフラー,スカーフ
@@ -430,13 +437,13 @@ const tagDictText = `
 饰品|游泳圈|浮き輪,swim ring|浮き輪
 饰品|家具|家具,ソファ,椅子,テーブル,ベッド,furniture,sofa,chair,机|ソファ
 饰品|室内摆件|インテリア,観葉植物,クッション,ラグ,本棚,照明|インテリア
-饰品|道具|プロップ,prop,props,持ち物,ハンドアイテム|プロップ
+饰品|道具|プロップ,prop,props,持ち物,ハンドアイテム,小道具|プロップ
 
 功能|lilToon|liltoon,lil toon,liltoon対応|liltoon
 功能|Poiyomi|poiyomi,poiyomi対応|poiyomi
-功能|Modular Avatar|modularavatar,modular avatar,ma対応,modular avatar対応,ma|modular avatar,modularavatar
-功能|MA 一键穿|ma導入,ワンクリック導入,かんたん導入|ワンクリック導入
-功能|PhysBone|physbone,physbones,physbone対応,揺れもの|physbone
+功能|Modular Avatar|modularavatar,modular avatar,ma対応,modular avatar対応,ma,モジュラーアバター,modular|modular avatar,modularavatar
+功能|MA 一键穿|ma導入,ワンクリック導入,かんたん導入,簡単導入,easywear|ワンクリック導入
+功能|PhysBone|physbone,physbones,physbone対応,揺れもの,pb|physbone
 功能|物理摇晃|揺れ,揺れ物,ゆれもの,スカート揺れ|揺れもの,揺れ物
 功能|穿模防止|貫通防止,貫通対策|貫通防止,貫通対策
 功能|表情|表情,表情アニメーション,expression|表情アニメーション
@@ -444,20 +451,20 @@ const tagDictText = `
 功能|口型同步|リップシンク,lipsync,lip sync,口パク|リップシンク
 功能|开关切换|オンオフ,on/off,オブジェクトトグル,トグル,toggle,切り替え|オンオフ,on/off
 功能|换色|色替え,色変え,カラバリ,カラーバリエーション,色違い|色替え,色変え,カラバリ
-功能|形态键|シェイプキー,shapekey,shape key,ブレンドシェイプ,blendshape|シェイプキー,shapekey
+功能|形态键|シェイプキー,shapekey,shape key,ブレンドシェイプ,blendshape,blendshapes|シェイプキー,shapekey
 功能|体型调整|体型変更,胸サイズ,バストサイズ,体型調整|体型変更,胸サイズ,バストサイズ
 功能|全身追踪|fbt,フルトラ,フルトラッキング|フルトラ
-功能|面部追踪|フェイストラッキング,face tracking,パーフェクトシンク,perfect sync|フェイストラッキング,パーフェクトシンク
-功能|眼动追踪|アイトラッキング,eye tracking|アイトラッキング
-功能|粒子特效|パーティクル,particle,エフェクト,effect|パーティクル
-功能|发光|発光,光る,エミッション,emission,ライト|発光,エミッション
+功能|面部追踪|フェイストラッキング,face tracking,パーフェクトシンク,perfect sync,facetracking,vrcft,pico4pro,questpro|フェイストラッキング,パーフェクトシンク
+功能|眼动追踪|アイトラッキング,eye tracking,viveproeye|アイトラッキング
+功能|粒子特效|パーティクル,particle,エフェクト,effect,vfx,particlesystem,パーティクル付き|パーティクル
+功能|发光|発光,光る,エミッション,emission,ライト,light|発光,エミッション
 功能|动作 Emote|エモート,emote,ダンス,dance|エモート
 功能|姿势|ポーズ,pose,ポーズ集|ポーズ
 功能|AFK|afk|afk
 功能|AudioLink|audiolink|audiolink
 功能|着色器|シェーダー,shader|シェーダー
 功能|贴图|テクスチャ差分,改変用テクスチャ,マットキャップ,matcap|マットキャップ
-功能|世界道具|udon,ワールドギミック|udon
+功能|世界道具|udon,ワールドギミック,udonsharp|udon
 功能|Mochi Fitter|もちふぃった～,もちふぃったー,もちふぃった,mochifitter,mochi fitter|もちふぃった,mochifitter
 功能|可拿取|ピックアップ,pickup,持てる|
 功能|同步|同期,sync,synced|
@@ -488,11 +495,11 @@ const tagDictText = `
 平台|Blender|blender対応,blendファイル|
 
 季节|春天|春,spring,春服,桜,さくら|
-季节|夏天|夏,サマー,summer,夏服|
+季节|夏天|夏,サマー,summer,夏服,summer outfit,summer wear,夏コーデ|
 季节|秋天|秋,autumn,fall,秋服|
 季节|冬天|冬,ウィンター,winter,冬服|
 季节|圣诞|クリスマス,christmas,xmas,サンタ|クリスマス
-季节|万圣节|ハロウィン,halloween,ハロウィーン|ハロウィン
+季节|万圣节|ハロウィン,halloween,ハロウィーン,ハロウィン衣装|ハロウィン
 季节|情人节|バレンタイン,valentine,ホワイトデー|バレンタイン
 季节|新年|正月,お正月,新年,年賀|お正月
 季节|夏日祭|夏祭り,お祭り,縁日|夏祭り
@@ -508,7 +515,7 @@ const tagDictText = `
 主题|星空|星,星空,space,星座,夜空|星空
 主题|宇宙|宇宙,惑星,銀河,galaxy|銀河
 主题|夜景|夜景,night,都会|夜景
-主题|魔法|魔法,magic,魔術,魔導|魔法
+主题|魔法|魔法,magic,魔術,魔導,魔法使い|魔法
 主题|童话|メルヘン,おとぎ話,童話,fairytale|メルヘン
 主题|中世纪|中世,中世ヨーロッパ,medieval|中世
 主题|游戏|ゲーム,game,ゲーマー,gaming|
@@ -516,13 +523,15 @@ const tagDictText = `
 主题|舞台演出|ライブ,ステージ,live,イベント|
 主题|俱乐部|クラブ,club,dj|
 主题|动物|動物,animal,アニマル|アニマル
-主题|猫|ねこ,cat,黒猫,子猫|黒猫
+主题|猫|ねこ,cat,黒猫,子猫,neko,kitty|黒猫
 主题|兔|うさぎ,rabbit,ウサギ|
-主题|狐|きつね,fox,キツネ|
-主题|狗|いぬ,dog,わんこ|わんこ
+主题|狐|きつね,fox,キツネ,狐|
+主题|狗|いぬ,dog,わんこ,犬|わんこ
 主题|熊|くま,bear,クマ|
 主题|鸟|鳥,bird,ペンギン|
-主题|海洋生物|サメ,鮫,shark,人魚,マーメイド,mermaid|人魚,マーメイド
+主题|海洋生物|サメ,鮫,shark,人魚,マーメイド,mermaid,魚|人魚,マーメイド
+主题|水|水,water,水中|
+主题|泡泡|シャボン玉,bubble,泡|シャボン玉
 主题|植物|植物,plant,葉っぱ,草|
 主题|卧室|寝室,ベッドルーム,bedroom|ベッドルーム
 主题|客厅|リビング,living|リビング
@@ -580,7 +589,7 @@ func parseTagDict(text string) []*canonTag {
 // 不当标签用的原始标签：太泛的词
 var junkTags = func() map[string]bool {
 	m := map[string]bool{}
-	for _, t := range strings.Split("vrc想定モデル,vrchat想定モデル,vrchat可,vrchat利用可,vrchat用,vrchat衣装,vrc衣装,vrchat想定,vrc想定,vrc対応,vrchatアバター,vrchat model,vrchat avatar,vrchat 3dモデル,vrchatアクセサリー,vrchat想定アクセサリー,3dモデル衣装,3d衣装モデル,3d衣装・装飾品,3dキャラクター用装飾,3d clothing,3dデータ,3d素材,3dcg素材,アバター服,アバター衣装,アクセサリ,cloth,vr,unitypackage,unity3d,avatar3.0,sale,セール,新作,new,high quality,専用,改変,コーデ,mio3io,"+"vrchat,vrc,vrchat想定,vrchat向け,3d,3dモデル,3d衣装,3d小物,3dアクセサリー,3dキャラクター,3dcg,unity,アバター,avatar,衣装,衣装モデル,対応,blender,booth,オリジナル,オリジナル3dモデル,モデル,model,小物,アクセサリー,accessory,ファッション,服,outfit,clothes,テクスチャ,texture,素材,無料配布", ",") {
+	for _, t := range strings.Split("ぶいちゃ,vrc想定アクセサリー,3dキャラクター用衣装,セール中,メディア掲載ok,メディア掲載okショップ,高品質,3dアイテム,vrc 衣装,着せ替え,3dclothing,costume,set,3d clothes,accesories,accessories,vrc model,オリジナル3dアバター,装飾品,新着,3d models,3d用オブジェクト,sale品,3dモデル小物,vrchat3d,vrアバター,vrチャット,vrc asset,ゲーム素材,3dアバター,衣装デザイン,3d modeling,3dcloth,3dclothes,3dモデリング,unityeditor,アバター用小物,3d衣装バーチャルファッション,fashion,top,tops,プリセット,おしゃれ,綺麗,女性向け,ツール,tool,humanoid,efbody,novabody,bodyset2,アバター改変,コーディネート,vrc想定モデル,vrchat想定モデル,vrchat可,vrchat利用可,vrchat用,vrchat衣装,vrc衣装,vrchat想定,vrc想定,vrc対応,vrchatアバター,vrchat model,vrchat avatar,vrchat 3dモデル,vrchatアクセサリー,vrchat想定アクセサリー,3dモデル衣装,3d衣装モデル,3d衣装・装飾品,3dキャラクター用装飾,3d clothing,3dデータ,3d素材,3dcg素材,アバター服,アバター衣装,アクセサリ,cloth,vr,unitypackage,unity3d,avatar3.0,sale,セール,新作,new,high quality,専用,改変,コーデ,mio3io,"+"vrchat,vrc,vrchat想定,vrchat向け,3d,3dモデル,3d衣装,3d小物,3dアクセサリー,3dキャラクター,3dcg,unity,アバター,avatar,衣装,衣装モデル,対応,blender,booth,オリジナル,オリジナル3dモデル,モデル,model,小物,アクセサリー,accessory,ファッション,服,outfit,clothes,テクスチャ,texture,素材,無料配布", ",") {
 		m[foldText(t)] = true
 	}
 	return m
@@ -638,7 +647,7 @@ func itemCanonTags(item *Item, info *boothInfo, avatarWords map[string]bool, raw
 				}
 				continue
 			}
-			if !junkTags[f] && !isAvatarTag(f, avatarWords) && !isHangul(f) && !strings.HasSuffix(f, "対応") && len([]rune(f)) <= 24 {
+			if !junkTags[f] && !isAvatarTag(f, avatarWords) && !isHangul(f) && !isDigits(f) && !strings.HasSuffix(f, "対応") && len([]rune(f)) <= 24 {
 				others = append(others, t)
 			}
 		}
@@ -670,12 +679,12 @@ func itemCanonTags(item *Item, info *boothInfo, avatarWords map[string]bool, raw
 }
 
 // 常见模型名（内置别名之外的），只用来把「〇〇用」这类适配标签挡在「其他」外面，不参与模型识别。
-var extraAvatarWords = strings.Split("萌,moe,エク,eku,イチゴ,いちご,ichigo,プラム,plum,まめふれんず,mamefriends,彼方,ネメシス,nemesis,フィユエ,fyuett,シアン,ミルク,凪,しお,sio,ルーナリット,こまど,komado,墨惺,+head,plushead,アルエ,alue,alué,エルシオン,ウルキ,りる,しゅあん,shuan,あまなつ,クマリ,ひきくまりのクマリ,kumaly,kumari,まるぼでぃ,marubody,リンネ,linne,nakiya,ちと,mumus,アッシュ,泣夜,ikusia,elusion,こうめ,しんら,りあ,ルキフェル,むろむ,アズキ,みつまめ,とと,ぷらすわん,みさき,ウズルハ,セレナ,リアアリス,みみのこ,ろう,クロンカ,珀杏,kisha,はるか,ソフィナ,ラズリ,ルチカ,ひかるん,ぽわり,コロネ,セフィラ,sephira,lumina,ルミナ,miltina,selesta,hanka,斑霞,うらら,しょこら,みずき,かぷちや,ラスク,mio,カリン,karin,ルーシュカ,ライム,lime,シフォン,chiffon,ミルフィ,milfy,桔梗,kikyou,kikyo,mayo,まよ,舞夜,maya,ルルネ,rurune,ラムネ,ramune,森羅,shinra,しなの,shinano,マヌカ,manuka,愛莉,airi,セレスティア,selestia,ミルティナ,milltina,ショコラ,chocolat,瑞希,mizuki,リーファ,leefa,イメリス,imeris,狛乃,komano,chocolate,あのめあ,うささき", ",")
+var extraAvatarWords = strings.Split("萌,moe,エク,eku,イチゴ,いちご,ichigo,プラム,plum,まめふれんず,mamefriends,彼方,ネメシス,nemesis,フィユエ,fyuett,シアン,ミルク,凪,しお,sio,ルーナリット,こまど,komado,墨惺,+head,plushead,アルエ,alue,alué,エルシオン,ウルキ,りる,しゅあん,shuan,あまなつ,クマリ,ひきくまりのクマリ,kumaly,kumari,まるぼでぃ,marubody,リンネ,linne,nakiya,ちと,mumus,アッシュ,泣夜,ikusia,elusion,こうめ,しんら,りあ,ルキフェル,むろむ,アズキ,みつまめ,とと,ぷらすわん,みさき,ウズルハ,セレナ,リアアリス,みみのこ,ろう,クロンカ,珀杏,kisha,はるか,ソフィナ,ラズリ,ルチカ,ひかるん,ぽわり,コロネ,セフィラ,sephira,lumina,ルミナ,miltina,selesta,hanka,斑霞,うらら,しょこら,みずき,かぷちや,ラスク,mio,カリン,karin,ルーシュカ,ライム,lime,シフォン,chiffon,ミルフィ,milfy,桔梗,kikyou,kikyo,mayo,まよ,舞夜,maya,ルルネ,rurune,ラムネ,ramune,森羅,shinra,しなの,shinano,マヌカ,manuka,愛莉,airi,セレスティア,selestia,ミルティナ,milltina,ショコラ,chocolat,瑞希,mizuki,リーファ,leefa,イメリス,imeris,狛乃,komano,chocolate,あのめあ,うささき,デルタフレア,selena,sinano,イルネル,リルレオ,ロンファ,まお,キシャ,クララ,ネミア,リセ,ルゼブル,lzebul,愛梨,紗夜,suzuya,みなせ,シウシウ,ナナセ・ノワール,ナナセ,nanase noir,ミリアム,miriam,悠莉,こまの,komane,ましゅめろ,ウルタラ,リュミィ,baku,獏,celestia,yuri,まりえる,イサナイ,イサナイ・ヌク,サラ,ゾメ,ノラフィリカ,ハオラン,ミルクre,メルヴィ,黒見,anomea,みなほし,ナユ,ルーニャ,luchika,lucifer,うるる,もえ,ウェンディ,wendy,コマネ,サバラム,フィリナ,プラチナ,ash,lazuli,rindou,velle,ししゅか,まふゆ,りりえ,オルトア,ファジー,マロン,ミヨ,ユギ,ユギミヨ,イオ,イオ・ドラゴニュート,ウトナ,セイラン,ミシェラ,ルナト,ルフィナ,kalne,イェーナ,イヨ,エルキュナ,エルキュナ2,ピューマのぷまちゃん,ぷま,リコリネ,ルシナ,ルナリィ,累惟,euphorika,hakua,lasyusha,lashusha,lunalitt,uruki,かなた,みなみ,むんき,ももね,ノラミアリィ,リナ,杏里,hikarun,menno,rui,azuki,rio,くりねこ,すずはな,はんか,ぼくせい,まや,サリア,ネージュ,rize,powari,manuka,moe,milk,nemu,eden,dps,9b3d,黒见", ",")
 
 // 去掉这些后缀后是模型名的，就是适配标签（已折叠：平假名当片假名）
 var avatarSuffixes = func() []string {
 	var out []string
-	for _, s := range []string{"ちゃん専用", "専用", "向け", "対応", "想定", "アバター", "ちゃん", "さん", "くん", "用", "3d", "素体"} {
+	for _, s := range []string{"ちゃん専用", "専用", "向け", "対応", "想定", "アバター", "衣装", "texture", "テクスチャ", "ちゃん", "さん", "くん", "用", "3d", "素体"} {
 		out = append(out, foldText(s))
 	}
 	return out
@@ -687,7 +696,7 @@ func isAvatarTag(f string, avatarWords map[string]bool) bool {
 		return strings.ContainsRune(" -_()（）{}[]【】/・|,、~～", r)
 	})...)
 	for _, p := range parts {
-		for i := 0; i < 3 && p != ""; i++ {
+		for i := 0; i < 5 && p != ""; i++ {
 			if avatarWords[p] {
 				return true
 			}
@@ -708,6 +717,16 @@ func isAvatarTag(f string, avatarWords map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// isDigits：全是数字（多半是 Booth 商品号）
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // isHangul：全是韩文（BOOTH 上的韩文标签几乎都是模型名的韩文写法）

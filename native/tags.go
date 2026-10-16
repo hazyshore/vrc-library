@@ -29,10 +29,12 @@ func (lib *library) buildTagIndex() {
 	shops := map[string][]string{}
 	// 规范标签（tagdict.go）：模型名和别名不进「其他」
 	avatarWords := map[string]bool{}
-	for name, aliases := range parseAliasText(lib.aliasText()) {
-		avatarWords[foldText(name)] = true
-		for _, a := range aliases {
-			avatarWords[foldText(a)] = true
+	for _, text := range []string{lib.aliasText(), defaultAliases} {
+		for name, aliases := range parseAliasText(text) {
+			avatarWords[foldText(name)] = true
+			for _, a := range aliases {
+				avatarWords[foldText(a)] = true
+			}
 		}
 	}
 	for _, name := range lib.avatarNames {
@@ -43,7 +45,14 @@ func (lib *library) buildTagIndex() {
 	}
 	for _, item := range lib.index.Items { // 店铺名也不当标签
 		if info := lib.boothCache[item.Booth]; info != nil && info.Shop != "" {
-			avatarWords[foldText(info.Shop)] = true
+			shop := foldText(info.Shop)
+			avatarWords[shop] = true
+			avatarWords[strings.ReplaceAll(shop, " ", "")] = true
+			for _, part := range strings.FieldsFunc(shop, func(r rune) bool { return strings.ContainsRune(" ()|/・_", r) }) {
+				if len([]rune(part)) >= 3 { // 「CYCR (Cyber Critter)」→「cycr」「cyber critter」也挡住
+					avatarWords[part] = true
+				}
+			}
 		}
 	}
 	canonItems := map[string][]string{}

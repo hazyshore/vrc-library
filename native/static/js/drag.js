@@ -4,7 +4,7 @@
 
 /* ---------- 拖到分类标签 / 左侧分类上移动 ---------- */
 
-const drag = { ids: null, over: null, springTimer: 0, touching: false }; // touching：手指正按在卡片上
+const drag = { ids: null, over: null, springTimer: 0, touching: false, inPage: false }; // touching：手指正按在卡片上；inPage：正在拖页面里的东西（不是从电脑拖文件进来）
 
 // 拖放目标：子分类标签、「未分到子分类」（= 当前文件夹）、左侧分类树、顶部路径
 function dropPath(el) {

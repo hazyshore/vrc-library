@@ -234,6 +234,22 @@ try {
     expect(await fileAppears(join(libRoot, FULL, folder, title + '.zip')), '文件没有移进' + folder);
   };
   await test('鼠标拖放卡片到左侧分类', () => mouseDragToTree('Mouse Drag Test', '天使、魔女'));
+  await test('拖卡片时不会误打开上传（Chrome 会把封面图当成「文件」放进拖动数据）', async () => {
+    await page.eval(`await __t.idle(); await __t.wait(1000); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(500); return true`);
+    const r = await page.eval(`
+      const card = __t.card('Drag Edge Test') || __t.card('iPad Drag Test');
+      const img = card.querySelector('.cover img') || card.querySelector('.cover');
+      const node = document.querySelector('#tree [data-dir$="/修女、巫女"]');
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(10)], 'thumb.jpg', { type: 'image/jpeg' })); // 浏览器自动放进去的封面图
+      const fire = (type, el) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      fire('dragstart', img);
+      fire('dragenter', node); fire('dragover', node); fire('drop', node);
+      fire('dragend', img);
+      await __t.wait(400);
+      return { uploadOpen: !$('uploadDialog').hidden, files: upload.files.length };`);
+    expect(!r.uploadOpen && r.files === 0, '拖卡片不应打开上传：' + JSON.stringify(r));
+  });
 
   await test('刚打开时列表只加载、只画一次（不会在前几秒把卡片换掉）', async () => {
     const remove = await page.beforeLoad(`

@@ -171,11 +171,15 @@ async function cancelUploads() {
 }
 
 // 从电脑上拖文件进页面：拖到左侧某个分类上就传到那个分类，否则传到当前分类
+// 只认从页面外（电脑上）拖进来的文件：在页面里拖卡片时，Chrome / Edge 会把卡片的封面图也当成「文件」放进拖动数据，
+// 不能当成上传。页面里开始的拖动从 dragstart 到 dragend 结束都记着（drag.inPage），放下时的处理顺序不影响判断。
 function hasFiles(event) {
-  return [...(event.dataTransfer?.types || [])].includes('Files') && !drag.ids;
+  return [...(event.dataTransfer?.types || [])].includes('Files') && !drag.inPage && !drag.ids;
 }
 
 function bindUpload() {
+  document.addEventListener('dragstart', () => { drag.inPage = true; }, true);
+  document.addEventListener('dragend', () => { setTimeout(() => { drag.inPage = false; }, 0); }, true);
   $('uploadBtn').addEventListener('click', () => openUpload());
   $('uploadDialog').addEventListener('click', (event) => {
     if (event.target.closest('[data-close-upload]')) closeUpload();

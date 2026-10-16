@@ -68,7 +68,8 @@ async function bindBooth(ref) {
   const buttons = [...$('boothFindDialog').querySelectorAll('button')];
   buttons.forEach((b) => { b.disabled = true; });
   try {
-    const data = await api('api/booth-bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, booth: ref }) });
+    const rename = can('organize') && $('findRename').checked && Boolean(ref);
+    const data = await api('api/booth-bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, booth: ref, rename }) });
     closeBoothFind();
     if (data.unbound) {
       toast('已解除绑定，正在重新扫描');
@@ -79,7 +80,16 @@ async function bindBooth(ref) {
     }
     item.booth = data.booth;
     item.bound = true;
-    toast(data.fetchError ? `已绑定 Booth #${data.booth}，这次没能读到资料：${data.fetchError}（之后会自动重试）`
+    if (data.renamed) {
+      // 改了名：素材在重新扫描后以新名字出现，详情先关上
+      toast(`已绑定 Booth #${data.booth}，文件改名为「${data.renamed}」，资料和商品图随后补上`);
+      closeDetail();
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 4000);
+      return;
+    }
+    if (data.renameError) toast(`已绑定 Booth #${data.booth}，但没有改名：${data.renameError}`);
+    else toast(data.fetchError ? `已绑定 Booth #${data.booth}，这次没能读到资料：${data.fetchError}（之后会自动重试）`
       : data.gone ? `已绑定 Booth #${data.booth}，但这个商品已经下架`
         : `已绑定 Booth #${data.booth}，资料已补上${data.coverError ? `；补预览图失败：${data.coverError}` : '，商品图在后台下载'}`);
     if (state.detail === item) await openDetail(item, 1);

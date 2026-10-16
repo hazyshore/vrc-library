@@ -116,7 +116,8 @@ function renderFix(item, data) {
   }
   const folderRows = rows.length;
   if (item.booth) rows.push(`<button class="text-btn" type="button" data-booth-find>${item.bound ? `Booth #${esc(item.booth)} 是手动绑定的，不对？重新绑定` : 'Booth 号不对？重新绑定'}</button>`);
-  $('fixBlock').hidden = !data || rows.length === 0;
+  // 「识别不对？」只给管理员看：拆开 / 整体当作一个素材会改全局的识别规则（后端也只认管理员）
+  $('fixBlock').hidden = !data || rows.length === 0 || !isAdminUser();
   box.innerHTML = rows.join('') + (folderRows ? '<small>修改后会重新扫描资源库，记录在应用设置里。</small>' : '');
 }
 

@@ -400,8 +400,9 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ID    string `json:"id"`
-		Booth string `json:"booth"`
+		ID     string `json:"id"`
+		Booth  string `json:"booth"`
+		Rename bool   `json:"rename"` // 顺便把文件改成「商品号 商品名」（需要「整理」权限）
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -445,6 +446,44 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 	}
 	if previous != "" && previous != booth {
 		lib.resetOwnNote(item, previous)
+	}
+	if body.Rename && lib.canOrganize(r) {
+		// 先取商品名，改名后扫描，再按新名字补资料（下载说明、商品图就直接用新名字写）
+		if err := lib.fetchAndStore(booth); err == nil {
+			lib.mu.RLock()
+			info := lib.boothCache[booth]
+			name := ""
+			if info != nil && info.Status == "ok" {
+				name = info.Name
+			}
+			lib.mu.RUnlock()
+			if name != "" {
+				done, skipped, err := lib.renameForBooth([]boothRenameReq{{item: item, booth: booth, name: name}})
+				if err == nil && len(done) > 0 {
+					lib.carryKeys(done, map[string]string{item.ID: booth})
+					lib.queueRefresh(done[0].newKey, booth)
+					lib.scheduleUploadRescan()
+					writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "renamed": done[0].NewName})
+					return
+				}
+				// 没改成（扫描中、同名太多、权限不够等）：绑定照常，按原名补资料，把原因告诉页面
+				msg := ""
+				if err != nil {
+					msg = err.Error()
+				} else if len(skipped) > 0 {
+					msg = skipped[0]
+				}
+				if msg != "" {
+					result, ferr := lib.refreshBooth(item)
+					if ferr != nil {
+						result = map[string]any{"ok": true, "fetchError": ferr.Error()}
+					}
+					result["booth"], result["renameError"] = booth, msg
+					writeJSON(w, 200, result)
+					return
+				}
+			}
+		}
 	}
 	result, err := lib.refreshBooth(item)
 	if err != nil {

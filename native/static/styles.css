@@ -101,7 +101,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .node-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-count { font: 11px var(--font-data); color: var(--faint); font-variant-numeric: tabular-nums; }
 .fix-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.fix-actions .text-btn { padding: 2px 0; font-weight: 500; text-align: left; }
+.fix-actions .text-btn { padding: 2px 0; font-weight: 500; text-align: left; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .fix-actions small { color: var(--faint); font-size: 12px; line-height: 1.5; }
 .merge-preview { display: grid; gap: 12px; font-size: 12.5px; }
 .merge-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
@@ -251,8 +251,14 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-row .bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 .upload-row.done .bar i { background: #2e9e5b; }
 .upload-empty { color: var(--faint); font-size: 13px; padding: 6px 2px; }
+/* 绑定 BOOTH 时「顺便改名」 */
+.rename-opt { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 13px; color: var(--muted); cursor: pointer; }
+.rename-opt input { accent-color: var(--accent); }
+#boothFindDialog .rename-opt { margin: 4px 0 8px; }
+.batch-rename { display: block; margin-top: 2px; font-size: 11.5px; color: var(--accent); overflow-wrap: anywhere; }
+body:not(.batch-renaming) .batch-rename { display: none; }
 /* 成员没有的权限：对应按钮藏起来 */
-body.no-organize :is([data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
+body.no-organize :is(.needs-organize, [data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
 body.no-booth :is([data-booth-find], #boothRefresh, #batchBar, #batchBarBtn),
 body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
 body.no-download :is(#rawLink, .file a),

@@ -130,7 +130,7 @@ function renderBatch(b) {
     return `<li><label class="batch-row">
       <input type="checkbox" data-batch-id="${esc(h.id)}"${batchState.checked.get(h.id) ? ' checked' : ''}>
       ${h.cover ? `<img src="${thumbURL(h, h.cover, 160)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
-      <span class="batch-side"><span class="t">${esc(h.title)}</span><small>${esc(pathLabel(h.path))}</small></span>
+      <span class="batch-side"><span class="t">${esc(h.title)}</span><small>${esc(pathLabel(h.path))}</small><span class="batch-rename">改名为：${esc(boothStemPreview(c.id, c.name))}</span></span>
       <span class="arrow" aria-hidden="true">→</span>
       ${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg"></div>'}
       <span class="batch-side">
@@ -157,14 +157,22 @@ async function batchAction(body) {
   }
 }
 
+// 改名预览：和后端 boothFileStem 一样换掉文件名里不能用的字符（长度在后端截）
+function boothStemPreview(id, name) {
+  const map = { '/': '／', '\\': '＼', ':': '：', '*': '＊', '?': '？', '"': '＂', '<': '＜', '>': '＞', '|': '｜' };
+  return `${id} ${String(name || '').replace(/[/\\:*?"<>|]/g, (ch) => map[ch]).replace(/\s+/g, ' ').trim()}`.trim();
+}
+
 async function bindBatch() {
   const ids = [...document.querySelectorAll('#batchResults input:checked')].map((box) => box.dataset.batchId);
   if (!ids.length) return;
   $('batchBind').disabled = true;
   try {
-    const data = await api('api/booth-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'bind', ids }) });
+    const rename = can('organize') && $('batchRename').checked;
+    const data = await api('api/booth-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'bind', ids, rename }) });
     for (const id of ids) batchState.checked.delete(id);
-    toast(`已绑定 ${data.bound} 个，商品资料和商品图在后台逐个补上`);
+    const skipped = (data.renameSkipped || []).length;
+    toast(`已绑定 ${data.bound} 个${rename ? `，改名 ${data.renamed || 0} 个${skipped ? `（${skipped} 个没改：${data.renameSkipped[0]}）` : ''}${data.renameError ? `（没改名：${data.renameError}）` : ''}` : ''}，商品资料和商品图在后台逐个补上`);
     batchState.shown = '';
     pollBatch();
     reload();
@@ -337,6 +345,10 @@ function bindSuggest() {
     updateBatchBind();
   });
   $('batchStart').addEventListener('click', () => batchAction({ action: 'start', dir: state.dir }));
+  // 「顺便改名」勾上时，每一行显示改名后的名字
+  const syncRename = () => document.body.classList.toggle('batch-renaming', $('batchRename').checked && can('organize'));
+  $('batchRename').addEventListener('change', syncRename);
+  syncRename();
   $('batchStop').addEventListener('click', () => batchAction({ action: 'stop' }));
   $('batchBind').addEventListener('click', bindBatch);
   document.addEventListener('keydown', (event) => {

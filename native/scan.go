@@ -1099,6 +1099,8 @@ func assignAdded(items []*Item, previous *Index, now time.Time) {
 			item.Added = byID[item.ID]
 		case byFile[contentKey(item)] != 0 && contentKey(item) != "":
 			item.Added = byFile[contentKey(item)]
+		case byFile[renameAlias(contentKey(item))] != 0 && contentKey(item) != "": // 刚按 BOOTH 商品名改过名
+			item.Added = byFile[renameAlias(contentKey(item))]
 		case tracked:
 			item.Added = now.Unix()
 		case item.fileMTime > 0:

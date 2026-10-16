@@ -418,6 +418,14 @@ func (lib *library) bindUploaded(name string, size int64, booth string) {
 	if err := lib.saveSettings(); err != nil {
 		log.Printf("上传：保存 BOOTH 绑定失败：%v", err)
 	}
+	lib.queueRefresh(key, booth)
+}
+
+// queueRefresh：扫描后给这个素材（按识别键）立即补 BOOTH 资料、预览图和介绍；需要配合 scheduleUploadRescan。
+func (lib *library) queueRefresh(key, booth string) {
+	if key == "" {
+		return
+	}
 	uploadBinds.Lock()
 	uploadBinds.keys[key] = booth
 	uploadBinds.Unlock()

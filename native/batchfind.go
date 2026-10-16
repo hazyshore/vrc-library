@@ -234,6 +234,7 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		Action string   `json:"action"`
 		Dir    string   `json:"dir"`
 		IDs    []string `json:"ids"`
+		Rename bool     `json:"rename"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -270,13 +271,13 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		b.mu.Unlock()
 		writeJSON(w, 200, b.snapshot())
 	case "bind":
-		lib.batchBind(w, body.IDs)
+		lib.batchBind(w, body.IDs, body.Rename && lib.canOrganize(r))
 	default:
 		writeJSON(w, 400, map[string]string{"error": "未知操作"})
 	}
 }
 
-func (lib *library) batchBind(w http.ResponseWriter, ids []string) {
+func (lib *library) batchBind(w http.ResponseWriter, ids []string, rename bool) {
 	b := &lib.batch
 	want := map[string]bool{}
 	for _, id := range ids {
@@ -318,8 +319,46 @@ func (lib *library) batchBind(w http.ResponseWriter, ids []string) {
 	b.mu.Lock()
 	b.hits = kept
 	b.mu.Unlock()
+	result := map[string]any{"ok": true, "bound": len(bound)}
+	if rename && len(bound) > 0 {
+		// 顺便改名：用搜索结果里的商品名；改好的扫描后按新名字补资料，没改成的照常补
+		names := map[string]string{}
+		for _, h := range chosen {
+			names[h.ID] = h.Cand.Name
+		}
+		var reqs []boothRenameReq
+		booths := map[string]string{}
+		for _, item := range bound {
+			reqs = append(reqs, boothRenameReq{item: item, booth: item.Booth, name: names[item.ID]})
+			booths[item.ID] = item.Booth
+		}
+		done, skipped, err := lib.renameForBooth(reqs)
+		if err != nil {
+			result["renameError"] = err.Error()
+		}
+		if len(skipped) > 0 {
+			result["renameSkipped"] = skipped
+		}
+		if len(done) > 0 {
+			lib.carryKeys(done, booths)
+			renamed := map[string]bool{}
+			for _, d := range done {
+				renamed[d.ID] = true
+				lib.queueRefresh(d.newKey, booths[d.ID])
+			}
+			kept := bound[:0:0]
+			for _, item := range bound {
+				if !renamed[item.ID] {
+					kept = append(kept, item)
+				}
+			}
+			bound = kept
+			lib.scheduleUploadRescan()
+		}
+		result["renamed"] = len(done)
+	}
 	go lib.fillBound(bound)
-	writeJSON(w, 200, map[string]any{"ok": true, "bound": len(bound)})
+	writeJSON(w, 200, result)
 }
 
 // fillBound：批量绑定后逐个抓商品资料、写回下载说明、下载商品图（都按平常的节奏），最后重新匹配一次。

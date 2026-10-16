@@ -377,7 +377,7 @@ try {
       const item = state.items.find((i) => i.files && i.files.length);
       await openDetail(item); await __t.wait(500);
       const shown = (sel) => { const e = document.querySelector(sel); return !!(e && e.offsetParent !== null); };
-      const out = { organize: me.perms.organize, move: shown('#detailActions [data-move-one]'), download: shown('#detailFiles .file a'),
+      const out = { organize: me.perms.organize, move: shown('#detailActions [data-move-one]'), download: shown('#detailFiles .file a'), fix: !$('fixBlock').hidden,
         moveApi: (await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"ids":[],"target":"0"}' })).status,
         raw: (await fetch(rawURL(item, item.files[0].n))).status };
       closeDetail(); await __t.wait(300);
@@ -387,6 +387,7 @@ try {
       out.dragBlocked = ev.defaultPrevented && !drag.ids;
       return out;`);
     expect(r.organize === false && !r.move && !r.download, '成员不应看到移动 / 下载：' + JSON.stringify(r));
+    expect(!r.fix, '「识别不对？」只给管理员看：' + JSON.stringify(r));
     expect(r.moveApi === 403 && r.raw === 403, '接口应拒绝：' + JSON.stringify(r));
     expect(r.dragBlocked, '没有「整理」权限不应能拖动：' + JSON.stringify(r));
     await logout();

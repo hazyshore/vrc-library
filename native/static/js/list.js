@@ -236,7 +236,7 @@ async function softReload() {
       const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: items.length, limit: Math.min(500, want - items.length) });
       if (state.direct && state.dir) params.set('direct', '1');
       if (state.tag) params.set('tag', state.tag);
-      for (const t of state.ctags) params.append('ctag', t.key);
+      addFilterParams(params);
       if (state.shop) params.set('shop', state.shop);
       data = await api('api/items?' + params);
       if (token !== state.token) return;
@@ -274,7 +274,7 @@ async function loadMore() {
   const params = new URLSearchParams({ dir: state.dir, q: state.q, kind: state.kind, sort: state.sort, avatar: state.avatar, offset: state.items.length, limit: PAGE });
   if (state.direct && state.dir) params.set('direct', '1');
   if (state.tag) params.set('tag', state.tag);
-  for (const t of state.ctags) params.append('ctag', t.key);
+  addFilterParams(params);
   if (state.shop) params.set('shop', state.shop);
   try {
     const data = await api('api/items?' + params);

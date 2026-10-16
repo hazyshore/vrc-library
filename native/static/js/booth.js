@@ -251,6 +251,7 @@ function setRelFilter(kind, value) {
   state.tag = kind === 'tag' ? value : '';
   state.shop = kind === 'shop' ? value : '';
   state.ctags = [];
+  state.cat = '';
   closeDetail();
   renderRelChip();
   go('');

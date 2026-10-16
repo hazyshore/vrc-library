@@ -103,6 +103,7 @@ type library struct {
 	canonItems       map[string][]string // 规范标签（分组/中文名，见 tagdict.go）→ 素材 ID
 	canonGroups      []tagGroupStat      // 「标签」页用的分组统计
 	itemCanon        map[string][]string // 素材 ID → 规范标签 Key（算「常一起出现的标签」）
+	itemTagText      map[string]string   // 素材 ID → 中文标签名和 BOOTH 原始标签（小写），搜索时一起找
 	shopItems        map[string][]string // BOOTH 店铺 → 素材 ID
 }
 
@@ -399,6 +400,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/accounts", lib.handleAccounts)
 	mux.HandleFunc("/api/activity", lib.handleActivity)
 	mux.HandleFunc("/api/tags", lib.handleTags)
+	mux.HandleFunc("/api/gap", lib.handleGap)
+	mux.HandleFunc("/api/shops", lib.handleShops)
 	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("/login", lib.handleLoginPage)
@@ -565,7 +568,8 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	kind := query.Get("kind")
 	avatar := query.Get("avatar")
 	tag := foldText(query.Get("tag"))
-	ctags := query["ctag"] // 规范标签（「标签」页），可以叠加几个：都带才算
+	ctags := query["ctag"]  // 规范标签（「标签」页），可以叠加几个：都带才算
+	cat := query.Get("cat") // 素材类型短名（选了模型或标签后，标签条上点「衣服」「头发」…）
 	shop := query.Get("shop")
 	direct := query.Get("direct") == "1" // 只看直接放在这一层、没分到子分类的素材
 	sortBy := query.Get("sort")
@@ -588,6 +592,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		ctagSet = lib.canonSet(ctags)
 	}
 	var matched []*Item
+	// 选了标签或模型时，第一页带上标签条用的统计；类型按没筛类型前的算（选了「衣服」还能看到别的类型）
+	wantFacets := (len(ctags) > 0 || avatar != "" || cat != "") && offset == 0
+	var pool []*Item
 	for _, item := range lib.index.Items {
 		if dir != "" {
 			p := treePath(item.Root, item.Dir)
@@ -621,11 +628,12 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(terms) > 0 {
 			// 素材名、所在文件夹、Booth 商品号，以及补到的 BOOTH 资料里的店铺名和商品名
+			// 还有标签：中文标签名（「猫耳」「双马尾」）和 BOOTH 原始标签
 			text := item.Title + " " + item.Dir + " " + item.Booth
 			if info := lib.boothCache[item.Booth]; info != nil {
 				text += " " + info.Shop + " " + info.Name
 			}
-			haystack := strings.ToLower(text)
+			haystack := strings.ToLower(text) + " " + lib.itemTagText[item.ID]
 			ok := true
 			for _, t := range terms {
 				if !strings.Contains(haystack, t) {
@@ -637,9 +645,17 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
+		if wantFacets {
+			pool = append(pool, item)
+		}
+		if cat != "" && lib.catOf(item) != cat {
+			continue
+		}
 		matched = append(matched, item)
 	}
 	switch sortBy {
+	case "random":
+		shuffleBySeed(matched, query.Get("seed"))
 	case "name":
 		sort.SliceStable(matched, func(i, j int) bool { return naturalLess(matched[i].Title, matched[j].Title) })
 	case "size":
@@ -678,12 +694,14 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	}
 	result["total"] = len(matched)
 	result["items"] = views
-	if len(ctags) > 0 && offset == 0 {
+	if wantFacets {
 		selected := map[string]bool{}
 		for _, k := range ctags {
 			selected[k] = true
 		}
-		result["facets"] = lib.tagFacets(matched, selected, lib.itemCanon)
+		f := lib.tagFacets(matched, selected, lib.itemCanon)
+		f.Types = lib.categoryCounts(pool, 10)
+		result["facets"] = f
 	}
 	if kind == "problem" && offset == 0 {
 		// 未下载完的临时文件（不是素材，单独列出）

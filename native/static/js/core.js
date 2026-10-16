@@ -12,6 +12,8 @@ const state = {
   detail: null, imageIndex: 0,
   avatar: '', avatars: [], direct: false,
   ctags: [], // 「标签」页选的规范标签 [{ key, name }]，可以叠加
+  cat: '', // 选了标签或模型后，标签条上点的素材类型（「衣服」「头发」…）
+  seed: Math.random().toString(36).slice(2, 10), // 「随机」排序用，换一批时换掉
 };
 
 // 本地存储按账号分开（同一台设备上换账号登录互不影响）；账号名来自登录时设的 vrc_user Cookie。

@@ -38,6 +38,14 @@ func (lib *library) buildTagIndex() {
 	for _, name := range lib.avatarNames {
 		avatarWords[foldText(name)] = true
 	}
+	for _, name := range extraAvatarWords {
+		avatarWords[foldText(name)] = true
+	}
+	for _, item := range lib.index.Items { // 店铺名也不当标签
+		if info := lib.boothCache[item.Booth]; info != nil && info.Shop != "" {
+			avatarWords[foldText(info.Shop)] = true
+		}
+	}
 	canonItems := map[string][]string{}
 	canonRaw := map[string]map[string]bool{}
 	otherNames := map[string]string{} // 折叠后 → 第一次见到的写法
@@ -80,9 +88,29 @@ func (lib *library) buildTagIndex() {
 	}
 	groups := summarizeCanon(canonItems, canonRaw, lib.byID)
 	itemCanon := map[string][]string{}
+	tagText := map[string]*strings.Builder{}
 	for key, ids := range canonItems {
+		_, name, _ := strings.Cut(key, "/")
+		name = strings.ToLower(name)
 		for _, id := range ids {
 			itemCanon[id] = append(itemCanon[id], key)
+			if tagText[id] == nil {
+				tagText[id] = &strings.Builder{}
+			}
+			tagText[id].WriteString(name + " ")
+		}
+	}
+	itemTagText := map[string]string{}
+	for _, item := range lib.index.Items {
+		b := tagText[item.ID]
+		if info := lib.boothCache[item.Booth]; info != nil && len(info.Tags) > 0 {
+			if b == nil {
+				b = &strings.Builder{}
+			}
+			b.WriteString(strings.ToLower(strings.Join(info.Tags, " ")))
+		}
+		if b != nil {
+			itemTagText[item.ID] = b.String()
 		}
 	}
 	for gi := range groups {
@@ -97,7 +125,7 @@ func (lib *library) buildTagIndex() {
 	lib.mu.RUnlock()
 	lib.mu.Lock()
 	lib.tagItems, lib.shopItems = tags, shops
-	lib.canonItems, lib.canonGroups, lib.itemCanon = canonItems, groups, itemCanon
+	lib.canonItems, lib.canonGroups, lib.itemCanon, lib.itemTagText = canonItems, groups, itemCanon, itemTagText
 	lib.mu.Unlock()
 }
 

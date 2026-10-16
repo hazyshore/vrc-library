@@ -19,7 +19,7 @@ func TestCanonTags(t *testing.T) {
 		info.Status = "ok"
 		lib.boothCache[booth] = info
 	}
-	set("Maid", "1", &boothInfo{Tags: []string{"メイド", "ホワイト", "VRChat", "マヌカ", "かわいい"}, Desc: "lilToon対応・PhysBone設定済み"})
+	set("Maid", "1", &boothInfo{Tags: []string{"メイド", "ホワイト", "VRChat", "マヌカ", "かわいい"}, Desc: "lilToon対応・PhysBone設定済み", Shop: "ShopA"})
 	set("Neko", "2", &boothInfo{Tags: []string{"ねこみみ", "white", "3D衣装"}})
 	for i, title := range []string{"R1", "R2", "R3"} {
 		set(title, "9"+string(rune('0'+i)), &boothInfo{Tags: []string{"謎タグ"}})
@@ -88,5 +88,81 @@ func TestCanonTags(t *testing.T) {
 	}
 	if paired["外观/猫耳"] != 1 || paired["风格/女仆"] != 1 || paired["颜色/白"] != 0 {
 		t.Errorf("常一起出现的标签不对：%v", f.Paired)
+	}
+
+	// 搜索也认中文标签名和 BOOTH 原始标签
+	if n, _ := get("q=%E7%8C%AB%E8%80%B3"); n != 1 { // 猫耳
+		t.Errorf("搜「猫耳」应找到 Neko，得到 %d", n)
+	}
+	if n, _ := get("q=%E3%83%A1%E3%82%A4%E3%83%89"); n != 1 { // メイド
+		t.Errorf("搜原始标签「メイド」应找到 Maid，得到 %d", n)
+	}
+
+	// 随机排序：同一个 seed 顺序固定
+	order := func(seed string) string {
+		w := httptest.NewRecorder()
+		lib.routes().ServeHTTP(w, httptest.NewRequest("GET", "/api/items?sort=random&seed="+seed, nil))
+		var body struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		var ids []string
+		for _, it := range body.Items {
+			ids = append(ids, it.ID)
+		}
+		return strings.Join(ids, ",")
+	}
+	if a, b := order("7"), order("7"); a != b || a == "" {
+		t.Errorf("同一个 seed 顺序应固定：%s / %s", a, b)
+	}
+
+	// 店铺栏
+	w = httptest.NewRecorder()
+	lib.routes().ServeHTTP(w, httptest.NewRequest("GET", "/api/shops", nil))
+	var shops struct {
+		Shops []shopStat `json:"shops"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &shops)
+	if len(shops.Shops) != 1 || shops.Shops[0].Name != "ShopA" || shops.Shops[0].Count != 1 {
+		t.Errorf("店铺栏不对：%s", w.Body.String())
+	}
+
+	// 模型素材表：没设「我的模型」时取素材最多的模型
+	lib.mu.Lock()
+	lib.avatarsByID = map[string][]AvatarRef{findItem(t, lib, "Maid").ID: {{Name: "Manuka"}}, findItem(t, lib, "Neko").ID: {{Name: "Manuka"}}}
+	lib.avatarCounts = map[string]int{"Manuka": 2}
+	lib.mu.Unlock()
+	w = httptest.NewRecorder()
+	lib.routes().ServeHTTP(w, httptest.NewRequest("GET", "/api/gap", nil))
+	var gap struct {
+		Avatars []gapRow     `json:"avatars"`
+		Cats    []facetCount `json:"cats"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &gap)
+	if len(gap.Avatars) != 1 || gap.Avatars[0].Name != "Manuka" || gap.Avatars[0].Total != 2 || len(gap.Cats) != 1 || gap.Avatars[0].Cells[gap.Cats[0].Name] != 2 {
+		t.Errorf("模型素材表不对：%s", w.Body.String())
+	}
+}
+
+// 模型名的各种写法、韩文模型名不当标签；普通标签不受影响
+func TestAvatarTagWords(t *testing.T) {
+	words := map[string]bool{}
+	for _, n := range []string{"Manuka", "マヌカ", "しなの", "Lime", "ライム", "瑞希", "rurune", "森羅", "shinra"} {
+		words[foldText(n)] = true
+	}
+	for _, raw := range []string{"マヌカ用", "Manuka専用", "しなのちゃん", "Limeちゃん専用", "Lime -ライム-", "瑞希{/}rurune用", "Shinra (森羅)", "MANUKA3D", "マヌカ向け"} {
+		if !isAvatarTag(foldText(raw), words) {
+			t.Errorf("%s 应算模型名", raw)
+		}
+	}
+	for _, raw := range []string{"ニット", "夏用", "ショートヘア", "ねこみみ"} {
+		if isAvatarTag(foldText(raw), words) {
+			t.Errorf("%s 不应算模型名", raw)
+		}
+	}
+	if !isHangul("마누카") || isHangul("マヌカ") {
+		t.Error("韩文判断不对")
 	}
 }

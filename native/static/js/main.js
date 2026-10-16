@@ -95,7 +95,11 @@ function bind() {
     store.set('kind', state.kind);
     reload();
   });
-  $('sortSelect').addEventListener('change', (event) => { state.sort = event.target.value; store.set('sort', state.sort); reload(); });
+  $('sortSelect').addEventListener('change', (event) => {
+    if (event.target.value === 'random') setRandomSort();
+    else { state.sort = event.target.value; store.set('sort', state.sort); }
+    reload();
+  });
   $('densityRange').addEventListener('input', (event) => {
     document.documentElement.style.setProperty('--card', event.target.value + 'px');
     store.set('density', Number(event.target.value));

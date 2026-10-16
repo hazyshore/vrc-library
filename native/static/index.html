@@ -19,8 +19,9 @@
     </a>
     <label class="search" for="searchInput">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-      <input id="searchInput" type="search" placeholder="搜索素材名、店铺、模型或 Booth 商品号" autocomplete="off">
+      <input id="searchInput" type="search" placeholder="搜索素材名、标签、店铺、模型或 Booth 商品号" autocomplete="off" aria-controls="searchSuggest">
       <kbd>/</kbd>
+      <div class="search-suggest" id="searchSuggest" role="listbox" aria-label="标签提示" hidden></div>
     </label>
     <div class="tools">
       <div class="avatar-picker">
@@ -56,6 +57,7 @@
         <option value="old">最早入库</option>
         <option value="name">名称</option>
         <option value="size">体积最大</option>
+        <option value="random">随机</option>
       </select>
       <label class="density" for="densityRange" title="缩略图大小">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
@@ -83,8 +85,8 @@
   </header>
 
   <aside class="sidebar" id="sidebar" aria-label="分类">
-    <button class="tag-page-btn" id="tagPageBtn" type="button" title="按风格、服装、颜色、饰品、功能等标签浏览">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>按标签浏览
+    <button class="tag-page-btn" id="tagPageBtn" type="button" title="按标签、店铺浏览，或看每个模型各类素材有多少">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>标签 · 店铺 · 模型素材表
     </button>
     <div class="sidebar-head">
       <span>分类</span>
@@ -272,15 +274,23 @@
   <article class="tag-panel">
     <header class="settings-head">
       <div>
-        <h2 id="tagPageTitle">标签</h2>
+        <h2 id="tagPageTitle">浏览</h2>
         <p class="tag-summary" id="tagSummary"></p>
       </div>
       <button class="icon-btn" type="button" data-close-tags aria-label="关闭">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </header>
+    <div class="tag-tabs" role="tablist" aria-label="浏览方式">
+      <button type="button" role="tab" data-tag-tab="tags" aria-selected="true">标签</button>
+      <button type="button" role="tab" data-tag-tab="shops" aria-selected="false">店铺</button>
+      <button type="button" role="tab" data-tag-tab="gap" aria-selected="false">模型素材表</button>
+    </div>
     <div class="tag-tools">
-      <input id="tagSearch" type="search" placeholder="找标签：如 猫耳、白、lilToon、メイド" autocomplete="off" spellcheck="false">
+      <div class="tag-search-row">
+        <input id="tagSearch" type="search" placeholder="找标签：如 猫耳、白、lilToon、メイド" autocomplete="off" spellcheck="false">
+        <button class="btn" id="tagShuffle" type="button" title="随机挑一个标签，结果也随机排">随便看看</button>
+      </div>
       <nav class="tag-nav" id="tagNav" aria-label="标签分组"></nav>
     </div>
     <div class="tag-body" id="tagBody"></div>

@@ -15,12 +15,21 @@ import (
 //   - 颜色只认标签，不看标题（标题里的颜色多半是配色选项，不准）。
 // 没对上的原始标签进「其他」分组（本地至少 3 个素材在用的才列出）。
 
-var tagGroupOrder = []string{"风格", "服装", "外观", "颜色", "饰品", "功能", "体型", "平台", "季节", "主题"}
+var tagGroupOrder = []string{"素材", "风格", "服装", "外观", "颜色", "饰品", "功能", "体型", "平台", "季节", "主题"}
 
 const tagDictText = `
-风格|可爱|かわいい,可愛い,カワイイ,cute,kawaii,可爱,きゃわ|
+素材|发型|髪型,ヘア,ヘアー,髪,ヘアスタイル,髪の毛,ヘアモデル,髪モデル,hair,hairstyle,3dヘアモデル|ヘアモデル,髪型,ヘアスタイル
+素材|眼睛贴图|eyetexture,eye texture,アイテクスチャ,瞳テクスチャ,瞳テクスチャー,目テクスチャ,目,瞳,eye,eyes|アイテクスチャ,瞳テクスチャ,目テクスチャ
+素材|妆容贴图|makeuptexture,makeup texture,メイクテクスチャ,make up,メイクアップ,make,フェイステクスチャ,face texture|メイクテクスチャ,フェイステクスチャ
+素材|皮肤贴图|body texture,skin texture,肌,skin,body,ボディテクスチャ,肌テクスチャ|ボディテクスチャ,肌テクスチャ
+素材|贴图材质|テクスチャ,テクスチャー,textures,material,マテリアル,テクスチャ素材|テクスチャ素材
+素材|动作动画|アニメーション,モーション,animation,motion|モーション
+素材|世界|ワールド,vrchatワールド,world,ワールド素材|ワールド
+素材|机关 Gimmick|ギミック,gimmick,アバターギミック,vrchatギミック,ギミック付き|ギミック
+
+风格|可爱|かわいい,可愛い,カワイイ,cute,kawaii,可爱,きゃわ,萌え|
 风格|酷|かっこいい,カッコいい,格好いい,クール,cool,帅气,酷,かっこかわいい|
-风格|少女|ガーリー,girly,女の子らしい,乙女|ガーリー
+风格|少女|ガーリー,girly,女の子らしい,乙女,少女,女の子|ガーリー
 风格|性感|セクシー,sexy,性感,えっち,エッチ,色っぽい,妖艶,大人セクシー|セクシー
 风格|暗黑|ダーク,dark,闇,ダークファンタジー|ダーク
 风格|休闲|カジュアル,casual,休闲,カジュアルコーデ|カジュアル
@@ -74,7 +83,11 @@ const tagDictText = `
 风格|猎奇|グロ,グロテスク,grotesque,猟奇|
 风格|搞笑|ネタ,ジョーク,joke,funny,おもしろ,ネタ枠,面白|
 风格|中二|中二病,厨二,厨二病|中二病,厨二
-风格|日常|日常,普段着,デイリー,daily|普段着
+风格|日常|日常,普段着,デイリー,daily,日常服|普段着,日常服
+风格|实穿系|リアルクローズ,リアクロ,3dリアルクローズ,real clothes|リアルクローズ,リアクロ
+风格|亚文化|サブカル,サブカルチャー,subculture|サブカル
+风格|Y2K|y2k|y2k
+风格|R18|r18,r-18,nsfw,成人向け|r18,r-18
 风格|居家|部屋着,ルームウェア,おうち|ルームウェア
 风格|偶像|アイドル,idol|アイドル
 风格|辣妹|ギャル,gyaru,黒ギャル,白ギャル|ギャル
@@ -180,11 +193,11 @@ const tagDictText = `
 服装|旗袍|チャイナドレス,チャイナ服,旗袍|チャイナドレス,チャイナ服
 服装|汉服|漢服,hanfu|漢服
 服装|韩服|チマチョゴリ,韓服,hanbok|チマチョゴリ
-服装|内衣|下着,ランジェリー,lingerie,underwear,ブラ,インナー,ショーツ|下着,ランジェリー
+服装|内衣|下着,ランジェリー,lingerie,underwear,ブラ,インナー,ショーツ,ブラジャー,panty,panties|下着,ランジェリー
 服装|情趣内衣|ベビードール,ネグリジェ,babydoll,テディ|ベビードール,ネグリジェ
 服装|睡衣|パジャマ,pajamas,ナイトウェア,寝間着|パジャマ
 服装|浴巾浴袍|バスタオル,バスローブ,タオル|バスタオル,バスローブ
-服装|紧身衣|ボディスーツ,bodysuit,ラバースーツ,ぴっちり|ボディスーツ,ラバースーツ
+服装|紧身衣|ボディスーツ,bodysuit,ラバースーツ,ぴっちり,latex,ラテックス|ボディスーツ,ラバースーツ
 服装|连体紧身衣|レオタード,leotard,ハイレグ|レオタード,ハイレグ
 服装|运动服|ジャージ,スポーツウェア,jersey,トラックジャケット,sportswear|ジャージ,スポーツウェア
 服装|运动内衣|スポブラ,スポーツブラ,sports bra|スポブラ
@@ -206,7 +219,7 @@ const tagDictText = `
 服装|过膝袜|ニーハイ,ニーソ,ニーハイソックス,オーバーニー,thigh highs|ニーハイ,ニーソ
 服装|泡泡袜|ルーズソックス,loose socks|ルーズソックス
 服装|腿套|レッグウォーマー,leg warmers|レッグウォーマー
-服装|丝袜|タイツ,ストッキング,tights,stockings,パンスト|タイツ,ストッキング
+服装|丝袜|タイツ,ストッキング,tights,stockings,stocking,パンスト|タイツ,ストッキング
 服装|网袜|網タイツ,fishnet,網タイ,網ソックス|網タイツ
 服装|吊带袜|ガーター,ガーターベルト,garter,ガーターストッキング|ガーター
 服装|靴子|ブーツ,boots,ロングブーツ,厚底ブーツ,ニーハイブーツ,ショートブーツ|ブーツ
@@ -219,7 +232,7 @@ const tagDictText = `
 服装|木屐草履|下駄,草履,geta|下駄,草履
 服装|手套|手袋,グローブ,gloves,ロンググローブ,オペラグローブ|手袋,グローブ
 服装|束腰|コルセット,corset|コルセット
-服装|套装|セットアップ,セット,fullset,フルセット|セットアップ,フルセット
+服装|套装|セットアップ,セット,fullset,フルセット,衣装セット|セットアップ,フルセット
 服装|叠穿|レイヤード,layered,重ね着|レイヤード
 服装|蕾丝|レース,lace|レース
 服装|荷叶边|フリル,frill,フリフリ|フリル
@@ -232,7 +245,7 @@ const tagDictText = `
 服装|条纹|ボーダー,ストライプ,stripe|ボーダー,ストライプ
 服装|波点|ドット,水玉,polka dot|水玉
 
-外观|长发|ロングヘア,ロング,long hair,longhair,スーパーロング|ロングヘア
+外观|长发|ロングヘア,ロング,long hair,longhair,スーパーロング,ロングヘアー,long|ロングヘア
 外观|短发|ショートヘア,ショート,short hair,shorthair|ショートヘア
 外观|中长发|ミディアム,ミディアムヘア,セミロング,medium hair|ミディアム,セミロング
 外观|波波头|ボブ,bob,ボブヘア,ショートボブ|ボブ
@@ -242,7 +255,7 @@ const tagDictText = `
 外观|中分|センターパート,センター分け|センターパート,センター分け
 外观|露额头|おでこ,デコ出し|おでこ
 外观|遮眼刘海|目隠れ,片目隠れ|目隠れ
-外观|双马尾|ツインテール,ツインテ,twintails,twin tails|ツインテ
+外观|双马尾|ツインテール,ツインテ,twintails,twin tails,twintail|ツインテ
 外观|低双马尾|ローツイン,おさげ,ローツインテール|ローツイン,おさげ
 外观|侧马尾|サイドテール,side tail,サイドポニー|サイドテール,サイドポニー
 外观|双丸子|ツーサイドアップ,two side up|ツーサイドアップ
@@ -260,7 +273,7 @@ const tagDictText = `
 外观|呆毛|アホ毛,ahoge|アホ毛
 外观|挑染|インナーカラー,メッシュヘア,ツートン,バイカラー|インナーカラー
 外观|渐变发|グラデーション,グラデ,グラデーションヘア|グラデ
-外观|兽耳|ケモミミ,獣耳,animal ears|ケモミミ,獣耳
+外观|兽耳|ケモミミ,獣耳,animal ears,耳|ケモミミ,獣耳
 外观|猫耳|猫耳,ねこみみ,cat ears,ネコ耳|猫耳,ねこみみ
 外观|兔耳|うさみみ,うさ耳,兔耳,bunny ears,ウサミミ|うさみみ,うさ耳
 外观|狐耳|狐耳,きつね耳,fox ears|狐耳
@@ -287,14 +300,14 @@ const tagDictText = `
 外观|虎牙|八重歯,牙,キバ|八重歯
 外观|鲨鱼齿|ギザ歯,ギザっ歯,サメ歯|ギザ歯
 外观|吐舌|舌,舌出し,ベロ|舌出し
-外观|妆容|メイク,化粧,makeup,アイシャドウ,チーク|フェイスメイク,アイメイク,メイクテクスチャ
+外观|妆容|メイク,化粧,makeup,アイシャドウ,チーク|フェイスメイク,アイメイク
 外观|纹身|タトゥー,tattoo,刺青,ボディペイント|タトゥー
 外观|雀斑|そばかす|そばかす
 外观|伤痕|傷,傷跡,scar|傷跡
 外观|深色肤|褐色,褐色肌,日焼け,ダークスキン|褐色,日焼け
 外观|白皙|色白,白肌|色白
 外观|肉垫|肉球,paw pads|肉球
-外观|毛茸茸|ファー,もふもふ,ケモ毛|もふもふ
+外观|毛茸茸|ファー,もふもふ,ケモ毛,fur|もふもふ
 外观|胡子|髭,ヒゲ,beard|ヒゲ
 外观|触手|触手,tentacle|触手
 外观|鳞片|鱗,scales|
@@ -421,7 +434,7 @@ const tagDictText = `
 
 功能|lilToon|liltoon,lil toon,liltoon対応|liltoon
 功能|Poiyomi|poiyomi,poiyomi対応|poiyomi
-功能|Modular Avatar|modularavatar,modular avatar,ma対応,modular avatar対応|modular avatar,modularavatar
+功能|Modular Avatar|modularavatar,modular avatar,ma対応,modular avatar対応,ma|modular avatar,modularavatar
 功能|MA 一键穿|ma導入,ワンクリック導入,かんたん導入|ワンクリック導入
 功能|PhysBone|physbone,physbones,physbone対応,揺れもの|physbone
 功能|物理摇晃|揺れ,揺れ物,ゆれもの,スカート揺れ|揺れもの,揺れ物
@@ -444,7 +457,8 @@ const tagDictText = `
 功能|AudioLink|audiolink|audiolink
 功能|着色器|シェーダー,shader|シェーダー
 功能|贴图|テクスチャ差分,改変用テクスチャ,マットキャップ,matcap|マットキャップ
-功能|世界道具|ギミック,gimmick,udon,ワールドギミック|udon
+功能|世界道具|udon,ワールドギミック|udon
+功能|Mochi Fitter|もちふぃった～,もちふぃったー,もちふぃった,mochifitter,mochi fitter|もちふぃった,mochifitter
 功能|可拿取|ピックアップ,pickup,持てる|
 功能|同步|同期,sync,synced|
 功能|轻量|軽量,軽量化,低ポリ|軽量
@@ -566,7 +580,7 @@ func parseTagDict(text string) []*canonTag {
 // 不当标签用的原始标签：太泛的词
 var junkTags = func() map[string]bool {
 	m := map[string]bool{}
-	for _, t := range strings.Split("vrchat,vrc,vrchat想定,vrchat向け,3d,3dモデル,3d衣装,3d小物,3dアクセサリー,3dキャラクター,3dcg,unity,アバター,avatar,衣装,衣装モデル,対応,blender,booth,オリジナル,オリジナル3dモデル,モデル,model,小物,アクセサリー,accessory,ファッション,服,outfit,clothes,テクスチャ,texture,素材,無料配布", ",") {
+	for _, t := range strings.Split("vrc想定モデル,vrchat想定モデル,vrchat可,vrchat利用可,vrchat用,vrchat衣装,vrc衣装,vrchat想定,vrc想定,vrc対応,vrchatアバター,vrchat model,vrchat avatar,vrchat 3dモデル,vrchatアクセサリー,vrchat想定アクセサリー,3dモデル衣装,3d衣装モデル,3d衣装・装飾品,3dキャラクター用装飾,3d clothing,3dデータ,3d素材,3dcg素材,アバター服,アバター衣装,アクセサリ,cloth,vr,unitypackage,unity3d,avatar3.0,sale,セール,新作,new,high quality,専用,改変,コーデ,mio3io,"+"vrchat,vrc,vrchat想定,vrchat向け,3d,3dモデル,3d衣装,3d小物,3dアクセサリー,3dキャラクター,3dcg,unity,アバター,avatar,衣装,衣装モデル,対応,blender,booth,オリジナル,オリジナル3dモデル,モデル,model,小物,アクセサリー,accessory,ファッション,服,outfit,clothes,テクスチャ,texture,素材,無料配布", ",") {
 		m[foldText(t)] = true
 	}
 	return m
@@ -624,7 +638,7 @@ func itemCanonTags(item *Item, info *boothInfo, avatarWords map[string]bool, raw
 				}
 				continue
 			}
-			if !junkTags[f] && !avatarWords[f] && !strings.HasSuffix(f, "対応") && len([]rune(f)) <= 24 {
+			if !junkTags[f] && !isAvatarTag(f, avatarWords) && !isHangul(f) && !strings.HasSuffix(f, "対応") && len([]rune(f)) <= 24 {
 				others = append(others, t)
 			}
 		}
@@ -653,6 +667,62 @@ func itemCanonTags(item *Item, info *boothInfo, avatarWords map[string]bool, raw
 		}
 	}
 	return keys, others
+}
+
+// 常见模型名（内置别名之外的），只用来把「〇〇用」这类适配标签挡在「其他」外面，不参与模型识别。
+var extraAvatarWords = strings.Split("萌,moe,エク,eku,イチゴ,いちご,ichigo,プラム,plum,まめふれんず,mamefriends,彼方,ネメシス,nemesis,フィユエ,fyuett,シアン,ミルク,凪,しお,sio,ルーナリット,こまど,komado,墨惺,+head,plushead,アルエ,alue,alué,エルシオン,ウルキ,りる,しゅあん,shuan,あまなつ,クマリ,ひきくまりのクマリ,kumaly,kumari,まるぼでぃ,marubody,リンネ,linne,nakiya,ちと,mumus,アッシュ,泣夜,ikusia,elusion,こうめ,しんら,りあ,ルキフェル,むろむ,アズキ,みつまめ,とと,ぷらすわん,みさき,ウズルハ,セレナ,リアアリス,みみのこ,ろう,クロンカ,珀杏,kisha,はるか,ソフィナ,ラズリ,ルチカ,ひかるん,ぽわり,コロネ,セフィラ,sephira,lumina,ルミナ,miltina,selesta,hanka,斑霞,うらら,しょこら,みずき,かぷちや,ラスク,mio,カリン,karin,ルーシュカ,ライム,lime,シフォン,chiffon,ミルフィ,milfy,桔梗,kikyou,kikyo,mayo,まよ,舞夜,maya,ルルネ,rurune,ラムネ,ramune,森羅,shinra,しなの,shinano,マヌカ,manuka,愛莉,airi,セレスティア,selestia,ミルティナ,milltina,ショコラ,chocolat,瑞希,mizuki,リーファ,leefa,イメリス,imeris,狛乃,komano,chocolate,あのめあ,うささき", ",")
+
+// 去掉这些后缀后是模型名的，就是适配标签（已折叠：平假名当片假名）
+var avatarSuffixes = func() []string {
+	var out []string
+	for _, s := range []string{"ちゃん専用", "専用", "向け", "対応", "想定", "アバター", "ちゃん", "さん", "くん", "用", "3d", "素体"} {
+		out = append(out, foldText(s))
+	}
+	return out
+}()
+
+// isAvatarTag：f（折叠后）是不是某个模型名的写法：去掉「用」「専用」「ちゃん」「3D」等后缀，或按空格、括号拆开后有一段是模型名。
+func isAvatarTag(f string, avatarWords map[string]bool) bool {
+	parts := append([]string{f}, strings.FieldsFunc(f, func(r rune) bool {
+		return strings.ContainsRune(" -_()（）{}[]【】/・|,、~～", r)
+	})...)
+	for _, p := range parts {
+		for i := 0; i < 3 && p != ""; i++ {
+			if avatarWords[p] {
+				return true
+			}
+			cut := false
+			for _, suf := range avatarSuffixes {
+				if strings.HasSuffix(p, suf) && len(p) > len(suf) {
+					p = strings.TrimSpace(strings.TrimSuffix(p, suf))
+					cut = true
+					break
+				}
+			}
+			if !cut {
+				break
+			}
+		}
+		if avatarWords[p] {
+			return true
+		}
+	}
+	return false
+}
+
+// isHangul：全是韩文（BOOTH 上的韩文标签几乎都是模型名的韩文写法）
+func isHangul(s string) bool {
+	n := 0
+	for _, r := range s {
+		if r == ' ' {
+			continue
+		}
+		if r < 0xAC00 || r > 0xD7A3 {
+			return false
+		}
+		n++
+	}
+	return n > 0
 }
 
 // summarize：按分组整理，每组按数量从多到少；「其他」放最后。调用方持有 lib 读锁（读封面）。

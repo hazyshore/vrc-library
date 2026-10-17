@@ -194,7 +194,7 @@ func noBoothNeeded(item *Item) bool {
 	return true
 }
 
-// noSourceCount：标为不需要商品来源的素材数（「检查…」里的「不需要来源」）。调用方持有读锁。
+// noSourceCount：标为无公开来源的素材数（「检查…」里的「无公开来源」）。调用方持有读锁。
 func (lib *library) noSourceCount() int {
 	n := 0
 	if lib.index != nil {

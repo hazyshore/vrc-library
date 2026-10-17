@@ -30,10 +30,12 @@ var staticFiles embed.FS
 
 type library struct {
 	sourceSearch sourceSearchJob
-	batch        batchFind     // 批量找 Booth 号（batchfind.go），有自己的锁
-	accounts     *accountStore // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
-	activity     *activityLog  // 操作记录（activity.go），有自己的锁
-	contribs     *contribStore // 贡献值（contrib.go），有自己的锁
+	batch        batchFind        // 批量找 Booth 号（batchfind.go），有自己的锁
+	accounts     *accountStore    // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
+	activity     *activityLog     // 操作记录（activity.go），有自己的锁
+	contribs     *contribStore    // 贡献值（contrib.go），有自己的锁
+	matchTimes   map[string]int64 // 「最近匹配」排序：bindKey → 匹配到来源的时间（matchtime.go），受 mu 保护
+	matchSeed    bool             // 还没有记录文件：第一次按入库时间补
 	mu           sync.RWMutex
 	index        *Index
 	byID         map[string]*Item
@@ -278,6 +280,7 @@ func (lib *library) install(index *Index) {
 	lib.singleRoot, lib.singleDir, lib.singleNames = singleRoot, singleDir, singleNames
 	lib.applyArchiveBooth(index.Items)
 	lib.applySources(index.Items)
+	lib.fillMatchTimesLocked(index.Items)
 	lib.coverTried = map[string]bool{} // 新索引里仍没有封面的素材可以再试（已存在的图直接用，不重复下载）
 	lib.galleryTried = map[string]bool{}
 	lib.mu.Unlock()
@@ -692,6 +695,8 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		matched = append(matched, item)
 	}
 	switch sortBy {
+	case "matched": // 最近匹配：最近匹配到 Booth 商品号 / 商品来源的在前
+		lib.sortByMatched(matched)
 	case "random":
 		shuffleBySeed(matched, query.Get("seed"))
 	case "name":

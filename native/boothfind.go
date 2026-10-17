@@ -455,6 +455,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "unbound": true, "purged": purged})
 		return
 	}
+	lib.touchMatch(bindKey(item))
 	if previous != "" && previous != booth {
 		lib.note(r, "bind", "把「"+item.Title+"」的 Booth 号从 "+previous+" 换成 "+booth+purgeText(purged))
 		lib.contrib(r, "bind", "改正「"+item.Title+"」的 Booth 号", lib.contribs.pts("bind"), []string{"bind:" + bindKey(item)}, nil)

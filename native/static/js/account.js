@@ -19,7 +19,7 @@ function can(perm) {
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z"/></svg>';
 
 // 跟着账号走、换设备登录也一样的显示偏好（其余如当前分类、展开的分类只记在这台设备上）
-const SYNC_KEYS = ['theme', 'slide', 'showDir', 'showFit', 'showTags', 'moveCategories', 'cleanTitle', 'showSuggest', 'density', 'fit', 'sort', 'subdirSort'];
+const SYNC_KEYS = ['theme', 'slide', 'showDir', 'showFit', 'showTags', 'moveCategories', 'cleanTitle', 'showSuggest', 'density', 'sort', 'subdirSort'];
 
 function isAdminUser() {
   return me.role === 'admin';

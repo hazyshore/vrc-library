@@ -81,7 +81,7 @@ function bind() {
   // 手机上「全部 / 有压缩包 / 仅图片」和「检查…」合成一个下拉
   const filter = $('filterSelect');
   filter.innerHTML = [...$('kindGroup').children].map((b) => `<option value="${b.dataset.kind}">${b.dataset.kind ? esc(b.textContent) : '全部素材'}</option>`).join('')
-    + `<optgroup label="检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;
+    + `<optgroup label="质量检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;
   filter.value = state.kind;
   $('checkSelect').addEventListener('change', (event) => {
     state.kind = event.target.value;
@@ -103,12 +103,6 @@ function bind() {
   $('densityRange').addEventListener('input', (event) => {
     document.documentElement.style.setProperty('--card', event.target.value + 'px');
     store.set('density', Number(event.target.value));
-  });
-  $('fitBtn').addEventListener('click', () => {
-    const on = !$('app').classList.contains('fit-contain');
-    $('app').classList.toggle('fit-contain', on);
-    $('fitBtn').setAttribute('aria-pressed', String(on));
-    store.set('fit', on);
   });
   $('scanBarAction').addEventListener('click', async (event) => {
     if (event.currentTarget.dataset.act === 'settings') {
@@ -203,7 +197,6 @@ async function init() {
   const density = store.get('density', 200);
   $('densityRange').value = density;
   document.documentElement.style.setProperty('--card', density + 'px');
-  if (store.get('fit', false)) { $('app').classList.add('fit-contain'); $('fitBtn').setAttribute('aria-pressed', 'true'); }
   $('sortSelect').value = state.sort;
   syncKindControls();
   bind();
@@ -223,6 +216,7 @@ async function init() {
   bindSources();
   bindTagPage();
   bindFx();
+  bindSelects();
   bindContrib();
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });

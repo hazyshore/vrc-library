@@ -88,7 +88,7 @@ function renderScanBar() {
       mode = 'settling';
       title = '资源库还在变化，等文件写完再扫一遍';
       detail = () => [added, `${clock((renderScanBar.until - Date.now()) / 1000)}后第 ${(s.round || 1) + 1} 轮`].filter(Boolean).join(' · ');
-      action.textContent = '现在就扫';
+      action.textContent = '立即扫描';
       action.hidden = false;
       action.dataset.act = 'rescan';
     }

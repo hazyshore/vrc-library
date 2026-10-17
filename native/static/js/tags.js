@@ -203,7 +203,7 @@ function renderCtagBar(facets) {
     : `<button class="tag-pill" type="button" data-cat="${esc(t.name)}" title="只看「${esc(t.name)}」">${esc(t.name)}<span>${t.count.toLocaleString()}</span></button>`).join('');
   const paired = (facets.paired || []).map((p) => `<button class="tag-pill" type="button" data-ctag-add="${esc(p.key)}" data-name="${esc(p.name)}" title="加上「${esc(p.name)}」：剩 ${p.count} 个">+ ${esc(p.name)}<span>${p.count.toLocaleString()}</span></button>`).join('');
   const avatars = state.avatar ? '' : (facets.avatars || []).map((a) => `<button class="text-btn" type="button" data-facet-avatar="${esc(a.name)}" title="只看适配 ${esc(avatarLabel(a.name))} 的">${esc(avatarLabel(a.name))} ${a.count.toLocaleString()}</button>`).join('');
-  const shuffle = `<button class="text-btn ctag-shuffle" type="button" data-shuffle>${state.sort === 'random' ? '换一批' : '随便看看'}</button>`;
+  const shuffle = `<button class="text-btn ctag-shuffle" type="button" data-shuffle>${state.sort === 'random' ? '换一组' : '随机浏览'}</button>`;
   const showTypes = types && ((facets.types || []).length > 1 || state.cat);
   bar.hidden = false;
   bar.innerHTML = `

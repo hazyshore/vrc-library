@@ -86,7 +86,7 @@ function renderLocation(subdirs) {
   const node = state.dir ? findNode(state.dir) : null;
   const direct = node && dirs.length ? node.count - dirs.reduce((sum, d) => sum + (d.count || 0), 0) : 0;
   const directChip = direct > 0 || state.direct
-    ? `<button class="folder-chip direct-chip" type="button" data-direct aria-pressed="${state.direct}" title="只看直接放在「${esc(node ? node.name : '')}」这一层、还没分到子分类的素材">${INBOX_ICON}<span>未分到子分类</span>${state.avatar ? '' : `<small>${direct}</small>`}</button>`
+    ? `<button class="folder-chip direct-chip" type="button" data-direct aria-pressed="${state.direct}" title="只看直接放在「${esc(node ? node.name : '')}」这一层、还没分到子分类的素材">${INBOX_ICON}<span>未归类</span>${state.avatar ? '' : `<small>${direct}</small>`}</button>`
     : '';
   // 大多是模型文件夹（「单模型适配」这一层）时，子分类显示成带头像的模型卡片
   const avaDirs = dirs.filter((d) => avatarByDir(d.path)).length;

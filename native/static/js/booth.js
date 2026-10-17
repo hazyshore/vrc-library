@@ -12,11 +12,12 @@ function openBoothFind() {
   $('findQuery').value = '';
   $('findRef').value = '';
   $('findTitle').textContent = item.booth ? '更换 Booth 号' : '在 BOOTH 上找';
-  // 换绑时总是先勾上「顺便改名」：不然文件名里还是旧的商品号（上次取消勾选也不沿用）
+  // 换绑时总是先勾上「绑定后重命名」：不然文件名里还是旧的商品号（上次取消勾选也不沿用）
   if (item.booth) $('findRename').checked = true;
   $('findRebind').hidden = !item.booth;
+  $('findNoSourceRow').hidden = Boolean(item.booth || item.source); // 换绑时不需要
   $('findRebind').innerHTML = item.booth
-    ? `现在是 <b>Booth #${esc(item.booth)}</b>。换成别的商品后，按 #${esc(item.booth)} 下载的商品图和写进下载说明的旧资料会删掉，再按新的商品重新补；自己放的图片、自己写的说明不动。${can('organize') ? '下面的「顺便改名」已勾上，文件名也会换成新的商品号和商品名。' : '这个账号没有「整理」权限，文件名不会改（里面还是旧的商品号），需要的话请管理员来换。'}`
+    ? `现在是 <b>Booth #${esc(item.booth)}</b>。换成别的商品后，按 #${esc(item.booth)} 下载的商品图和写进下载说明的旧资料会删掉，再按新的商品重新补；自己放的图片、自己写的说明不动。${can('organize') ? '下面的「绑定后重命名」已勾上，文件名也会换成新的商品号和商品名。' : '这个账号没有「整理」权限，文件名不会改（里面还是旧的商品号），需要的话请管理员来换。'}`
     : '';
   renderFindLocal(item);
   $('findCompare').hidden = true;
@@ -38,11 +39,11 @@ async function suggestBoothQuery(item) {
     if (seq !== findState.seq) return;
     $('findQuery').value = item.display || item.title;
   }
-  $('findStatus').textContent = '确认或修改搜索词后点「搜索」。连在一起的词（如 LeatherSetup）可以点「拆开连写」，或直接删掉不需要的部分。';
+  $('findStatus').textContent = '确认或修改搜索词后点「搜索」。连在一起的词（如 LeatherSetup）可以点「拆分词语」，或直接删掉不需要的部分。';
   $('findQuery').focus();
 }
 
-// 「拆开连写」：LeatherSetup → Leather Setup，KAWAIIHoodie → KAWAII Hoodie，
+// 「拆分词语」：LeatherSetup → Leather Setup，KAWAIIHoodie → KAWAII Hoodie，
 // 英文 / 数字和日文、中文连在一起的地方也拆开；_ - · 等连接符换成空格
 function splitQueryWords(s) {
   return s
@@ -223,7 +224,7 @@ function renderDups(item, data) {
   state.detailDups = others;
   $('dupBlock').hidden = !item.dup || others.length === 0;
   if ($('dupBlock').hidden) return;
-  $('dupTitle').textContent = item.dup.kind === 'merge' ? `可补全 · 共 ${item.dup.count} 份` : item.dup.kind === 'unzip' ? `已解压的另一份 · 共 ${item.dup.count} 处` : `可能重复 · 共 ${item.dup.count} 处`;
+  $('dupTitle').textContent = item.dup.kind === 'merge' ? `可合并补全 · 共 ${item.dup.count} 份` : item.dup.kind === 'unzip' ? `已解压的另一份 · 共 ${item.dup.count} 处` : `疑似重复 · 共 ${item.dup.count} 处`;
   $('dupNote').textContent = {
     file: '同名、同大小的压缩包也在下面这些位置。',
     booth: '同一个 BOOTH 商品也在下面这些位置（可能是不同版本，或者模型都已经有了）。可以「合并补全」到一个商品文件夹，顺便清理多余的包。',

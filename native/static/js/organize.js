@@ -68,7 +68,7 @@ function renderBatchBar(total) {
   const bar = $('batchBar');
   bar.hidden = state.kind !== 'nobooth' || !total;
   if (bar.hidden) return;
-  $('batchBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个有压缩包、还没有商品来源的素材。可从左侧“候选清单”核对，也可以按名称批量搜索 BOOTH。`;
+  $('batchBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个有压缩包、还没有商品来源的素材。可从左侧「来源核对」逐项核对，也可以按名称批量搜索 BOOTH。`;
 }
 
 function openBatchDialog() {
@@ -346,7 +346,7 @@ function bindSuggest() {
     updateBatchBind();
   });
   $('batchStart').addEventListener('click', () => batchAction({ action: 'start', dir: state.dir }));
-  // 「顺便改名」勾上时，每一行显示改名后的名字
+  // 「绑定后重命名」勾上时，每一行显示改名后的名字
   const syncRename = () => document.body.classList.toggle('batch-renaming', $('batchRename').checked && can('organize'));
   $('batchRename').addEventListener('change', syncRename);
   syncRename();

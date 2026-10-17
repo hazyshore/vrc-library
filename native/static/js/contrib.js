@@ -22,8 +22,8 @@ function renderContrib() {
   const L = d.labels || {};
   const m = d.me;
   $('contribMe').innerHTML = `
-    <div class="contrib-stat big"><b>${m.balance.toLocaleString()}</b><span>可用分</span></div>
-    <div class="contrib-stat"><b>${m.earned.toLocaleString()}</b><span>累计得分</span></div>
+    <div class="contrib-stat big"><b>${m.balance.toLocaleString()}</b><span>可用积分</span></div>
+    <div class="contrib-stat"><b>${m.earned.toLocaleString()}</b><span>累计积分</span></div>
     <div class="contrib-stat"><b>${m.month.toLocaleString()}</b><span>本月</span></div>
     <div class="contrib-stat"><b>${d.rank ? '第 ' + d.rank : '—'}</b><span>排名</span></div>`;
 
@@ -31,7 +31,7 @@ function renderContrib() {
   const q = d.quota || {};
   $('contribRedeem').hidden = !q.limit;
   if (q.limit) {
-    $('contribRedeemHelp').textContent = `每 1 GB 要 ${d.rate} 分，当天有效（0 点作废）。今天额度 ${formatSize(q.limit)}${q.bonus ? `（其中兑换 ${formatSize(q.bonus)}）` : ''}，已用 ${q.used ? formatSize(q.used) : '0'}。`;
+    $('contribRedeemHelp').textContent = `每 1 GB 需 ${d.rate} 积分，当日有效（0 点作废）。今天额度 ${formatSize(q.limit)}${q.bonus ? `（其中兑换 ${formatSize(q.bonus)}）` : ''}，已用 ${q.used ? formatSize(q.used) : '0'}。`;
     for (const opt of $('contribGB').options) opt.disabled = Number(opt.value) * d.rate > m.balance;
     $('contribRedeemBtn').disabled = d.rate > m.balance;
   }

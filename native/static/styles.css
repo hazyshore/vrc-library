@@ -444,7 +444,7 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 body:not(.batch-renaming) .batch-rename { display: none; }
 /* 成员没有的权限：对应按钮藏起来 */
 body.no-organize :is(.needs-organize, [data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
-body.no-booth :is([data-booth-find], [data-source-find], [data-nosource-open], [data-nosource-clear], #selectNoSource, #sourceQueueBtn, #boothRefresh, #batchBar, #batchBarBtn),
+body.no-booth :is([data-booth-find], [data-source-find], [data-nosource-clear], #selectNoSource, #findNoSourceRow, #sourceQueueBtn, #boothRefresh, #batchBar, #batchBarBtn),
 body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
 body.no-download :is(#rawLink, .file a),
 body.no-upload :is(#uploadBtn) { display: none !important; }
@@ -522,7 +522,6 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .cover { position: relative; aspect-ratio: 1 / 1; max-width: 100%; border-radius: var(--radius); overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s, transform .3s; }
 .cover img.loaded { opacity: 1; }
-.fit-contain .cover img { object-fit: contain; }
 @media (hover: hover) { .card:hover .cover img { transform: scale(1.03); } }
 @media (hover: hover) { .card:hover .cover, .card:focus-visible .cover { box-shadow: 0 0 0 2px var(--accent), var(--shadow); } }
 .card:focus-visible { outline: none; }
@@ -1064,7 +1063,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   .segmented button { padding: 5px 8px; }
 }
 @media (max-width: 1080px) {
-  .density, #fitBtn { display: none; }
+  .density { display: none; }
   .brand { width: auto; }
 }
 @media (max-width: 860px) {
@@ -1373,3 +1372,46 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 .contrib-rules li { grid-template-columns: 4em 3.5em 1fr; align-items: center; }
 .contrib-rules li.off .pts, .contrib-rules li.off span:last-child { color: var(--faint); }
 .contrib-default { margin-left: 6px; color: var(--faint); font-size: 12px; }
+.find-nosource { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); }
+.find-nosource span { flex: 1; min-width: 0; }
+.find-nosource .btn { flex: none; }
+@media (max-width: 600px) { .find-nosource { flex-direction: column; align-items: stretch; } }
+
+/* 顶栏自绘下拉（select.js）：按钮 + 圆角菜单 */
+.fsel { position: relative; flex: none; }
+.fsel-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.fsel-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 200px; padding: 0 8px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 55%, transparent); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; transition: border-color .15s, background .15s; }
+.fsel-btn .fsel-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsel-btn svg { width: 15px; height: 15px; color: var(--faint); transition: transform .15s; }
+.fsel.open .fsel-btn { border-color: var(--accent); }
+.fsel.open .fsel-btn svg { transform: rotate(180deg); }
+.fsel-btn.active { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); font-weight: 600; }
+@media (hover: hover) { .fsel-btn:hover { border-color: var(--accent); } }
+.fsel-menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: 320px; display: flex; flex-direction: column; gap: 1px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 14px 36px rgba(10, 16, 22, .18), 0 2px 6px rgba(10, 16, 22, .08); animation: fsel-in .12s ease-out; }
+.fsel-menu.right { left: auto; right: 0; }
+.fsel-menu[hidden] { display: none; }
+.fsel-opt { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.fsel-opt:disabled { opacity: .45; cursor: default; }
+.fsel-tick { flex: none; width: 18px; display: grid; place-items: center; color: var(--accent); }
+.fsel-tick svg { width: 16px; height: 16px; stroke-width: 2.4; }
+.fsel-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fsel-text b { font-weight: 500; white-space: nowrap; }
+.fsel-text small { color: var(--faint); font-size: 11.5px; line-height: 1.35; }
+.fsel-opt.on .fsel-text b { color: var(--accent); font-weight: 600; }
+.fsel-count { flex: none; min-width: 26px; padding: 1px 7px; border-radius: 10px; background: var(--sunken); color: var(--muted); font: 11.5px var(--font-data); font-variant-numeric: tabular-nums; text-align: center; }
+.fsel-opt:focus-visible { outline: none; background: var(--accent-soft); }
+@media (hover: hover) { .fsel-opt:not(:disabled):hover { background: var(--accent-soft); } }
+@keyframes fsel-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .fsel-menu { animation: none; } }
+@media (min-width: 861px) and (max-width: 1880px) { #checkSelectBox .fsel-btn { max-width: 130px; } }
+@media (max-width: 600px) {
+  #checkSelectBox { display: none; }
+  #sortSelectBox { order: 7; flex: none; }
+}
+:root[data-theme="dark"] .fsel-btn { background: var(--sunken); border-color: transparent; }
+:root[data-theme="dark"] .fsel-menu { background: #202126; border-color: #303238; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fsel-btn { background: var(--sunken); border-color: transparent; }
+  :root:not([data-theme="light"]) .fsel-menu { background: #202126; border-color: #303238; }
+}
+:root[data-theme="dark"] .fsel.open .fsel-btn, :root[data-theme="dark"] .fsel-btn.active { border-color: var(--accent); }

@@ -1,0 +1,20 @@
+services:
+  source-worker:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18892:18892"
+    environment:
+      SOURCE_WORKER_TOKEN: ${SOURCE_WORKER_TOKEN:?Run python setup.py first}
+    volumes:
+      - browser-data:/data
+    shm_size: 512mb
+    mem_limit: 2g
+    pids_limit: 256
+    security_opt:
+      - seccomp=seccomp_profile.json
+    cap_drop:
+      - ALL
+volumes:
+  browser-data:

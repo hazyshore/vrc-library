@@ -105,6 +105,10 @@ func (lib *library) restoreBackup(b *backupFile) (restoreResult, error) {
 	var res restoreResult
 	lib.mu.Lock()
 	lib.settings = b.Settings
+	if lib.index != nil {
+		lib.applyBinds(lib.index.Items)
+		lib.applySources(lib.index.Items)
+	}
 	for id, info := range b.Booth {
 		if cur := lib.boothCache[id]; cur == nil || (cur.Status != "ok" && info.Status == "ok") {
 			lib.boothCache[id] = info

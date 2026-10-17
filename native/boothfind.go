@@ -533,7 +533,7 @@ func (lib *library) applyArchiveBooth(items []*Item) int {
 	found := map[*Item]string{}
 	titles := map[string]map[string]bool{}
 	for _, item := range items {
-		if item.Booth != "" || item.Root >= len(lib.roots) {
+		if item.Booth != "" || lib.confirmedSource(item) != nil || item.Root >= len(lib.roots) {
 			continue
 		}
 		base := displayPath(lib.roots[item.Root], item.Base)

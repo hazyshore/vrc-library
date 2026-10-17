@@ -84,6 +84,10 @@ function renderIntro(item, data) {
     return;
   }
   if (!item.booth) {
+    if (item.source) {
+      body.innerHTML = `<div class="intro-empty">已确认 ${esc(sourcePlatform(item.source.platform))} 来源：${esc(item.source.name || item.source.url)}。<br><a class="btn" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">打开商品页查看介绍 ↗</a></div>`;
+      return;
+    }
     body.innerHTML = `<div class="intro-empty">下载说明里没有商品介绍，也没有 Booth 商品号，无法自动补充。<br>
       <button class="btn" type="button" data-booth-find>${ICON.search}在 BOOTH 上找</button></div>`;
   } else if (!data.boothEnabled) {
@@ -163,6 +167,7 @@ function renderDetail(item, data) {
   }
 
   const chips = [];
+  if (item.source) chips.push(`<span class="chip accent">${esc(sourcePlatform(item.source.platform))} · 来源已核对</span>`);
   if (item.booth) chips.push(`<span class="chip accent">Booth #${esc(item.booth)}<button class="chip-btn" type="button" data-booth-find title="绑错了？换成正确的商品号：旧的商品图和下载说明里的旧资料会删掉，按新的重新补">换一个</button></span>`);
   const declared = avatarSupport(item.title);
   if (declared) chips.push(`<span class="chip">标题：${declared} 个模型适配</span>`);
@@ -172,6 +177,8 @@ function renderDetail(item, data) {
   $('detailChips').innerHTML = chips.join('');
 
   const actions = [];
+  if (item.source && item.source.platform !== 'booth') actions.push(`<a class="btn primary" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">${ICON.open}在 ${esc(sourcePlatform(item.source.platform))} 打开</a>`);
+  actions.push(`<button class="btn" type="button" data-source-find>候选与封面核对</button>`);
   if (item.booth) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
   actions.push(favDetailButton(item));
   if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);

@@ -29,18 +29,19 @@ var version = "dev"
 var staticFiles embed.FS
 
 type library struct {
-	batch    batchFind     // 批量找 Booth 号（batchfind.go），有自己的锁
-	accounts *accountStore // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
-	activity *activityLog  // 操作记录（activity.go），有自己的锁
-	mu       sync.RWMutex
-	index    *Index
-	byID     map[string]*Item
-	tree     *treeNode
-	roots    []string
-	dataDir  string
-	scanning bool
-	walked   int
-	scanErr  string
+	sourceSearch sourceSearchJob
+	batch        batchFind     // 批量找 Booth 号（batchfind.go），有自己的锁
+	accounts     *accountStore // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
+	activity     *activityLog  // 操作记录（activity.go），有自己的锁
+	mu           sync.RWMutex
+	index        *Index
+	byID         map[string]*Item
+	tree         *treeNode
+	roots        []string
+	dataDir      string
+	scanning     bool
+	walked       int
+	scanErr      string
 
 	// 扫描流程（见 scanflow.go）
 	settling     bool // 两轮扫描之间，等待导入完成
@@ -155,6 +156,7 @@ func main() {
 	lib.loadIndex()
 	lib.batch.alive = lib.batchAlive
 	lib.loadBatch()
+	lib.initSourceSearch()
 	go lib.analyzeLoop()
 	go lib.watchLoop()
 	go lib.boothLoop()
@@ -169,6 +171,11 @@ func main() {
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 		<-stop
+		lib.sourceSearch.mu.Lock()
+		if lib.sourceSearch.cancel != nil {
+			lib.sourceSearch.cancel()
+		}
+		lib.sourceSearch.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = server.Shutdown(ctx)
@@ -268,6 +275,7 @@ func (lib *library) install(index *Index) {
 	lib.order = workOrder(index.Items, lib.fresh)
 	lib.singleRoot, lib.singleDir, lib.singleNames = singleRoot, singleDir, singleNames
 	lib.applyArchiveBooth(index.Items)
+	lib.applySources(index.Items)
 	lib.coverTried = map[string]bool{} // 新索引里仍没有封面的素材可以再试（已存在的图直接用，不重复下载）
 	lib.galleryTried = map[string]bool{}
 	lib.mu.Unlock()
@@ -379,6 +387,13 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/backup", lib.handleBackup)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
 	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
+	mux.HandleFunc("/api/sources", lib.handleSources)
+	mux.HandleFunc("/api/source-review", lib.handleSourceReview)
+	mux.HandleFunc("/api/source-import", lib.handleSourceImport)
+	mux.HandleFunc("/api/source-preview", lib.handleSourcePreview)
+	mux.HandleFunc("/api/source-image", lib.handleSourceImage)
+	mux.HandleFunc("/api/source-search", lib.handleSourceSearch)
+	mux.HandleFunc("/api/source-worker", lib.handleSourceWorker)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
 	mux.HandleFunc("/api/merge", lib.handleMerge)
 	mux.HandleFunc("/api/trash", lib.handleTrash)
@@ -538,6 +553,7 @@ type itemView struct {
 // view 输出副本：图片、文件列表为空时给空数组（前端不必判空），也不在读锁下改动共享的 Item。
 func (lib *library) view(item *Item) itemView {
 	out := *item
+	out.Source = lib.confirmedSource(item)
 	if out.Images == nil {
 		out.Images = []string{}
 	}
@@ -644,6 +660,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			// 素材名、所在文件夹、Booth 商品号，以及补到的 BOOTH 资料里的店铺名和商品名
 			// 还有标签：中文标签名（「猫耳」「双马尾」）和 BOOTH 原始标签
 			text := item.Title + " " + item.Dir + " " + item.Booth
+			if source := lib.confirmedSource(item); source != nil {
+				text += " " + source.Name + " " + source.Shop + " " + source.Platform + " " + source.URL
+			}
 			if info := lib.boothCache[item.Booth]; info != nil {
 				text += " " + info.Shop + " " + info.Name
 			}

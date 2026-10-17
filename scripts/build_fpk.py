@@ -6,6 +6,7 @@ import io
 import json
 import re
 import tarfile
+import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -64,6 +65,10 @@ def main():
         raise SystemExit('请先运行 build.ps1 编译 Linux 程序')
     dist = ROOT / 'dist'
     dist.mkdir(exist_ok=True)
+    worker_files = ['worker.py', 'requirements.txt', 'Dockerfile', 'compose.yaml', 'seccomp_profile.json', 'setup.py', 'README.md', 'LICENSE-Playwright', '.dockerignore', 'test_worker.py']
+    with zipfile.ZipFile(dist / f'vrc-source-worker_{version}.zip', 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
+        for name in worker_files:
+            bundle.writestr('source-worker/' + name, (ROOT / 'source-worker' / name).read_bytes().replace(b'\r\n', b'\n'))
     icons = {n: icon_png(n) for n in (64, 256)}
     launcher = (ROOT / 'fnos/ui/config').read_bytes()
     json.loads(launcher)

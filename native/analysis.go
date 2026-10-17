@@ -13,11 +13,12 @@ import (
 )
 
 type settings struct {
-	BoothEnabled bool     `json:"boothEnabled"`
-	Aliases      string   `json:"aliases"` // 空表示使用内置别名
-	Ignored      []string `json:"ignored,omitempty"`
-	MergeFolders bool     `json:"mergeFolders,omitempty"` // 启用「解压文件夹 / 图片素材包」整体识别
-	BoothGallery bool     `json:"boothGallery,omitempty"` // 下载 BOOTH 全部商品图
+	SourceReviews map[string]sourceReview `json:"sourceReviews,omitempty"`
+	BoothEnabled  bool                    `json:"boothEnabled"`
+	Aliases       string                  `json:"aliases"` // 空表示使用内置别名
+	Ignored       []string                `json:"ignored,omitempty"`
+	MergeFolders  bool                    `json:"mergeFolders,omitempty"` // 启用「解压文件夹 / 图片素材包」整体识别
+	BoothGallery  bool                    `json:"boothGallery,omitempty"` // 下载 BOOTH 全部商品图
 	// 以下默认开启，用「关闭」字段保存，旧设置文件不受影响
 	NoAutoSync     bool              `json:"noAutoSync,omitempty"`   // 关闭：自动同步文件管理里的改动
 	NoCoverFill    bool              `json:"noCoverFill,omitempty"`  // 关闭：没有预览图时从 BOOTH 补图
@@ -109,9 +110,8 @@ func (lib *library) saveListings() {
 
 func (lib *library) saveSettings() error {
 	lib.mu.RLock()
-	snapshot := lib.settings
-	lib.mu.RUnlock()
-	return writeJSONAtomic(lib.dataPath("settings.json"), snapshot)
+	defer lib.mu.RUnlock()
+	return writeJSONAtomic(lib.dataPath("settings.json"), lib.settings)
 }
 
 // detectSingle 找「单模型适配 Single」这类按模型分的顶层文件夹，它的子文件夹名就是模型名单。

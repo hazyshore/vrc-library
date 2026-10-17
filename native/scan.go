@@ -45,23 +45,24 @@ type FileEntry struct {
 }
 
 type Item struct {
-	ID      string      `json:"id"`
-	Title   string      `json:"title"`
-	Kind    string      `json:"kind"` // pair | folder | image | extracted（解压开的商品文件夹）| pack（图片素材包）
-	Root    int         `json:"root"`
-	Dir     string      `json:"dir"`  // 所在分类文件夹（树路径）
-	Base    string      `json:"base"` // 文件所在目录，相对授权根目录
-	Cover   string      `json:"cover,omitempty"`
-	Images  []string    `json:"images"`
-	Files   []FileEntry `json:"files"`
-	Notes   []string    `json:"notes,omitempty"`
-	Size    int64       `json:"size"`
-	MTime   int64       `json:"mtime"`
-	Added   int64       `json:"added,omitempty"` // 入库时间：应用第一次扫描到它的时间（Unix 秒），「最近入库」按它排序
-	Booth   string      `json:"booth,omitempty"`
-	Count   int         `json:"count,omitempty"`   // 解压文件夹 / 图片包里的文件总数
-	Parts   []string    `json:"parts,omitempty"`   // 散放工程文件：只包含 Base 下的这些子文件夹（为空串表示 Base 本层的文件）
-	Renames []moveEntry `json:"renames,omitempty"` // 名字被截短 / 多出一截的图片和说明，可以改成压缩包的名字（「统一文件名」）
+	ID      string           `json:"id"`
+	Title   string           `json:"title"`
+	Kind    string           `json:"kind"` // pair | folder | image | extracted（解压开的商品文件夹）| pack（图片素材包）
+	Root    int              `json:"root"`
+	Dir     string           `json:"dir"`  // 所在分类文件夹（树路径）
+	Base    string           `json:"base"` // 文件所在目录，相对授权根目录
+	Cover   string           `json:"cover,omitempty"`
+	Images  []string         `json:"images"`
+	Files   []FileEntry      `json:"files"`
+	Notes   []string         `json:"notes,omitempty"`
+	Size    int64            `json:"size"`
+	MTime   int64            `json:"mtime"`
+	Added   int64            `json:"added,omitempty"` // 入库时间：应用第一次扫描到它的时间（Unix 秒），「最近入库」按它排序
+	Booth   string           `json:"booth,omitempty"`
+	Source  *sourceCandidate `json:"source,omitempty"`
+	Count   int              `json:"count,omitempty"`   // 解压文件夹 / 图片包里的文件总数
+	Parts   []string         `json:"parts,omitempty"`   // 散放工程文件：只包含 Base 下的这些子文件夹（为空串表示 Base 本层的文件）
+	Renames []moveEntry      `json:"renames,omitempty"` // 名字被截短 / 多出一截的图片和说明，可以改成压缩包的名字（「统一文件名」）
 
 	fileMTime int64 // 压缩包等素材文件本身的修改时间（不含图片和说明），没有入库记录时用它
 }

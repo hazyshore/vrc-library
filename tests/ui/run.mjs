@@ -3,7 +3,8 @@
 //   node tests/ui/run.mjs [预览程序路径]
 // 只写临时目录，不碰真实资源库。失败时退出码为 1。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,21 @@ if (!existsSync(exe)) { console.error('找不到预览程序：' + exe + '（先
 const work = mkdtempSync(join(tmpdir(), 'vrc-ui-test-'));
 const libRoot = join(work, 'VRChat Resource Library');
 const { FULL, STYLES } = buildLibrary(libRoot);
+// 自动搜图回归只调用本地组件替身，不把测试图片发到搜索引擎。
+const workerToken = 'ui-test-worker-token-32-characters-minimum';
+let workerSearches = 0;
+const mockWorker = createServer(async (req, res) => {
+  res.setHeader('Content-Type','application/json');
+  if(req.headers.authorization !== 'Bearer '+workerToken) {res.writeHead(401);res.end('{}');return;}
+  if(req.url==='/health') {res.end(JSON.stringify({service:'vrc-source-worker',version:1}));return;}
+  let text='';for await (const chunk of req) text+=chunk;
+  const input=JSON.parse(text);const cover=Buffer.from(input.image,'base64');
+  if(req.url!=='/search'||cover[0]!==255||cover[1]!==216) {res.writeHead(400);res.end('{}');return;}
+  workerSearches++;
+  res.end(JSON.stringify({complete:true,candidates:[{url:'https://artist.gumroad.com/l/auto-test',name:'自动搜图测试商品',evidence:'本地回归测试组件',image:readFileSync(join(libRoot,'未整理/Loose Item 02.png')).toString('base64')}]}));
+});
+await new Promise(resolve => mockWorker.listen(0,'127.0.0.1',resolve));
+const mockWorkerURL='http://127.0.0.1:'+mockWorker.address().port;
 const appPort = 18950 + Math.floor(Math.random() * 40);
 const cdpPort = 9300 + Math.floor(Math.random() * 40);
 const base = `http://127.0.0.1:${appPort}/`;
@@ -278,6 +294,64 @@ try {
     expect(r.text && r.ua && r.recent > 0, '诊断页内容不对：' + JSON.stringify(r));
   });
 
+  await test('来源候选：保存不绑定、核对确认、重新打开与撤销', async () => {
+    await load(page, '', true);
+    const result = await page.eval(`
+      const data = await api('api/items?q=Loose%20Item%2001');
+      const item = data.items.find(i => i.title === 'Loose Item 01');
+      if (!item) throw new Error('缺少核对测试素材');
+      await openSources(item);
+      $('sourceURL').value = 'https://artist.gumroad.com/l/review-test';
+      $('sourceName').value = '核对测试商品';
+      $('sourceShop').value = '测试作者';
+      $('sourceAddForm').requestSubmit();
+      await __t.until(() => !sourceState.busy && sourceState.row.review.candidates.length === 1);
+      const pending = !sourceState.row.item.source && !sourceState.row.item.booth && $('sourceConfirm').disabled;
+      $('sourceReviewed').checked = true; $('sourceReviewed').dispatchEvent(new Event('change'));
+      $('sourceConfirm').click();
+      await __t.until(() => !sourceState.busy && sourceState.row.item.source?.platform === 'gumroad');
+      const confirmed = sourceState.row.review.confirmed;
+      const current = sourceState.row.item;
+      closeSources(); await openSources(current);
+      const retained = sourceState.row.review.confirmed === confirmed;
+      const wrongBooth = !!sourceState.row.item.booth;
+      $('sourceUnconfirm').click();
+      await __t.until(() => !sourceState.busy && !sourceState.row.item.source);
+      $('sourceReject').click();
+      await __t.until(() => !sourceState.busy && sourceState.candidate.rejected);
+      const rejected = $('sourceConfirm').disabled;
+      $('sourceReject').click();
+      await __t.until(() => !sourceState.busy && !sourceState.candidate.rejected);
+      closeSources();
+      return { pending, retained, wrongBooth, rejected };
+    `);
+    expect(result.pending && result.retained && !result.wrongBooth && result.rejected, JSON.stringify(result));
+  });
+
+  await test('自动搜图：连接组件、自动取封面并保存候选，未经核对不绑定', async () => {
+    const r=await page.eval(`
+      const data=await api('api/items?q=Loose%20Item%2002');
+      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      $('sourceWorkerURL').value=${JSON.stringify(mockWorkerURL)};
+      $('sourceWorkerToken').value=${JSON.stringify(workerToken)};
+      $('sourceWorkerSave').click();
+      await __t.until(()=>!sourceState.busy && sourceAuto.job?.configured,10000,'连接组件');
+      await sourceAutoAction('start',true);
+      const consentRequired=$('sourceStatus').textContent.includes('勾选');
+      $('sourceAutoConsent').checked=true;
+      await sourceAutoAction('start',true);
+      closeSources();
+      await __t.until(async()=>!(await api('api/source-search')).running,12000,'后台自动搜索完成');
+      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      const c=sourceState.row.review.candidates[0];
+      const img=$('sourceRemoteImage').querySelector('img');
+      await __t.until(()=>img?.complete && img.naturalWidth>0,5000,'候选缓存图');
+      const answer={consentRequired,cached:!!c.preview,name:c.name,pending:!sourceState.row.item.source&&!sourceState.row.item.booth,disabled:$('sourceConfirm').disabled};
+      closeSources();return answer;
+    `);
+    expect(r.consentRequired&&r.cached&&r.pending&&r.disabled&&r.name==='自动搜图测试商品'&&workerSearches===1,JSON.stringify(r));
+  });
+
   console.log('成员账号、收藏、偏好跟着账号走');
   await test('收藏：卡片星标、★ 收藏筛选，每人一份', async () => {
     await load(page, '', true);
@@ -485,6 +559,19 @@ try {
     expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
   });
 
+  await test('手机来源核对：封面并排、无横向溢出、可关闭', async () => {
+    const r = await page.eval(`
+      const data = await api('api/items?q=Loose%20Item%2001');
+      await openSources(data.items.find(i => i.title === 'Loose Item 01'));
+      const panel = document.querySelector('.source-panel').getBoundingClientRect();
+      const pics = [...document.querySelectorAll('.source-compare figure')].map(e => e.getBoundingClientRect());
+      const overflow = $('sourceEditor').scrollWidth > $('sourceEditor').clientWidth + 2;
+      const result = { width: panel.width, screen: innerWidth, aligned: Math.abs(pics[0].top - pics[1].top) < 2, overflow };
+      closeSources(); return result;
+    `);
+    expect(r.width <= r.screen + 2 && r.aligned && !r.overflow, JSON.stringify(r));
+  });
+
   console.log('平板竖屏（834×1194，触屏；分类菜单收起，靠左边投放条拉出）');
   await page.device({ width: 834, height: 1194, mobile: true, touch: true });
   await load(page, '', true);
@@ -601,6 +688,7 @@ try {
   results.push({ name: '测试环境', ok: false, error: error.message });
   console.log('  ✗ 测试环境出错：' + error.message);
 } finally {
+  mockWorker.closeAllConnections();mockWorker.close();
   if (browser) await browser.close();
   server.kill();
   await sleep(300);

@@ -1,3 +1,9 @@
 build/
 dist/
 *.exe
+.playwright-cli/
+output/playwright/
+source-worker/.env
+source-worker/data/
+source-worker/__pycache__/
+source-worker/.venv/

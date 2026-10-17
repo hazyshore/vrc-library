@@ -105,7 +105,7 @@ func (a *account) effectivePerms() map[string]bool {
 	return out
 }
 
-var permLabels = map[string]string{permOrganize: "整理", permBooth: "BOOTH 绑定", permDelete: "删除", permDownload: "下载原文件", permUpload: "上传"}
+var permLabels = map[string]string{permOrganize: "整理", permBooth: "商品来源与 BOOTH", permDelete: "删除", permDownload: "下载原文件", permUpload: "上传"}
 
 type session struct {
 	User    string `json:"user"`
@@ -431,6 +431,13 @@ func isAdmin(r *http.Request) bool {
 // requiredRole：public 不用登录；member 登录就行；admin 只有管理员。没列出的改动类请求默认要管理员。
 func requiredRole(method, path string) string {
 	switch path {
+	case "/api/source-worker":
+		return roleAdmin
+	case "/api/source-search":
+		if method == http.MethodGet {
+			return "perm:" + permBooth
+		}
+		return roleAdmin
 	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
@@ -452,7 +459,7 @@ func requiredRole(method, path string) string {
 			return roleMember // 看合并方案
 		}
 		return "perm:" + permOrganize
-	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search":
+	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search", "/api/sources", "/api/source-review", "/api/source-import", "/api/source-preview", "/api/source-image":
 		return "perm:" + permBooth
 	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
 		return "perm:" + permUpload

@@ -251,6 +251,9 @@ func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 		lib.settings.BoothBinds = map[string]string{}
 	}
 	for _, d := range done {
+		if review, ok := lib.settings.SourceReviews[d.oldKey]; ok && d.newKey != "" {
+			lib.settings.SourceReviews[d.newKey] = review
+		}
 		if id := booth[d.ID]; id != "" {
 			lib.settings.BoothBinds[d.oldKey] = id
 			if d.newKey != "" {

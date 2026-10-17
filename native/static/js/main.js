@@ -154,6 +154,7 @@ function bind() {
   $('copyPath').addEventListener('click', copyPath);
 
   document.addEventListener('keydown', (event) => {
+    if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
     if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }
     if (event.key === 'Escape' && !$('avatarPop').hidden) { closeAvatarPop(); $('avatarBtn').focus(); return; }
@@ -219,6 +220,7 @@ async function init() {
   bindMerge();
   bindSubdirsBar();
   bindRelated();
+  bindSources();
   bindTagPage();
   bindFx();
   bindPlan();

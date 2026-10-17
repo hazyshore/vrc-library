@@ -88,8 +88,14 @@ function renderIntro(item, data) {
       body.innerHTML = `<div class="intro-empty">已确认 ${esc(sourcePlatform(item.source.platform))} 来源：${esc(item.source.name || item.source.url)}。<br><a class="btn" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">打开商品页查看介绍 ↗</a></div>`;
       return;
     }
+    if (item.noSource) {
+      body.innerHTML = `<div class="intro-empty">已标为不需要商品来源（${esc(NO_SOURCE_LABEL[item.noSource] || item.noSource)}），不会出现在「没有商品来源」、批量找 Booth 号和自动搜图里。<br>
+        <button class="btn" type="button" data-nosource-clear>撤销，重新找来源</button></div>`;
+      return;
+    }
     body.innerHTML = `<div class="intro-empty">下载说明里没有商品介绍，也没有 Booth 商品号，无法自动补充。<br>
-      <button class="btn" type="button" data-booth-find>${ICON.search}在 BOOTH 上找</button></div>`;
+      <button class="btn" type="button" data-booth-find>${ICON.search}在 BOOTH 上找</button>
+      <button class="btn" type="button" data-nosource-open title="自己做的、别人做的没在商店卖、找不到来源">不需要来源…</button></div>`;
   } else if (!data.boothEnabled) {
     body.innerHTML = `<div class="intro-empty">这个素材的下载说明里还没有商品介绍。打开「从 BOOTH 补充」后，应用会按 Booth #${esc(item.booth)} 自动补上，以后打开就能看到。<br>
       <button class="btn" type="button" data-open-settings>打开适配识别设置</button></div>`;
@@ -168,6 +174,7 @@ function renderDetail(item, data) {
 
   const chips = [];
   if (item.source) chips.push(`<span class="chip accent">${esc(sourcePlatform(item.source.platform))} · 来源已核对</span>`);
+  if (item.noSource) chips.push(`<span class="chip">不需要来源 · ${esc(NO_SOURCE_LABEL[item.noSource] || item.noSource)}<button class="chip-btn" type="button" data-nosource-clear title="撤销后重新算作「没有商品来源」">撤销</button></span>`);
   if (item.booth) chips.push(`<span class="chip accent">Booth #${esc(item.booth)}<button class="chip-btn" type="button" data-booth-find title="绑错了？换成正确的商品号：旧的商品图和下载说明里的旧资料会删掉，按新的重新补">换一个</button></span>`);
   const declared = avatarSupport(item.title);
   if (declared) chips.push(`<span class="chip">标题：${declared} 个模型适配</span>`);
@@ -182,7 +189,8 @@ function renderDetail(item, data) {
   if (item.booth) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
   actions.push(favDetailButton(item));
   if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
-  if (!item.booth) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
+  if (!item.booth && !item.noSource) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
+  if (!item.booth && !item.source && !item.noSource) actions.push(`<button class="btn" type="button" data-nosource-open title="自己做的、别人做的没在商店卖、找不到来源：标记后不再算「没有商品来源」">不需要来源…</button>`);
   if (item.booth) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
   if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 回收站 里恢复">${ICON.trash}删除</button>`);
   if (item.images.length) actions.push(`<a class="btn" id="rawLink" href="${rawURL(item, item.images[state.imageIndex])}" target="_blank" rel="noopener">${ICON.image}查看原图</a>`);

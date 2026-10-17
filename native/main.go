@@ -390,6 +390,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/sources", lib.handleSources)
 	mux.HandleFunc("/api/source-review", lib.handleSourceReview)
 	mux.HandleFunc("/api/source-import", lib.handleSourceImport)
+	mux.HandleFunc("/api/no-source", lib.handleNoSource)
 	mux.HandleFunc("/api/source-preview", lib.handleSourcePreview)
 	mux.HandleFunc("/api/source-image", lib.handleSourceImage)
 	mux.HandleFunc("/api/source-search", lib.handleSourceSearch)
@@ -496,6 +497,7 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 		state["updatedCount"] = len(lib.updates)
 		state["goneCount"] = len(lib.gone)
 		state["noBoothCount"] = lib.noBoothCount()
+		state["noSourceCount"] = lib.noSourceCount()
 		state["renameCount"] = lib.renameCount()
 		state["tempFiles"] = len(lib.index.TempFiles)
 	}
@@ -636,7 +638,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && item.Cover != "" || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge") ||
 			kind == "merge" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind != "merge") ||
 			kind == "problem" && !lib.hasProblem(item.ID) || kind == "updated" && lib.updates[item.ID] == nil ||
-			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "rename" && len(item.Renames) == 0 ||
+			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "nosource" && item.NoSource == "" || kind == "rename" && len(item.Renames) == 0 ||
 			kind == "fav" && !favs[bindKey(item)] {
 			continue
 		}

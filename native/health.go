@@ -141,7 +141,7 @@ func (lib *library) problemCount() int {
 
 // 有压缩包、还没有 Booth 商品号的素材（「检查…」里的「没有 Booth 号」）；仅图片的不算
 func needsBooth(item *Item) bool {
-	return item.Booth == "" && item.Source == nil && item.Kind != "image" && item.Kind != "pack" && !noBoothNeeded(item)
+	return item.Booth == "" && item.Source == nil && item.NoSource == "" && item.Kind != "image" && item.Kind != "pack" && !noBoothNeeded(item)
 }
 
 // 不需要 Booth 号的顶层分类（设置 → BOOTH 里勾选；没设过时是 VRCA、VRCW）：里面多是 .vrca / .vrcw、
@@ -192,6 +192,19 @@ func noBoothNeeded(item *Item) bool {
 		}
 	}
 	return true
+}
+
+// noSourceCount：标为不需要商品来源的素材数（「检查…」里的「不需要来源」）。调用方持有读锁。
+func (lib *library) noSourceCount() int {
+	n := 0
+	if lib.index != nil {
+		for _, item := range lib.index.Items {
+			if item.NoSource != "" {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func (lib *library) noBoothCount() int {

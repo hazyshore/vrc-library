@@ -444,7 +444,7 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 body:not(.batch-renaming) .batch-rename { display: none; }
 /* 成员没有的权限：对应按钮藏起来 */
 body.no-organize :is(.needs-organize, [data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
-body.no-booth :is([data-booth-find], [data-source-find], #sourceQueueBtn, #boothRefresh, #batchBar, #batchBarBtn),
+body.no-booth :is([data-booth-find], [data-source-find], [data-nosource-open], [data-nosource-clear], #selectNoSource, #sourceQueueBtn, #boothRefresh, #batchBar, #batchBarBtn),
 body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
 body.no-download :is(#rawLink, .file a),
 body.no-upload :is(#uploadBtn) { display: none !important; }
@@ -837,8 +837,9 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .find-local { position: sticky; top: 0; flex: none; width: 260px; display: flex; flex-direction: column; gap: 8px; }
 .find-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .find-fig { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.find-fig-img { height: clamp(120px, calc((min(100vh, 720px) - 310px) / 2), 260px); border-radius: 10px; overflow: hidden; background: var(--sunken); display: grid; place-items: center; color: var(--faint); font-size: 12px; text-align: center; }
-.find-fig-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.find-fig-img { position: relative; width: 100%; max-width: clamp(140px, calc((min(100vh, 800px) - 260px) / 2), 260px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; background: var(--sunken); display: grid; place-items: center; color: var(--faint); font-size: 12px; text-align: center; }
+/* BOOTH 商品图几乎都是方的：框也做成正方形，图片完整放进去（不裁边） */
+.find-fig-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .find-fig figcaption { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .find-local-thumbs { display: flex; flex-wrap: wrap; gap: 4px; }
 .find-local-thumbs:empty { display: none; }
@@ -852,7 +853,7 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
   .find-body { flex-direction: column; align-items: stretch; }
   .find-local { position: static; width: auto; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
   .find-local .find-fig { width: calc(50% - 4px); }
-  .find-local .find-fig-img { height: auto; aspect-ratio: 1; }
+  .find-local .find-fig-img { max-width: none; }
   .find-local-thumbs, .find-local-tip { width: 100%; order: 2; }
 }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }

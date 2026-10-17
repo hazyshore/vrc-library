@@ -137,7 +137,71 @@ func (lib *library) confirmedSource(item *Item) *sourceCandidate {
 func (lib *library) applySources(items []*Item) {
 	for _, item := range items {
 		item.Source = lib.confirmedSource(item)
+		item.NoSource = ""
+		if item.Booth == "" && item.Source == nil {
+			item.NoSource = lib.settings.NoSource[bindKey(item)]
+		}
 	}
+}
+
+// 不需要商品来源的原因：自己做的、别人做的但没在商店卖、找不到来源
+var noSourceReasons = map[string]string{"self": "自制", "private": "非卖品", "unknown": "来源不明"}
+
+// handleNoSource：POST /api/no-source {ids, reason}。把素材标为不需要商品来源（reason 为空 = 撤销）。
+// 标过的不算「没有商品来源」，批量找 Booth 号、自动搜图、候选清单都跳过；已有 BOOTH 号或已确认来源的不改。
+func (lib *library) handleNoSource(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var b struct {
+		IDs    []string `json:"ids"`
+		Reason string   `json:"reason"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&b) != nil || len(b.IDs) == 0 || len(b.IDs) > 20000 {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	if b.Reason != "" && noSourceReasons[b.Reason] == "" {
+		writeJSON(w, 400, map[string]string{"error": "未知原因"})
+		return
+	}
+	changed, skipped := 0, 0
+	err := lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
+		for _, id := range b.IDs {
+			item := lib.byID[id]
+			if item == nil {
+				continue
+			}
+			key := bindKey(item)
+			if b.Reason != "" && (item.Booth != "" || lib.confirmedSource(item) != nil) {
+				skipped++
+				continue
+			}
+			if s.NoSource[key] == b.Reason {
+				continue
+			}
+			if b.Reason == "" {
+				delete(s.NoSource, key)
+			} else {
+				s.NoSource[key] = b.Reason
+			}
+			changed++
+		}
+		return nil
+	})
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	if changed > 0 {
+		text := fmt.Sprintf("撤销 %d 个素材的「不需要来源」", changed)
+		if b.Reason != "" {
+			text = fmt.Sprintf("把 %d 个素材标为不需要来源（%s）", changed, noSourceReasons[b.Reason])
+		}
+		lib.note(r, "bind", text)
+	}
+	writeJSON(w, 200, map[string]int{"changed": changed, "skipped": skipped})
 }
 
 // 修改候选时复制记录，持锁先写盘后发布，保存失败不产生半确认状态。
@@ -153,6 +217,10 @@ func (lib *library) updateSources(change func(map[string]sourceReview, *settings
 	next.BoothBinds = make(map[string]string, len(lib.settings.BoothBinds))
 	for k, v := range lib.settings.BoothBinds {
 		next.BoothBinds[k] = v
+	}
+	next.NoSource = make(map[string]string, len(lib.settings.NoSource))
+	for k, v := range lib.settings.NoSource {
+		next.NoSource[k] = v
 	}
 	if err := change(next.SourceReviews, &next); err != nil {
 		return err

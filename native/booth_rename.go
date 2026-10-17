@@ -254,6 +254,9 @@ func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 		if review, ok := lib.settings.SourceReviews[d.oldKey]; ok && d.newKey != "" {
 			lib.settings.SourceReviews[d.newKey] = review
 		}
+		if reason := lib.settings.NoSource[d.oldKey]; reason != "" && d.newKey != "" {
+			lib.settings.NoSource[d.newKey] = reason // 有原因说明 map 已存在
+		}
 		if id := booth[d.ID]; id != "" {
 			lib.settings.BoothBinds[d.oldKey] = id
 			if d.newKey != "" {

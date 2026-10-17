@@ -32,6 +32,12 @@ function cardMenu(item, index) {
     ? { label: '取消选择', icon: 'select', run: () => toggleCard(index, false) }
     : { label: '选择这个素材', icon: 'select', run: () => { if (!selection.on) setSelecting(true); toggleCard(index, false); } });
   rows.push({ label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) });
+  if (can('booth') && !item.booth && !item.source) {
+    const ids = inSelection ? [...selection.ids] : [item.id];
+    rows.push(item.noSource && !inSelection
+      ? { label: `撤销「不需要来源（${NO_SOURCE_LABEL[item.noSource] || item.noSource}）」`, icon: 'open', run: () => setNoSource(ids, '') }
+      : { label: inSelection ? `把选中的 ${ids.length} 个标为不需要来源…` : '标为不需要来源…', icon: 'open', run: () => noSourceMenu(ids, showMenu.at.x, showMenu.at.y) });
+  }
   rows.push('-');
   if (item.booth) rows.push({ label: '在 BOOTH 打开', icon: 'booth', href: boothURL(item.booth) });
   if (item.cover && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
@@ -57,6 +63,7 @@ function showMenu(rows, x, y) {
       ? `<li role="none"><a role="menuitem" tabindex="-1" href="${esc(row.href)}" target="_blank" rel="noopener noreferrer" data-ctx="${i}">${CTX_ICONS[row.icon] || ''}<span>${esc(row.label)}</span></a></li>`
       : `<li role="none"><button role="menuitem" tabindex="-1" type="button" data-ctx="${i}">${CTX_ICONS[row.icon] || ''}<span>${esc(row.label)}</span></button></li>`).join('');
   showMenu.rows = rows;
+  showMenu.at = { x, y }; // 子菜单（如「标为不需要来源…」）在同一位置再弹
   menu.hidden = false;
   // 靠近窗口边缘时往回翻，保证整个菜单都在窗口里
   const rect = menu.getBoundingClientRect();

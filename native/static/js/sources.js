@@ -119,6 +119,7 @@ async function reviewSource(action) {
 }
 function bindSources() {
   bindSourceAuto();
+  bindNoSource();
   $('sourceQueueBtn').addEventListener('click', () => openSources());
   $('detail').addEventListener('click', e => { if (e.target.closest('[data-source-find]')) openSources(state.detail); });
   document.querySelectorAll('[data-close-source]').forEach(el => el.addEventListener('click', closeSources));
@@ -179,4 +180,53 @@ function bindSources() {
       await loadSources(); $('sourceStatus').textContent = `已导入 ${result.added} 个新候选，尚未绑定。`;
     } finally { e.target.value = ''; }
   }));
+}
+
+/* ---------- 不需要商品来源：自制、别人做的没在商店卖、找不到来源 ---------- */
+
+const NO_SOURCE_LABEL = { self: '自制', private: '非卖品', unknown: '来源不明' };
+const NO_SOURCE_OPTIONS = [
+  ['self', '自己做的'],
+  ['private', '别人做的，没在商店卖'],
+  ['unknown', '找不到来源，先不找了'],
+];
+
+// 选原因的小菜单；标过的素材不再算「没有商品来源」，批量找 Booth 号、自动搜图、候选清单都跳过
+function noSourceMenu(ids, x, y) {
+  if (!ids.length) return;
+  showMenu(NO_SOURCE_OPTIONS.map(([reason, label]) => ({ label: ids.length > 1 ? `${label}（${ids.length} 个）` : label, run: () => setNoSource(ids, reason) })), x, y);
+}
+
+async function setNoSource(ids, reason) {
+  try {
+    const r = await sourcePost('api/no-source', { ids, reason });
+    toast(reason
+      ? `已把 ${r.changed} 个素材标为不需要来源（${NO_SOURCE_LABEL[reason]}）${r.skipped ? `，${r.skipped} 个已有来源的没改` : ''}。在「检查… → 不需要来源」里可以撤销`
+      : `已撤销 ${r.changed} 个素材的「不需要来源」`);
+    if (selection.on) setSelecting(false);
+    if (state.detail && !$('detail').hidden && ids.includes(state.detail.id)) {
+      state.detail.noSource = reason;
+      openDetail(state.detail, 1);
+    }
+    softReload();
+    refreshState();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function bindNoSource() {
+  $('detail').addEventListener('click', (e) => {
+    const open = e.target.closest('[data-nosource-open]');
+    if (open && state.detail) {
+      const r = open.getBoundingClientRect();
+      noSourceMenu([state.detail.id], r.left, r.bottom + 4);
+      return;
+    }
+    if (e.target.closest('[data-nosource-clear]') && state.detail) setNoSource([state.detail.id], '');
+  });
+  $('selectNoSource').addEventListener('click', (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    noSourceMenu([...selection.ids], r.left, r.top - 4 - 120);
+  });
 }

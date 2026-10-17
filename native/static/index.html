@@ -52,6 +52,7 @@
         <option value="updated">BOOTH 有更新</option>
         <option value="gone">已下架</option>
         <option value="nobooth">没有商品来源</option>
+        <option value="nosource">不需要来源</option>
         <option value="rename">文件名不一致</option>
       </select>
       <select id="filterSelect" class="only-phone" aria-label="筛选"></select>
@@ -679,6 +680,7 @@
   <div class="select-actions">
     <button class="btn" id="selectAll" type="button">全选已加载</button>
     <button class="btn" id="selectCancel" type="button">取消</button>
+    <button class="btn" id="selectNoSource" type="button" title="自己做的、别人做的没在商店卖、找不到来源">不需要来源…</button>
     <button class="btn danger" id="selectDelete" type="button" hidden>删除</button>
     <button class="btn primary" id="selectMove" type="button">移动到…</button>
   </div>

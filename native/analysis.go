@@ -33,6 +33,7 @@ type settings struct {
 	SubPlan        *subPlan          `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
 	AllowDelete    bool              `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
 	BoothBinds     map[string]string `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
+	NoSource       map[string]string `json:"noSource,omitempty"`       // 不需要商品来源（自制 / 非卖品 / 来源不明）：bindKey → 原因 self | private | unknown
 	SuggestLevel   string            `json:"suggestLevel,omitempty"`
 	NoBoothDirs    *[]string         `json:"noBoothDirs,omitempty"` // 不需要 Booth 号的顶层分类；nil = 默认 VRCA、VRCW   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
 }

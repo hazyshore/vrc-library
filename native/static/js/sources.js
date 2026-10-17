@@ -228,6 +228,27 @@ function bindNoSource() {
     const r = e.currentTarget.getBoundingClientRect();
     noSourceMenu([findState.item.id], r.left, r.bottom + 4, closeBoothFind);
   });
+  // 「在 BOOTH 上找」窗口里填其他商店链接：一步记成已确认来源
+  $('findOtherForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const item = findState.item;
+    const url = $('findOther').value.trim();
+    if (!item || !url) return;
+    const btn = e.currentTarget.querySelector('button');
+    btn.disabled = true;
+    try {
+      const r = await sourcePost('api/source-direct', { id: item.id, url });
+      toast(`已记录 ${sourcePlatform(r.source.platform)} 来源${r.source.name ? '：' + r.source.name : ''}`);
+      closeBoothFind();
+      if (state.detail && state.detail.id === item.id && !$('detail').hidden) openDetail(state.detail, 1);
+      softReload();
+      refreshState();
+    } catch (error) {
+      $('findStatus').textContent = error.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $('selectNoSource').addEventListener('click', (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     noSourceMenu([...selection.ids], r.left, r.top - 4 - 120);

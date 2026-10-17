@@ -144,9 +144,13 @@ function cardHTML(item, index) {
   const problems = (item.health || []).filter((h) => h.kind !== 'encrypted');
   if (problems.length) badge += `<span class="health-badge" title="${esc(problems.map((h) => `${h.file}：${h.msg}`).join('\n'))}">⚠ ${esc(HEALTH_LABEL[problems[0].kind])}</span>`;
   if (item.dup) badge += `<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? `可补全 ×${item.dup.count}` : `重复 ×${item.dup.count}`}</button>`;
+  // 右下角直达商品页：BOOTH 号，或已确认的其他商店来源（Payhip、Gumroad 等）
+  const store = !item.booth && item.source && item.source.platform !== 'booth' ? sourcePlatform(item.source.platform) : '';
   const booth = item.booth
     ? `<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
-    : '';
+    : store
+      ? `<a class="booth-link store-link" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer" title="在 ${esc(store)} 打开商品${item.source.name ? '：' + esc(item.source.name) : ''}" aria-label="在 ${esc(store)} 打开 ${esc(item.title)}">${ICON.open}${esc(store)}</a>`
+      : '';
   return `<div class="card" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
     <div class="cover">${cover}${favButton(item, index)}${quickButtons(item)}${badge}${booth}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>

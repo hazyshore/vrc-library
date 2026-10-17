@@ -205,6 +205,22 @@ try {
     expect(r.titles.includes('Zettai Yakanai Full'), '应列出 Zettai Yakanai Full：' + r.titles);
   });
 
+  await test('质量检查里每一项选中后，下拉框都显示它（不会看起来像没筛选）', async () => {
+    const r = await page.eval(`
+      const sel = $('checkSelect');
+      const bad = [];
+      for (const o of [...sel.options].filter((o) => o.value)) {
+        state.kind = o.value; syncKindControls();
+        if (sel.value !== o.value || !sel.classList.contains('active')) bad.push(o.value);
+      }
+      state.kind = 'bogus-old-value'; syncKindControls();
+      const reset = state.kind;
+      state.kind = ''; syncKindControls();
+      return { bad, reset };`);
+    expect(!r.bad.length, '这些筛选选中后下拉框没显示：' + r.bad);
+    expect(r.reset === '', '不认识的旧筛选值应回到「全部」：' + r.reset);
+  });
+
   await test('设置：推荐力度可以保存', async () => {
     const r = await page.eval(`
       $('settingsBtn').click();

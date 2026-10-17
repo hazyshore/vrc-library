@@ -1415,3 +1415,6 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   :root:not([data-theme="light"]) .fsel-menu { background: #202126; border-color: #303238; }
 }
 :root[data-theme="dark"] .fsel.open .fsel-btn, :root[data-theme="dark"] .fsel-btn.active { border-color: var(--accent); }
+#findOtherForm { margin-top: 8px; padding-top: 0; border-top: 0; }
+/* 其他商店的直达按钮：悬停用强调色，和 BOOTH 的红色区分 */
+@media (hover: hover) { .booth-link.store-link:hover { background: var(--accent); } }

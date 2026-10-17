@@ -239,3 +239,103 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Write(data)
 }
+
+// readSourceMeta：读商品页的名称、作者、封面（测试里换掉，不联网）。
+var readSourceMeta = func(ctx context.Context, ref string) (sourceCandidate, bool) {
+	page, final, err := fetchSource(ctx, ref, 3<<20)
+	if err != nil {
+		return sourceCandidate{}, false
+	}
+	return parseSourceMeta(string(page), final), true
+}
+
+// handleSourceDirect：POST /api/source-direct {id, url}。「在 BOOTH 上找」窗口里直接填其他商店（Payhip、Gumroad、
+// Jinxxy、itch.io 等）的商品链接：保存为候选并立即确认，一步记成已确认来源。
+// 能读到商品页时顺便记下商品名、作者和封面地址（读不到也照样保存）。非 BOOTH 来源只记链接和名称，
+// 不抓商品图、不写下载说明，也不参与标签整理（标签只来自 BOOTH 商品资料）。BOOTH 链接请用上面的「绑定」。
+func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var b struct {
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&b) != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	platform, ref, err := canonicalSource(b.URL)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if platform == "booth" {
+		writeJSON(w, 400, map[string]string{"error": "这是 BOOTH 商品链接，请粘贴到上面的「BOOTH 商品链接 / 商品号」再点「绑定」"})
+		return
+	}
+	c := sourceCandidate{URL: ref, Evidence: "在「在 BOOTH 上找」窗口里手动填写"}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	if meta, ok := readSourceMeta(ctx, ref); ok {
+		c.Name, c.Shop, c.Thumb = meta.Name, meta.Shop, meta.Thumb
+	}
+	cancel()
+	if c, err = normalizeSource(c); err != nil {
+		c, err = normalizeSource(sourceCandidate{URL: ref, Evidence: c.Evidence}) // 读到的资料有问题时只存链接
+	}
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	key, title := "", ""
+	err = lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
+		item := lib.byID[b.ID]
+		if item == nil {
+			return errors.New("素材已不存在，请刷新")
+		}
+		if item.Booth != "" {
+			return errors.New("这个素材已绑定 BOOTH 商品号，请先在详情里更换或解除")
+		}
+		key, title = bindKey(item), item.Title
+		for id, other := range lib.byID {
+			if id != item.ID && bindKey(other) == key {
+				return errors.New("存在同名同大小的素材，无法唯一关联；请先处理重复素材")
+			}
+		}
+		rev := rows[key]
+		found := false
+		for i, old := range rev.Candidates {
+			if old.ID == c.ID {
+				rev.Candidates[i].Rejected = false
+				if rev.Candidates[i].Name == "" {
+					rev.Candidates[i].Name = c.Name
+				}
+				found = true
+			}
+		}
+		if !found {
+			if len(rev.Candidates) >= 30 {
+				return errors.New("这个素材的候选已满 30 个，请先在「来源核对」里清理")
+			}
+			rev.Candidates = append(rev.Candidates, c)
+		}
+		rev.Confirmed = c.ID
+		rev.Updated = time.Now().UnixMilli()
+		rows[key] = rev
+		delete(s.NoSource, key) // 有来源了，就不再是「无公开来源」
+		return nil
+	})
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	name := c.Name
+	if name == "" {
+		name = c.URL
+	}
+	lib.note(r, "bind", "给「"+title+"」记录 "+platform+" 来源："+name)
+	lib.contrib(r, "bind", "给「"+title+"」确认商品来源", lib.contribs.pts("bind"), []string{"bind:" + key}, nil)
+	lib.touchMatch(key)
+	writeJSON(w, 200, map[string]any{"ok": true, "source": c})
+}

@@ -16,6 +16,8 @@ function openBoothFind() {
   if (item.booth) $('findRename').checked = true;
   $('findRebind').hidden = !item.booth;
   $('findNoSourceRow').hidden = Boolean(item.booth || item.source); // 换绑时不需要
+  $('findOtherForm').hidden = Boolean(item.booth); // 已绑 BOOTH 的先更换或解除
+  $('findOther').value = '';
   $('findRebind').innerHTML = item.booth
     ? `现在是 <b>Booth #${esc(item.booth)}</b>。换成别的商品后，按 #${esc(item.booth)} 下载的商品图和写进下载说明的旧资料会删掉，再按新的商品重新补；自己放的图片、自己写的说明不动。${can('organize') ? '下面的「绑定后重命名」已勾上，文件名也会换成新的商品号和商品名。' : '这个账号没有「整理」权限，文件名不会改（里面还是旧的商品号），需要的话请管理员来换。'}`
     : '';

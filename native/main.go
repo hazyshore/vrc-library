@@ -396,6 +396,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/source-review", lib.handleSourceReview)
 	mux.HandleFunc("/api/source-import", lib.handleSourceImport)
 	mux.HandleFunc("/api/no-source", lib.handleNoSource)
+	mux.HandleFunc("/api/source-direct", lib.handleSourceDirect)
 	mux.HandleFunc("/api/contrib", lib.handleContrib)
 	mux.HandleFunc("/api/source-preview", lib.handleSourcePreview)
 	mux.HandleFunc("/api/source-image", lib.handleSourceImage)

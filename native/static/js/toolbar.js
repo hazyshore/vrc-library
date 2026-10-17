@@ -3,9 +3,18 @@
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 // 「全部 / 有压缩包 / 仅图片」与「检查…」下拉共用一个筛选
-const CHECK_KINDS = ['problem', 'dup', 'merge', 'gone', 'updated', 'nobooth', 'rename'];
+// 「质量检查」的各项直接从下拉选项里读，加新筛选时不用再改这里（之前漏了「无公开来源」，选了之后顶栏显示成没筛选）
+function checkKinds() {
+  return [...$('checkSelect').options].map((o) => o.value).filter(Boolean);
+}
+
+function knownKind(kind) {
+  return kind === '' || checkKinds().includes(kind) || [...$('kindGroup').children].some((b) => b.dataset.kind === kind);
+}
+
 function syncKindControls() {
-  const check = CHECK_KINDS.includes(state.kind);
+  if (!knownKind(state.kind)) { state.kind = ''; store.set('kind', ''); } // 不认识的旧值：回到「全部」
+  const check = checkKinds().includes(state.kind);
   for (const b of $('kindGroup').children) b.setAttribute('aria-pressed', String(!check && b.dataset.kind === state.kind));
   $('checkSelect').value = check ? state.kind : '';
   $('checkSelect').classList.toggle('active', check);

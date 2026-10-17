@@ -33,6 +33,7 @@ type library struct {
 	batch        batchFind     // 批量找 Booth 号（batchfind.go），有自己的锁
 	accounts     *accountStore // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
 	activity     *activityLog  // 操作记录（activity.go），有自己的锁
+	contribs     *contribStore // 贡献值（contrib.go），有自己的锁
 	mu           sync.RWMutex
 	index        *Index
 	byID         map[string]*Item
@@ -148,6 +149,7 @@ func main() {
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
 	lib.activity = loadActivity(lib.dataPath("activity.json"))
+	lib.contribs = loadContrib(lib.dataPath("contrib.json"))
 	lib.bootstrapAdmin(*adminFlag)
 	plan := lib.currentPlan()
 	setPlanKeywords(&plan)
@@ -391,6 +393,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/source-review", lib.handleSourceReview)
 	mux.HandleFunc("/api/source-import", lib.handleSourceImport)
 	mux.HandleFunc("/api/no-source", lib.handleNoSource)
+	mux.HandleFunc("/api/contrib", lib.handleContrib)
 	mux.HandleFunc("/api/source-preview", lib.handleSourcePreview)
 	mux.HandleFunc("/api/source-image", lib.handleSourceImage)
 	mux.HandleFunc("/api/source-search", lib.handleSourceSearch)

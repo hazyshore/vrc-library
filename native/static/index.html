@@ -315,6 +315,7 @@
       <nav class="settings-nav" role="tablist" aria-label="设置分页">
         <button type="button" role="tab" data-tab="general" aria-selected="true">常规</button>
         <button type="button" role="tab" data-tab="account" aria-selected="false">账号</button>
+        <button type="button" role="tab" data-tab="contrib" aria-selected="false">贡献</button>
         <button class="admin-only" type="button" role="tab" data-tab="booth" aria-selected="false">BOOTH</button>
         <button class="admin-only" type="button" role="tab" data-tab="fit" aria-selected="false">适配识别</button>
         <button class="admin-only" type="button" role="tab" data-tab="merge" aria-selected="false">整体识别</button>
@@ -608,6 +609,53 @@
             <h3>资源库里的备份</h3>
             <p class="set-help" id="libraryBackupInfo"></p>
             <div class="set-actions start"><button class="btn" id="restoreLibrary" type="button">从这份恢复</button></div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="contrib" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>我的贡献</h3>
+            <div class="contrib-me" id="contribMe"></div>
+            <div class="contrib-redeem" id="contribRedeem" hidden>
+              <label for="contribGB">用贡献值换今天额外的下载额度</label>
+              <div class="contrib-redeem-row">
+                <select id="contribGB"><option value="1">1 GB</option><option value="2">2 GB</option><option value="5">5 GB</option><option value="10">10 GB</option></select>
+                <button class="btn primary" id="contribRedeemBtn" type="button">兑换</button>
+              </div>
+              <p class="set-help" id="contribRedeemHelp"></p>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>排行</h3>
+            <div class="contrib-board-wrap"><table class="contrib-board" id="contribBoard"></table></div>
+          </div>
+          <div class="set-block">
+            <h3>怎么得分</h3>
+            <ul class="contrib-rules" id="contribRules"></ul>
+            <div class="set-actions start" id="contribRulesActions" hidden>
+              <button class="btn primary" id="contribRulesSave" type="button">保存得分规则</button>
+              <button class="btn" id="contribRulesReset" type="button">恢复默认</button>
+              <span class="set-help">改了只影响之后的操作，已经得的分不变；填 0 就是这项不计分。</span>
+            </div>
+            <p class="set-help">同一个素材的同一类贡献只算一次；整理是 7 天内同一个素材只算一次。撤销移动、统一文件名、合并补全时，那一批得的分会扣回。兑换的额度只在当天有效，过了 0 点作废。</p>
+          </div>
+          <div class="set-block">
+            <h3 class="contrib-recent-head"><span>记录</span><select class="admin-only" id="contribWho" aria-label="看谁的记录"></select></h3>
+            <ul class="activity-list" id="contribRecent"></ul>
+          </div>
+          <div class="set-block admin-only">
+            <h3>管理员</h3>
+            <div class="set-line">
+              <label for="contribRate">兑换比例：每 1 GB 要多少分</label>
+              <input id="contribRate" type="number" min="1" max="10000" step="1" class="contrib-num">
+              <button class="btn" id="contribRateSave" type="button">保存</button>
+            </div>
+            <form class="account-form" id="contribAdjust" autocomplete="off">
+              <label>账号<select id="contribAdjustUser"></select></label>
+              <label>加减分<input id="contribAdjustPoints" type="number" step="1" required placeholder="如 20 或 -10"></label>
+              <label>原因<input id="contribAdjustReason" maxlength="100" required placeholder="如 帮忙整理了旧素材"></label>
+              <button class="btn" type="submit">调整</button>
+            </form>
           </div>
         </section>
 
@@ -973,6 +1021,7 @@
 <script src="js/upload.js"></script>
 <script src="js/tags.js"></script>
 <script src="js/fx.js"></script>
+<script src="js/contrib.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

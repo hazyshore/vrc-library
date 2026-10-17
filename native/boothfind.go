@@ -457,11 +457,13 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 	}
 	if previous != "" && previous != booth {
 		lib.note(r, "bind", "把「"+item.Title+"」的 Booth 号从 "+previous+" 换成 "+booth+purgeText(purged))
+		lib.contrib(r, "bind", "改正「"+item.Title+"」的 Booth 号", lib.contribs.pts("bind"), []string{"bind:" + bindKey(item)}, nil)
 		if purged.Images > 0 {
 			lib.scheduleUploadRescan() // 删了图：扫描一次，列表里的预览图跟着变
 		}
 	} else {
 		lib.note(r, "bind", "给「"+item.Title+"」绑定 Booth 号 "+booth)
+		lib.contrib(r, "bind", "给「"+item.Title+"」绑定 Booth 号", lib.contribs.pts("bind"), []string{"bind:" + bindKey(item)}, nil)
 	}
 	if body.Rename && lib.canOrganize(r) {
 		// 先取商品名，改名后扫描，再按新名字补资料（下载说明、商品图就直接用新名字写）

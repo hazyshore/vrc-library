@@ -66,6 +66,7 @@ type account struct {
 	DLDay      string   `json:"dlDay,omitempty"`
 	DLUsed     int64    `json:"dlUsed,omitempty"`
 	DLFiles    []string `json:"dlFiles,omitempty"`
+	DLBonus    int64    `json:"dlBonus,omitempty"` // 今天用贡献值换的额外额度（字节），换天清零
 }
 
 // 成员可以逐项开关的权限；管理员始终全部拥有
@@ -463,7 +464,7 @@ func requiredRole(method, path string) string {
 		return "perm:" + permBooth
 	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
 		return "perm:" + permUpload
-	case "/api/rescan", "/api/check", "/api/favorite":
+	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib": // contrib：兑换自己的分；调整只有管理员（handleContrib 里检查）
 		return roleMember
 	}
 	if method == http.MethodGet || method == http.MethodHead {
@@ -649,6 +650,17 @@ func nonNilMap(m map[string]any) map[string]any {
 		return map[string]any{}
 	}
 	return m
+}
+
+// names：所有账号名（贡献排行里没得过分的也列出来）。
+func (s *accountStore) names() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.Accounts))
+	for _, a := range s.Accounts {
+		out = append(out, a.Name)
+	}
+	return out
 }
 
 func (s *accountStore) userByName(name string) *account {

@@ -360,6 +360,9 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 		where = "根目录"
 	}
 	lib.note(r, "upload", "上传 "+name+"（"+formatBytes(m.Size)+"）到 "+where)
+	if listableOrArchive(name) { // 预览图、说明文字不单独计分
+		lib.contrib(r, "upload", "上传 "+name, lib.contribs.pts("upload"), []string{fmt.Sprintf("up:%s:%d", m.Name, m.Size)}, nil)
+	}
 	writeJSON(w, 200, map[string]any{"ok": true, "name": name, "renamed": name != m.Name, "path": treePath(m.Root, path.Join(m.Target, name))})
 }
 

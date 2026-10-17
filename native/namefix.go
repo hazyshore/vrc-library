@@ -51,6 +51,9 @@ func (lib *library) handleFixNames(w http.ResponseWriter, r *http.Request) {
 	if renamed > 0 {
 		lib.tagMoves(r, ids...)
 		lib.note(r, "rename", fmt.Sprintf("统一文件名：%d 个素材", renamed))
+		for _, b := range batches { // 每批单独记，撤销哪批就扣哪批
+			lib.contrib(r, "fix", "统一文件名："+moveSummary(b), lib.contribs.pts("fix"), batchTitles("fix:", b), []string{b.ID})
+		}
 	}
 	result := map[string]any{"ok": err == nil, "renamed": renamed, "skipped": skipped, "batches": ids}
 	if err != nil {

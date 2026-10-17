@@ -20,18 +20,43 @@ import (
 func quotaDay(now time.Time) string { return now.Format("2006-01-02") }
 
 type quotaState struct {
-	Limit int64 `json:"limit"` // 每天上限（字节），0 不限
-	Used  int64 `json:"used"`  // 今天已用
+	Limit int64 `json:"limit"`           // 每天上限（字节，含今天兑换的额外额度），0 不限
+	Used  int64 `json:"used"`            // 今天已用
+	Bonus int64 `json:"bonus,omitempty"` // 其中用贡献值换来的额外额度
 }
 
 // rollQuotaLocked：换了一天就把用量清零。调用方持有 s.mu。
 func rollQuotaLocked(a *account, now time.Time) {
 	if day := quotaDay(now); a.DLDay != day {
-		a.DLDay, a.DLUsed, a.DLFiles = day, 0, nil
+		a.DLDay, a.DLUsed, a.DLFiles, a.DLBonus = day, 0, nil, 0
 	}
 }
 
 func (a *account) limited() bool { return a.Role != roleAdmin && a.DailyLimit > 0 }
+
+// dayLimit：今天的上限 = 每日限量 + 今天兑换的额外额度。调用方已 rollQuotaLocked。
+func (a *account) dayLimit() int64 { return a.DailyLimit + a.DLBonus }
+
+// limitedUser：这个账号有没有每日下载限量（贡献值兑换额度只对它们有用）。
+func (s *accountStore) limitedUser(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.findLocked(name)
+	return a != nil && a.limited()
+}
+
+// addBonus：给今天加额外下载额度（贡献值兑换），过了 0 点作废。
+func (s *accountStore) addBonus(name string, bytes int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.findLocked(name)
+	if a == nil {
+		return errors.New("账号不存在")
+	}
+	rollQuotaLocked(a, time.Now())
+	a.DLBonus += bytes
+	return s.saveLocked()
+}
 
 // quota：这个账号今天的额度和用量。
 func (s *accountStore) quota(name string) quotaState {
@@ -44,7 +69,7 @@ func (s *accountStore) quota(name string) quotaState {
 	rollQuotaLocked(a, time.Now())
 	out := quotaState{Used: a.DLUsed}
 	if a.limited() {
-		out.Limit = a.DailyLimit
+		out.Limit, out.Bonus = a.dayLimit(), a.DLBonus
 	}
 	return out
 }
@@ -64,8 +89,8 @@ func (s *accountStore) canStartDownload(name, key string) (quotaState, error) {
 	if !a.limited() {
 		return q, nil
 	}
-	q.Limit = a.DailyLimit
-	if containsString(a.DLFiles, key) || a.DLUsed < a.DailyLimit {
+	q.Limit, q.Bonus = a.dayLimit(), a.DLBonus
+	if containsString(a.DLFiles, key) || a.DLUsed < a.dayLimit() {
 		return q, nil
 	}
 	return q, errQuota
@@ -83,12 +108,12 @@ func (s *accountStore) startDownload(name, key string, size int64) (quotaState, 
 	rollQuotaLocked(a, time.Now())
 	q := quotaState{Used: a.DLUsed}
 	if a.limited() {
-		q.Limit = a.DailyLimit
+		q.Limit, q.Bonus = a.dayLimit(), a.DLBonus
 	}
 	if containsString(a.DLFiles, key) {
 		return q, nil
 	}
-	if a.limited() && a.DLUsed >= a.DailyLimit {
+	if a.limited() && a.DLUsed >= a.dayLimit() {
 		return q, errQuota
 	}
 	a.DLUsed += size
@@ -114,7 +139,7 @@ func (s *accountStore) setLimit(name string, limit int64) error {
 }
 
 func quotaMessage(q quotaState) string {
-	return fmt.Sprintf("今天的下载额度（%s）已用完（今天已下载 %s），明天 0 点后恢复。已经开始的下载不受影响；需要多下请找管理员调高额度。",
+	return fmt.Sprintf("今天的下载额度（%s）已用完（今天已下载 %s），明天 0 点后恢复。已经开始的下载不受影响；需要多下可以在「设置 → 贡献」用贡献值兑换今天的额外额度，或找管理员调高额度。",
 		formatBytes(q.Limit), formatBytes(q.Used))
 }
 

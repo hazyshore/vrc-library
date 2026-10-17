@@ -223,6 +223,7 @@ async function init() {
   bindSources();
   bindTagPage();
   bindFx();
+  bindContrib();
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });
   if (isAdminUser()) setTimeout(checkRestoreOffer, 1500);

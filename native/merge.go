@@ -574,6 +574,7 @@ func (lib *library) handleMerge(w http.ResponseWriter, r *http.Request) {
 		lib.tagMoves(r, id)
 		title, _ := result["title"].(string)
 		lib.note(r, "merge", "合并补全「"+title+"」")
+		lib.contrib(r, "fix", "合并补全「"+title+"」", lib.contribs.pts("merge"), []string{"merge:" + title}, []string{id})
 	}
 	if err != nil {
 		if result == nil {

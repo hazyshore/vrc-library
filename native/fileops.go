@@ -190,6 +190,7 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 				lib.tagMoves(r, b.ID)
 				b.User = currentUserName(r)
 				moved += len(b.Items)
+				lib.contrib(r, "organize", "整理："+moveSummary(b), lib.contribs.pts("organize"), batchTitles("move:", b), []string{b.ID})
 			}
 			lib.note(r, "move", fmt.Sprintf("按建议整理：%d 个素材移到 %d 个分类", moved, len(batches)))
 			go lib.rescan()
@@ -202,6 +203,7 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 		lib.tagMoves(r, batch.ID)
 		batch.User = currentUserName(r)
 		lib.note(r, "move", moveSummary(batch))
+		lib.contrib(r, "organize", "整理："+moveSummary(batch), lib.contribs.pts("organize"), batchTitles("move:", batch), []string{batch.ID})
 	}
 	if err != nil {
 		writeJSON(w, 409, map[string]any{"error": err.Error(), "batch": batch})
@@ -398,6 +400,7 @@ func (lib *library) handleUndo(w http.ResponseWriter, r *http.Request) {
 			if failure = lib.undoMoveWith(id, false); failure != nil {
 				break
 			}
+			lib.contribs.revoke(id) // 撤销的那批得分作废
 			undone++
 		}
 		if undone > 0 {
@@ -415,6 +418,7 @@ func (lib *library) handleUndo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": err.Error()})
 		return
 	}
+	lib.contribs.revoke(body.ID)
 	lib.note(r, "undo", "撤销了 1 批移动")
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

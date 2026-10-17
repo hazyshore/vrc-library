@@ -397,6 +397,11 @@ func (lib *library) batchBind(w http.ResponseWriter, r *http.Request, ids []stri
 	lib.saveBatch()
 	if len(bound) > 0 {
 		lib.note(r, "bind", fmt.Sprintf("批量绑定 Booth 号：%d 个素材", len(bound)))
+		keys := make([]string, 0, len(bound))
+		for _, item := range bound {
+			keys = append(keys, "bind:"+bindKey(item))
+		}
+		lib.contrib(r, "bind", fmt.Sprintf("批量绑定 Booth 号：%d 个素材", len(bound)), lib.contribs.pts("bind"), keys, nil)
 	}
 	result := map[string]any{"ok": true, "bound": len(bound)}
 	if rename && len(bound) > 0 {

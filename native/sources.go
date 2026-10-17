@@ -167,6 +167,7 @@ func (lib *library) handleNoSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	changed, skipped := 0, 0
+	var keys []string // 这次新标的素材（计贡献）
 	err := lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
 		for _, id := range b.IDs {
 			item := lib.byID[id]
@@ -185,6 +186,7 @@ func (lib *library) handleNoSource(w http.ResponseWriter, r *http.Request) {
 				delete(s.NoSource, key)
 			} else {
 				s.NoSource[key] = b.Reason
+				keys = append(keys, "nosrc:"+key)
 			}
 			changed++
 		}
@@ -200,6 +202,9 @@ func (lib *library) handleNoSource(w http.ResponseWriter, r *http.Request) {
 			text = fmt.Sprintf("把 %d 个素材标为不需要来源（%s）", changed, noSourceReasons[b.Reason])
 		}
 		lib.note(r, "bind", text)
+		if len(keys) > 0 {
+			lib.contrib(r, "bind", text, lib.contribs.pts("nosource"), keys, nil)
+		}
 	}
 	writeJSON(w, 200, map[string]int{"changed": changed, "skipped": skipped})
 }
@@ -454,6 +459,18 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib.note(r, "bind", "商品来源核对："+b.Action+" · "+b.ID)
+	if b.Action == "confirm" {
+		lib.mu.RLock()
+		item := lib.byID[b.ID]
+		key, title := "", ""
+		if item != nil {
+			key, title = bindKey(item), item.Title
+		}
+		lib.mu.RUnlock()
+		if key != "" {
+			lib.contrib(r, "bind", "确认「"+title+"」的商品来源", lib.contribs.pts("bind"), []string{"bind:" + key}, nil)
+		}
+	}
 	if b.Action == "confirm" || b.Action == "unconfirm" {
 		lib.rematch()
 		select {

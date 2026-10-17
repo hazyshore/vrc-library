@@ -22,7 +22,37 @@ function openBoothFind() {
   $('findCompare').hidden = true;
   $('findCompareTip').hidden = false;
   $('boothFindDialog').hidden = false;
-  searchBoothFor('');
+  suggestBoothQuery(item);
+}
+
+// 打开时不自动搜索：先把清理过的标题填进搜索框，用户确认或修改（比如拆开连写的词）后再点「搜索」
+async function suggestBoothQuery(item) {
+  const seq = ++findState.seq;
+  $('findResults').innerHTML = '';
+  $('findStatus').textContent = '';
+  try {
+    const data = await api(`api/booth-search?id=${encodeURIComponent(item.id)}&suggest=1`);
+    if (seq !== findState.seq) return;
+    $('findQuery').value = data.query || '';
+  } catch {
+    if (seq !== findState.seq) return;
+    $('findQuery').value = item.display || item.title;
+  }
+  $('findStatus').textContent = '确认或修改搜索词后点「搜索」。连在一起的词（如 LeatherSetup）可以点「拆开连写」，或直接删掉不需要的部分。';
+  $('findQuery').focus();
+}
+
+// 「拆开连写」：LeatherSetup → Leather Setup，KAWAIIHoodie → KAWAII Hoodie，
+// 英文 / 数字和日文、中文连在一起的地方也拆开；_ - · 等连接符换成空格
+function splitQueryWords(s) {
+  return s
+    .replace(/[_·・|/]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([A-Za-z0-9])([぀-ヿ㐀-鿿])/g, '$1 $2')
+    .replace(/([぀-ヿ㐀-鿿])([A-Za-z0-9])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 // 左边：本地预览图（有几张就能切换），下面放鼠标指着的 BOOTH 商品图对比

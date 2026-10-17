@@ -333,6 +333,11 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	if query == "" {
 		query = searchQuery(item)
 	}
+	// suggest=1：只给建议的搜索词（窗口打开时填进搜索框），不访问 BOOTH，等用户确认后再搜
+	if r.URL.Query().Get("suggest") == "1" {
+		writeJSON(w, 200, map[string]string{"query": query})
+		return
+	}
 	if query == "" {
 		writeJSON(w, 400, map[string]string{"error": "请输入搜索词"})
 		return

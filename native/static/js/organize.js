@@ -370,6 +370,13 @@ function bindSuggest() {
     if (bind) bindBooth(bind.dataset.bindBooth);
   });
   $('findForm').addEventListener('submit', (event) => { event.preventDefault(); searchBoothFor($('findQuery').value.trim()); });
+  $('findSplit').addEventListener('click', () => {
+    const input = $('findQuery');
+    const next = splitQueryWords(input.value);
+    if (next === input.value.trim()) { $('findStatus').textContent = '没有找到能拆开的连写词，可以直接在搜索框里修改。'; return; }
+    input.value = next;
+    input.focus();
+  });
   // 鼠标指到商品图上就放大到左边对比（触屏上点一下）
   $('findResults').addEventListener('pointerover', (event) => {
     if (event.pointerType === 'mouse' && event.target.closest('.find-card img')) showFindCompare(event.target.closest('.find-card'));

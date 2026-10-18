@@ -34,7 +34,7 @@ func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		width, quality = 360, thumbWidths[360]
 	}
-	file, _, ok := lib.resolveFile(query.Get("id"), query.Get("n"))
+	file, _, ok := lib.resolveFileFor(r, query.Get("id"), query.Get("n"))
 	if !ok {
 		http.NotFound(w, r)
 		return

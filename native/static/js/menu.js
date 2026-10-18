@@ -28,9 +28,11 @@ function cardMenu(item, index) {
       ? { label: `移动选中的 ${selection.ids.size} 个…`, icon: 'move', run: () => openMover([...selection.ids]) }
       : { label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
   }
-  rows.push(selection.on && selection.ids.has(item.id)
-    ? { label: '取消选择', icon: 'select', run: () => toggleCard(index, false) }
-    : { label: '选择这个素材', icon: 'select', run: () => { if (!selection.on) setSelecting(true); toggleCard(index, false); } });
+  if (!isGuestUser()) { // 访客选中了也做不了什么
+    rows.push(selection.on && selection.ids.has(item.id)
+      ? { label: '取消选择', icon: 'select', run: () => toggleCard(index, false) }
+      : { label: '选择这个素材', icon: 'select', run: () => { if (!selection.on) setSelecting(true); toggleCard(index, false); } });
+  }
   rows.push({ label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) });
   if (can('booth') && !item.booth && !item.source) {
     const ids = inSelection ? [...selection.ids] : [item.id];
@@ -38,11 +40,12 @@ function cardMenu(item, index) {
       ? { label: `撤销「无公开来源（${NO_SOURCE_LABEL[item.noSource] || item.noSource}）」`, icon: 'open', run: () => setNoSource(ids, '') }
       : { label: inSelection ? `把选中的 ${ids.length} 个标记为无公开来源…` : '标记为无公开来源…', icon: 'open', run: () => noSourceMenu(ids, showMenu.at.x, showMenu.at.y) });
   }
+  rows.push(...adultMenuRows(item, inSelection ? [...selection.ids] : [item.id], inSelection));
   rows.push('-');
   if (item.booth) rows.push({ label: '在 BOOTH 打开', icon: 'booth', href: boothURL(item.booth) });
   if (item.cover && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
   rows.push({ label: '复制名称', icon: 'copy', run: () => copyText(item.title, '名称') });
-  rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
+  if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
   return rows;
 }
 
@@ -50,7 +53,7 @@ function stageMenu(item) {
   const name = (item.images || [])[state.imageIndex];
   const rows = [];
   if (name && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
-  rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
+  if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
   if (!(item.parts && item.parts.length) && can('organize')) rows.push({ label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
   return rows;
 }

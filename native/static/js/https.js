@@ -25,18 +25,19 @@ function renderHTTPS() {
     : d.running
       ? `已开启：局域网里可以用 https://${lan}:${d.port} 试一下${d.proxyProtocol ? '（开了代理协议后只能经 frpc 访问）' : ''}`
       : '未开启';
+  renderACME();
   const c = d.cert;
   $('httpsCert').innerHTML = c
     ? `<dl class="https-info">
-        <dt>类型</dt><dd>${d.custom ? `上传的证书（签发者：${esc(c.issuer)}）` : '自动生成（需要在设备上信任根证书，见下方说明）'}</dd>
+        <dt>类型</dt><dd>${d.acme ? `自动申请的 Let's Encrypt 证书（签发者：${esc(c.issuer)}；所有设备直接认可）` : d.custom ? `上传的证书（签发者：${esc(c.issuer)}）` : '自动生成（需要在设备上信任根证书，见下方说明）'}</dd>
         <dt>包含地址</dt><dd>${c.names.map(esc).join('、')}</dd>
-        <dt>到期</dt><dd>${new Date(c.notAfter).toLocaleDateString()}${d.custom ? '（到期前记得换新的）' : '（到期前自动续期）'}</dd>
+        <dt>到期</dt><dd>${new Date(c.notAfter).toLocaleDateString()}${d.custom && !d.acme ? '（到期前记得换新的）' : '（到期前自动续期）'}</dd>
         <dt>SHA-256 指纹</dt><dd><code>${esc(c.fingerprint)}</code></dd>
         ${d.ca ? `<dt>根证书指纹</dt><dd><code>${esc(d.ca.fingerprint)}</code></dd>` : ''}
       </dl>`
     : '<p class="set-help">开启后自动生成。</p>';
-  $('httpsCA').hidden = d.custom || !d.ca;
-  $('httpsSelfSigned').hidden = !d.custom;
+  $('httpsCA').hidden = d.custom || d.acme || !d.ca;
+  $('httpsSelfSigned').hidden = !d.custom && !d.acme;
   const remote = (d.hosts || [])[0] || '穿透服务器的地址';
   $('httpsFrpc').textContent = `# frpc.toml（frp 0.52 及以上）
 [[proxies]]
@@ -48,6 +49,36 @@ remotePort = 18487        # 换成服务商分配给你的远程端口
 ${d.proxyProtocol ? '' : '# 想让素材库看到访客真实 IP：加上下面这行，再打开上面的「代理协议」\n# '}transport.proxyProtocolVersion = "v2"
 
 # 之后访问：https://${remote}:18487`;
+}
+
+// 自动申请：填写区、进度；申请中每 2 秒刷新一次
+function renderACME() {
+  const d = httpsData;
+  const st = d.acmeStatus || {};
+  if (document.activeElement !== $('acmeDomain')) $('acmeDomain').value = d.acmeDomain || (d.hosts || []).find((h) => /[a-z]/.test(h) && h.includes('.')) || '';
+  if (document.activeElement !== $('acmeEmail')) $('acmeEmail').value = d.acmeEmail || '';
+  $('acmeToken').placeholder = d.hasToken ? '已保存（不改就留空）' : '粘贴令牌';
+  $('acmeClearToken').hidden = !d.hasToken;
+  $('acmeStart').disabled = Boolean(st.running);
+  $('acmeStart').textContent = st.running ? '申请中…' : d.acme ? '重新申请' : '申请证书';
+  const status = $('acmeStatus');
+  status.classList.toggle('warn', Boolean(st.error));
+  status.textContent = st.running ? `${st.step || '申请中'}…（一般 1 分钟内完成）`
+    : st.error ? `申请失败：${st.error}`
+    : d.acme ? `正在使用 ${d.acmeDomain} 的 Let's Encrypt 证书${st.done && !st.done.startsWith('0001') ? `，${new Date(st.done).toLocaleString()} 申请` : ''}，到期前自动续期。`
+    : '';
+  clearTimeout(renderACME.timer);
+  if (st.running) renderACME.timer = setTimeout(async () => { if (!$('settings').hidden) await loadHTTPS(); }, 2000);
+}
+
+async function startACME() {
+  const domain = $('acmeDomain').value.trim();
+  const token = $('acmeToken').value.trim();
+  if (!domain) { toast('先填域名'); return; }
+  if (!token && !httpsData.hasToken) { toast('先粘贴 Cloudflare API 令牌'); return; }
+  const body = { acmeDomain: domain, acmeEmail: $('acmeEmail').value.trim(), cfToken: token, acmeStart: true };
+  if (!httpsData.enabled) body.enabled = true; // 申请证书就是为了用 HTTPS：顺便打开
+  if (await saveHTTPS(body, '开始申请证书')) $('acmeToken').value = '';
 }
 
 async function saveHTTPS(body, message) {
@@ -79,4 +110,6 @@ function bindHTTPS() {
     if (ok) { $('httpsCertPem').value = ''; $('httpsKeyPem').value = ''; $('httpsUpload').hidden = true; }
   });
   $('httpsSelfSigned').addEventListener('click', () => saveHTTPS({ useSelfSigned: true }, '已换回自动生成的证书'));
+  $('acmeStart').addEventListener('click', startACME);
+  $('acmeClearToken').addEventListener('click', () => { if (confirm('删除保存的 Cloudflare API 令牌？删除后证书到期时不能自动续期。')) saveHTTPS({ cfToken: '-' }, '已删除令牌'); });
 }

@@ -451,6 +451,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/logout", lib.handleLogout)
 	mux.HandleFunc("/api/me", lib.handleMe)
 	mux.HandleFunc("/api/favorite", lib.handleFavorite)
+	mux.HandleFunc("/api/adult", lib.handleAdult)
 	mux.HandleFunc("/api/accounts", lib.handleAccounts)
 	mux.HandleFunc("/api/activity", lib.handleActivity)
 	mux.HandleFunc("/api/tags", lib.handleTags)
@@ -497,6 +498,10 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	if v := lib.visibilityFor(r); v != nil {
+		writeJSON(w, 200, lib.guestState(v))
+		return
+	}
 	state := map[string]any{
 		"version":     version,
 		"roots":       lib.roots,
@@ -548,7 +553,7 @@ func (lib *library) handleTree(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, &treeNode{Name: "全部素材"})
 		return
 	}
-	writeJSON(w, 200, lib.tree)
+	writeJSON(w, 200, lib.treeFor(lib.visibilityFor(r)))
 }
 
 func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
@@ -565,19 +570,21 @@ func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
 
 type itemView struct {
 	*Item
-	Path     string        `json:"path"`
-	Avatars  []AvatarRef   `json:"avatars,omitempty"`
-	Category string        `json:"category,omitempty"` // 素材类型：单模型下取模型里的分类文件夹，其余取顶层分类
-	Model    string        `json:"model,omitempty"`    // 单模型适配的模型名
-	Display  string        `json:"display,omitempty"`  // 精简标题（与原名不同时才有）
-	Suggest  []suggestion  `json:"suggest,omitempty"`  // 整理建议
-	Dup      *dupView      `json:"dup,omitempty"`
-	Health   []healthIssue `json:"health,omitempty"` // 压缩包问题
-	Update   *updateRef    `json:"update,omitempty"` // BOOTH 可能有新版本
-	Gone     bool          `json:"gone,omitempty"`   // BOOTH 已下架      // 可能重复
-	Bound    bool          `json:"bound,omitempty"`  // 手动绑定的 BOOTH 商品号
-	Fav      bool          `json:"fav,omitempty"`    // 当前账号收藏了
-	Stray    *strayView    `json:"stray,omitempty"`  // 残留图片：压缩包在别的文件夹
+	Path      string        `json:"path"`
+	Avatars   []AvatarRef   `json:"avatars,omitempty"`
+	Category  string        `json:"category,omitempty"` // 素材类型：单模型下取模型里的分类文件夹，其余取顶层分类
+	Model     string        `json:"model,omitempty"`    // 单模型适配的模型名
+	Display   string        `json:"display,omitempty"`  // 精简标题（与原名不同时才有）
+	Suggest   []suggestion  `json:"suggest,omitempty"`  // 整理建议
+	Dup       *dupView      `json:"dup,omitempty"`
+	Health    []healthIssue `json:"health,omitempty"`    // 压缩包问题
+	Update    *updateRef    `json:"update,omitempty"`    // BOOTH 可能有新版本
+	Gone      bool          `json:"gone,omitempty"`      // BOOTH 已下架      // 可能重复
+	Bound     bool          `json:"bound,omitempty"`     // 手动绑定的 BOOTH 商品号
+	Fav       bool          `json:"fav,omitempty"`       // 当前账号收藏了
+	Stray     *strayView    `json:"stray,omitempty"`     // 残留图片：压缩包在别的文件夹
+	Adult     bool          `json:"adult,omitempty"`     // 成人内容（卡片上标 18+）
+	AdultMark string        `json:"adultMark,omitempty"` // 手动标记：adult | safe（空 = 自动判断）
 }
 
 type strayView struct {
@@ -606,6 +613,8 @@ func (lib *library) view(item *Item) itemView {
 	view.Update = lib.updates[item.ID]
 	view.Gone = lib.gone[item.ID]
 	view.Bound = lib.settings.BoothBinds[bindKey(item)] != ""
+	view.Adult = lib.isAdultLocked(item)
+	view.AdultMark = lib.settings.AdultMarks[bindKey(item)]
 	if ref, ok := lib.strays[item.ID]; ok {
 		if host := lib.item(ref.Partner); host != nil {
 			view.Stray = &strayView{Title: host.Title, Path: treePath(host.Root, host.Dir)}
@@ -657,6 +666,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine, favs := lib.myAvatars(r), favSet(r) // 当前账号的「我的模型」和收藏
+	vis := lib.visibilityFor(r)               // 访客：成人内容和屏蔽的分类不出现
 	var ctagSet map[string]bool
 	if len(ctags) > 0 {
 		ctagSet = lib.canonSet(ctags)
@@ -666,6 +676,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	wantFacets := (len(ctags) > 0 || avatar != "" || cat != "") && offset == 0
 	var pool []*Item
 	for _, item := range lib.index.Items {
+		if vis != nil && !vis.allows(lib, item) {
+			continue
+		}
 		if dir != "" {
 			p := treePath(item.Root, item.Dir)
 			if p != dir && (direct || !strings.HasPrefix(p, dir+"/")) {
@@ -789,7 +802,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		}
 		result["temps"] = temps
 	}
-	if node := findNode(lib.tree, dir); node != nil {
+	if node := findNode(lib.treeFor(vis), dir); node != nil {
 		result["subdirs"] = node.Children
 		result["name"] = node.Name
 	}
@@ -838,6 +851,10 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	var nasPath string
 	if item != nil && item.Root < len(lib.roots) {
 		nasPath = displayPath(lib.roots[item.Root], item.Base)
+	}
+	vis := lib.visibilityFor(r)
+	if !vis.allows(lib, item) {
+		item = nil
 	}
 	lib.mu.RUnlock()
 	if item == nil {
@@ -895,10 +912,42 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		"basePath": treePath(item.Root, item.Base),
 		"dirPath":  treePath(item.Root, item.Dir),
 	}
+	if vis != nil {
+		// 访客：同店其他商品、重复的另一份只留能看到的；不给 NAS 路径、标签卡片（封面来自别的素材）和手动纠正
+		keep := func(views []itemView) []itemView {
+			out := []itemView{}
+			for _, v := range views {
+				if vis.allows(lib, lib.item(v.ID)) {
+					out = append(out, v)
+				}
+			}
+			return out
+		}
+		shopViews, dupViews = keep(shopViews), keep(dupViews)
+		shopTotal = len(shopViews)
+		tagCards, nasPath, modes = []tagCard{}, "", map[string]string{}
+	}
 	lib.mu.RUnlock()
 	writeJSON(w, 200, map[string]any{"item": view, "nasPath": filepath.ToSlash(nasPath), "intros": extras.Intros,
 		"passwords": extras.Passwords, "booth": shop, "boothEnabled": boothEnabled, "folderModes": modes, "galleryPending": galleryPending, "dups": dupViews,
 		"tagCards": tagCards, "shopItems": shopViews, "shopTotal": shopTotal})
+}
+
+// resolveFileFor：同 resolveFile，访客还要能看到这个素材（缩略图、原文件、下载检查都走这里）。
+func (lib *library) resolveFileFor(r *http.Request, id, name string) (string, *Item, bool) {
+	file, item, ok := lib.resolveFile(id, name)
+	if !ok {
+		return "", nil, false
+	}
+	if v := lib.visibilityFor(r); v != nil {
+		lib.mu.RLock()
+		allowed := v.allows(lib, item)
+		lib.mu.RUnlock()
+		if !allowed {
+			return "", nil, false
+		}
+	}
+	return file, item, true
 }
 
 // resolveFile 只允许访问索引里登记过的文件名，避免任意路径读取。
@@ -934,7 +983,7 @@ func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	name := query.Get("n")
-	file, item, ok := lib.resolveFile(query.Get("id"), name)
+	file, item, ok := lib.resolveFileFor(r, query.Get("id"), name)
 	if !ok {
 		http.NotFound(w, r)
 		return

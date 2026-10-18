@@ -285,7 +285,7 @@ function pickSuggest(i) {
 
 function bindSearchSuggest() {
   const input = $('searchInput');
-  const ensure = () => { if (!tagPage.data) loadTagData().then(() => { if (document.activeElement === input) renderSuggest(); }).catch(() => {}); };
+  const ensure = () => { if (!tagPage.data && !isGuestUser()) loadTagData().then(() => { if (document.activeElement === input) renderSuggest(); }).catch(() => {}); };
   input.addEventListener('focus', () => { ensure(); renderSuggest(); });
   input.addEventListener('input', () => { suggest.active = -1; ensure(); renderSuggest(); });
   input.addEventListener('blur', () => setTimeout(hideSuggest, 120));

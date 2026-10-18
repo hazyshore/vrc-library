@@ -47,6 +47,11 @@ type httpsConfig struct {
 	ProxyProtocol bool     `json:"proxyProtocol"`
 	Hosts         []string `json:"hosts,omitempty"`  // 外网访问用的地址（穿透服务器 IP、域名），写进自签证书
 	Custom        bool     `json:"custom,omitempty"` // 用的是上传的证书
+	// 自动申请 Let's Encrypt 证书（acme.go）
+	ACME       bool   `json:"acme,omitempty"` // 用的是自动申请的证书
+	ACMEDomain string `json:"acmeDomain,omitempty"`
+	ACMEEmail  string `json:"acmeEmail,omitempty"`
+	CFToken    string `json:"cfToken,omitempty"` // Cloudflare API 令牌：不返回给页面
 }
 
 type certInfo struct {
@@ -69,6 +74,7 @@ type httpsManager struct {
 	handler http.Handler
 	running bool
 	err     string
+	acme    acmeStatus
 }
 
 func newHTTPSManager(dataDir string) *httpsManager {
@@ -152,6 +158,14 @@ func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
 func (m *httpsManager) ensureCertLocked() error {
 	if err := os.MkdirAll(filepath.Join(m.dir, "tls"), 0o700); err != nil {
 		return err
+	}
+	if m.conf.ACME {
+		cert, err := tls.LoadX509KeyPair(m.path("acme.crt"), m.path("acme.key"))
+		if err != nil {
+			return fmt.Errorf("读不了自动申请的证书：%v", err)
+		}
+		m.setCertLocked(&cert)
+		return nil
 	}
 	if m.conf.Custom {
 		cert, err := tls.LoadX509KeyPair(m.path("custom.crt"), m.path("custom.key"))
@@ -391,14 +405,15 @@ func (m *httpsManager) state() map[string]any {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := map[string]any{"enabled": m.conf.Enabled, "port": m.conf.Port, "proxyProtocol": m.conf.ProxyProtocol, "hosts": m.conf.Hosts,
-		"custom": m.conf.Custom, "running": m.running, "error": m.err, "names": m.certNames()}
+		"custom": m.conf.Custom, "running": m.running, "error": m.err, "names": m.certNames(),
+		"acme": m.conf.ACME, "acmeDomain": m.conf.ACMEDomain, "acmeEmail": m.conf.ACMEEmail, "hasToken": m.conf.CFToken != "", "acmeStatus": m.acme}
 	if out["hosts"] == nil {
 		out["hosts"] = []string{}
 	}
 	if m.info != nil {
 		out["cert"] = m.info
 	}
-	if m.caInfo != nil && !m.conf.Custom {
+	if m.caInfo != nil && !m.conf.Custom && !m.conf.ACME {
 		out["ca"] = m.caInfo
 	}
 	return out
@@ -424,6 +439,10 @@ func (lib *library) handleHTTPS(w http.ResponseWriter, r *http.Request) {
 		Cert          string    `json:"cert"`
 		Key           string    `json:"key"`
 		UseSelfSigned bool      `json:"useSelfSigned"`
+		ACMEDomain    *string   `json:"acmeDomain"`
+		ACMEEmail     *string   `json:"acmeEmail"`
+		CFToken       *string   `json:"cfToken"` // 空字符串：不改；"-"：清除
+		ACMEStart     bool      `json:"acmeStart"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -472,10 +491,40 @@ func (lib *library) handleHTTPS(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		conf.Custom = true
+		conf.Custom, conf.ACME = true, false
 	}
 	if body.UseSelfSigned {
-		conf.Custom = false
+		conf.Custom, conf.ACME = false, false
+	}
+	if body.ACMEDomain != nil {
+		d := strings.TrimSpace(strings.ToLower(*body.ACMEDomain))
+		if d != "" && (!validHostname(d) || strings.Contains(d, "*") || !strings.Contains(d, ".")) {
+			m.mu.Unlock()
+			writeJSON(w, 400, map[string]string{"error": "域名不对：填完整的域名，如 vrclab.example.com"})
+			return
+		}
+		conf.ACMEDomain = d
+		if d != "" && !containsString(conf.Hosts, d) {
+			conf.Hosts = append(conf.Hosts, d) // 自签证书里也带上（换回自签时照样能用这个域名）
+		}
+	}
+	if body.ACMEEmail != nil {
+		e := strings.TrimSpace(*body.ACMEEmail)
+		if e != "" && (!strings.Contains(e, "@") || strings.ContainsAny(e, " \t<>")) {
+			m.mu.Unlock()
+			writeJSON(w, 400, map[string]string{"error": "邮箱格式不对"})
+			return
+		}
+		conf.ACMEEmail = e
+	}
+	if body.CFToken != nil {
+		switch t := strings.TrimSpace(*body.CFToken); t {
+		case "":
+		case "-":
+			conf.CFToken = ""
+		default:
+			conf.CFToken = t
+		}
 	}
 	m.conf = conf
 	if err := m.saveLocked(); err != nil {
@@ -485,6 +534,12 @@ func (lib *library) handleHTTPS(w http.ResponseWriter, r *http.Request) {
 	}
 	m.restartLocked()
 	m.mu.Unlock()
+	if body.ACMEStart {
+		if err := m.startACME(); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+	}
 	lib.note(r, "settings", fmt.Sprintf("外网访问（HTTPS）：%s，端口 %d", map[bool]string{true: "开启", false: "关闭"}[conf.Enabled], conf.Port))
 	writeJSON(w, 200, m.state())
 }
@@ -501,15 +556,23 @@ func (lib *library) handleHTTPSCA(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// renewLoop：每天看一次自签网站证书要不要续期（快过期时换新的，浏览器不用重装根证书）。
+// renewLoop：每天看一次证书要不要续期：自签网站证书换新的（浏览器不用重装根证书），自动申请的证书重新申请。
 func (m *httpsManager) renewLoop() {
 	for range time.Tick(24 * time.Hour) {
 		m.mu.Lock()
-		if m.conf.Enabled && !m.conf.Custom && m.cert != nil && m.cert.Leaf != nil && time.Until(m.cert.Leaf.NotAfter) < leafRenewBefore {
+		left := time.Duration(1 << 62)
+		if m.cert != nil && m.cert.Leaf != nil {
+			left = time.Until(m.cert.Leaf.NotAfter)
+		}
+		acmeDue := m.conf.Enabled && m.conf.ACME && left < acmeRenewBefore
+		if m.conf.Enabled && !m.conf.Custom && !m.conf.ACME && left < leafRenewBefore {
 			if err := m.ensureCertLocked(); err != nil {
 				m.err = "证书续期失败：" + err.Error()
 			}
 		}
 		m.mu.Unlock()
+		if acmeDue {
+			_ = m.startACME() // 自动申请的证书剩 30 天时续期；失败第二天再试
+		}
 	}
 }

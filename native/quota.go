@@ -160,7 +160,7 @@ func (lib *library) handleDownloadCheck(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
-	file, _, ok := lib.resolveFile(r.URL.Query().Get("id"), r.URL.Query().Get("n"))
+	file, _, ok := lib.resolveFileFor(r, r.URL.Query().Get("id"), r.URL.Query().Get("n"))
 	if !ok {
 		writeJSON(w, 404, map[string]string{"error": "文件已经不在了，请刷新"})
 		return

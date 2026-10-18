@@ -10,8 +10,9 @@ let insightsData = null;
 async function openSettings() {
   $('settings').hidden = false;
   document.body.style.overflow = 'hidden';
+  const guest = isGuestUser(); // 访客只有常规、账号、关于三页，统计和识别预览不用取
   try {
-    [settingsData, insightsData] = await Promise.all([api('api/settings'), api('api/insights')]);
+    [settingsData, insightsData] = await Promise.all([api('api/settings'), guest ? Promise.resolve(insightsData) : api('api/insights')]);
   } catch (error) {
     toast(error.message);
     return;
@@ -22,7 +23,9 @@ async function openSettings() {
   $('boothStore').innerHTML = '补到的资料写进各素材自己的下载说明末尾（「BOOTH 资料」区块，原有内容不动；没有说明的素材新建 <code>包名-下载说明.txt</code> 或文件夹里的 <code>下载说明.txt</code>）。应用数据丢失或重装后，从说明里读回，不用重新访问 BOOTH。需要把授权目录设为「读写」。';
   $('mergeToggle').checked = Boolean(settingsData.mergeFolders);
   renderSettingsExtras();
-  showSettingsTab(store.get('settingsTab', 'general'));
+  const saved = store.get('settingsTab', 'general');
+  showSettingsTab(guest && !['general', 'account', 'about'].includes(saved) ? 'general' : saved);
+  if (guest) return;
   renderInsights();
   renderProgress();
   loadMergePreview();

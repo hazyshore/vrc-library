@@ -146,6 +146,7 @@ async function setFolderMode(folderPath, mode) {
 function renderDetail(item, data) {
   const booth = data && data.booth;
   $('detailTitle').textContent = shownTitle(item);
+  if (item.adult) $('detailTitle').insertAdjacentHTML('afterbegin', adultBadge(item));
   const raw = shownTitle(item) !== item.title;
   $('detailRaw').hidden = !raw;
   $('detailRaw').textContent = raw ? item.title : '';

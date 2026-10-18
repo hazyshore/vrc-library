@@ -20,7 +20,7 @@ async function refreshState() {
     renderProgress();
     if (wasAnalyzing && !analyzing) {
       loadAvatars();
-      if (!$('settings').hidden) api('api/insights').then((d) => { insightsData = d; renderInsights(); }).catch(() => {});
+      if (!$('settings').hidden && !isGuestUser()) api('api/insights').then((d) => { insightsData = d; renderInsights(); }).catch(() => {});
     }
     $('rescanBtn').classList.toggle('spinning', Boolean(s.scanning || s.settling));
     updateCheckCounts(s);
@@ -115,7 +115,7 @@ function renderScanBar() {
 
 // 从文件管理切回来时比对分类文件夹，有改动就自动重新扫描（10 秒内最多一次）
 async function checkDiskChanges() {
-  if (Date.now() - (checkDiskChanges.last || 0) < 10000) return;
+  if (isGuestUser() || Date.now() - (checkDiskChanges.last || 0) < 10000) return; // 访客不能触发扫描
   checkDiskChanges.last = Date.now();
   try {
     const data = await api('api/check', { method: 'POST' });

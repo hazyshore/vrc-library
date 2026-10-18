@@ -35,6 +35,8 @@ type settings struct {
 	BoothBinds     map[string]string `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
 	NoSource       map[string]string `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 来源未知）：bindKey → 原因 self | private | unknown
 	SuggestLevel   string            `json:"suggestLevel,omitempty"`
+	AdultDirs      []string          `json:"adultDirs,omitempty"`   // 整个标为成人内容的分类（树路径）
+	AdultMarks     map[string]string `json:"adultMarks,omitempty"`  // 手动标记：bindKey → adult | safe
 	NoBoothDirs    *[]string         `json:"noBoothDirs,omitempty"` // 不需要 Booth 号的顶层分类；nil = 默认 VRCA、VRCW   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
 }
 
@@ -429,13 +431,14 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 	rows := []row{}
 	configured := parseAliasText(lib.aliasText())
 	portraits, types := lib.avatarOverview()
+	vis := lib.visibilityFor(r)
 	for _, name := range lib.avatarNames {
 		rw := row{Name: name, Count: lib.avatarCounts[name], Folder: single[name], Mine: containsString(mine, name),
 			Ja: japaneseName(name, configured), Types: types[name]}
 		if single[name] && lib.singleDir != "" {
 			rw.Dir = treePath(lib.singleRoot, lib.singleDir+"/"+name)
 		}
-		if p, ok := portraits[name]; ok {
+		if p, ok := portraits[name]; ok && (vis == nil || vis.allows(lib, lib.item(p.ID))) {
 			rw.CoverID, rw.Cover = p.ID, p.Cover
 		}
 		rows = append(rows, rw)

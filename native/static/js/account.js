@@ -21,6 +21,8 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5
 // 跟着账号走、换设备登录也一样的显示偏好（其余如当前分类、展开的分类只记在这台设备上）
 const SYNC_KEYS = ['theme', 'slide', 'showDir', 'showFit', 'showTags', 'moveCategories', 'cleanTitle', 'showSuggest', 'density', 'sort', 'subdirSort'];
 
+const ROLE_LABEL = { admin: '管理员', member: '成员', guest: '访客' };
+
 function isAdminUser() {
   return me.role === 'admin';
 }
@@ -33,6 +35,7 @@ async function loadMe() {
   me.perms = data.perms || {};
   me.quota = data.quota || { limit: 0, used: 0 };
   document.body.classList.toggle('is-admin', isAdminUser());
+  applyGuestUI();
   // 没有的权限：页面上对应的按钮藏起来（styles.css 里 body.no-<权限>）
   for (const p of PERMS) document.body.classList.toggle('no-' + p.key, !can(p.key));
   for (const [key, value] of Object.entries(data.prefs || {})) {
@@ -89,21 +92,23 @@ function favDetailButton(item) {
 
 async function renderAccountPage() {
   try { me.quota = (await api('api/me')).quota || me.quota; } catch { /* 用上次的 */ }
-  $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${isAdminUser() ? '管理员' : '成员'}${me.quota.limit ? ` · ${quotaText()}` : ''}`;
-  loadActivity();
+  $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${ROLE_LABEL[me.role] || '成员'}${me.quota.limit ? ` · ${quotaText()}` : ''}`;
+  if (!isGuestUser()) loadActivity();
   if (!isAdminUser()) return;
+  loadAdultDirs();
   const list = $('accountList');
   try {
     const data = await api('api/accounts');
     list.innerHTML = data.accounts.map((a) => `<li class="account-row${a.disabled ? ' off' : ''}">
       <span class="who"><b>${esc(a.name)}<i class="online-dot${a.online ? ' on' : ''}" title="${a.online ? '在线' : '离线'}"></i></b>${a.self ? '<small>（你）</small>' : ''}
-        <small>${a.role === 'admin' ? '管理员' : '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
-      ${a.role === 'admin' ? '' : `<span class="perms">${PERMS.map((p) => `<label title="${esc(p.help)}"><input type="checkbox" data-perm="${p.key}" data-name="${esc(a.name)}"${a.perms && a.perms[p.key] ? ' checked' : ''}>${esc(p.label)}</label>`).join('')}</span>`}
+        <small>${ROLE_LABEL[a.role] || '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
+      ${a.role === 'admin' ? '' : `<span class="perms">${PERMS.filter((p) => a.role !== 'guest' || p.key === 'download').map((p) => `<label title="${esc(p.help)}"><input type="checkbox" data-perm="${p.key}" data-name="${esc(a.name)}"${a.perms && a.perms[p.key] ? ' checked' : ''}>${esc(p.label)}</label>`).join('')}</span>`}
+      ${a.role === 'guest' ? `<span class="guest-scope">看不到：成人内容${a.blocked && a.blocked.length ? `、${esc(dirsText(a.blocked))}` : ''}<button class="text-btn" type="button" data-account="blocked" data-name="${esc(a.name)}">设置看不到的分类…</button></span>` : ''}
       ${a.role === 'admin' ? '' : `<label class="limit" title="家里宽带上行太多可能被封：每天 0 点重新计算；超了之后不能再开始新的下载，正在下的照常下完">每天最多<input type="number" min="0" step="0.5" inputmode="decimal" data-limit data-name="${esc(a.name)}" value="${a.limit ? +(a.limit / 2 ** 30).toPrecision(3) : ''}" placeholder="不限">GB<small>${a.today ? `今天已下载 ${formatSize(a.today)}` : '今天还没下载'}${a.limit && a.today >= a.limit ? '（已用完）' : ''}</small></label>`}
       <span class="acts">
         <button class="text-btn" type="button" data-account="activity" data-name="${esc(a.name)}">操作记录</button>
         <button class="text-btn" type="button" data-account="reset" data-name="${esc(a.name)}">重置密码</button>
-        ${a.self ? '' : `<button class="text-btn" type="button" data-account="role" data-role="${a.role === 'admin' ? 'member' : 'admin'}" data-name="${esc(a.name)}">${a.role === 'admin' ? '改为成员' : '设为管理员'}</button>
+        ${a.self ? '' : `${a.role === 'member' ? `<button class="text-btn" type="button" data-account="role" data-role="admin" data-name="${esc(a.name)}">设为管理员</button><button class="text-btn" type="button" data-account="role" data-role="guest" data-name="${esc(a.name)}">改为访客</button>` : `<button class="text-btn" type="button" data-account="role" data-role="member" data-name="${esc(a.name)}">改为成员</button>`}
         <button class="text-btn" type="button" data-account="${a.disabled ? 'enable' : 'disable'}" data-name="${esc(a.name)}">${a.disabled ? '启用' : '停用'}</button>
         <button class="text-btn danger" type="button" data-account="delete" data-name="${esc(a.name)}">删除</button>`}
       </span>
@@ -291,7 +296,10 @@ function bindAccount() {
     const btn = event.target.closest('[data-account]');
     if (!btn) return;
     const { account: action, name, role } = btn.dataset;
-    if (action === 'activity') {
+    if (action === 'blocked') {
+      const row = (await api('api/accounts')).accounts.find((a) => a.name === name);
+      editBlocked(name, (row && row.blocked) || []);
+    } else if (action === 'activity') {
       $('activityUser').value = name;
       loadActivity();
       $('activityBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });

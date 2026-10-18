@@ -35,6 +35,7 @@ import (
 const (
 	roleAdmin      = "admin"
 	roleMember     = "member"
+	roleGuest      = "guest" // 访客：只能浏览，看不到成人内容和被屏蔽的分类（visibility.go）
 	sessionCookie  = "vrc_session"
 	userCookie     = "vrc_user" // 只给页面用来区分各账号的本地存储，不用于认证
 	sessionTTL     = 30 * 24 * time.Hour
@@ -68,6 +69,7 @@ type account struct {
 	DLUsed     int64    `json:"dlUsed,omitempty"`
 	DLFiles    []string `json:"dlFiles,omitempty"`
 	DLBonus    int64    `json:"dlBonus,omitempty"` // 今天用贡献值换的额外额度（字节），换天清零
+	Blocked    []string `json:"blocked,omitempty"` // 访客：看不到的分类（树路径，大分类或其中的小分类）
 }
 
 // 成员可以逐项开关的权限；管理员始终全部拥有
@@ -91,6 +93,9 @@ func (a *account) can(perm string) bool {
 	}
 	if a.Role == roleAdmin {
 		return true
+	}
+	if a.Role == roleGuest {
+		return perm == permDownload && a.Perms[perm] // 访客只可能有「下载原文件」，默认关
 	}
 	if v, ok := a.Perms[perm]; ok {
 		return v
@@ -466,7 +471,7 @@ func requiredRole(method, path string) string {
 		return "perm:" + permBooth
 	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
 		return "perm:" + permUpload
-	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib": // contrib：兑换自己的分；调整只有管理员（handleContrib 里检查）
+	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
 		return roleMember
 	}
 	if method == http.MethodGet || method == http.MethodHead {
@@ -520,6 +525,11 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			http.Error(w, "请先登录", http.StatusUnauthorized)
+			return
+		}
+		// 访客：只能用浏览相关的接口（返回内容按可见范围过滤，见 visibility.go）
+		if user.Role == roleGuest && !guestAllowed(r.Method, r.URL.Path) {
+			writeJSON(w, 403, map[string]string{"error": "访客账号不能使用这个功能"})
 			return
 		}
 		if need == roleAdmin && user.Role != roleAdmin {
@@ -692,6 +702,9 @@ func (lib *library) handleFavorite(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	item := lib.item(body.ID)
+	if !lib.visibilityFor(r).allows(lib, item) {
+		item = nil
+	}
 	key := ""
 	if item != nil {
 		key = bindKey(item)
@@ -753,6 +766,7 @@ type accountRow struct {
 	Perms    map[string]bool `json:"perms"`
 	Limit    int64           `json:"limit"` // 每日下载上限（字节，0 不限）
 	Today    int64           `json:"today"` // 今天已下载
+	Blocked  []string        `json:"blocked,omitempty"`
 }
 
 // handleAccounts：管理员管理账号。GET 列表；POST {action: create|reset|role|disable|enable|delete, name, password, role}
@@ -767,6 +781,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			Role     string          `json:"role"`
 			Perms    map[string]bool `json:"perms"`
 			LimitGB  float64         `json:"limitGB"` // action=limit：每日下载上限（GB，0 不限）
+			Blocked  []string        `json:"blocked"` // action=blocked：访客看不到的分类
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -774,7 +789,18 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 		}
 		body.Name = strings.TrimSpace(body.Name)
 		var err error
-		if body.Action == "perms" {
+		if body.Action == "blocked" {
+			var dirs []string
+			if dirs, err = lib.cleanTreePaths(body.Blocked); err == nil {
+				err = s.update(body.Name, func(a *account) error {
+					if a.Role != roleGuest {
+						return errors.New("只有访客账号能设置看不到的分类")
+					}
+					a.Blocked = dirs
+					return nil
+				})
+			}
+		} else if body.Action == "perms" {
 			err = s.setPerms(body.Name, body.Perms)
 		} else if body.Action == "limit" {
 			if body.LimitGB < 0 || body.LimitGB > 1e6 {
@@ -808,7 +834,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 		}
 		rollQuotaLocked(a, time.Now())
 		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms(),
-			Limit: a.DailyLimit, Today: a.DLUsed})
+			Limit: a.DailyLimit, Today: a.DLUsed, Blocked: a.Blocked})
 	}
 	s.mu.Unlock()
 	sort.Slice(rows, func(i, j int) bool {
@@ -836,7 +862,7 @@ func (s *accountStore) adminAction(me, action, name, password, role string) erro
 		if err := validPassword(password); err != nil {
 			return err
 		}
-		if role != roleAdmin {
+		if role != roleAdmin && role != roleGuest {
 			role = roleMember
 		}
 		a = &account{Name: name, Role: role, Created: time.Now().Unix()}
@@ -855,7 +881,7 @@ func (s *accountStore) adminAction(me, action, name, password, role string) erro
 		if a == nil {
 			return errors.New("账号不存在")
 		}
-		if role != roleAdmin && role != roleMember {
+		if role != roleAdmin && role != roleMember && role != roleGuest {
 			return errors.New("未知角色")
 		}
 		if a.Role == roleAdmin && role != roleAdmin && !a.Disabled && s.activeAdminsLocked() <= 1 {

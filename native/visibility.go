@@ -1,0 +1,245 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// 访客账号与成人内容：
+//   - 成人内容：手动标记优先（「是成人内容」/「不是」）；没标记时，BOOTH 商品标了 R-18，或放在管理员标为成人内容的分类里，就算。
+//     所有人看到的卡片上都有「18+」标记；
+//   - 访客（role = guest）：只能浏览、搜索、收藏，管理员可以给他开「下载原文件」；看不到成人内容，
+//     也看不到管理员给这个访客屏蔽的分类（大分类或其中的小分类）。
+//   - 限制在服务器上做：访客只能用 guestAllowed 列出的接口，这些接口返回的素材、分类树、缩略图、原文件都按可见范围过滤；
+//     其他接口一律拒绝。页面上的隐藏只是为了好看。
+
+// visibility：一个访客能看到什么。nil = 不限制（管理员、成员）。
+type visibility struct {
+	blocked []string // 屏蔽的分类（树路径）
+}
+
+func (lib *library) visibilityFor(r *http.Request) *visibility {
+	a := currentUser(r)
+	if a == nil || a.Role != roleGuest {
+		return nil
+	}
+	return &visibility{blocked: a.Blocked}
+}
+
+func underPath(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, dir+"/")
+}
+
+// isAdultLocked：调用方持有读锁。
+func (lib *library) isAdultLocked(item *Item) bool {
+	switch lib.settings.AdultMarks[bindKey(item)] {
+	case "adult":
+		return true
+	case "safe":
+		return false
+	}
+	if info := lib.boothCache[item.Booth]; info != nil && info.Adult {
+		return true
+	}
+	p := treePath(item.Root, item.Dir)
+	for _, d := range lib.settings.AdultDirs {
+		if underPath(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// allows：这个访客能不能看到这个素材。调用方持有读锁。
+func (v *visibility) allows(lib *library, item *Item) bool {
+	if v == nil {
+		return true
+	}
+	if item == nil || lib.isAdultLocked(item) {
+		return false
+	}
+	return !v.blockedPath(treePath(item.Root, item.Dir)) && !v.blockedPath(treePath(item.Root, item.Base))
+}
+
+func (v *visibility) blockedPath(p string) bool {
+	if v == nil {
+		return false
+	}
+	for _, b := range v.blocked {
+		if underPath(p, b) {
+			return true
+		}
+	}
+	return false
+}
+
+// guestTree：只用访客能看到的素材建分类树（数量、封面都只算这些），屏蔽的分类整个不出现。调用方持有读锁。
+func (lib *library) guestTree(v *visibility) *treeNode {
+	if lib.index == nil {
+		return &treeNode{Name: "全部素材"}
+	}
+	view := &Index{Roots: lib.index.Roots}
+	for _, p := range lib.index.EmptyDirs {
+		if !v.blockedPath(p) {
+			view.EmptyDirs = append(view.EmptyDirs, p)
+		}
+	}
+	for _, item := range lib.index.Items {
+		if v.allows(lib, item) {
+			view.Items = append(view.Items, item)
+		}
+	}
+	return buildTree(view)
+}
+
+// treeFor：当前账号看到的分类树。调用方持有读锁。
+func (lib *library) treeFor(v *visibility) *treeNode {
+	if v == nil {
+		return lib.tree
+	}
+	return lib.guestTree(v)
+}
+
+// guestAllowed：访客能用的接口（其余一律拒绝）。
+func guestAllowed(method, path string) bool {
+	switch path {
+	case "/api/me", "/api/logout", "/api/ping", "/api/state", "/api/tree", "/api/items", "/api/item",
+		"/thumb", "/raw", "/api/download-check", "/api/favorite":
+		return true
+	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan":
+		return method == http.MethodGet || method == http.MethodHead
+	}
+	return !strings.HasPrefix(path, "/api/") && path != "/diag"
+}
+
+// guestState：访客的状态只给页面要用的几项，不带 NAS 路径和各项检查统计。调用方持有读锁。
+func (lib *library) guestState(v *visibility) map[string]any {
+	state := map[string]any{"version": version, "scanning": lib.scanning, "settling": lib.settling, "pending": lib.rescanWait,
+		"ready": lib.index != nil, "roots": []string{}, "allowDelete": false}
+	if lib.index != nil {
+		n := 0
+		for _, item := range lib.index.Items {
+			if v.allows(lib, item) {
+				n++
+			}
+		}
+		state["count"] = n
+		state["scanTime"] = lib.index.ScanTime
+	}
+	return state
+}
+
+// handleAdult：POST /api/adult
+//
+//	{ids, mark: "adult" | "safe" | ""}  手动标记素材（"" = 恢复自动判断）；要「整理」权限
+//	{dirs: [...]}                        整个标为成人内容的分类；只有管理员
+func (lib *library) handleAdult(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		lib.mu.RLock()
+		dirs := append([]string{}, lib.settings.AdultDirs...)
+		lib.mu.RUnlock()
+		writeJSON(w, 200, map[string]any{"dirs": dirs})
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct {
+		IDs  []string  `json:"ids"`
+		Mark *string   `json:"mark"`
+		Dirs *[]string `json:"dirs"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	if body.Dirs != nil {
+		if !isAdmin(r) {
+			writeJSON(w, 403, map[string]string{"error": "只有管理员能设置成人内容的分类"})
+			return
+		}
+		dirs, err := lib.cleanTreePaths(*body.Dirs)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		lib.mu.Lock()
+		lib.settings.AdultDirs = dirs
+		lib.mu.Unlock()
+		if err := lib.saveSettings(); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+			return
+		}
+		lib.note(r, "settings", fmt.Sprintf("成人内容的分类：%d 个", len(dirs)))
+		writeJSON(w, 200, map[string]any{"ok": true, "dirs": dirs})
+		return
+	}
+	if body.Mark == nil || len(body.IDs) == 0 {
+		writeJSON(w, 400, map[string]string{"error": "没有要标记的素材"})
+		return
+	}
+	mark := *body.Mark
+	if mark != "adult" && mark != "safe" && mark != "" {
+		writeJSON(w, 400, map[string]string{"error": "标记只能是 adult、safe 或空"})
+		return
+	}
+	if a := currentUser(r); a == nil || !a.can(permOrganize) {
+		writeJSON(w, 403, map[string]string{"error": "这个账号没有「整理」权限"})
+		return
+	}
+	lib.mu.Lock()
+	if lib.settings.AdultMarks == nil {
+		lib.settings.AdultMarks = map[string]string{}
+	}
+	n := 0
+	for _, id := range body.IDs {
+		item := lib.item(id)
+		if item == nil {
+			continue
+		}
+		if mark == "" {
+			delete(lib.settings.AdultMarks, bindKey(item))
+		} else {
+			lib.settings.AdultMarks[bindKey(item)] = mark
+		}
+		n++
+	}
+	lib.mu.Unlock()
+	if err := lib.saveSettings(); err != nil {
+		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+		return
+	}
+	label := map[string]string{"adult": "标为成人内容", "safe": "标为非成人内容", "": "恢复自动判断成人内容"}[mark]
+	lib.note(r, "settings", label+"："+strconv.Itoa(n)+" 个素材")
+	writeJSON(w, 200, map[string]any{"ok": true, "count": n})
+}
+
+// cleanTreePaths：分类树路径（「0/多模型适配衣服 FullSet/泳装」），去重排序，拒绝不合法的。
+func (lib *library) cleanTreePaths(list []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, p := range list {
+		p = strings.Trim(strings.TrimSpace(p), "/")
+		if p == "" || seen[p] {
+			continue
+		}
+		lib.mu.RLock()
+		_, _, err := lib.parseTreePath(p)
+		lib.mu.RUnlock()
+		if err != nil {
+			return nil, fmt.Errorf("分类「%s」不对", p)
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	if len(out) > 500 {
+		return nil, fmt.Errorf("分类太多（最多 500 个）")
+	}
+	sort.Strings(out)
+	return out, nil
+}

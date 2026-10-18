@@ -676,14 +676,25 @@
           </div>
           <div class="set-block admin-only">
             <h3>账号管理</h3>
-            <p class="set-help">管理员能做所有事。成员能浏览、搜索、收藏，另外可以逐项勾选：<b>整理</b>（移动、新建文件夹、撤销、合并补全、统一文件名）、<b>BOOTH 绑定</b>（在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取）、<b>删除</b>（进回收站；还要「回收站」页的总开关打开）、<b>下载原文件</b>（下载压缩包、查看原图）、<b>上传</b>（默认关）。成员不能改全局设置、不能管账号、不能恢复或清空回收站。改了权限，对方刷新页面后生效。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>
+            <p class="set-help">管理员能做所有事。成员能浏览、搜索、收藏，另外可以逐项勾选：<b>整理</b>（移动、新建文件夹、撤销、合并补全、统一文件名）、<b>BOOTH 绑定</b>（在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取）、<b>删除</b>（进回收站；还要「回收站」页的总开关打开）、<b>下载原文件</b>（下载压缩包、查看原图）、<b>上传</b>（默认关）。成员不能改全局设置、不能管账号、不能恢复或清空回收站。<b>访客</b>只能浏览、搜索、收藏（可以单独开「下载原文件」），看不到成人内容，还可以给每个访客设置看不到哪些分类。改了权限，对方刷新页面后生效。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>
             <ul class="account-list" id="accountList"></ul>
             <form class="account-form" id="accountCreate" autocomplete="off">
               <label>用户名<input id="newAccountName" maxlength="32" required></label>
               <label>密码<input id="newAccountPassword" type="password" autocomplete="new-password" minlength="6" required></label>
-              <label>角色<select id="newAccountRole"><option value="member">成员</option><option value="admin">管理员</option></select></label>
+              <label>角色<select id="newAccountRole"><option value="member">成员</option><option value="guest">访客</option><option value="admin">管理员</option></select></label>
               <button class="btn" type="submit">新建账号</button>
             </form>
+          </div>
+          <div class="set-block admin-only">
+            <h3>成人内容</h3>
+            <p class="set-help">成人内容的卡片上标「18+」，访客看不到。BOOTH 上标了 R-18 的商品自动算；不在 BOOTH 上的，可以把整个分类标为成人内容，也可以在素材上右键「标为成人内容 / 非成人内容」单独改（单独改的优先）。</p>
+            <div class="set-line">
+              <div>
+                <span>成人内容的分类</span>
+                <p class="set-help" id="adultDirsText"></p>
+              </div>
+              <button class="btn" id="adultDirsBtn" type="button">选择分类…</button>
+            </div>
           </div>
           <div class="set-block" id="activityBlock">
             <h3><span class="admin-only">操作记录</span><span class="member-only">我的操作记录</span></h3>
@@ -741,6 +752,30 @@
             <div class="set-actions start"><button class="btn primary" id="httpsSave" type="button">保存</button></div>
           </div>
           <div class="set-block">
+            <h3>自动申请免费证书（Let's Encrypt）</h3>
+            <p class="set-help">有域名、并且域名的 DNS 托管在 Cloudflare 时推荐：申请到的证书所有浏览器都直接认，任何设备都不用装根证书。用 DNS 验证，不需要公网 IP 和 80 端口；证书 90 天有效，剩 30 天时自动续期。</p>
+            <div class="https-acme">
+              <label class="upload-field">域名<input id="acmeDomain" type="text" placeholder="vrclab.example.com" autocomplete="off" spellcheck="false"></label>
+              <label class="upload-field">邮箱（选填，证书快过期又没续上时 Let's Encrypt 会提醒）<input id="acmeEmail" type="email" placeholder="you@example.com" autocomplete="off"></label>
+              <label class="upload-field">Cloudflare API 令牌<input id="acmeToken" type="password" autocomplete="new-password" spellcheck="false"></label>
+            </div>
+            <div class="set-actions start">
+              <button class="btn primary" id="acmeStart" type="button">申请证书</button>
+              <button class="text-btn" id="acmeClearToken" type="button" hidden>删除保存的令牌</button>
+            </div>
+            <p class="set-status" id="acmeStatus"></p>
+            <details class="https-guide">
+              <summary>怎么创建 Cloudflare API 令牌</summary>
+              <ol class="set-help">
+                <li>登录 Cloudflare → 右上角头像 →「我的个人资料」→「API 令牌」→「创建令牌」。</li>
+                <li>选「编辑区域 DNS」模板（Edit zone DNS）。</li>
+                <li>「区域资源」选「包括 → 特定区域 → 你的域名」（如 hazyshore.com），只给这一个域名的权限。</li>
+                <li>「继续以显示摘要」→「创建令牌」，复制令牌粘贴到上面。令牌只显示一次。</li>
+              </ol>
+              <p class="set-help">令牌只保存在 NAS 的应用数据里，不会显示回页面；素材库只用它在申请时临时添加、验证后删除一条 <code>_acme-challenge</code> TXT 记录。</p>
+            </details>
+          </div>
+          <div class="set-block">
             <h3>证书</h3>
             <div class="https-cert" id="httpsCert"></div>
             <div class="set-actions start">
@@ -784,6 +819,28 @@
         </section>
       </div>
     </div>
+  </article>
+</div>
+
+<div class="detail" id="dirPickDialog" hidden role="dialog" aria-modal="true" aria-labelledby="dirPickTitle">
+  <div class="detail-backdrop" data-close-dirpick></div>
+  <article class="move-panel dirpick-panel">
+    <header class="settings-head">
+      <h2 id="dirPickTitle">选择分类</h2>
+      <button class="icon-btn" type="button" data-close-dirpick aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <p class="set-help" id="dirPickHelp"></p>
+      <ul class="dirpick-list" id="dirPickList"></ul>
+    </div>
+    <footer class="move-foot">
+      <span class="dirpick-count" id="dirPickCount"></span>
+      <button class="btn" id="dirPickClear" type="button">全部取消</button>
+      <button class="btn" type="button" data-close-dirpick>取消</button>
+      <button class="btn primary" id="dirPickSave" type="button">保存</button>
+    </footer>
   </article>
 </div>
 
@@ -1096,6 +1153,7 @@
 <script src="js/fx.js"></script>
 <script src="js/contrib.js"></script>
 <script src="js/https.js"></script>
+<script src="js/guest.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

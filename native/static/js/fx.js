@@ -295,7 +295,7 @@ function bindTreePeek() {
     box.hidden = true;
     shownFor = '';
     const dir = link.dataset.dir;
-    if (!dir) return; // 「全部素材」不弹
+    if (!dir || isGuestUser()) return; // 「全部素材」不弹；访客不能用预览接口
     timer = setTimeout(async () => {
       let data = peekCache.get(dir);
       if (!data) {

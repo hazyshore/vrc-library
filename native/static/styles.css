@@ -1461,3 +1461,25 @@ textarea.https-hosts, textarea.https-pem { min-height: 0; }
 .https-guide ul { padding-left: 18px; max-width: none; }
 .https-guide li + li { margin-top: 4px; }
 .https-frpc { margin: 8px 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--sunken); font: 12px/1.6 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.https-acme { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 14px; }
+.https-acme input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; min-width: 0; }
+.https-guide ol { padding-left: 20px; max-width: none; }
+
+/* 成人内容标记、访客模式、选分类对话框 */
+.adult-chip { display: inline-flex; align-items: center; padding: 0 5px; border-radius: 4px; font: 700 10px/16px var(--font-data); color: #fff; background: #d0384b; letter-spacing: .02em; }
+#detailTitle .adult-chip { margin-right: 8px; vertical-align: 3px; font-size: 11px; line-height: 18px; }
+body.is-guest #tagPageBtn, body.is-guest #sourceQueueBtn, body.is-guest #checkSelect, body.is-guest #checkSelectBox, body.is-guest #rescanBtn,
+body.is-guest #selectBtn, body.is-guest .upload-btn, body.is-guest #suggestAllBtn, body.is-guest #activityBlock, body.is-guest .scan-state,
+body.is-guest .settings-nav [data-tab]:not([data-tab="general"]):not([data-tab="account"]):not([data-tab="about"]),
+body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row), body.is-guest .sidebar-foot { display: none !important; }
+.guest-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
+.dirpick-panel { width: min(560px, 100%); }
+.dirpick-list { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.dirpick-list li label { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px calc(10px + var(--depth, 0) * 20px); font-size: 13px; cursor: pointer; }
+.dirpick-list li + li label { border-top: 1px solid var(--line); }
+.dirpick-list label.inherit { color: var(--faint); }
+.dirpick-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dirpick-list .num { color: var(--faint); font: 11px var(--font-data); }
+.dirpick-count { margin-right: auto; font-size: 12.5px; color: var(--muted); }
+@media (hover: hover) { .dirpick-list li label:hover { background: var(--sunken); } }

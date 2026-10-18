@@ -193,7 +193,7 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib.mu.RLock()
-	item := lib.byID[r.URL.Query().Get("id")]
+	item := lib.item(r.URL.Query().Get("id"))
 	src := ""
 	preview := ""
 	if item != nil {
@@ -290,7 +290,7 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 	}
 	key, title := "", ""
 	err = lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
-		item := lib.byID[b.ID]
+		item := lib.item(b.ID)
 		if item == nil {
 			return errors.New("素材已不存在，请刷新")
 		}

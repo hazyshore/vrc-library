@@ -170,7 +170,7 @@ func (lib *library) handleNoSource(w http.ResponseWriter, r *http.Request) {
 	var keys []string // 这次新标的素材（计贡献）
 	err := lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
 		for _, id := range b.IDs {
-			item := lib.byID[id]
+			item := lib.item(id)
 			if item == nil {
 				continue
 			}
@@ -389,7 +389,7 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
-		item := lib.byID[b.ID]
+		item := lib.item(b.ID)
 		if item == nil {
 			return errors.New("素材已不存在，请刷新")
 		}
@@ -461,7 +461,7 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 	lib.note(r, "bind", "商品来源核对："+b.Action+" · "+b.ID)
 	if b.Action == "confirm" {
 		lib.mu.RLock()
-		item := lib.byID[b.ID]
+		item := lib.item(b.ID)
 		key, title := "", ""
 		if item != nil {
 			key, title = bindKey(item), item.Title
@@ -517,7 +517,7 @@ func (lib *library) handleSourceImport(w http.ResponseWriter, r *http.Request) {
 			}
 			key := row.Key
 			if row.ID != "" {
-				item := lib.byID[row.ID]
+				item := lib.item(row.ID)
 				if item == nil {
 					return fmt.Errorf("第 %d 行素材不存在", i+1)
 				}

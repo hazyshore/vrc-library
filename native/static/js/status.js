@@ -10,7 +10,8 @@ let pollTimer = 0;
 async function refreshState() {
   try {
     const s = await api('api/state');
-    const wasScanning = lastState && (lastState.scanning || lastState.settling);
+    // pending：移动后等着的延迟扫描（连续移动只扫一次）。这期间不提示扫描、不刷新列表，只继续轮询
+    const wasScanning = lastState && (lastState.scanning || lastState.settling || lastState.pending);
     const wasAnalyzing = lastState && lastState.analysis && (lastState.analysis.running || (lastState.analysis.booth && lastState.analysis.booth.running));
     const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
     lastState = s;
@@ -33,7 +34,7 @@ async function refreshState() {
     notice.hidden = problems.length === 0;
     notice.className = 'notice warn';
     notice.textContent = problems.length ? `有 ${problems.length} 个目录无法读取：${problems.slice(0, 3).join('；')}` : '';
-    const busy = s.scanning || s.settling;
+    const busy = s.scanning || s.settling || s.pending;
     renderScanBar();
     if (wasScanning && !busy) {
       await loadTree();

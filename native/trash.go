@@ -273,7 +273,7 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	var items []*Item
 	for _, id := range ids {
-		if item := lib.byID[id]; item != nil {
+		if item := lib.item(id); item != nil {
 			items = append(items, item)
 		}
 	}

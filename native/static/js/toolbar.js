@@ -23,8 +23,8 @@ function syncKindControls() {
 }
 
 function updateCheckCounts(s) {
-  const counts = { problem: s.problems, dup: s.dupGroups, merge: s.mergeGroups, gone: s.goneCount, updated: s.updatedCount, nobooth: s.noBoothCount, nosource: s.noSourceCount, rename: s.renameCount };
-  const labels = { problem: '压缩包有问题', dup: '疑似重复', merge: '可合并补全', gone: '已下架', updated: 'BOOTH 有更新', nobooth: '没有商品来源', nosource: '无公开来源', rename: '文件名不一致' };
+  const counts = { problem: s.problems, dup: s.dupGroups, merge: s.mergeGroups, gone: s.goneCount, updated: s.updatedCount, nobooth: s.noBoothCount, nosource: s.noSourceCount, rename: s.renameCount, stray: s.strayCount };
+  const labels = { problem: '压缩包有问题', dup: '疑似重复', merge: '可合并补全', gone: '已下架', updated: 'BOOTH 有更新', nobooth: '没有商品来源', nosource: '无公开来源', rename: '文件名不一致', stray: '残留图片' };
   for (const option of [...$('checkSelect').options, ...$('filterSelect').options]) {
     if (!(option.value in counts)) continue;
     const n = counts[option.value];

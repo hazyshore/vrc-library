@@ -59,6 +59,80 @@ async function fixAllNames() {
   }
 }
 
+/* ---------- 残留图片 ---------- */
+
+function renderStrayBar(total) {
+  const bar = $('strayBar');
+  bar.hidden = state.kind !== 'stray' || !total;
+  if (bar.hidden) return;
+  $('strayBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 张图片和自己的压缩包分开了（移动时落下的，或匹配商品后留下的旧预览图）。「并回素材」把两边放回同一个文件夹，按最近一次移动的方向，可以撤销；不需要的旧图可以直接删除（进回收站）。`;
+  $('strayJoinBtn').hidden = !can('organize');
+  $('strayDeleteBtn').hidden = !deleteOn();
+}
+
+// 当前列表（当前分类）里的全部残留图片
+async function strayItems() {
+  const items = [];
+  for (let offset = 0; ; offset += 500) {
+    const params = new URLSearchParams({ dir: state.dir, kind: 'stray', limit: 500, offset });
+    const data = await api('api/items?' + params);
+    items.push(...data.items);
+    if (items.length >= data.total || !data.items.length) break;
+  }
+  return items;
+}
+
+async function joinAllStrays() {
+  const btn = $('strayJoinBtn');
+  btn.disabled = true;
+  try {
+    const items = await strayItems();
+    if (!items.length) return;
+    if (!confirm(`把 ${items.length} 张残留图片和对应的压缩包放回同一个文件夹？\n（按最近一次移动的方向：图片被移走了就把压缩包移过去，否则把图片并回压缩包那边；可以撤销）`)) return;
+    const data = await api('api/strays', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: items.map((i) => i.id) }) });
+    const message = `已并回 ${data.joined} 组${data.errors && data.errors.length ? `；${data.errors.length} 组没有移动：${data.errors[0]}` : ''}`;
+    toastAction(message, '撤销', async () => {
+      try {
+        await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...data.batches].reverse() }) });
+        toast('已撤销，正在重新扫描');
+        lastState = { ...(lastState || {}), scanning: true };
+        setTimeout(refreshState, 400);
+      } catch (error) { toast(error.message); }
+    });
+    lastState = { ...(lastState || {}), scanning: true };
+    setTimeout(refreshState, 400);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteAllStrays() {
+  const btn = $('strayDeleteBtn');
+  btn.disabled = true;
+  try {
+    const items = await strayItems();
+    if (!items.length) return;
+    const total = items.reduce((sum, i) => sum + (i.size || 0), 0);
+    const ok = await confirmDelete({
+      title: `删除 ${items.length} 张残留图片`,
+      intro: `只删这些落单的图片，对应的压缩包不动。移进回收站，共 ${formatSize(total)}，可以在 设置 → 回收站 里恢复。`,
+      lines: items.map((i) => ({ name: `${shownTitle(i)} · ${pathLabel(i.path)}`, size: i.size })),
+      total,
+    });
+    if (!ok) return;
+    const data = await api('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: items.map((i) => i.id) }) });
+    toastAction(`已删除 ${data.batch.items.length} 张残留图片（在回收站里）`, '撤销', () => restoreTrash(data.batch.id));
+    lastState = { ...(lastState || {}), scanning: true };
+    setTimeout(refreshState, 400);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 /* ---------- 批量找 Booth 号 ---------- */
 
 const batchState = { timer: 0, checked: new Map(), shown: '' };
@@ -336,6 +410,8 @@ function bindSuggest() {
   $('suggestAllBtn').addEventListener('click', openSuggestDialog);
   $('batchBarBtn').addEventListener('click', openBatchDialog);
   $('renameAllBtn').addEventListener('click', fixAllNames);
+  $('strayJoinBtn').addEventListener('click', joinAllStrays);
+  $('strayDeleteBtn').addEventListener('click', deleteAllStrays);
   $('renameOne').addEventListener('click', () => { if (state.detail) fixNames([state.detail.id]); });
   $('batchDialog').addEventListener('click', (event) => {
     if (event.target.closest('[data-close-batch]')) closeBatchDialog();
@@ -426,32 +502,67 @@ async function stepItem(delta) {
   openDetail(state.items[at]);
 }
 
-// 把素材移到目标文件夹（树路径）；失败时抛出错误。
-async function moveItemsTo(ids, path) {
-  const response = await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, target: path }) });
-  const data = await response.json();
-  if (!response.ok && !data.batch) throw new Error(data.error || `移动失败（${response.status}）`);
-  const batch = data.batch;
+// 移动是「先动界面、后发请求」：卡片立刻飞走、详情立刻翻到下一个，请求在后台按顺序一个个发出，
+// 连续移动几批不用等上一批回应。失败的卡片放回原样并提示。还在排队的素材记在 pendingMoves 里，
+// 期间列表刷新了也照样显示成已移走。
+const pendingMoves = new Set();
+let moveQueue = Promise.resolve();
+
+function markMoved(ids, moved) {
+  document.querySelectorAll('.card[data-index]').forEach((card) => {
+    const item = state.items[Number(card.dataset.index)];
+    if (item && ids.includes(item.id)) card.classList.toggle('moved', moved);
+  });
+}
+
+// 把素材移到目标文件夹（树路径）。不会抛出错误（失败时自己提示）；返回的 Promise 在服务器处理完后结束。
+function moveItemsTo(ids, path) {
+  ids = ids.filter((id) => !pendingMoves.has(id));
+  if (!ids.length) return Promise.resolve(false);
   const target = findNode(path)?.name || path.split('/').pop() || '资源库';
   const fromDetail = !$('detail').hidden && state.detail && ids.length === 1 && ids[0] === state.detail.id;
   if (!$('detail').hidden && !fromDetail) closeDetail();
   setSelecting(false);
-  // 立即从列表里拿掉已移动的卡片，扫描完成后会整体刷新
-  const movedTitles = new Set(batch.items.map((i) => i.title));
   const movedCards = [];
   document.querySelectorAll('.card[data-index]').forEach((card) => {
     const item = state.items[Number(card.dataset.index)];
-    if (item && ids.includes(item.id) && movedTitles.has(item.title)) movedCards.push(card);
+    if (item && ids.includes(item.id)) movedCards.push(card);
   });
   flyCardsTo(movedCards, path);
   movedCards.forEach((card) => card.classList.add('moved'));
-  toastAction(response.ok ? `已移动 ${batch.items.length} 个素材到「${target}」` : data.error, '撤销', () => undoMove(batch.id));
-  lastState = { ...(lastState || {}), scanning: true };
-  setTimeout(refreshState, 400);
+  ids.forEach((id) => pendingMoves.add(id));
   if (fromDetail) {
     // 在详情里整理：移完直接看下一个，没有下一个就关闭
     const at = detailIndex(state.detail);
     const hasNext = state.items.slice(at + 1).some((_, k) => !document.querySelector(`.card[data-index="${at + 1 + k}"]`)?.classList.contains('moved')) || !state.done;
     if (hasNext) stepItem(1); else closeDetail();
   }
+  const send = async () => {
+    let response, data;
+    try {
+      response = await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, target: path }) });
+      data = await response.json();
+    } catch {
+      data = { error: '网络中断，移动没有完成' };
+    }
+    ids.forEach((id) => pendingMoves.delete(id));
+    const batch = data && data.batch;
+    if (!batch) {
+      markMoved(ids, false);
+      toast(data.error || `移动失败（${response ? response.status : '网络错误'}）`);
+      return false;
+    }
+    // 中途出错：没移成的放回来
+    const movedTitles = new Set(batch.items.map((i) => i.title));
+    const failed = ids.filter((id) => { const item = state.items.find((i) => i.id === id); return item && !movedTitles.has(item.title); });
+    if (failed.length) markMoved(failed, false);
+    toastAction(response.ok ? `已移动 ${batch.items.length} 个素材到「${target}」` : data.error, '撤销', () => undoMove(batch.id));
+    loadTree().catch(() => {}); // 服务器已按移动结果改好分类树，左侧数量马上跟着变
+    lastState = { ...(lastState || {}), scanning: true };
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(refreshState, 400);
+    return true;
+  };
+  moveQueue = moveQueue.then(send, send);
+  return moveQueue;
 }

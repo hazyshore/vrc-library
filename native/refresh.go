@@ -24,7 +24,7 @@ func (lib *library) handleBoothRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib.mu.RLock()
-	item := lib.byID[body.ID]
+	item := lib.item(body.ID)
 	lib.mu.RUnlock()
 	if item == nil {
 		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})

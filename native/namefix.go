@@ -79,7 +79,7 @@ func (lib *library) fixNames(ids []string) (batches []*moveBatch, renamed, skipp
 			}
 		} else {
 			for _, id := range ids {
-				if item := lib.byID[id]; item != nil && len(item.Renames) > 0 {
+				if item := lib.item(id); item != nil && len(item.Renames) > 0 {
 					items = append(items, item)
 				}
 			}

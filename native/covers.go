@@ -269,7 +269,7 @@ func (lib *library) pauseImages(err error) {
 // currentItems：调用方持有写锁。返回这个素材对象本身，以及当前索引里同 ID 的对象（如果不同）。
 func (lib *library) currentItems(item *Item) []*Item {
 	out := []*Item{item}
-	if cur := lib.byID[item.ID]; cur != nil && cur != item {
+	if cur := lib.item(item.ID); cur != nil && cur != item {
 		out = append(out, cur)
 	}
 	return out

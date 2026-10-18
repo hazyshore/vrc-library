@@ -323,7 +323,7 @@ func searchQuery(item *Item) string {
 // handleBoothSearch：GET /api/booth-search?id=素材&q=搜索词（可省略）
 func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
-	item := lib.byID[r.URL.Query().Get("id")]
+	item := lib.item(r.URL.Query().Get("id"))
 	lib.mu.RUnlock()
 	if item == nil {
 		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
@@ -421,7 +421,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	lib.mu.Lock()
-	item := lib.byID[body.ID]
+	item := lib.item(body.ID)
 	if item == nil {
 		lib.mu.Unlock()
 		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})

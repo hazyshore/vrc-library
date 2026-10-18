@@ -155,6 +155,174 @@ func planMove(item *Item, target string) ([]moveEntry, error) {
 	}
 }
 
+// companionEntries：同名配对 / 仅图片素材移动时，现场再读一遍原文件夹，把索引里没记上的同名文件一起带走
+// （索引是上次扫描时的样子；之后补的图、改过名的说明，或扫描时正好在变的文件，都可能不在里面）。
+//   - 去掉扩展名后和这个素材的某个压缩包、或素材名完全一样的文件；
+//   - 图片和说明另外按宽松名字（不分大小写、空格下划线、版本号）对，且这个文件夹里没有别的压缩包也对得上。
+func companionEntries(rootDir string, item *Item, target string, planned []moveEntry) []moveEntry {
+	if (item.Kind != "pair" && item.Kind != "image") || len(planned) == 0 {
+		return nil
+	}
+	entries, err := os.ReadDir(displayPath(rootDir, item.Base))
+	if err != nil {
+		return nil
+	}
+	have := map[string]bool{}
+	for _, e := range planned {
+		have[path.Base(e.From)] = true
+	}
+	stems := map[string]bool{item.Title: true}
+	loose := map[string]bool{looseKey(item.Title): true}
+	for _, f := range item.Files {
+		stem := pairStem(f.Name, strings.ToLower(filepath.Ext(f.Name)))
+		stems[stem], loose[looseKey(stem)] = true, true
+	}
+	// 文件夹里别的压缩包的宽松名字：对得上它们的图片不带走
+	others := map[string]bool{}
+	for _, e := range entries {
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if !e.Type().IsRegular() || !isArchiveFile(e.Name(), ext) || have[e.Name()] {
+			continue
+		}
+		if stem := pairStem(e.Name(), ext); !stems[stem] {
+			others[looseKey(stem)] = true
+		}
+	}
+	var out []moveEntry
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || have[name] || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "@") {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(name))
+		archive := isArchiveFile(name, ext)
+		if !archive && !imageExts[ext] && !noteExts[ext] {
+			continue // 只管扫描时会配对的三类文件
+		}
+		stem := pairStem(name, ext)
+		match := stems[stem]
+		if !match && !archive {
+			key := looseKey(stem)
+			match = key != "" && loose[key] && !others[key]
+		}
+		if match {
+			out = append(out, moveEntry{From: path.Join(item.Base, name), To: path.Join(target, name)})
+		}
+	}
+	return out
+}
+
+// 扫描按位置生成素材 ID，移动过的素材扫描后会换 ID。页面上还没刷新的卡片拿着旧 ID，
+// 所以记下「旧 ID → 扫描后的新 ID」，按 ID 找素材时（lib.item）旧的也认。
+func predictID(item *Item) string {
+	key := item.Base
+	if item.Kind == "pair" || item.Kind == "image" {
+		key = path.Join(item.Base, item.Title)
+	}
+	return itemID(item.Root, item.Kind, key)
+}
+
+// aliasLocked：调用方持有写锁。指向这个旧 ID 的更早的别名也一起改到新 ID（移了不止一次）。
+func (lib *library) aliasLocked(item *Item) {
+	to := predictID(item)
+	if to == item.ID {
+		return
+	}
+	if lib.idAlias == nil {
+		lib.idAlias = map[string]string{}
+	}
+	for from, cur := range lib.idAlias {
+		if cur == item.ID {
+			lib.idAlias[from] = to
+		}
+	}
+	lib.idAlias[item.ID] = to
+}
+
+// item：按 ID 找素材，旧 ID（移动前的）也认。调用方持有读锁。
+func (lib *library) item(id string) *Item {
+	if item := lib.byID[id]; item != nil {
+		return item
+	}
+	if to, ok := lib.idAlias[id]; ok {
+		return lib.byID[to]
+	}
+	return nil
+}
+
+type movedItem struct {
+	item    *Item
+	entries []moveEntry
+}
+
+// patchMoved：移动成功后马上把索引里的位置改过来，不等重新扫描（扫描延后几秒、连续移动只扫一次）。
+// 素材 ID 先不变（收藏、标签、模型等按 ID 记的都还对得上），下次扫描按新位置重新生成。
+// 文件夹类素材连同索引里位于它里面的素材一起改路径。之后重建分类树，数量跟着变。
+func (lib *library) patchMoved(target string, moved []movedItem) {
+	if len(moved) == 0 {
+		return
+	}
+	lib.mu.Lock()
+	defer lib.mu.Unlock()
+	if lib.index == nil {
+		return
+	}
+	rebase := func(p, from, to string) (string, bool) {
+		switch {
+		case p == from:
+			return to, true
+		case strings.HasPrefix(p, from+"/"):
+			return to + p[len(from):], true
+		}
+		return p, false
+	}
+	for _, m := range moved {
+		item := m.item
+		item.Renames = nil          // 改名计划里是旧路径
+		defer lib.aliasLocked(item) // 改完位置后记下扫描后会用的新 ID
+		switch item.Kind {
+		case "folder", "extracted", "pack":
+			from, to := item.Base, path.Join(target, path.Base(item.Base))
+			for _, other := range lib.index.Items {
+				if other.Root != item.Root {
+					continue
+				}
+				if base, ok := rebase(other.Base, from, to); ok {
+					other.Base = base
+					other.Dir, _ = rebase(other.Dir, from, to)
+					if other != item {
+						defer lib.aliasLocked(other)
+					}
+				}
+			}
+			item.Dir = target
+		default: // 同名配对 / 仅图片：文件跟着到了目标文件夹；现场多带走的文件记进去
+			item.Base, item.Dir = target, target
+			known := map[string]bool{}
+			for _, name := range append(append(fileNames(item), item.Images...), item.Notes...) {
+				known[name] = true
+			}
+			for _, e := range m.entries {
+				name := path.Base(e.To)
+				if known[name] {
+					continue
+				}
+				switch ext := strings.ToLower(filepath.Ext(name)); {
+				case imageExts[ext]:
+					item.Images = append(item.Images, name)
+				case noteExts[ext]:
+					item.Notes = append(item.Notes, name)
+				}
+			}
+		}
+	}
+	lib.tree = buildTree(lib.index)
+}
+
+func isArchiveFile(name, ext string) bool {
+	return archiveExts[ext] || volumeExt.MatchString(name)
+}
+
 func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
@@ -193,7 +361,7 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 				lib.contrib(r, "organize", "整理："+moveSummary(b), lib.contribs.pts("organize"), batchTitles("move:", b), []string{b.ID})
 			}
 			lib.note(r, "move", fmt.Sprintf("按建议整理：%d 个素材移到 %d 个分类", moved, len(batches)))
-			go lib.rescan()
+			lib.rescanSoon()
 		}
 		writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "batches": batches, "errors": errs})
 		return
@@ -221,12 +389,13 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 	fileOpsMu.Lock()
 	defer fileOpsMu.Unlock()
 
+	// 拿到 fileOpsMu 就说明没有一轮扫描正在读文件夹（每轮扫描都持有它），不用再看 scanning：
+	// 扫描刚被要求、还没开始读的那一瞬间，也按当前索引移动，扫描排在后面。
 	lib.mu.RLock()
-	scanning := lib.scanning
 	root, targetRel, err := lib.parseTreePath(target)
 	var items []*Item
 	for _, id := range ids {
-		if item := lib.byID[id]; item != nil {
+		if item := lib.item(id); item != nil {
 			items = append(items, item)
 		}
 	}
@@ -235,9 +404,6 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 		rootDir = lib.roots[root]
 	}
 	lib.mu.RUnlock()
-	if scanning {
-		return nil, errors.New("正在扫描资源库，扫描完成后再移动")
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -250,6 +416,7 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 
 	// 先完整检查整批，再动手
 	batch := &moveBatch{ID: newBatchID(), Time: time.Now(), Root: root, Target: targetRel}
+	var recItems []*Item // 与 batch.Items 一一对应
 	claimed := map[string]string{}
 	for _, item := range items {
 		if item.Root != root {
@@ -259,6 +426,7 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 		if err != nil {
 			return nil, err
 		}
+		entries = append(entries, companionEntries(rootDir, item, targetRel, entries)...)
 		for _, e := range entries {
 			if !exists(displayPath(rootDir, e.From)) {
 				return nil, fmt.Errorf("「%s」的文件 %s 已经不在原位置，请刷新后重试", item.Title, path.Base(e.From))
@@ -273,6 +441,7 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 		}
 		if len(entries) > 0 {
 			batch.Items = append(batch.Items, moveItemRecord{Title: item.Title, Entries: entries})
+			recItems = append(recItems, item)
 		}
 	}
 	if len(batch.Items) == 0 {
@@ -281,8 +450,9 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 
 	// 动手：逐项改名；中途失败就停下，已移动的部分照样记录，可以撤销
 	var done []moveItemRecord
+	var whole []movedItem // 整个搬完的素材：马上改索引
 	var failure error
-	for _, rec := range batch.Items {
+	for i, rec := range batch.Items {
 		var moved []moveEntry
 		for _, e := range rec.Entries {
 			if err := os.Rename(displayPath(rootDir, e.From), displayPath(rootDir, e.To)); err != nil {
@@ -297,6 +467,7 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 		if failure != nil {
 			break
 		}
+		whole = append(whole, movedItem{recItems[i], moved})
 	}
 	batch.Items = done
 	if failure != nil {
@@ -308,9 +479,10 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 			log.Printf("移动记录保存失败：%v", err)
 		}
 		lib.migrateListings(rootDir, done, false)
+		lib.patchMoved(targetRel, whole)
 		log.Printf("移动 %d 个素材到 %s", len(done), displayPath(rootDir, targetRel))
 		if rescan {
-			go lib.rescan()
+			lib.rescanSoon()
 		}
 	}
 	if failure != nil {
@@ -430,13 +602,9 @@ func (lib *library) undoMove(id string) error {
 func (lib *library) undoMoveWith(id string, rescan bool) error {
 	fileOpsMu.Lock()
 	defer fileOpsMu.Unlock()
-	lib.mu.RLock()
-	scanning := lib.scanning
+	lib.mu.RLock() // 同 moveItemsWith：持有 fileOpsMu 时不会有扫描正在读
 	roots := lib.roots
 	lib.mu.RUnlock()
-	if scanning {
-		return errors.New("正在扫描资源库，扫描完成后再撤销")
-	}
 	batches := lib.loadMoves()
 	var batch *moveBatch
 	for _, b := range batches {

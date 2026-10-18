@@ -54,6 +54,7 @@
         <option value="nobooth">没有商品来源</option>
         <option value="nosource">无公开来源</option>
         <option value="rename">文件名不一致</option>
+        <option value="stray" data-hint="和压缩包分开了的图片：移动时落下的，或匹配商品后留下的旧预览图">残留图片</option>
       </select>
       <select id="filterSelect" class="only-phone" aria-label="筛选"></select>
       <select id="sortSelect" aria-label="排序">
@@ -129,6 +130,7 @@
     <div class="notice" id="notice" hidden></div>
     <div class="temp-notice" id="tempNotice" hidden></div>
     <div class="notice batch-bar" id="renameBar" hidden><span id="renameBarText"></span><button class="btn" id="renameAllBtn" type="button">全部统一文件名</button></div>
+    <div class="notice batch-bar" id="strayBar" hidden><span id="strayBarText"></span><button class="btn" id="strayJoinBtn" type="button">全部并回素材</button><button class="btn danger-text" id="strayDeleteBtn" type="button">删除这些图片</button></div>
     <div class="notice batch-bar" id="batchBar" hidden><span id="batchBarText"></span><button class="btn" id="batchBarBtn" type="button">批量在 BOOTH 上找…</button></div>
     <div class="notice restore-notice" id="restoreNotice" hidden></div>
     <section class="grid" id="grid" aria-live="polite"></section>

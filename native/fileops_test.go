@@ -120,12 +120,7 @@ func TestMoveRefusesConflictsAndSelfNesting(t *testing.T) {
 	if _, err := lib.moveItems([]string{coat.ID}, "0/未整理"); err == nil {
 		t.Fatal("已在目标文件夹时应提示")
 	}
-	lib.mu.Lock()
-	lib.scanning = true
-	lib.mu.Unlock()
-	if _, err := lib.moveItems([]string{coat.ID}, "0/饰品 Accessories"); err == nil {
-		t.Fatal("扫描中应拒绝移动")
-	}
+	// 扫描中（scanning 已置位但这一轮还没开始读）不再拒绝：见 TestMoveDuringScanStartDoesNotFail
 }
 
 func TestFolderNameValidation(t *testing.T) {

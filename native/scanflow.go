@@ -9,6 +9,7 @@ import (
 //   - 导入大量素材时文件还在陆续写入：每轮扫完都和上一轮比对素材数、文件数与总大小，
 //     还在变就等一会儿（8 秒起，逐轮加长到 30 秒）再扫，直到两轮结果一致。
 //   - 扫描进行中又有扫描请求（移动、切回窗口发现改动等）时不丢弃，记下来，本轮结束后立即再扫一轮。
+//   - 每轮扫描时持有 fileOpsMu，移动、删除等文件操作排在这一轮之后，索引不会读到搬了一半的素材。
 //   - 扫描期间（含两轮之间的等待）后台的压缩包读取与 BOOTH 补充都暂停，避免抢硬盘、读到写了一半的文件；
 //     全部扫完后再开始，并且优先处理这次新增的素材。
 
@@ -45,8 +46,35 @@ func indexSig(index *Index) [3]int64 {
 	return sig
 }
 
+// moveRescanDelay：移动后等这么久没有新的移动再扫描。连续整理一批时只扫一次，中途也不会撞上扫描要排队等；
+// 这段时间里索引已经按移动结果改好了（fileops.go patchMovedLocked），列表、再次移动都按新位置来。
+var moveRescanDelay = 3 * time.Second
+
+func (lib *library) rescanSoon() {
+	lib.mu.Lock()
+	defer lib.mu.Unlock()
+	if lib.rescanTimer != nil {
+		lib.rescanTimer.Stop()
+	}
+	lib.rescanWait = true
+	var timer *time.Timer
+	timer = time.AfterFunc(moveRescanDelay, func() {
+		lib.mu.Lock()
+		current := lib.rescanTimer == timer
+		lib.mu.Unlock()
+		if current {
+			lib.rescan()
+		}
+	})
+	lib.rescanTimer = timer
+}
+
 func (lib *library) rescan() {
 	lib.mu.Lock()
+	if lib.rescanTimer != nil { // 等着的延迟扫描由这一次代替
+		lib.rescanTimer.Stop()
+		lib.rescanTimer, lib.rescanWait = nil, false
+	}
 	if lib.scanning || lib.settling {
 		lib.rescanQueued = true
 		lib.mu.Unlock()
@@ -79,6 +107,9 @@ func (lib *library) rescan() {
 	var index *Index
 	for {
 		round++
+		// 扫描这一轮期间不做文件操作：移动到一半时读文件夹，会把同一个素材读成两半
+		// （压缩包已在新位置、图片还在原位置），再按这份索引移动就会落下文件。
+		fileOpsMu.Lock()
 		lib.mu.Lock()
 		lib.scanning, lib.settling = true, false
 		lib.walked, lib.scanRound, lib.rescanQueued = 0, round, false
@@ -117,6 +148,7 @@ func (lib *library) rescan() {
 		queued := lib.rescanQueued
 		lib.scanning, lib.settling = false, true // 两轮之间允许移动等操作
 		lib.mu.Unlock()
+		fileOpsMu.Unlock()
 		if queued {
 			continue
 		}

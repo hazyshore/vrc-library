@@ -61,7 +61,7 @@ window.__t = {
   async idle(ms = 60000) {
     await __t.until(async () => {
       const s = await fetch('api/state').then((r) => r.json());
-      return s.ready && !s.scanning && !s.settling && !(s.analysis && s.analysis.running);
+      return s.ready && !s.scanning && !s.settling && !s.pending && !(s.analysis && s.analysis.running); // pending：移动后延迟几秒的扫描
     }, ms, '扫描和压缩包读取结束');
   },
   card(title) { return [...document.querySelectorAll('.card[data-index]')].find((c) => state.items[Number(c.dataset.index)]?.title === title); },
@@ -283,7 +283,30 @@ try {
     expect(!r.uploadOpen && r.files === 0, '拖卡片不应打开上传：' + JSON.stringify(r));
   });
 
+  await test('移动先动界面后发请求：卡片立刻变成已移走，请求失败时放回原样', async () => {
+    await page.eval(`await __t.idle(); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(500); return true`);
+    const r = await page.eval(`
+      const card = document.querySelector('.card[data-index]:not(.moved)');
+      const item = state.items[Number(card.dataset.index)];
+      const f = window.fetch;
+      let release;
+      window.fetch = (u, o) => String(u).startsWith('api/move')
+        ? new Promise((ok) => { release = () => ok(new Response(JSON.stringify({ error: '测试：故意失败' }), { status: 409 })); })
+        : f(u, o);
+      try {
+        const done = moveItemsTo([item.id], '0');
+        const instant = card.classList.contains('moved') && pendingMoves.has(item.id);
+        await __t.until(() => release, 2000, '请求没有发出');
+        release();
+        const ok = await done;
+        return { instant, ok, restored: !card.classList.contains('moved') && !pendingMoves.has(item.id), toast: $('toast').textContent };
+      } finally { window.fetch = f; }`);
+    expect(r.instant, '卡片应在请求回来之前就标成已移走：' + JSON.stringify(r));
+    expect(r.ok === false && r.restored && r.toast.includes('故意失败'), '失败后应放回卡片并提示：' + JSON.stringify(r));
+  });
+
   await test('刚打开时列表只加载、只画一次（不会在前几秒把卡片换掉）', async () => {
+    await page.eval('await __t.idle(); return true'); // 前面测试移动后延迟的扫描先跑完，免得在这里中途刷新列表
     const remove = await page.beforeLoad(`
       window.__startup = { items: 0, tree: 0, removed: 0 };
       const f = window.fetch; window.fetch = (u, o) => {

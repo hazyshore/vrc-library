@@ -310,7 +310,7 @@ func (lib *library) dupView(item *Item) *dupView {
 	}
 	v := &dupView{Kind: d.Kind, Count: d.Count, Others: []dupOther{}}
 	for _, id := range lib.dupMembers[d.group] {
-		other := lib.byID[id]
+		other := lib.item(id)
 		if other == nil || id == item.ID {
 			continue
 		}

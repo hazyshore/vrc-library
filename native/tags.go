@@ -244,7 +244,7 @@ func isASCII(s string) bool {
 func (lib *library) itemsOf(ids []string) []*Item {
 	out := make([]*Item, 0, len(ids))
 	for _, id := range ids {
-		if it := lib.byID[id]; it != nil {
+		if it := lib.item(id); it != nil {
 			out = append(out, it)
 		}
 	}
@@ -318,7 +318,7 @@ func (lib *library) tagCards(item *Item, tags []string) []tagCard {
 	for _, t := range tags {
 		c := tagCard{Tag: t}
 		for _, id := range lib.tagItems[foldText(t)] {
-			other := lib.byID[id]
+			other := lib.item(id)
 			if other == nil || id == item.ID || other.Booth == item.Booth {
 				continue
 			}
@@ -339,7 +339,7 @@ func (lib *library) shopOthers(item *Item, shop string) (views []itemView, total
 	views = []itemView{}
 	seen := map[string]bool{item.Booth: true}
 	for _, id := range lib.shopItems[shop] {
-		other := lib.byID[id]
+		other := lib.item(id)
 		if other == nil || seen[other.Booth] {
 			continue
 		}

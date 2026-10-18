@@ -145,7 +145,7 @@ func entryKind(name string, dir bool) string {
 // buildMergePlan：计算 id 所在那组的合并方案（不改动任何文件）。
 func (lib *library) buildMergePlan(id string) (*mergePlan, error) {
 	lib.mu.RLock()
-	item := lib.byID[id]
+	item := lib.item(id)
 	d := lib.dups[id]
 	if item == nil {
 		lib.mu.RUnlock()
@@ -157,7 +157,7 @@ func (lib *library) buildMergePlan(id string) (*mergePlan, error) {
 	}
 	var members []*Item
 	for _, mid := range lib.dupMembers[d.group] {
-		if m := lib.byID[mid]; m != nil {
+		if m := lib.item(mid); m != nil {
 			members = append(members, m)
 		}
 	}

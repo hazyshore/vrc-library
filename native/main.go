@@ -30,12 +30,13 @@ var staticFiles embed.FS
 
 type library struct {
 	sourceSearch sourceSearchJob
-	batch        batchFind        // 批量找 Booth 号（batchfind.go），有自己的锁
-	accounts     *accountStore    // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
-	activity     *activityLog     // 操作记录（activity.go），有自己的锁
-	contribs     *contribStore    // 贡献值（contrib.go），有自己的锁
-	matchTimes   map[string]int64 // 「最近匹配」排序：bindKey → 匹配到来源的时间（matchtime.go），受 mu 保护
-	matchSeed    bool             // 还没有记录文件：第一次按入库时间补
+	batch        batchFind           // 批量找 Booth 号（batchfind.go），有自己的锁
+	accounts     *accountStore       // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
+	activity     *activityLog        // 操作记录（activity.go），有自己的锁
+	contribs     *contribStore       // 贡献值（contrib.go），有自己的锁
+	matchTimes   map[string]int64    // 「最近匹配」排序：bindKey → 匹配到来源的时间（matchtime.go），受 mu 保护
+	matchSeed    bool                // 还没有记录文件：第一次按入库时间补
+	strays       map[string]strayRef // 残留图片 → 对应的压缩包素材（strays.go），受 mu 保护
 	mu           sync.RWMutex
 	index        *Index
 	byID         map[string]*Item
@@ -51,6 +52,9 @@ type library struct {
 	settleUntil  time.Time
 	settleWake   chan struct{}
 	rescanQueued bool
+	rescanTimer  *time.Timer       // 移动后延迟扫描（scanflow.go rescanSoon）
+	idAlias      map[string]string // 移动前的旧 ID → 扫描后的新 ID（fileops.go aliasLocked），受 mu 保护
+	rescanWait   bool              // 有一次延迟扫描在等着
 	scanRound    int
 	scanStarted  time.Time
 	lastScan     *scanSummary
@@ -276,11 +280,17 @@ func (lib *library) install(index *Index) {
 	lib.mu.Lock()
 	lib.applyBinds(index.Items)
 	lib.index, lib.byID, lib.tree = index, byID, tree
+	for from, to := range lib.idAlias { // 新索引里对不上的别名（猜错了、或素材已不在）丢掉；旧 ID 又被用上的也丢掉
+		if byID[to] == nil || byID[from] != nil {
+			delete(lib.idAlias, from)
+		}
+	}
 	lib.order = workOrder(index.Items, lib.fresh)
 	lib.singleRoot, lib.singleDir, lib.singleNames = singleRoot, singleDir, singleNames
 	lib.applyArchiveBooth(index.Items)
 	lib.applySources(index.Items)
 	lib.fillMatchTimesLocked(index.Items)
+	lib.strays = lib.computeStraysLocked(index.Items)
 	lib.coverTried = map[string]bool{} // 新索引里仍没有封面的素材可以再试（已存在的图直接用，不重复下载）
 	lib.galleryTried = map[string]bool{}
 	lib.mu.Unlock()
@@ -417,6 +427,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/candidate", lib.handleCandidate)
 	mux.HandleFunc("/api/preview", lib.handlePreview)
 	mux.HandleFunc("/api/move", lib.handleMove)
+	mux.HandleFunc("/api/strays", lib.handleStrays)
 	mux.HandleFunc("/api/check", lib.handleCheck)
 	mux.HandleFunc("/api/undo", lib.handleUndo)
 	mux.HandleFunc("/api/moves", lib.handleMoves)
@@ -484,6 +495,7 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 		"roots":       lib.roots,
 		"scanning":    lib.scanning,
 		"settling":    lib.settling,
+		"pending":     lib.rescanWait,
 		"round":       lib.scanRound,
 		"walked":      lib.walked,
 		"error":       lib.scanErr,
@@ -506,6 +518,7 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 		state["noBoothCount"] = lib.noBoothCount()
 		state["noSourceCount"] = lib.noSourceCount()
 		state["renameCount"] = lib.renameCount()
+		state["strayCount"] = lib.strayCount()
 		state["tempFiles"] = len(lib.index.TempFiles)
 	}
 	if lib.scanning || lib.settling {
@@ -557,6 +570,12 @@ type itemView struct {
 	Gone     bool          `json:"gone,omitempty"`   // BOOTH 已下架      // 可能重复
 	Bound    bool          `json:"bound,omitempty"`  // 手动绑定的 BOOTH 商品号
 	Fav      bool          `json:"fav,omitempty"`    // 当前账号收藏了
+	Stray    *strayView    `json:"stray,omitempty"`  // 残留图片：压缩包在别的文件夹
+}
+
+type strayView struct {
+	Title string `json:"title"` // 对应的压缩包素材
+	Path  string `json:"path"`  // 它所在的文件夹（树路径）
 }
 
 // view 输出副本：图片、文件列表为空时给空数组（前端不必判空），也不在读锁下改动共享的 Item。
@@ -580,6 +599,11 @@ func (lib *library) view(item *Item) itemView {
 	view.Update = lib.updates[item.ID]
 	view.Gone = lib.gone[item.ID]
 	view.Bound = lib.settings.BoothBinds[bindKey(item)] != ""
+	if ref, ok := lib.strays[item.ID]; ok {
+		if host := lib.item(ref.Partner); host != nil {
+			view.Stray = &strayView{Title: host.Title, Path: treePath(host.Root, host.Dir)}
+		}
+	}
 	return view
 }
 
@@ -646,6 +670,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			kind == "merge" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind != "merge") ||
 			kind == "problem" && !lib.hasProblem(item.ID) || kind == "updated" && lib.updates[item.ID] == nil ||
 			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "nosource" && item.NoSource == "" || kind == "rename" && len(item.Renames) == 0 ||
+			kind == "stray" && lib.strays[item.ID].Partner == "" ||
 			kind == "fav" && !favs[bindKey(item)] {
 			continue
 		}
@@ -802,7 +827,7 @@ func findNode(node *treeNode, p string) *treeNode {
 
 func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
-	item := lib.byID[r.URL.Query().Get("id")]
+	item := lib.item(r.URL.Query().Get("id"))
 	var nasPath string
 	if item != nil && item.Root < len(lib.roots) {
 		nasPath = displayPath(lib.roots[item.Root], item.Base)
@@ -851,7 +876,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	dupViews := []itemView{}
 	if d := lib.dups[item.ID]; d != nil {
 		for _, id := range lib.dupMembers[d.group] {
-			if other := lib.byID[id]; other != nil && id != item.ID {
+			if other := lib.item(id); other != nil && id != item.ID {
 				dupViews = append(dupViews, lib.view(other))
 			}
 		}
@@ -873,7 +898,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	item := lib.byID[id]
+	item := lib.item(id)
 	// 解压文件夹 / 图片包里的文件带子路径（Texture/x.png）；只接受索引登记过的相对路径，不许 .. 或绝对路径。
 	if item == nil || item.Root >= len(lib.roots) || name == "" || strings.Contains(name, "\\") || strings.HasPrefix(name, "/") {
 		return "", nil, false

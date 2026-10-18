@@ -177,7 +177,7 @@ func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
 		b.mu.Unlock()
 
 		lib.mu.RLock()
-		item := lib.byID[id]
+		item := lib.item(id)
 		lib.mu.RUnlock()
 		if item != nil && needsBooth(item) {
 			b.mu.Lock()
@@ -376,7 +376,7 @@ func (lib *library) batchBind(w http.ResponseWriter, r *http.Request, ids []stri
 		lib.settings.BoothBinds = map[string]string{}
 	}
 	for _, h := range chosen {
-		item := lib.byID[h.ID]
+		item := lib.item(h.ID)
 		if item == nil || item.Booth != "" {
 			continue
 		}
@@ -484,6 +484,6 @@ func (lib *library) fillBound(items []*Item) {
 func (lib *library) batchAlive(id string) bool {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	item := lib.byID[id]
+	item := lib.item(id)
 	return item != nil && needsBooth(item)
 }

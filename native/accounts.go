@@ -453,7 +453,7 @@ func requiredRole(method, path string) string {
 			return roleMember
 		}
 		return roleAdmin
-	case "/api/move", "/api/undo", "/api/mkdir", "/api/fix-names":
+	case "/api/move", "/api/undo", "/api/mkdir", "/api/fix-names", "/api/strays":
 		return "perm:" + permOrganize
 	case "/api/merge":
 		if method == http.MethodGet || method == http.MethodHead {
@@ -689,7 +689,7 @@ func (lib *library) handleFavorite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib.mu.RLock()
-	item := lib.byID[body.ID]
+	item := lib.item(body.ID)
 	key := ""
 	if item != nil {
 		key = bindKey(item)

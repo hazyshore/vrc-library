@@ -158,17 +158,10 @@ async function createFolder() {
   }
 }
 
-async function doMove() {
-  const button = $('moveHere');
-  button.disabled = true;
-  try {
-    await moveItemsTo(mover.ids, mover.path);
-    closeMover();
-  } catch (error) {
-    showMoveError(error.message);
-  } finally {
-    button.disabled = false;
-  }
+// 不等服务器回应：窗口立刻关掉，卡片立刻飞走；失败时会提示并把卡片放回
+function doMove() {
+  moveItemsTo(mover.ids, mover.path);
+  closeMover();
 }
 
 const HEALTH_LABEL = { broken: '可能损坏', volumes: '分卷不全', empty: '空文件', encrypted: '加密' };

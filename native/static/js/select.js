@@ -1,5 +1,5 @@
 'use strict';
-// 顶栏的「质量检查…」和排序下拉：系统自带的下拉列表是方块、改不了样式，有鼠标时换成自绘的菜单
+// 顶栏的「质量检查…」和排序下拉、设置里的主题和推荐力度：系统自带的下拉列表是方块、改不了样式，有鼠标时换成自绘的菜单
 // （圆角、阴影、选中打勾、数量单独靠右、可以带一行说明）。原来的 <select> 留着存值和发 change 事件，
 // 其他代码照旧读写 $('sortSelect').value；触屏（手机、平板）仍用系统选择器，操作更顺手。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
@@ -106,4 +106,6 @@ function enhanceSelect(sel) {
 function bindSelects() {
   enhanceSelect($('checkSelect'));
   enhanceSelect($('sortSelect'));
+  enhanceSelect($('themeSelect'));
+  enhanceSelect($('suggestLevelSelect'));
 }

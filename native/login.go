@@ -63,10 +63,14 @@ const loginPage = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>登录 · VRC 素材库</title>
+<script>
+// 默认浅色；跟上次在素材库里选的主题一致（prefs.js 记在 vrclib.loginTheme：light / dark / system）
+try { var t = localStorage.getItem('vrclib.loginTheme'); if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'; } catch (e) {}
+</script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root { color-scheme: light dark; --bg: #f3f5f8; --card: #fff; --ink: #1d232a; --muted: #5d6874; --line: #dde2e8; --accent: #2f7de1; --accent-ink: #fff; --danger: #d64545; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0f1215; --card: #181d23; --ink: #e8ecf0; --muted: #9aa5b1; --line: #2a3139; --accent: #5aa0ff; --accent-ink: #0b1220; --danger: #ff7b7b; } }
+:root { color-scheme: light; --bg: #f3f5f8; --card: #fff; --ink: #1d232a; --muted: #5d6874; --line: #dde2e8; --accent: #2f7de1; --accent-ink: #fff; --danger: #d64545; }
+:root[data-theme="dark"] { color-scheme: dark; } :root[data-theme="dark"] { --bg: #0f1215; --card: #181d23; --ink: #e8ecf0; --muted: #9aa5b1; --line: #2a3139; --accent: #5aa0ff; --accent-ink: #0b1220; --danger: #ff7b7b; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }

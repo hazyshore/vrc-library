@@ -142,3 +142,49 @@ func TestUploadPermission(t *testing.T) {
 		t.Fatalf("勾上后应能上传：%d", c)
 	}
 }
+
+// 上传文件夹：带相对位置，传完建好子文件夹；文件夹里允许贴图源文件；同一位置已有一样的文件就跳过。
+func TestUploadFolder(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "衣装/.keep")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	call := func(method, path string, body []byte) (int, map[string]any) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, bytes.NewReader(body)))
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	content := []byte("psd-bytes")
+	start := func(dir, name string) (int, map[string]any) {
+		body, _ := json.Marshal(map[string]any{"target": "0/衣装", "dir": dir, "name": name, "size": len(content)})
+		return call("POST", "/api/upload/start", body)
+	}
+	if code, _ := start("", "body.psd"); code != 400 {
+		t.Fatal("散文件不接受 .psd")
+	}
+	for _, bad := range []string{"../x", ".git", "a/../b", "a//b", "@eaDir"} {
+		if code, _ := start(bad, "body.psd"); code != 400 {
+			t.Fatalf("不该接受文件夹 %q", bad)
+		}
+	}
+	code, out := start("My Outfit/Textures", "body.psd")
+	if code != 200 {
+		t.Fatalf("文件夹里的 .psd 应能传：%d %v", code, out)
+	}
+	id := out["id"].(string)
+	if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=0", content); code != 200 {
+		t.Fatal("传块失败")
+	}
+	code, out = call("POST", "/api/upload/finish", []byte(`{"id":"`+id+`"}`))
+	if code != 200 || out["path"] != "0/衣装/My Outfit/Textures/body.psd" {
+		t.Fatalf("完成：%d %v", code, out)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "衣装", "My Outfit", "Textures", "body.psd")); err != nil || !bytes.Equal(data, content) {
+		t.Fatal("子文件夹里应有这个文件")
+	}
+	if code, out := start("My Outfit/Textures", "body.psd"); code != 200 || out["exists"] != true {
+		t.Fatalf("同一位置已有一样的文件应跳过：%d %v", code, out)
+	}
+}

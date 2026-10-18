@@ -39,10 +39,11 @@ const (
 	userCookie     = "vrc_user" // 只给页面用来区分各账号的本地存储，不用于认证
 	sessionTTL     = 30 * 24 * time.Hour
 	csrfHeader     = "X-VRC-Request"
-	maxNameFails   = 5
+	maxNameFails   = 5 // 同一账号、同一来源连续输错：锁这个来源对这个账号
 	nameLockTime   = 5 * time.Minute
-	maxIPFails     = 20
+	maxIPFails     = 20 // 同一来源（不管哪个账号）
 	ipLockTime     = 10 * time.Minute
+	maxGlobalFails = 30 // 同一账号、所有来源加起来：挡住换着 IP 猜同一个账号
 	minPasswordLen = 6
 )
 
@@ -303,10 +304,11 @@ func tokenKey(token string) string {
 // login：核对用户名和密码，成功时返回新的会话号。
 func (s *accountStore) login(name, password, ip string) (string, *account, error) {
 	name = strings.TrimSpace(name)
-	nameKey, ipKey := "n:"+strings.ToLower(name), "i:"+ip
+	// 按「账号 + 来源」锁：外网有人乱猜管理员密码，不会把局域网里的管理员也锁在外面
+	nameKey, ipKey, globalKey := "n:"+strings.ToLower(name)+"\x00"+ip, "i:"+ip, "g:"+strings.ToLower(name)
 	s.mu.Lock()
 	now := time.Now()
-	for _, k := range []string{nameKey, ipKey} {
+	for _, k := range []string{nameKey, ipKey, globalKey} {
 		if f := s.fails[k]; f != nil && now.Before(f.until) {
 			s.mu.Unlock()
 			return "", nil, errors.New("输错次数太多，请 " + itoa(int64(time.Until(f.until).Minutes())+1) + " 分钟后再试")
@@ -328,7 +330,7 @@ func (s *accountStore) login(name, password, ip string) (string, *account, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !ok || a == nil || a.Disabled {
-		for k, limit := range map[string]int{nameKey: maxNameFails, ipKey: maxIPFails} {
+		for k, limit := range map[string]int{nameKey: maxNameFails, ipKey: maxIPFails, globalKey: maxGlobalFails} {
 			f := s.fails[k]
 			if f == nil || now.After(f.until) && !f.until.IsZero() {
 				f = &failure{}
@@ -442,7 +444,7 @@ func requiredRole(method, path string) string {
 	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/diag":
+		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt":
 		return roleAdmin
 	case "/api/delete":
 		return "perm:" + permDelete
@@ -473,10 +475,10 @@ func requiredRole(method, path string) string {
 	return roleAdmin
 }
 
+// clientIP：对方的地址。不看 X-Real-Ip / X-Forwarded-For 这类请求头——谁都能随便填，
+// 暴露到外网后别人可以每次换一个假 IP 绕开登录锁定。经内网穿透进来时，要拿到访客的真实 IP，
+// 用 HTTPS 端口的「代理协议」（https.go / proxyproto.go），连接的对方地址就是真实 IP。
 func clientIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("X-Real-Ip")); ip != "" {
-		return ip
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

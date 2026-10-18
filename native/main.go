@@ -52,6 +52,7 @@ type library struct {
 	settleUntil  time.Time
 	settleWake   chan struct{}
 	rescanQueued bool
+	https        *httpsManager     // 外网访问用的 HTTPS 端口（https.go）
 	rescanTimer  *time.Timer       // 移动后延迟扫描（scanflow.go rescanSoon）
 	idAlias      map[string]string // 移动前的旧 ID → 扫描后的新 ID（fileops.go aliasLocked），受 mu 保护
 	rescanWait   bool              // 有一次延迟扫描在等着
@@ -156,6 +157,7 @@ func main() {
 	lib.accounts = loadAccounts(*dataDir)
 	lib.activity = loadActivity(lib.dataPath("activity.json"))
 	lib.contribs = loadContrib(lib.dataPath("contrib.json"))
+	lib.https = newHTTPSManager(*dataDir)
 	lib.bootstrapAdmin(*adminFlag)
 	plan := lib.currentPlan()
 	setPlanKeywords(&plan)
@@ -174,7 +176,10 @@ func main() {
 	}
 	go lib.rescan()
 
-	server := &http.Server{Addr: *listen, Handler: lib.routes(), ReadHeaderTimeout: 10 * time.Second}
+	handler := lib.routes()
+	server := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	lib.https.start(handler) // 设置里打开了外网访问时，另开 HTTPS 端口
+	go lib.https.renewLoop()
 	go func() {
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
@@ -427,6 +432,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/candidate", lib.handleCandidate)
 	mux.HandleFunc("/api/preview", lib.handlePreview)
 	mux.HandleFunc("/api/move", lib.handleMove)
+	mux.HandleFunc("/api/https", lib.handleHTTPS)
+	mux.HandleFunc("/api/https/ca.crt", lib.handleHTTPSCA)
 	mux.HandleFunc("/api/strays", lib.handleStrays)
 	mux.HandleFunc("/api/check", lib.handleCheck)
 	mux.HandleFunc("/api/undo", lib.handleUndo)

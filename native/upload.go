@@ -25,6 +25,9 @@ import (
 //     一次改名移到目标文件夹（同一存储空间，瞬间完成），扫描不会看到传了一半的文件；
 //   - 目标文件夹里已有同名文件时自动改名「名字 (2).zip」，不覆盖；
 //   - 只接受素材常见的类型（压缩包、unitypackage、VRChat 模型 / 世界、图片、说明），文件名不能带路径；
+//   - 上传文件夹：每个文件带上它在文件夹里的相对位置（dir），传完建好子文件夹再放进去；文件夹里另外允许
+//     Unity 工程文件和常见贴图（解压开的商品）；
+//   - 同一位置已有同名、同样大小的文件时直接跳过（重新传一整批时不会变出一堆「(2)」）；
 //   - 选填 BOOTH 链接：传完的压缩包绑定到这个商品，扫描后立即补资料、预览图和介绍；
 //   - 超过 24 小时没动静的上传自动清掉；需要「上传」权限，授权目录要是「读写」。
 
@@ -42,11 +45,17 @@ var uploadExts = map[string]bool{
 	".txt": true, ".url": true, ".md": true, ".html": true, ".htm": true, ".pdf": true,
 }
 
+// uploadFolderExts：只在上传文件夹时额外允许（解压开的商品里的 Unity 工程文件、贴图源文件）
+var uploadFolderExts = map[string]bool{
+	".psd": true, ".tga": true, ".tif": true, ".tiff": true, ".bmp": true, ".exr": true, ".hdr": true, ".json": true,
+}
+
 type uploadMeta struct {
 	ID       string `json:"id"`
 	User     string `json:"user"`
 	Root     int    `json:"root"`
-	Target   string `json:"target"` // 目标文件夹，相对授权根目录
+	Target   string `json:"target"`        // 目标文件夹，相对授权根目录
+	Dir      string `json:"dir,omitempty"` // 上传文件夹时：在目标文件夹下的相对位置（「Folder/sub」）
 	Name     string `json:"name"`
 	Size     int64  `json:"size"`
 	Booth    string `json:"booth,omitempty"`
@@ -58,7 +67,7 @@ type uploadMeta struct {
 var uploadMu sync.Mutex // 同一时间只处理一块，简单可靠（瓶颈在网络）
 
 // uploadAllowed：文件名能不能传。分卷（.7z.001、.part1.rar）的扩展名是数字时看前一段。
-func uploadAllowed(name string) error {
+func uploadAllowed(name string, inFolder ...bool) error {
 	if name == "" || utf8.RuneCountInString(name) > 200 {
 		return errors.New("文件名为空或太长")
 	}
@@ -72,10 +81,28 @@ func uploadAllowed(name string) error {
 	if _, err := strconv.Atoi(strings.TrimPrefix(ext, ".")); err == nil && ext != "" {
 		ext = strings.ToLower(filepath.Ext(strings.TrimSuffix(name, filepath.Ext(name))))
 	}
-	if !uploadExts[ext] {
+	if !uploadExts[ext] && !(len(inFolder) > 0 && inFolder[0] && (uploadFolderExts[ext] || unityExts[ext])) {
 		return fmt.Errorf("不支持上传 %s 文件（只接受压缩包、unitypackage、图片和说明）", ext)
 	}
 	return nil
+}
+
+// cleanUploadDir：上传文件夹时的相对位置，每一层都要是能用的文件夹名。
+func cleanUploadDir(dir string) (string, error) {
+	dir = strings.Trim(strings.ReplaceAll(dir, "\\", "/"), "/")
+	if dir == "" {
+		return "", nil
+	}
+	parts := strings.Split(dir, "/")
+	if len(parts) > 12 || utf8.RuneCountInString(dir) > 500 {
+		return "", errors.New("文件夹层数太多或路径太长")
+	}
+	for _, part := range parts {
+		if err := validFolderName(part); err != nil {
+			return "", fmt.Errorf("文件夹「%s」：%v", part, err)
+		}
+	}
+	return dir, nil
 }
 
 func newUploadID() string {
@@ -165,6 +192,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Target string `json:"target"`
+		Dir    string `json:"dir"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
 		Booth  string `json:"booth"`
@@ -173,7 +201,12 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
 		return
 	}
-	if err := uploadAllowed(body.Name); err != nil {
+	sub, err := cleanUploadDir(body.Dir)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := uploadAllowed(body.Name, sub != ""); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
@@ -203,6 +236,11 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "目标文件夹不存在"})
 		return
 	}
+	// 同一位置已经有同名、同样大小的文件：当作已经传过，不再传
+	if info, err := os.Stat(filepath.Join(displayPath(rootDir, rel), filepath.FromSlash(sub), body.Name)); err == nil && info.Mode().IsRegular() && info.Size() == body.Size {
+		writeJSON(w, 200, map[string]any{"exists": true})
+		return
+	}
 	if free, ok := freeBytes(rootDir); ok && free < uint64(body.Size)+(512<<20) {
 		writeJSON(w, 507, map[string]string{"error": fmt.Sprintf("存储空间不够：还剩 %s，这个文件要 %s", formatBytes(int64(free)), formatBytes(body.Size))})
 		return
@@ -216,7 +254,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if entries, err := os.ReadDir(base); err == nil {
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
-			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Name == body.Name && m.Size == body.Size {
+			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size {
 				if info, err := os.Stat(filepath.Join(dir, "data")); err == nil {
 					m.Received, m.Booth, m.Updated = info.Size(), booth, time.Now().Unix()
 					_ = writeUploadMeta(dir, m)
@@ -226,7 +264,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Name: body.Name, Size: body.Size, Booth: booth,
+	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth,
 		Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
 	if err := os.MkdirAll(dir, 0o775); err != nil {
@@ -340,9 +378,14 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": "目标文件夹已经不在了（可能被移动或改名），请重新选择位置上传"})
 		return
 	}
-	name := freeName(targetDir, m.Name)
+	// 上传文件夹：在目标文件夹下按原样建好子文件夹
+	destDir := filepath.Join(targetDir, filepath.FromSlash(m.Dir))
+	name := m.Name
 	beginOwnWrite()
-	err = os.Rename(data, filepath.Join(targetDir, name))
+	if err = os.MkdirAll(destDir, 0o775); err == nil {
+		name = freeName(destDir, m.Name)
+		err = os.Rename(data, filepath.Join(destDir, name))
+	}
 	endOwnWrite()
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, m.Name).Error()})
@@ -350,7 +393,7 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = os.RemoveAll(dir)
 	_ = os.Remove(filepath.Dir(dir)) // 临时文件夹空了就删
-	log.Printf("上传：%s 传入 %s（%s）", m.User, path.Join(m.Target, name), formatBytes(m.Size))
+	log.Printf("上传：%s 传入 %s（%s）", m.User, path.Join(m.Target, m.Dir, name), formatBytes(m.Size))
 	if m.Booth != "" && listableOrArchive(name) {
 		lib.bindUploaded(name, m.Size, m.Booth)
 	}
@@ -363,7 +406,7 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	if listableOrArchive(name) { // 预览图、说明文字不单独计分
 		lib.contrib(r, "upload", "上传 "+name, lib.contribs.pts("upload"), []string{fmt.Sprintf("up:%s:%d", m.Name, m.Size)}, nil)
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "name": name, "renamed": name != m.Name, "path": treePath(m.Root, path.Join(m.Target, name))})
+	writeJSON(w, 200, map[string]any{"ok": true, "name": name, "renamed": name != m.Name, "path": treePath(m.Root, path.Join(m.Target, m.Dir, name))})
 }
 
 // handleUploadCancel：POST /api/upload/cancel {id}

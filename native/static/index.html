@@ -108,7 +108,7 @@
       <button class="filter-chip" id="avatarChip" type="button" hidden></button>
       <button class="filter-chip" id="tagChip" type="button" hidden></button>
       <button class="upload-btn" id="uploadBtn" type="button" title="上传素材到当前分类（也可以直接把文件拖进页面）">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 16v3h14v-3"/></svg>上传
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 16v3h14v-3"/></svg><span id="uploadBtnText">上传</span>
       </button>
       <button class="suggest-all" id="suggestAllBtn" type="button" hidden></button>
     </div>
@@ -322,6 +322,7 @@
         <button type="button" role="tab" data-tab="moves" aria-selected="false">移动记录</button>
         <button class="admin-only" type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
         <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
+        <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
         <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
       </nav>
@@ -709,6 +710,69 @@
           </div>
         </section>
 
+        <section class="set-page" data-page="https" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>HTTPS 加密访问</h3>
+            <p class="set-help">没有公网 IP、用 FRP 之类的内网穿透从外面访问时打开。素材库会另开一个 HTTPS 端口，加解密只在 NAS 上做：穿透服务器只转发加密后的数据，看不到你浏览的内容、上传下载的文件和登录密码（只能看到连接的 IP、流量大小和时间）。原来的端口不变，飞牛桌面和局域网照常用。</p>
+            <div class="set-line">
+              <div>
+                <span>开启 HTTPS 端口</span>
+                <p class="set-status" id="httpsStatus"></p>
+              </div>
+              <label class="switch" for="httpsToggle"><input id="httpsToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">开启 HTTPS 端口</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>端口</span>
+                <p class="set-help">穿透的本地端口填这个。</p>
+              </div>
+              <input class="https-port" id="httpsPort" type="number" min="1024" max="65535" inputmode="numeric">
+            </div>
+            <div class="set-line">
+              <div>
+                <span>代理协议（获取访客真实 IP）</span>
+                <p class="set-help">在 frpc 里给这个隧道加上 <code>transport.proxyProtocolVersion = "v2"</code> 后再打开。打开后登录锁定、操作记录才能分清每个访客的 IP；不打开时所有经穿透来的访客都算同一个来源。<b>打开后这个端口只接受带代理协议的连接</b>，frpc 没配好会连不上。</p>
+              </div>
+              <label class="switch" for="httpsProxyToggle"><input id="httpsProxyToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">代理协议</span></label>
+            </div>
+            <label class="upload-field">外网访问地址（每行一个：穿透服务器的 IP 或你的域名，会写进证书）
+              <textarea class="https-hosts" id="httpsHosts" rows="3" spellcheck="false" placeholder="103.40.14.91"></textarea>
+            </label>
+            <div class="set-actions start"><button class="btn primary" id="httpsSave" type="button">保存</button></div>
+          </div>
+          <div class="set-block">
+            <h3>证书</h3>
+            <div class="https-cert" id="httpsCert"></div>
+            <div class="set-actions start">
+              <a class="btn" id="httpsCA" href="api/https/ca.crt" download>下载根证书</a>
+              <button class="btn" id="httpsUploadToggle" type="button">换成自己的证书…</button>
+              <button class="btn" id="httpsSelfSigned" type="button" hidden>换回自动生成的证书</button>
+            </div>
+            <div class="https-upload" id="httpsUpload" hidden>
+              <p class="set-help">有域名时可以用正式证书（如 Let's Encrypt，用 DNS 验证申请，不需要公网 IP 和 80 端口），浏览器不会有任何提示。粘贴 PEM 格式的完整证书链（fullchain）和未加密的私钥：</p>
+              <textarea class="https-pem" id="httpsCertPem" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+              <textarea class="https-pem" id="httpsKeyPem" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+              <div class="set-actions start"><button class="btn primary" id="httpsUploadSave" type="button">使用这个证书</button></div>
+            </div>
+            <details class="https-guide">
+              <summary>在设备上信任根证书（用自动生成的证书时，每台设备做一次）</summary>
+              <ul class="set-help">
+                <li><b>Windows</b>：双击下载的 .crt →「安装证书」→ 存储位置选「当前用户」→「将所有的证书都放入下列存储」选「受信任的根证书颁发机构」→ 完成。重新打开浏览器。</li>
+                <li><b>macOS</b>：双击导入「钥匙串访问」→ 找到「VRC 素材库 本地根证书」→ 双击 →「信任」里选「始终信任」。</li>
+                <li><b>iPhone / iPad</b>：用 Safari 打开下载 → 设置里「已下载描述文件」安装 → 再到「通用 → 关于本机 → 证书信任设置」里打开它。</li>
+                <li><b>Android</b>：设置 →「安全」→「加密与凭据」→「安装证书」→「CA 证书」→ 选下载的文件。</li>
+              </ul>
+              <p class="set-help">装好后打开 https://地址:端口，浏览器不再提示。也可以不装，直接在警告页选「继续访问」——同样是加密的，只是浏览器认不出证书；第一次时可以核对浏览器「证书详情」里的 SHA-256 指纹和上面显示的一致。</p>
+            </details>
+          </div>
+          <div class="set-block">
+            <h3>FRP 怎么配</h3>
+            <p class="set-help">隧道类型用 <b>TCP</b>，本地端口指向上面的 HTTPS 端口。<b>不要用服务商的「HTTPS 隧道」或在服务商面板上传证书</b>——那样解密在他们的服务器上，等于没加密。frpc 的 FRP 自带「加密传输」只管 NAS 到穿透服务器这一段，不能代替这里的 HTTPS。</p>
+            <pre class="https-frpc" id="httpsFrpc"></pre>
+            <p class="set-help">启用后，管理员和成员的密码都换一次（之前用 http 访问时，密码是明文经过穿透服务器的）。</p>
+          </div>
+        </section>
+
         <section class="set-page" data-page="about" role="tabpanel" hidden>
           <div class="set-block">
             <h3>VRC 素材库</h3>
@@ -780,12 +844,11 @@
         </div>
       </div>
       <div class="upload-zone" id="uploadZone">
-        <p><span class="full">把文件拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 再添加文件</span></button><span class="short">（也可以拖到这里）</span></p>
-        <small>压缩包、unitypackage、VRChat 模型 / 世界、预览图、下载说明都可以；同名的压缩包和图片会自动配成一个素材。大文件分块传，断了会接着传。</small>
+        <p><span class="full">把文件或文件夹拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 添加文件</span></button> · <button class="text-btn" id="uploadPickFolder" type="button"><span class="full">选择文件夹</span><span class="short">＋ 添加文件夹</span></button><span class="short">（也可以拖到这里，传的时候也能接着加）</span></p>
+        <small>一次可以选很多个：同名的压缩包、预览图、下载说明自动配成一个素材；一个文件夹整个算一个素材，里面的子文件夹原样保留。每个素材可以各填一个 BOOTH 链接。大文件分块传，断了会接着传；NAS 上同一位置已有一模一样的文件会跳过。</small>
         <input id="uploadInput" type="file" multiple hidden>
+        <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
       </div>
-      <label class="upload-field upload-booth">BOOTH 链接（选填）<input id="uploadBooth" type="text" placeholder="https://booth.pm/ja/items/…" autocomplete="off" spellcheck="false"></label>
-      <p class="set-help upload-booth">填了的话，这次传的压缩包会绑定到这个商品，传完马上补上资料、预览图和介绍；不填的话，文件名里有商品号也会自动识别。目标文件夹里已有同名文件时自动改名，不会覆盖。</p>
       <ul class="upload-list" id="uploadList"></ul>
     </div>
     <footer class="move-foot">
@@ -944,6 +1007,7 @@
 <ul class="ctx-menu" id="ctxMenu" role="menu" aria-label="素材操作" hidden></ul>
 <div class="dup-pop" id="dupPop" role="dialog" aria-label="重复素材的其他位置" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
+<button class="upload-float" id="uploadFloat" type="button" hidden><span class="upload-float-ring" aria-hidden="true"></span><span id="uploadFloatText"></span></button>
 <div class="detail" id="sourceDialog" hidden role="dialog" aria-modal="true" aria-labelledby="sourceTitle">
   <div class="detail-backdrop" data-close-source></div>
   <article class="move-panel source-panel">
@@ -1031,6 +1095,7 @@
 <script src="js/tags.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/contrib.js"></script>
+<script src="js/https.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

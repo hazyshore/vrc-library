@@ -65,8 +65,19 @@ func TestLoginLockout(t *testing.T) {
 			t.Fatal("错误密码不应登录")
 		}
 	}
-	if _, _, err := s.login("hazy", "good-password", "3.3.3.3"); err == nil || !strings.Contains(err.Error(), "分钟后") {
-		t.Fatalf("连续输错后应锁定：%v", err)
+	if _, _, err := s.login("hazy", "good-password", "2.2.2.2"); err == nil || !strings.Contains(err.Error(), "分钟后") {
+		t.Fatalf("同一来源连续输错后应锁定：%v", err)
+	}
+	// 别的来源（比如局域网里的自己）不受影响：外网有人乱猜不会把管理员锁在外面
+	if _, _, err := s.login("hazy", "good-password", "3.3.3.3"); err != nil {
+		t.Fatalf("别的来源应能照常登录：%v", err)
+	}
+	// 换着来源猜同一个账号：加起来到上限也锁
+	for i := 0; i < maxGlobalFails; i++ {
+		s.login("hazy", "bad", "10.0.0."+itoa(int64(i)))
+	}
+	if _, _, err := s.login("hazy", "good-password", "3.3.3.3"); err == nil {
+		t.Fatal("同一账号被很多来源猜过之后应整体锁定")
 	}
 	if _, _, err := s.login("nobody", "x", "4.4.4.4"); err == nil || !strings.Contains(err.Error(), "用户名或密码不对") {
 		t.Fatalf("不存在的用户名应和密码错误同样提示：%v", err)

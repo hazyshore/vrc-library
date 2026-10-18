@@ -218,6 +218,7 @@ async function init() {
   bindFx();
   bindSelects();
   bindContrib();
+  bindHTTPS();
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });
   if (isAdminUser()) setTimeout(checkRestoreOffer, 1500);

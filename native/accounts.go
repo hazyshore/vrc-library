@@ -119,10 +119,12 @@ type session struct {
 	Expires int64  `json:"expires"`
 	Created int64  `json:"created"`
 	active  int64  // 最近一次请求（只在内存里，用来显示是否在线）
+	left    int64  // 页面关掉时报的「离开」（之后没有新请求就算离线）
 }
 
 // 页面开着时每分钟发一次心跳；这么久没动静就算离线
-const onlineWindow = 150
+// 页面开着时每 30 秒发一次心跳（后台标签页可能被浏览器放慢到每分钟一次）；90 秒没动静就算离线，关页面时立即离线
+const onlineWindow = 90
 
 type failure struct {
 	count int
@@ -401,6 +403,15 @@ func (s *accountStore) userByToken(token string) *account {
 	return &out
 }
 
+// left：页面关掉了（心跳带 bye）。这台设备立即算离线，下次有请求再算在线。
+func (s *accountStore) left(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sess := s.sessions[tokenKey(token)]; sess != nil {
+		sess.left = sess.active // 等于这次请求记的 active：算离线；之后（下一秒起）再有请求又算在线
+	}
+}
+
 func (s *accountStore) logout(token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -471,7 +482,7 @@ func requiredRole(method, path string) string {
 		return "perm:" + permBooth
 	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
 		return "perm:" + permUpload
-	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
+	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult", "/api/ping": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
 		return roleMember
 	}
 	if method == http.MethodGet || method == http.MethodHead {
@@ -826,7 +837,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 		for _, sess := range s.sessions {
 			if strings.EqualFold(sess.User, a.Name) && sess.Expires > now {
 				n++
-				if now-sess.active < onlineWindow {
+				if now-sess.active < onlineWindow && sess.left < sess.active {
 					online++
 				}
 				active = max(active, sess.active)

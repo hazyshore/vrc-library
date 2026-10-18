@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func init() { pbkdfIter = 1000 } // 测试里不需要三十多万轮
@@ -332,5 +333,58 @@ func TestMemberPerms(t *testing.T) {
 	}
 	if err := lib.accounts.setPerms("boss", map[string]bool{permDelete: false}); err == nil {
 		t.Fatal("管理员的权限不能改")
+	}
+}
+
+// 在线设备数：心跳后算在线，关页面（bye）立即算离线，之后再有请求又算在线。
+func TestOnlineDevices(t *testing.T) {
+	lib := newTestLibrary(t, t.TempDir())
+	lib.accounts = loadAccounts(t.TempDir())
+	lib.accounts.bootstrap("boss", "boss-password", nil)
+	lib.accounts.adminAction("boss", "create", "kid", "kid-password", "member")
+	h := lib.routes()
+	do := func(method, path, cookie string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(""))
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+		r.Header.Set(csrfHeader, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	boss, _, _ := lib.accounts.login("boss", "boss-password", "1.1.1.1")
+	kid1, _, _ := lib.accounts.login("kid", "kid-password", "1.1.1.2")
+	kid2, _, _ := lib.accounts.login("kid", "kid-password", "1.1.1.3")
+	online := func() float64 {
+		var out struct {
+			Accounts []struct {
+				Name   string  `json:"name"`
+				Online float64 `json:"online"`
+			} `json:"accounts"`
+		}
+		json.Unmarshal(do("GET", "/api/accounts", boss).Body.Bytes(), &out)
+		for _, a := range out.Accounts {
+			if a.Name == "kid" {
+				return a.Online
+			}
+		}
+		return -1
+	}
+	if n := online(); n != 2 {
+		t.Fatalf("刚在两台设备上登录，应算 2 台在线：%v", n)
+	}
+	do("POST", "/api/ping?bye=1", kid2)
+	if n := online(); n != 1 {
+		t.Fatalf("一台关了页面，应剩 1 台在线：%v", n)
+	}
+	if w := do("POST", "/api/ping?bye=1", kid1); w.Code != 200 {
+		t.Fatalf("bye：%d", w.Code)
+	}
+	if n := online(); n != 0 {
+		t.Fatalf("关页面后应立即离线：%v", n)
+	}
+	time.Sleep(1100 * time.Millisecond) // 时间按秒算：下一秒的请求才算重新在线
+	do("GET", "/api/ping", kid1)
+	if n := online(); n != 1 {
+		t.Fatalf("重新打开页面后应又算在线：%v", n)
 	}
 }

@@ -99,9 +99,9 @@ async function renderAccountPage() {
   const list = $('accountList');
   try {
     const data = await api('api/accounts');
-    list.innerHTML = data.accounts.map((a) => `<li class="account-row${a.disabled ? ' off' : ''}">
+    list.innerHTML = data.accounts.map((a) => `<li class="account-row${a.disabled ? ' off' : ''}" data-row="${esc(a.name)}">
       <span class="who"><b>${esc(a.name)}<i class="online-dot${a.online ? ' on' : ''}" title="${a.online ? '在线' : '离线'}"></i></b>${a.self ? '<small>（你）</small>' : ''}
-        <small>${ROLE_LABEL[a.role] || '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}${a.sessions ? ` · ${a.sessions} 台设备登录中` : ''}</small></span>
+        <small class="status">${statusText(a)}</small></span>
       ${a.role === 'admin' ? '' : `<span class="perms">${PERMS.filter((p) => a.role !== 'guest' || p.key === 'download').map((p) => `<label title="${esc(p.help)}"><input type="checkbox" data-perm="${p.key}" data-name="${esc(a.name)}"${a.perms && a.perms[p.key] ? ' checked' : ''}>${esc(p.label)}</label>`).join('')}</span>`}
       ${a.role === 'guest' ? `<span class="guest-scope">看不到：成人内容${a.blocked && a.blocked.length ? `、${esc(dirsText(a.blocked))}` : ''}<button class="text-btn" type="button" data-account="blocked" data-name="${esc(a.name)}">设置看不到的分类…</button></span>` : ''}
       ${a.role === 'admin' ? '' : `<label class="limit" title="家里宽带上行太多可能被封：每天 0 点重新计算；超了之后不能再开始新的下载，正在下的照常下完">每天最多<input type="number" min="0" step="0.5" inputmode="decimal" data-limit data-name="${esc(a.name)}" value="${a.limit ? +(a.limit / 2 ** 30).toPrecision(3) : ''}" placeholder="不限">GB<small>${a.today ? `今天已下载 ${formatSize(a.today)}` : '今天还没下载'}${a.limit && a.today >= a.limit ? '（已用完）' : ''}</small></label>`}
@@ -117,14 +117,38 @@ async function renderAccountPage() {
     const chosen = pick.value;
     pick.innerHTML = '<option value="">所有账号</option>' + data.accounts.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
     pick.value = data.accounts.some((a) => a.name === chosen) ? chosen : '';
+    clearTimeout(refreshOnline.timer);
+    refreshOnline.timer = setTimeout(refreshOnline, 15000);
   } catch (error) {
     list.innerHTML = `<li class="account-row">${esc(error.message)}</li>`;
   }
 }
 
-// 在线：现在开着页面的设备；离线时写最近一次活动（应用重启前的只有日期）
+function statusText(a) {
+  return `${ROLE_LABEL[a.role] || '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}`;
+}
+
+// 账号页开着时每 15 秒刷新一次在线状态（只改在线点和状态文字，不重画整行，正在填的输入框不受影响）
+async function refreshOnline() {
+  clearTimeout(refreshOnline.timer);
+  if ($('settings').hidden || document.querySelector('[data-page="account"]').hidden || !isAdminUser()) return;
+  try {
+    const data = await api('api/accounts');
+    for (const a of data.accounts) {
+      const row = document.querySelector(`#accountList [data-row="${CSS.escape(a.name)}"]`);
+      if (!row) continue;
+      const dot = row.querySelector('.online-dot');
+      dot.classList.toggle('on', a.online > 0);
+      dot.title = a.online ? '在线' : '离线';
+      row.querySelector('.status').innerHTML = statusText(a);
+    }
+  } catch { /* 下次再试 */ }
+  refreshOnline.timer = setTimeout(refreshOnline, 15000);
+}
+
+// 在线：现在开着素材库页面的设备数（实时，关页面立即算离线）；离线时写最近一次活动（应用重启前的只有日期）
 function onlineText(a) {
-  if (a.online) return `<span class="online-text">在线${a.online > 1 ? `（${a.online} 台设备）` : ''}</span>`;
+  if (a.online) return `<span class="online-text">在线 · ${a.online} 台设备</span>`;
   const last = a.active || a.lastSeen;
   if (!last) return '从未登录';
   return `离线 · 最近 ${esc(a.active ? timeAgo(a.active) : new Date(last * 1000).toLocaleDateString())}`;
@@ -222,9 +246,13 @@ function activityTime(t) {
 }
 
 // 页面开着时每分钟告诉服务器一声，账号列表里据此显示「在线」
+// 页面开着就算在线（切到别的标签页也算）：每 30 秒一次，关页面时告诉服务器立即算离线
 function startHeartbeat() {
-  setInterval(() => { if (!document.hidden) api('api/ping').catch(() => {}); }, 60000);
+  setInterval(() => api('api/ping').catch(() => {}), 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) api('api/ping').catch(() => {}); });
+  window.addEventListener('pagehide', () => {
+    try { fetch('api/ping?bye=1', { method: 'POST', keepalive: true, headers: { 'X-VRC-Request': '1' } }); } catch { /* 关页面时发不出去就等 90 秒自然离线 */ }
+  });
 }
 
 async function accountAction(action, name, extra = {}) {

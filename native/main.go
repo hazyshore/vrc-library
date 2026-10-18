@@ -459,7 +459,15 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/peek", lib.handlePeek)
 	mux.HandleFunc("/api/shops", lib.handleShops)
 	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
-	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		// 心跳；关页面时 POST ?bye=1，这台设备立即算离线
+		if r.Method == http.MethodPost && r.URL.Query().Get("bye") == "1" {
+			if c, err := r.Cookie(sessionCookie); err == nil && lib.accounts != nil {
+				lib.accounts.left(c.Value)
+			}
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("/login", lib.handleLoginPage)
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/diag", handleDiagPage)

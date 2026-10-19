@@ -385,7 +385,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
   box-shadow: var(--shadow); pointer-events: none; transition: width .15s, background-color .15s; }
 .drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
 /* 账号：成员看不到只有管理员能用的东西（后端也会拒绝） */
-body:not(.is-admin) :is(.admin-only, #contribTrendWhoBox) { display: none !important; } /* 自绘下拉的外框不带 admin-only */
+body:not(.is-admin) .admin-only { display: none !important; }
 body.is-admin .member-only { display: none !important; }
 .about-perms { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 .about-perms li { display: flex; gap: 8px; align-items: baseline; }
@@ -1472,7 +1472,7 @@ textarea.https-hosts, textarea.https-pem { min-height: 0; }
 #detailTitle .adult-chip { margin-right: 8px; vertical-align: 3px; font-size: 11px; line-height: 18px; }
 body.is-guest #sourceQueueBtn, body.is-guest #checkSelect, body.is-guest #checkSelectBox, body.is-guest #rescanBtn,
 body.is-guest #selectBtn, body.is-guest .upload-btn, body.is-guest #suggestAllBtn, body.is-guest #activityBlock, body.is-guest .scan-state,
-body.is-guest .settings-nav [data-tab]:not([data-tab="general"]):not([data-tab="account"]):not([data-tab="about"]),
+body.is-guest .settings-nav [data-tab]:not([data-tab="general"]):not([data-tab="account"]):not([data-tab="contrib"]):not([data-tab="about"]), body.is-guest .no-guest,
 body.is-guest #passwordForm, body.is-guest #passwordHelp, body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row), body.is-guest .sidebar-foot { display: none !important; }
 .guest-scope { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
 .dirpick-panel { width: min(560px, 100%); }

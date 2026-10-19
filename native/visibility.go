@@ -110,7 +110,8 @@ func guestAllowed(method, path string) bool {
 	case "/api/me", "/api/logout", "/api/ping", "/api/state", "/api/tree", "/api/items", "/api/item",
 		"/thumb", "/raw", "/api/download-check", "/api/favorite", "/api/spell/cast":
 		return true
-	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan", "/api/tags", "/api/shops", "/api/gap": // 标签页（按可见范围统计）
+	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan", "/api/tags", "/api/shops", "/api/gap", // 标签页（按可见范围统计）
+		"/api/contrib": // 贡献排行和趋势（只给分数，不给记录）
 		return method == http.MethodGet || method == http.MethodHead
 	}
 	return !strings.HasPrefix(path, "/api/") && path != "/diag"

@@ -313,12 +313,19 @@ func batchTitles(prefix string, b *moveBatch) []string {
 	return keys
 }
 
-// handleContrib：GET /api/contrib?user= 看排行和记录；POST {action: redeem | adjust | rate}。
-// 兑换：所有人都能用自己的分换今天的额外下载额度（只对有每日限量的账号有意义）；调整分数和兑换比例只有管理员。
+// handleContrib：GET /api/contrib?user=&trend=&days= 看排行、趋势和记录；POST {action: redeem | adjust | rate}。
+// 排行和趋势所有人（包括访客）都能看，trend 选谁的趋势（空 = 所有账号合计；不传时跟 user 一样）；
+// 记录带素材名，成员只看自己的，访客没有。
+// 兑换：成员都能用自己的分换今天的额外下载额度（只对有每日限量的账号有意义）；调整分数和兑换比例只有管理员。
 func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	s := lib.contribs
 	me := currentUserName(r)
+	guest := currentUser(r) != nil && currentUser(r).Role == roleGuest
 	if r.Method == http.MethodPost {
+		if guest {
+			writeJSON(w, 403, map[string]string{"error": "访客只能看贡献排行和趋势"})
+			return
+		}
 		var b struct {
 			Action string         `json:"action"`
 			GB     int            `json:"gb"`
@@ -383,18 +390,34 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	if !isAdmin(r) && lib.accounts != nil {
 		who = me
 	}
+	trend := who
+	if q := r.URL.Query(); q.Has("trend") {
+		trend = q.Get("trend")
+	}
+	// 访客不会得分，不进排行
+	guests := map[string]bool{}
+	var names []string
+	if lib.accounts != nil {
+		for _, name := range lib.accounts.names() {
+			if a := lib.accounts.userByName(name); a != nil && a.Role == roleGuest {
+				guests[strings.ToLower(name)] = true
+			} else {
+				names = append(names, name)
+			}
+		}
+	}
 	s.mu.Lock()
 	stats := s.statsLocked()
 	board := []*contribStat{}
-	for _, st := range stats {
-		board = append(board, st)
+	for k, st := range stats {
+		if !guests[k] {
+			board = append(board, st)
+		}
 	}
 	// 还没得过分的账号也列出来（0 分）
-	if lib.accounts != nil {
-		for _, name := range lib.accounts.names() {
-			if stats[strings.ToLower(name)] == nil {
-				board = append(board, &contribStat{User: name, Kinds: map[string]int{}})
-			}
+	for _, name := range names {
+		if stats[strings.ToLower(name)] == nil {
+			board = append(board, &contribStat{User: name, Kinds: map[string]int{}})
 		}
 	}
 	sort.SliceStable(board, func(i, j int) bool {
@@ -404,7 +427,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		return board[i].User < board[j].User
 	})
 	recent := []contribEntry{}
-	for i := len(s.data.Entries) - 1; i >= 0 && len(recent) < 60; i-- {
+	for i := len(s.data.Entries) - 1; i >= 0 && len(recent) < 60 && !guest; i-- {
 		e := s.data.Entries[i]
 		if who != "" && !strings.EqualFold(e.User, who) {
 			continue
@@ -431,13 +454,13 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		}
 		rules = append(rules, map[string]any{"id": rl.ID, "kind": rl.Kind, "points": p, "default": rl.Default, "text": rl.Text})
 	}
-	s.mu.Unlock()
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	daily := s.dailyLocked(who, days)
-	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "rate": rate, "daily": daily,
+	daily := s.dailyLocked(trend, days)
+	s.mu.Unlock()
+	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "trend": trend, "rate": rate, "daily": daily,
 		"labels": contribKindLabel,
 		"rules":  rules}
-	if lib.accounts != nil {
+	if lib.accounts != nil && !guest {
 		out["quota"] = lib.accounts.quota(me)
 	}
 	writeJSON(w, 200, out)

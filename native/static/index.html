@@ -615,7 +615,7 @@
         </section>
 
         <section class="set-page" data-page="contrib" role="tabpanel" hidden>
-          <div class="set-block">
+          <div class="set-block no-guest">
             <h3>我的贡献</h3>
             <div class="contrib-me" id="contribMe"></div>
             <div class="contrib-redeem" id="contribRedeem" hidden>
@@ -629,8 +629,8 @@
           </div>
           <div class="set-block">
             <div class="contrib-trend-head">
-              <h3>贡献趋势 <small id="contribScope"></small></h3>
-              <select class="admin-only" id="contribTrendWho" aria-label="看谁的贡献趋势"></select>
+              <h3>贡献趋势</h3>
+              <select id="contribTrendWho" aria-label="看谁的贡献趋势"></select>
               <div class="segmented contrib-range" id="contribRange" role="group" aria-label="时间范围">
                 <button type="button" data-days="30" aria-pressed="true">30 天</button>
                 <button type="button" data-days="90" aria-pressed="false">90 天</button>
@@ -657,7 +657,7 @@
             </div>
             <p class="set-help">同一个素材的同一类贡献只算一次；整理是 7 天内同一个素材只算一次。撤销移动、统一文件名、合并补全时，那一批得的分会扣回。兑换的额度只在当天有效，过了 0 点作废。</p>
           </div>
-          <div class="set-block">
+          <div class="set-block no-guest">
             <h3 class="contrib-recent-head"><span>记录</span><select class="admin-only" id="contribWho" aria-label="看谁的记录"></select></h3>
             <ul class="activity-list" id="contribRecent"></ul>
           </div>

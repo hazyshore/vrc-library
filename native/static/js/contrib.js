@@ -1,14 +1,28 @@
 'use strict';
 // 设置 → 贡献：我的贡献值、兑换今天额外的下载额度、排行、得分规则、记录；管理员可以调整分数和兑换比例。
+// 排行和趋势所有人都能看（访客也能），趋势可以选任何账号；记录只有管理员能看别人的。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
-const contribView = { data: null, days: 30 };
+// trend：趋势图看谁（'' = 所有账号合计）；第一次打开时成员默认看自己，管理员和访客看合计
+const contribView = { data: null, days: 30, trend: null };
 const CONTRIB_KINDS = ['upload', 'organize', 'bind', 'fix'];
 
-async function loadContrib() {
+function contribQuery() {
+  if (contribView.trend === null) contribView.trend = isAdminUser() || isGuestUser() ? '' : me.name;
   const who = isAdminUser() ? $('contribWho').value : '';
+  return `api/contrib?days=${contribView.days}&trend=${encodeURIComponent(contribView.trend)}` + (who ? '&user=' + encodeURIComponent(who) : '');
+}
+
+// pickContribTrend：换趋势图看的账号；管理员的「记录」跟着一起换
+function pickContribTrend(user) {
+  contribView.trend = user;
+  if (isAdminUser()) $('contribWho').value = user;
+  return loadContrib();
+}
+
+async function loadContrib() {
   try {
-    contribView.data = await api(`api/contrib?days=${contribView.days}` + (who ? '&user=' + encodeURIComponent(who) : ''));
+    contribView.data = await api(contribQuery());
   } catch (error) {
     $('contribMe').innerHTML = `<p class="set-help">${esc(error.message)}</p>`;
     return;
@@ -40,7 +54,7 @@ function renderContrib() {
   renderContribTrend();
 
   $('contribBoard').innerHTML = `<thead><tr><th>#</th><th>账号</th><th>今天</th><th>本月</th><th>累计</th>${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}</tr></thead>
-    <tbody>${d.board.map((r, i) => `<tr class="${r.user.toLowerCase() === me.name.toLowerCase() ? 'me' : ''}${isAdminUser() ? ' pick' : ''}${isAdminUser() && r.user === $('contribWho').value ? ' on' : ''}" data-user="${esc(r.user)}"${isAdminUser() ? ` title="看 ${esc(r.user)} 的贡献趋势和记录（再点一次回到所有账号）"` : ''}>
+    <tbody>${d.board.map((r, i) => `<tr class="${r.user.toLowerCase() === me.name.toLowerCase() ? 'me' : ''} pick${r.user === contribView.trend ? ' on' : ''}" data-user="${esc(r.user)}" title="看 ${esc(r.user)} 的贡献趋势${isAdminUser() ? '和记录' : ''}（再点一次回到所有账号合计）">
       <td class="rank r${i + 1}">${i + 1}</td><td>${esc(r.user)}</td><td>${(r.today || 0).toLocaleString()}</td><td>${r.month.toLocaleString()}</td><td><b>${r.earned.toLocaleString()}</b></td>
       ${CONTRIB_KINDS.map((k) => `<td>${(r.kinds[k] || 0).toLocaleString()}</td>`).join('')}</tr>`).join('')}</tbody>`;
 
@@ -59,14 +73,14 @@ function renderContrib() {
       <span class="text">${showUser ? `<span class="user">${esc(e.user)}</span>` : ''}${esc(e.text)}${e.revoked ? '（已撤销，不算分）' : ''}</span></li>`;
   }).join('') || '<li><span class="empty">还没有记录。整理、上传、绑定来源都会得分。</span></li>';
 
+  // 趋势图旁边的账号选择：所有人都有；管理员的「记录」和它是同一个范围
+  const names = d.board.map((r) => r.user);
+  $('contribTrendWho').innerHTML = `<option value="">所有账号合计</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}${n.toLowerCase() === me.name.toLowerCase() ? '（我）' : ''}</option>`).join('')}`;
+  $('contribTrendWho').value = contribView.trend || '';
   if (isAdminUser()) {
-    const names = d.board.map((r) => r.user);
     const keep = $('contribWho').value;
     $('contribWho').innerHTML = `<option value="">所有账号</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
     $('contribWho').value = keep;
-    // 趋势图旁边的账号选择：和「记录」的选择是同一个范围
-    $('contribTrendWho').innerHTML = `<option value="">所有账号合计</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
-    $('contribTrendWho').value = keep;
     const keepAdj = $('contribAdjustUser').value;
     $('contribAdjustUser').innerHTML = names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
     if (keepAdj) $('contribAdjustUser').value = keepAdj;
@@ -75,7 +89,7 @@ function renderContrib() {
 }
 
 async function contribPost(body) {
-  contribView.data = await api(`api/contrib?days=${contribView.days}` + (isAdminUser() && $('contribWho').value ? '&user=' + encodeURIComponent($('contribWho').value) : ''), {
+  contribView.data = await api(contribQuery(), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   renderContrib();
@@ -90,15 +104,14 @@ function bindContrib() {
       toast(`已兑换今天额外 ${gb} GB 下载额度`);
     } catch (error) { toast(error.message); }
   });
-  $('contribWho').addEventListener('change', loadContrib);
-  $('contribTrendWho').addEventListener('change', () => { $('contribWho').value = $('contribTrendWho').value; loadContrib(); });
-  // 管理员点排行榜的某一行：看这个人的趋势和记录；再点一次回到所有账号
+  $('contribWho').addEventListener('change', () => pickContribTrend($('contribWho').value));
+  $('contribTrendWho').addEventListener('change', () => pickContribTrend($('contribTrendWho').value));
+  // 点排行榜的某一行：看这个人的趋势（管理员还有记录）；再点一次回到所有账号合计
   $('contribBoard').addEventListener('click', (event) => {
     const row = event.target.closest('tr[data-user]');
-    if (!row || !isAdminUser()) return;
-    const user = row.dataset.user === $('contribWho').value ? '' : row.dataset.user;
-    $('contribWho').value = user;
-    loadContrib().then(() => $('contribChart').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    if (!row) return;
+    pickContribTrend(row.dataset.user === contribView.trend ? '' : row.dataset.user)
+      .then(() => $('contribChart').scrollIntoView({ behavior: 'smooth', block: 'center' }));
   });
   $('contribRange').addEventListener('click', (event) => {
     const btn = event.target.closest('[data-days]');
@@ -142,7 +155,7 @@ function bindContrib() {
 }
 
 /* ---------- 贡献趋势（折线图） ---------- */
-// 一条线：每天得的分（不算兑换、撤销的）。成员看自己的；管理员看「记录」里选的账号，没选时是所有账号合计。
+// 一条线：每天得的分（不算兑换、撤销的）。看标题旁边选的账号，没选时是所有账号合计。
 // 标出最高的一天，悬停（或手指按住）看那天的分数和各类明细；下面可以展开每天的数据表。
 
 const WEEKDAY = '日一二三四五六';
@@ -164,9 +177,6 @@ function renderContribTrend() {
   const d = contribView.data;
   const days = (d && d.daily) || [];
   const L = (d && d.labels) || {};
-  const admin = isAdminUser();
-  const who = admin ? $('contribWho').value : '';
-  $('contribScope').textContent = admin ? '' : '· 我的'; // 管理员旁边有账号选择
   const total = days.reduce((s, x) => s + x.points, 0);
   const best = days.reduce((b, x) => (x.points > (b ? b.points : 0) ? x : b), null);
   const active = days.filter((x) => x.points > 0).length;

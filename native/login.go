@@ -85,6 +85,15 @@ button:disabled { opacity: .6; cursor: default; }
 .msg { min-height: 1.6em; margin: 12px 0 0; font-size: 13.5px; color: var(--danger); }
 .setup { margin: 0; font-size: 14px; color: var(--muted); }
 .setup b { color: var(--ink); }
+.reg { height: 40px; margin-top: 10px; background: transparent; color: var(--muted); border: 1px dashed var(--line); font-weight: 600; }
+.reg:hover { color: var(--accent); border-color: var(--accent); }
+.tease { position: fixed; left: 50%; top: 18%; z-index: 10; padding: 12px 20px; border-radius: 14px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0, 0, 0, .16); font-weight: 700; font-size: 16px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -12px) scale(.8); opacity: 0; transition: transform .35s cubic-bezier(.2, .9, .3, 1.4), opacity .25s; }
+.tease.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
+main.wiggle { animation: wiggle .5s cubic-bezier(.36, .07, .19, .97); }
+@keyframes wiggle { 20% { transform: rotate(-2deg); } 40% { transform: rotate(2deg); } 60% { transform: rotate(-1.2deg); } 80% { transform: rotate(1deg); } }
+.drool { position: fixed; z-index: 9; pointer-events: none; font-size: 22px; animation: drool 1.4s ease-in forwards; }
+@keyframes drool { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(70vh) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { main.wiggle, .drool { animation: none; } .drool { display: none; } .tease { transition: none; } }
 </style>
 </head>
 <body>
@@ -96,6 +105,7 @@ button:disabled { opacity: .6; cursor: default; }
     <label for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button id="submit" type="submit">登录</button>
+    <button id="register" class="reg" type="button">注册</button>
     <p class="msg" id="msg" role="alert"></p>
   </form>
   <p class="setup" id="setup" hidden>还没有管理员账号。请 NAS 管理员在飞牛 <b>应用中心 → VRC 素材库 → 应用设置</b> 里填写管理员用户名和密码，保存后应用会自动重启，再回来登录。</p>
@@ -122,6 +132,56 @@ $('form').addEventListener('submit', async (e) => {
     $('msg').textContent = '连不上素材库，请稍后再试';
   } finally {
     $('submit').disabled = false;
+  }
+});
+// 注册：不开放，点了只是逗一下——卡片摇头、顶上弹出一句话、往下掉几个馋嘴表情
+let teaseTimer = 0, teaseCount = 0;
+// 前面按顺序越点越「升级」，点完一轮后从后半段随机挑
+const TEASES = [
+  '不给注册，纯馋人 😋',
+  '真的不给注册，纯馋人 😋',
+  '再点也不给，馋着吧 🤤',
+  '按钮都快被你点秃了 👆',
+  '这按钮只是摆设，懂？🙂',
+  '口水擦擦，别滴键盘上 💧',
+  '你点的不是按钮，是寂寞 🍃',
+  '想进来？先找管理员递个小纸条 📝',
+  '门口立个牌：内部素材，谢绝参观 🚧',
+  '点再多次，服务器也不会心软的 🧊',
+  '好吧，我承认你很执着 👏',
+  '但执着也没用 🙃',
+  '偷偷告诉你：真的没有注册功能 🤫',
+  '你已经点了 {n} 次了，歇会儿吧 🍵',
+  '再点我就要报告管理员了 📣',
+  '……（按钮已罢工）😶',
+  '馋吧，馋也是一种快乐 🤤',
+  '素材在里面，你在外面 🚪',
+  '隔着屏幕都听见你咽口水了 😏',
+  '要不……你求求管理员？🥺',
+];
+$('register').addEventListener('click', () => {
+  let tip = document.querySelector('.tease');
+  if (!tip) { tip = document.createElement('div'); tip.className = 'tease'; tip.setAttribute('role', 'status'); document.body.appendChild(tip); }
+  const half = Math.floor(TEASES.length / 2);
+  const i = teaseCount < TEASES.length ? teaseCount : half + Math.floor(Math.random() * (TEASES.length - half));
+  teaseCount++;
+  tip.textContent = TEASES[i].replace('{n}', teaseCount);
+  requestAnimationFrame(() => tip.classList.add('show'));
+  clearTimeout(teaseTimer);
+  teaseTimer = setTimeout(() => tip.classList.remove('show'), 2200);
+  const card = document.querySelector('main');
+  card.classList.remove('wiggle'); void card.offsetWidth; card.classList.add('wiggle');
+  const r = $('register').getBoundingClientRect();
+  for (let i = 0; i < 6; i++) {
+    const d = document.createElement('span');
+    d.className = 'drool';
+    d.textContent = ['😋', '🤤', '💧'][i % 3];
+    d.style.left = (r.left + Math.random() * r.width) + 'px';
+    d.style.top = (r.top - 10) + 'px';
+    d.style.setProperty('--r', (Math.random() * 120 - 60) + 'deg');
+    d.style.animationDelay = (i * 0.08) + 's';
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 1900);
   }
 });
 $('name').focus();

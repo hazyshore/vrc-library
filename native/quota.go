@@ -160,9 +160,16 @@ func (lib *library) handleDownloadCheck(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
-	file, _, ok := lib.resolveFileFor(r, r.URL.Query().Get("id"), r.URL.Query().Get("n"))
+	file, item, ok := lib.resolveFileFor(r, r.URL.Query().Get("id"), r.URL.Query().Get("n"))
 	if !ok {
 		writeJSON(w, 404, map[string]string{"error": "文件已经不在了，请刷新"})
+		return
+	}
+	lib.mu.RLock()
+	allowed := canDownloadItem(a, item)
+	lib.mu.RUnlock()
+	if !allowed {
+		writeJSON(w, 200, map[string]any{"ok": false, "error": errNoDownload.Error()})
 		return
 	}
 	q, err := lib.accounts.canStartDownload(a.Name, downloadKey(file))

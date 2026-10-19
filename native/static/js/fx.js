@@ -96,7 +96,7 @@ const SCRUB_MAX = 8;
 
 function quickButtons(item) {
   const out = [];
-  if (can('download') && item.files && item.files.length) {
+  if (canDownload(item) && item.files && item.files.length) {
     out.push(item.files.length === 1
       ? `<a class="quick-btn" href="${rawURL(item, item.files[0].n, true)}" download data-quick title="下载 ${esc(item.files[0].n)}" aria-label="下载">${QUICK_ICON.download}</a>`
       : `<button class="quick-btn" type="button" data-quick="files" title="下载（有 ${item.files.length} 个文件，打开详情选择）" aria-label="下载">${QUICK_ICON.download}</button>`);

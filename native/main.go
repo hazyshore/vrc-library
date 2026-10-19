@@ -452,6 +452,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/me", lib.handleMe)
 	mux.HandleFunc("/api/favorite", lib.handleFavorite)
 	mux.HandleFunc("/api/adult", lib.handleAdult)
+	mux.HandleFunc("/api/spell", lib.handleSpell)
+	mux.HandleFunc("/api/spell/cast", lib.handleSpellCast)
 	mux.HandleFunc("/api/accounts", lib.handleAccounts)
 	mux.HandleFunc("/api/activity", lib.handleActivity)
 	mux.HandleFunc("/api/tags", lib.handleTags)
@@ -593,6 +595,7 @@ type itemView struct {
 	Stray     *strayView    `json:"stray,omitempty"`     // 残留图片：压缩包在别的文件夹
 	Adult     bool          `json:"adult,omitempty"`     // 成人内容（卡片上标 18+）
 	AdultMark string        `json:"adultMark,omitempty"` // 手动标记：adult | safe（空 = 自动判断）
+	Unlocked  bool          `json:"unlocked,omitempty"`  // 没有下载权限、但念咒语解锁了这个素材
 }
 
 type strayView struct {
@@ -674,7 +677,8 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine, favs := lib.myAvatars(r), favSet(r) // 当前账号的「我的模型」和收藏
-	vis := lib.visibilityFor(r)               // 访客：成人内容和屏蔽的分类不出现
+	me := currentUser(r)
+	vis := lib.visibilityFor(r) // 访客：成人内容和屏蔽的分类不出现
 	var ctagSet map[string]bool
 	if len(ctags) > 0 {
 		ctagSet = lib.canonSet(ctags)
@@ -787,6 +791,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
 		v := lib.view(matched[i])
 		v.Fav = favs[bindKey(matched[i])]
+		v.Unlocked = !me.can(permDownload) && me.unlocked(bindKey(matched[i]))
 		views = append(views, v)
 	}
 	result["total"] = len(matched)
@@ -893,6 +898,9 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	view := lib.view(item)
 	view.Fav = favSet(r)[bindKey(item)]
+	if a := currentUser(r); a != nil && !a.can(permDownload) {
+		view.Unlocked = a.unlocked(bindKey(item))
+	}
 	var shop map[string]any
 	tagCards := []tagCard{}
 	shopViews, shopTotal := []itemView{}, 0
@@ -995,6 +1003,15 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	if a := currentUser(r); a != nil {
+		lib.mu.RLock()
+		allowed := canDownloadItem(a, item)
+		lib.mu.RUnlock()
+		if !allowed {
+			http.Error(w, errNoDownload.Error(), http.StatusForbidden)
+			return
+		}
 	}
 	handle, err := os.Open(file)
 	if err != nil {

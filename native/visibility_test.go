@@ -137,6 +137,13 @@ func TestGuestVisibility(t *testing.T) {
 	if got := strings.Join(titles(guest), ","); strings.Contains(got, "Shirt") {
 		t.Fatalf("新标为成人内容的分类应对访客隐藏：%s", got)
 	}
+	// 访客不能自己改密码；管理员可以重置
+	if w := do("POST", "/api/me", `{"oldPassword":"visitor-password","newPassword":"changed-123"}`, guest); w.Code != 403 {
+		t.Fatalf("访客不应能自己改密码：%d", w.Code)
+	}
+	if w := do("POST", "/api/accounts", `{"action":"reset","name":"visitor","password":"reset-by-admin"}`, boss); w.Code != 200 {
+		t.Fatalf("管理员应能重置访客密码：%d %s", w.Code, w.Body.String())
+	}
 	// 管理员可以给访客开下载
 	lib.accounts.update("visitor", func(a *account) error { a.Perms = map[string]bool{permDownload: true, permOrganize: true}; return nil })
 	if u := lib.accounts.userByName("visitor"); !u.can(permDownload) || u.can(permOrganize) {

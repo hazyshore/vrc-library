@@ -146,6 +146,7 @@ async function setFolderMode(folderPath, mode) {
 function renderDetail(item, data) {
   const booth = data && data.booth;
   $('detailTitle').textContent = shownTitle(item);
+  $('detail').classList.toggle('unlocked', Boolean(item.unlocked)); // 念咒语解锁了：下载按钮照常显示
   if (item.adult) $('detailTitle').insertAdjacentHTML('afterbegin', adultBadge(item));
   const raw = shownTitle(item) !== item.title;
   $('detailRaw').hidden = !raw;
@@ -192,6 +193,7 @@ function renderDetail(item, data) {
   if (!item.booth && !item.noSource) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
   if (item.booth) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
   if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 回收站 里恢复">${ICON.trash}删除</button>`);
+  if (can('download') && !isGuestUser() && item.files && item.files.length) actions.push(`<button class="btn" type="button" data-spell-make title="生成一句咒语发给访客，访客念对后就能下载这个素材">✨ 魔法咒语</button>`);
   if (item.images.length) actions.push(`<a class="btn" id="rawLink" href="${rawURL(item, item.images[state.imageIndex])}" target="_blank" rel="noopener">${ICON.image}查看原图</a>`);
   $('detailActions').innerHTML = actions.join('');
 

@@ -76,6 +76,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
         <span>选择</span>
       </button>
+      <button class="text-icon-btn spell-cast-btn" id="spellCastBtn" type="button" title="输入别人给你的魔法咒语，解锁对应素材的下载">✨<span>念咒语</span></button>
       <button class="text-icon-btn" id="accountBtn" type="button" title="账号：改密码、退出登录">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
         <span id="accountName"></span>
@@ -671,7 +672,8 @@
               <label>再输一次<input id="pwAgain" type="password" autocomplete="new-password" minlength="6" required></label>
               <button class="btn" type="submit">修改密码</button>
             </form>
-            <p class="set-help">修改后，其他设备上的登录会退出。收藏、我的模型和显示偏好（主题、卡片大小、精简标题等）都跟着账号走，换设备登录也一样。</p>
+            <p class="set-help guest-only">访客账号不能自己修改密码，需要时请找管理员重置。</p>
+            <p class="set-help" id="passwordHelp">修改后，其他设备上的登录会退出。收藏、我的模型和显示偏好（主题、卡片大小、精简标题等）都跟着账号走，换设备登录也一样。</p>
             <div class="set-actions start"><button class="btn" id="logoutBtn" type="button">退出登录</button></div>
           </div>
           <div class="set-block admin-only">
@@ -819,6 +821,34 @@
         </section>
       </div>
     </div>
+  </article>
+</div>
+
+<div class="detail" id="spellDialog" hidden role="dialog" aria-modal="true" aria-labelledby="spellTitle">
+  <div class="detail-backdrop" data-close-spell></div>
+  <article class="move-panel spell-panel">
+    <header class="settings-head">
+      <h2 id="spellTitle">✨ 魔法咒语</h2>
+      <button class="icon-btn" type="button" data-close-spell aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <div id="spellMake" hidden>
+        <p class="set-help" id="spellMakeFor"></p>
+        <p class="spell-words" id="spellWords"></p>
+        <p class="set-help">把咒语发给访客，访客在顶栏「✨ 念咒语」里粘贴，这个素材就能下载了。咒语 7 天内有效，可以给好几个人用；念对后能下载 7 天。访客看不到的素材（成人内容、屏蔽的分类），咒语不起作用。</p>
+      </div>
+      <form id="spellCastForm" hidden>
+        <p class="set-help">把收到的魔法咒语整段粘贴进来（带不带前后的文字都行）。</p>
+        <textarea class="spell-input" id="spellInput" rows="3" spellcheck="false" placeholder="星光·猫耳·奶茶·流星"></textarea>
+      </form>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-spell>关闭</button>
+      <button class="btn primary" id="spellCopy" type="button" hidden>复制咒语</button>
+      <button class="btn primary" id="spellCast" type="button" hidden>✨ 念咒语</button>
+    </footer>
   </article>
 </div>
 
@@ -1154,6 +1184,7 @@
 <script src="js/contrib.js"></script>
 <script src="js/https.js"></script>
 <script src="js/guest.js"></script>
+<script src="js/spell.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

@@ -457,7 +457,7 @@ body:not(.batch-renaming) .batch-rename { display: none; }
 body.no-organize :is(.needs-organize, [data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
 body.no-booth :is([data-booth-find], [data-source-find], [data-nosource-clear], #selectNoSource, #findNoSourceRow, #sourceQueueBtn, #boothRefresh, #batchBar, #batchBarBtn),
 body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
-body.no-download :is(#rawLink, .file a),
+body.no-download #detail:not(.unlocked) :is(#rawLink, .file a),
 body.no-upload :is(#uploadBtn) { display: none !important; }
 .account-row .perms { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; } /* 单独占一行：访客只有一项时也不跑到名字右边 */
 .account-row .perms label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
@@ -1472,7 +1472,7 @@ textarea.https-hosts, textarea.https-pem { min-height: 0; }
 body.is-guest #tagPageBtn, body.is-guest #sourceQueueBtn, body.is-guest #checkSelect, body.is-guest #checkSelectBox, body.is-guest #rescanBtn,
 body.is-guest #selectBtn, body.is-guest .upload-btn, body.is-guest #suggestAllBtn, body.is-guest #activityBlock, body.is-guest .scan-state,
 body.is-guest .settings-nav [data-tab]:not([data-tab="general"]):not([data-tab="account"]):not([data-tab="about"]),
-body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row), body.is-guest .sidebar-foot { display: none !important; }
+body.is-guest #passwordForm, body.is-guest #passwordHelp, body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row), body.is-guest .sidebar-foot { display: none !important; }
 .guest-scope { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
 .dirpick-panel { width: min(560px, 100%); }
 .dirpick-list { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
@@ -1484,3 +1484,11 @@ body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:ha
 .dirpick-count { margin-right: auto; font-size: 12.5px; color: var(--muted); }
 @media (hover: hover) { .dirpick-list li label:hover { background: var(--sunken); } }
 .set-line .fsel-btn { min-width: 140px; justify-content: space-between; }
+.guest-only { display: none; }
+body.is-guest .guest-only { display: block; }
+
+/* 魔法咒语 */
+.spell-panel { width: min(460px, 100%); }
+.spell-words { margin: 6px 0 12px; padding: 14px 12px; border-radius: 12px; text-align: center; font-size: 22px; font-weight: 700; letter-spacing: .08em; color: var(--accent); background: var(--accent-soft); user-select: all; }
+textarea.spell-input { min-height: 0; font-size: 15px; }
+.spell-cast-btn { gap: 4px; }

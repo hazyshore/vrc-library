@@ -148,7 +148,9 @@ async function refreshOnline() {
 
 // 在线：现在开着素材库页面的设备数（实时，关页面立即算离线）；离线时写最近一次活动（应用重启前的只有日期）
 function onlineText(a) {
-  if (a.online) return `<span class="online-text">在线 · ${a.online} 台设备</span>`;
+  const recent = a.recent > a.online ? ` · 5 分钟内用过 ${a.recent} 台` : '';
+  if (a.online) return `<span class="online-text">在线 · ${a.online} 台设备</span>${recent}`;
+  if (a.recent) return `离线${recent}`;
   const last = a.active || a.lastSeen;
   if (!last) return '从未登录';
   return `离线 · 最近 ${esc(a.active ? timeAgo(a.active) : new Date(last * 1000).toLocaleDateString())}`;

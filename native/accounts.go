@@ -64,12 +64,13 @@ type account struct {
 	Prefs     map[string]any  `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
 	Perms     map[string]bool `json:"perms,omitempty"`     // 成员的逐项权限（见 permNames）；没设过的项按 defaultPerms
 	// 每日下载限量（quota.go）：上限（字节，0 不限）、今天的日期、今天已用、今天开始下载过的文件
-	DailyLimit int64    `json:"dailyLimit,omitempty"`
-	DLDay      string   `json:"dlDay,omitempty"`
-	DLUsed     int64    `json:"dlUsed,omitempty"`
-	DLFiles    []string `json:"dlFiles,omitempty"`
-	DLBonus    int64    `json:"dlBonus,omitempty"` // 今天用贡献值换的额外额度（字节），换天清零
-	Blocked    []string `json:"blocked,omitempty"` // 访客：看不到的分类（树路径，大分类或其中的小分类）
+	DailyLimit int64            `json:"dailyLimit,omitempty"`
+	DLDay      string           `json:"dlDay,omitempty"`
+	DLUsed     int64            `json:"dlUsed,omitempty"`
+	DLFiles    []string         `json:"dlFiles,omitempty"`
+	DLBonus    int64            `json:"dlBonus,omitempty"` // 今天用贡献值换的额外额度（字节），换天清零
+	Blocked    []string         `json:"blocked,omitempty"` // 访客：看不到的分类（树路径，大分类或其中的小分类）
+	Unlocks    map[string]int64 `json:"unlocks,omitempty"` // 念魔法咒语解锁下载的素材：bindKey → 到期时间（spell.go）
 }
 
 // 成员可以逐项开关的权限；管理员始终全部拥有
@@ -136,6 +137,7 @@ type accountStore struct {
 	dir      string
 	Accounts []*account          `json:"accounts"`
 	AdminSig string              `json:"adminSig,omitempty"` // 最近一次按应用设置创建 / 重置管理员时，用户名和密码的 SHA-256
+	Spells   map[string]*spell   `json:"spells,omitempty"`   // 魔法咒语 → 素材（spell.go）
 	sessions map[string]*session // 会话号的 SHA-256 → 会话
 	fails    map[string]*failure
 }
@@ -465,7 +467,7 @@ func requiredRole(method, path string) string {
 	case "/api/delete":
 		return "perm:" + permDelete
 	case "/raw":
-		return "perm:" + permDownload
+		return roleMember // 有「下载原文件」权限，或念咒语解锁了这个素材（handleRaw 里检查）
 	case "/api/settings", "/api/plan", "/api/subplan":
 		if method == http.MethodGet || method == http.MethodHead {
 			return roleMember
@@ -482,7 +484,7 @@ func requiredRole(method, path string) string {
 		return "perm:" + permBooth
 	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
 		return "perm:" + permUpload
-	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult", "/api/ping": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
+	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult", "/api/ping", "/api/spell", "/api/spell/cast": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
 		return roleMember
 	}
 	if method == http.MethodGet || method == http.MethodHead {
@@ -619,6 +621,10 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if body.NewPassword != nil {
+			if user.Role == roleGuest { // 访客账号常是几个人共用：密码只能由管理员重置
+				writeJSON(w, 403, map[string]string{"error": "访客账号不能修改密码，需要时请找管理员重置"})
+				return
+			}
 			if err := validPassword(*body.NewPassword); err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
@@ -772,6 +778,7 @@ type accountRow struct {
 	Disabled bool            `json:"disabled,omitempty"`
 	Sessions int             `json:"sessions"`
 	Online   int             `json:"online"`           // 现在开着页面的设备数
+	Recent   int             `json:"recent"`           // 5 分钟内用过的设备数（手机锁屏、后台标签页会被系统暂停，心跳停了就不算「在线」）
 	Active   int64           `json:"active,omitempty"` // 最近一次活动（应用启动以来）
 	Self     bool            `json:"self,omitempty"`
 	Perms    map[string]bool `json:"perms"`
@@ -832,7 +839,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	rows := []accountRow{}
 	for _, a := range s.Accounts {
-		n, online, active := 0, 0, int64(0)
+		n, online, recent, active := 0, 0, 0, int64(0)
 		now := time.Now().Unix()
 		for _, sess := range s.sessions {
 			if strings.EqualFold(sess.User, a.Name) && sess.Expires > now {
@@ -840,11 +847,14 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 				if now-sess.active < onlineWindow && sess.left < sess.active {
 					online++
 				}
+				if now-sess.active < 300 {
+					recent++
+				}
 				active = max(active, sess.active)
 			}
 		}
 		rollQuotaLocked(a, time.Now())
-		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms(),
+		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Recent: recent, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms(),
 			Limit: a.DailyLimit, Today: a.DLUsed, Blocked: a.Blocked})
 	}
 	s.mu.Unlock()

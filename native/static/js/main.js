@@ -219,6 +219,7 @@ async function init() {
   bindSelects();
   bindContrib();
   bindHTTPS();
+  bindSpell();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });

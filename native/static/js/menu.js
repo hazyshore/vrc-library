@@ -43,7 +43,7 @@ function cardMenu(item, index) {
   rows.push(...adultMenuRows(item, inSelection ? [...selection.ids] : [item.id], inSelection));
   rows.push('-');
   if (item.booth) rows.push({ label: '在 BOOTH 打开', icon: 'booth', href: boothURL(item.booth) });
-  if (item.cover && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
+  if (item.cover && canDownload(item)) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
   rows.push({ label: '复制名称', icon: 'copy', run: () => copyText(item.title, '名称') });
   if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
   return rows;
@@ -52,7 +52,7 @@ function cardMenu(item, index) {
 function stageMenu(item) {
   const name = (item.images || [])[state.imageIndex];
   const rows = [];
-  if (name && can('download')) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
+  if (name && canDownload(item)) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
   if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
   if (!(item.parts && item.parts.length) && can('organize')) rows.push({ label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
   return rows;

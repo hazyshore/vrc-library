@@ -108,7 +108,7 @@ func (lib *library) treeFor(v *visibility) *treeNode {
 func guestAllowed(method, path string) bool {
 	switch path {
 	case "/api/me", "/api/logout", "/api/ping", "/api/state", "/api/tree", "/api/items", "/api/item",
-		"/thumb", "/raw", "/api/download-check", "/api/favorite":
+		"/thumb", "/raw", "/api/download-check", "/api/favorite", "/api/spell/cast":
 		return true
 	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan":
 		return method == http.MethodGet || method == http.MethodHead

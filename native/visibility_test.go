@@ -101,12 +101,21 @@ func TestGuestVisibility(t *testing.T) {
 	}
 	// 只能用浏览相关的接口
 	for _, c := range []struct{ method, path string }{
-		{"GET", "/api/tags"}, {"GET", "/api/shops"}, {"GET", "/api/peek?dir=0"}, {"GET", "/api/moves"},
+		{"GET", "/api/peek?dir=0"}, {"GET", "/api/moves"},
 		{"POST", "/api/move"}, {"POST", "/api/adult"}, {"POST", "/api/settings"}, {"GET", "/api/activity"},
 	} {
 		if w := do(c.method, c.path, "{}", guest); w.Code != 403 {
 			t.Fatalf("访客不应能用 %s %s：%d", c.method, c.path, w.Code)
 		}
+	}
+	// 标签页对访客开放，但只按看得到的素材统计
+	for _, p := range []string{"/api/tags", "/api/shops", "/api/gap"} {
+		if w := do("GET", p, "", guest); w.Code != 200 {
+			t.Fatalf("访客应能打开标签页 %s：%d", p, w.Code)
+		}
+	}
+	if w := do("GET", "/api/tags", "", guest); !strings.Contains(w.Body.String(), `"total":2`) {
+		t.Fatalf("访客的标签页总数只算看得到的：%s", w.Body.String())
 	}
 	if w := do("GET", "/api/state", "", guest); w.Code != 200 || strings.Contains(w.Body.String(), root) || !strings.Contains(w.Body.String(), `"count":2`) {
 		t.Fatalf("访客的状态不应带 NAS 路径，数量只算看得到的：%s", w.Body.String())

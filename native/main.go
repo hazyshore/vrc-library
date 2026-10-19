@@ -107,13 +107,14 @@ type library struct {
 	updates          map[string]*updateRef    // BOOTH 可能有新版本：素材 ID → 说明
 	backupError      string
 	freshInstall     bool
-	gone             map[string]bool     // BOOTH 已下架
-	tagItems         map[string][]string // BOOTH 标签（折叠后）→ 素材 ID
-	canonItems       map[string][]string // 规范标签（分组/中文名，见 tagdict.go）→ 素材 ID
-	canonGroups      []tagGroupStat      // 「标签」页用的分组统计
-	itemCanon        map[string][]string // 素材 ID → 规范标签 Key（算「常一起出现的标签」）
-	itemTagText      map[string]string   // 素材 ID → 中文标签名和 BOOTH 原始标签（小写），搜索时一起找
-	shopItems        map[string][]string // BOOTH 店铺 → 素材 ID
+	gone             map[string]bool            // BOOTH 已下架
+	tagItems         map[string][]string        // BOOTH 标签（折叠后）→ 素材 ID
+	canonItems       map[string][]string        // 规范标签（分组/中文名，见 tagdict.go）→ 素材 ID
+	canonGroups      []tagGroupStat             // 「标签」页用的分组统计
+	canonRaw         map[string]map[string]bool // 规范标签 → 对应的 BOOTH 原始标签（访客的标签页要按可见素材重算时用）
+	itemCanon        map[string][]string        // 素材 ID → 规范标签 Key（算「常一起出现的标签」）
+	itemTagText      map[string]string          // 素材 ID → 中文标签名和 BOOTH 原始标签（小写），搜索时一起找
+	shopItems        map[string][]string        // BOOTH 店铺 → 素材 ID
 }
 
 type treeNode struct {

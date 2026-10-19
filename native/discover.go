@@ -73,6 +73,7 @@ func (lib *library) handleGap(w http.ResponseWriter, r *http.Request) {
 	mine := lib.myAvatars(r)
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	vis := lib.visibilityFor(r) // 访客：只算看得到的素材
 	names := mine
 	if len(names) == 0 {
 		for name := range lib.avatarCounts {
@@ -98,7 +99,7 @@ func (lib *library) handleGap(w http.ResponseWriter, r *http.Request) {
 	if lib.index != nil {
 		for _, item := range lib.index.Items {
 			refs := lib.avatarsByID[item.ID]
-			if len(refs) == 0 {
+			if len(refs) == 0 || !vis.allows(lib, item) {
 				continue
 			}
 			c := lib.catOf(item)
@@ -169,9 +170,19 @@ type shopStat struct {
 func (lib *library) handleShops(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	vis := lib.visibilityFor(r) // 访客：只算看得到的素材
 	out := []shopStat{}
 	for shop, ids := range lib.shopItems {
 		items := lib.itemsOf(ids)
+		if vis != nil {
+			kept := items[:0:0]
+			for _, it := range items {
+				if vis.allows(lib, it) {
+					kept = append(kept, it)
+				}
+			}
+			items = kept
+		}
 		if len(items) == 0 {
 			continue
 		}

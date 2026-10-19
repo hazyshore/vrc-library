@@ -135,6 +135,7 @@ func (lib *library) buildTagIndex() {
 	lib.mu.Lock()
 	lib.tagItems, lib.shopItems = tags, shops
 	lib.canonItems, lib.canonGroups, lib.itemCanon, lib.itemTagText = canonItems, groups, itemCanon, itemTagText
+	lib.canonRaw = canonRaw
 	lib.mu.Unlock()
 }
 
@@ -255,8 +256,31 @@ func (lib *library) itemsOf(ids []string) []*Item {
 func (lib *library) handleTags(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	groups := lib.canonGroups
+	canon := lib.canonItems
+	vis := lib.visibilityFor(r)
+	if vis != nil {
+		// 访客：只算看得到的素材（成人内容、屏蔽的分类不进数量和封面）
+		canon = map[string][]string{}
+		for key, ids := range lib.canonItems {
+			for _, id := range ids {
+				if vis.allows(lib, lib.item(id)) {
+					canon[key] = append(canon[key], id)
+				}
+			}
+		}
+		groups = summarizeCanon(canon, lib.canonRaw, lib.byID)
+		for gi := range groups {
+			if groups[gi].Name == "其他" {
+				continue
+			}
+			for ti := range groups[gi].Tags {
+				t := &groups[gi].Tags[ti]
+				t.Hint = facetHint(lib.tagFacets(lib.itemsOf(canon[t.Key]), nil, nil))
+			}
+		}
+	}
 	tagged := map[string]bool{}
-	for key, ids := range lib.canonItems {
+	for key, ids := range canon {
 		if !strings.HasPrefix(key, "其他/") {
 			for _, id := range ids {
 				tagged[id] = true
@@ -265,7 +289,11 @@ func (lib *library) handleTags(w http.ResponseWriter, r *http.Request) {
 	}
 	total := 0
 	if lib.index != nil {
-		total = len(lib.index.Items)
+		for _, item := range lib.index.Items {
+			if vis.allows(lib, item) {
+				total++
+			}
+		}
 	}
 	lib.mu.RUnlock()
 	if groups == nil {

@@ -76,7 +76,6 @@ html, body { height: 100%; margin: 0; }
 body { display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
 main { width: min(360px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px 24px 24px; box-shadow: 0 10px 40px rgba(0, 0, 0, .08); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; margin-bottom: 18px; }
-.brand img { width: 32px; height: 32px; border-radius: 8px; }
 label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
 input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; }
 input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
@@ -94,16 +93,54 @@ main.wiggle { animation: wiggle .5s cubic-bezier(.36, .07, .19, .97); }
 .drool { position: fixed; z-index: 9; pointer-events: none; font-size: 22px; animation: drool 1.4s ease-in forwards; }
 @keyframes drool { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(70vh) rotate(var(--r)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { main.wiggle, .drool { animation: none; } .drool { display: none; } .tease { transition: none; } }
+/* 背景：几团很淡的色块慢慢漂 */
+:root { --blob1: rgba(47, 125, 225, .16); --blob2: rgba(252, 77, 80, .11); --blob3: rgba(255, 184, 77, .14); }
+:root[data-theme="dark"] { --blob1: rgba(90, 160, 255, .13); --blob2: rgba(252, 77, 80, .09); --blob3: rgba(160, 110, 255, .12); }
+body::before { content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  background: radial-gradient(38% 38% at 22% 30%, var(--blob1), transparent 70%), radial-gradient(34% 34% at 78% 72%, var(--blob2), transparent 70%), radial-gradient(30% 30% at 64% 22%, var(--blob3), transparent 70%);
+  animation: drift 26s ease-in-out infinite alternate; }
+@keyframes drift { from { transform: translate(-4%, 2%) rotate(0deg); } to { transform: translate(4%, -3%) rotate(10deg); } }
+/* 吉祥物：输用户名时眼睛跟着光标看，输密码时捂眼睛 */
+.mascot { width: 40px; height: 40px; flex: none; overflow: visible; }
+.mascot .eyes { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .25s ease-out; }
+.mascot .pupil { transform-box: fill-box; transform-origin: center; animation: blink 4.6s infinite; }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.mascot .hands { transform: translateY(40px); transition: transform .38s cubic-bezier(.3, 1.4, .5, 1); }
+.mascot.cover .hands { transform: translateY(0); }
+.mascot.happy .pupil { animation: none; transform: scaleY(.45) translateY(-2px); }
+/* 大写锁定 */
+.caps { margin: 6px 0 0; font-size: 12.5px; color: #c27a00; }
+:root[data-theme="dark"] .caps { color: #f0b450; }
+/* 密码错：卡片左右摇头、密码框描红 */
+main.shake { animation: shake .45s cubic-bezier(.36, .07, .19, .97); }
+@keyframes shake { 15%, 75% { transform: translateX(-8px); } 30%, 90% { transform: translateX(8px); } 45% { transform: translateX(-5px); } 60% { transform: translateX(5px); } }
+input.bad { border-color: var(--danger); }
+/* 登录成功：按钮变 ✓，卡片缩小淡出 */
+button.ok { background: #2e9d5b; color: #fff; opacity: 1 !important; }
+main { transition: transform .4s cubic-bezier(.5, 0, .75, 0), opacity .4s; }
+main.leave { transform: scale(.92); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { body::before, .mascot .pupil, main.shake { animation: none; } .mascot .hands, .mascot .eyes, main { transition: none; } }
 </style>
 </head>
 <body>
 <main>
-  <div class="brand"><img src="icon.svg" alt=""><span>VRC 素材库</span></div>
+  <div class="brand"><svg class="mascot" id="mascot" viewBox="0 0 64 64" aria-hidden="true">
+    <defs><clipPath id="mclip"><rect width="64" height="64" rx="15"/></clipPath></defs>
+    <g clip-path="url(#mclip)">
+      <rect width="64" height="64" rx="15" fill="#fc4d50"/>
+      <path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+      <rect x="14" y="22" width="36" height="30" rx="5" fill="#fff"/>
+      <path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/>
+      <g class="eyes"><ellipse class="pupil" cx="26" cy="30" rx="2.6" ry="3" fill="#1d232a"/><ellipse class="pupil" cx="38" cy="30" rx="2.6" ry="3" fill="#1d232a"/></g>
+      <g class="hands" fill="#ffd2a6" stroke="#e39a66" stroke-width="1.4"><ellipse cx="25" cy="31" rx="7.5" ry="6"/><ellipse cx="39" cy="31" rx="7.5" ry="6"/></g>
+    </g>
+  </svg><span>VRC 素材库</span></div>
   <form id="form">
     <label for="name">用户名</label>
     <input id="name" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
     <label for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p class="caps" id="caps" hidden>⇪ 大写锁定已打开</p>
     <button id="submit" type="submit">登录</button>
     <button id="register" class="reg" type="button">注册</button>
     <p class="msg" id="msg" role="alert"></p>
@@ -116,22 +153,65 @@ fetch('api/me').then((r) => r.json()).then((d) => {
   if (d.name) location.replace('./');
   else if (d.setup) { $('form').hidden = true; $('setup').hidden = false; }
 }).catch(() => {});
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const card = document.querySelector('main');
+function shakeCard() {
+  card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+  $('password').classList.add('bad');
+}
+card.addEventListener('animationend', () => card.classList.remove('shake', 'wiggle'));
+$('password').addEventListener('input', () => $('password').classList.remove('bad'));
+
+// 吉祥物：眼睛跟着用户名的光标左右看，输密码时双手捂眼
+const mascot = $('mascot');
+function look() {
+  const n = $('name'), len = Math.min(n.selectionStart || n.value.length, 24);
+  mascot.style.setProperty('--lx', (len / 24 * 5 - 2.5).toFixed(2) + 'px');
+  mascot.style.setProperty('--ly', '1.5px');
+}
+$('name').addEventListener('focus', look);
+$('name').addEventListener('input', look);
+$('name').addEventListener('keyup', look);
+$('name').addEventListener('click', look);
+$('name').addEventListener('blur', () => { mascot.style.removeProperty('--lx'); mascot.style.removeProperty('--ly'); });
+$('password').addEventListener('focus', () => mascot.classList.add('cover'));
+$('password').addEventListener('blur', () => mascot.classList.remove('cover'));
+
+// 大写锁定提示
+function caps(e) { if (e.getModifierState) $('caps').hidden = !e.getModifierState('CapsLock'); }
+$('password').addEventListener('keydown', caps);
+$('password').addEventListener('keyup', caps);
+$('password').addEventListener('blur', () => { $('caps').hidden = true; });
+
+let entering = false;
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (entering) return;
   $('submit').disabled = true;
   $('msg').textContent = '';
   try {
     const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
       body: JSON.stringify({ name: $('name').value, password: $('password').value }) });
     const d = await r.json().catch(() => ({}));
-    if (r.ok) { location.replace('./'); return; }
+    if (r.ok) {
+      // 成功：按钮变 ✓，吉祥物放下手笑一下，卡片缩小淡出再进素材库
+      entering = true;
+      $('submit').classList.add('ok');
+      $('submit').textContent = '✓ 欢迎回来';
+      mascot.classList.remove('cover');
+      mascot.classList.add('happy');
+      setTimeout(() => card.classList.add('leave'), calm() ? 0 : 350);
+      setTimeout(() => location.replace('./'), calm() ? 150 : 750);
+      return;
+    }
     if (d.setup) { $('form').hidden = true; $('setup').hidden = false; return; }
     $('msg').textContent = d.error || ('登录失败（' + r.status + '）');
+    shakeCard();
     $('password').select();
   } catch {
     $('msg').textContent = '连不上素材库，请稍后再试';
   } finally {
-    $('submit').disabled = false;
+    if (!entering) $('submit').disabled = false;
   }
 });
 // 注册：不开放，点了只是逗一下——卡片摇头、顶上弹出一句话、往下掉几个馋嘴表情
@@ -169,7 +249,6 @@ $('register').addEventListener('click', () => {
   requestAnimationFrame(() => tip.classList.add('show'));
   clearTimeout(teaseTimer);
   teaseTimer = setTimeout(() => tip.classList.remove('show'), 2200);
-  const card = document.querySelector('main');
   card.classList.remove('wiggle'); void card.offsetWidth; card.classList.add('wiggle');
   const r = $('register').getBoundingClientRect();
   for (let i = 0; i < 6; i++) {

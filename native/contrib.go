@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -218,12 +219,13 @@ type contribStat struct {
 	Balance int            `json:"balance"` // 可用：得分 − 兑换
 	Earned  int            `json:"earned"`  // 累计得分（含管理员调整，不扣兑换）
 	Month   int            `json:"month"`   // 本月得分
+	Today   int            `json:"today"`   // 今天得分
 	Kinds   map[string]int `json:"kinds"`   // 按类别的累计得分
 }
 
 // statsLocked：每个账号的统计。
 func (s *contribStore) statsLocked() map[string]*contribStat {
-	month := time.Now().Format("2006-01")
+	month, today := time.Now().Format("2006-01"), time.Now().Format("2006-01-02")
 	out := map[string]*contribStat{}
 	for _, e := range s.data.Entries {
 		if e.Revoked {
@@ -241,9 +243,49 @@ func (s *contribStore) statsLocked() map[string]*contribStat {
 		}
 		st.Earned += e.Points
 		st.Kinds[e.Kind] += e.Points
-		if time.Unix(e.Time, 0).Format("2006-01") == month {
+		day := time.Unix(e.Time, 0).Format("2006-01-02")
+		if day[:7] == month {
 			st.Month += e.Points
 		}
+		if day == today {
+			st.Today += e.Points
+		}
+	}
+	return out
+}
+
+type contribDay struct {
+	Day    string         `json:"day"` // 2026-10-19
+	Points int            `json:"points"`
+	Kinds  map[string]int `json:"kinds,omitempty"`
+}
+
+// dailyLocked：最近 days 天（30 或 90）每天得的分（不算兑换、撤销的），user 为空时是所有账号合计。没得分的日子也列出来（0）。
+func (s *contribStore) dailyLocked(user string, days int) []contribDay {
+	if days != 90 {
+		days = 30
+	}
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
+	out := make([]contribDay, days)
+	at := map[string]*contribDay{}
+	for i := range out {
+		out[i].Day = start.AddDate(0, 0, i).Format("2006-01-02")
+		at[out[i].Day] = &out[i]
+	}
+	for _, e := range s.data.Entries {
+		if e.Revoked || e.Kind == "redeem" || user != "" && !strings.EqualFold(e.User, user) {
+			continue
+		}
+		d := at[time.Unix(e.Time, 0).Format("2006-01-02")]
+		if d == nil {
+			continue
+		}
+		d.Points += e.Points
+		if d.Kinds == nil {
+			d.Kinds = map[string]int{}
+		}
+		d.Kinds[e.Kind] += e.Points
 	}
 	return out
 }
@@ -390,7 +432,9 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		rules = append(rules, map[string]any{"id": rl.ID, "kind": rl.Kind, "points": p, "default": rl.Default, "text": rl.Text})
 	}
 	s.mu.Unlock()
-	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "rate": rate,
+	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+	daily := s.dailyLocked(who, days)
+	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "rate": rate, "daily": daily,
 		"labels": contribKindLabel,
 		"rules":  rules}
 	if lib.accounts != nil {

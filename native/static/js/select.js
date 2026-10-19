@@ -108,4 +108,5 @@ function bindSelects() {
   enhanceSelect($('sortSelect'));
   enhanceSelect($('themeSelect'));
   enhanceSelect($('suggestLevelSelect'));
+  enhanceSelect($('contribTrendWho'));
 }

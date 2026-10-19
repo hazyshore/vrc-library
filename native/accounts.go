@@ -399,9 +399,28 @@ func (s *accountStore) userByToken(token string) *account {
 		a.LastSeen = now.Unix()
 		_ = s.saveLocked()
 	}
+	return a.snapshot()
+}
+
+// snapshot：给请求用的账号副本。切片和 map 都复制一份：请求在锁外读它们，
+// 同时别的请求可能在锁内改原账号（收藏、权限、念咒语解锁），共用同一个 map 会让 Go 直接崩溃。
+func (a *account) snapshot() *account {
 	out := *a
 	out.Favorites = append([]string(nil), a.Favorites...)
 	out.MyAvatars = append([]string(nil), a.MyAvatars...)
+	out.Blocked = append([]string(nil), a.Blocked...)
+	out.Perms = make(map[string]bool, len(a.Perms))
+	for k, v := range a.Perms {
+		out.Perms[k] = v
+	}
+	out.Unlocks = make(map[string]int64, len(a.Unlocks))
+	for k, v := range a.Unlocks {
+		out.Unlocks[k] = v
+	}
+	out.Prefs = make(map[string]any, len(a.Prefs))
+	for k, v := range a.Prefs {
+		out.Prefs[k] = v
+	}
 	return &out
 }
 
@@ -699,8 +718,7 @@ func (s *accountStore) userByName(name string) *account {
 	if a == nil {
 		return nil
 	}
-	out := *a
-	return &out
+	return a.snapshot()
 }
 
 // handleFavorite：POST /api/favorite {id, on}

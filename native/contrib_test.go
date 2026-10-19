@@ -110,3 +110,34 @@ func TestContribCustomPoints(t *testing.T) {
 		t.Fatal("没有贡献记录时（测试里）用默认分数")
 	}
 }
+
+// 按天统计：最近 30 天每天一项（没得分的是 0），今天的分算进 today；兑换、撤销的不算；可以只看某个账号。
+func TestContribDaily(t *testing.T) {
+	s := loadContrib(t.TempDir() + "/contrib.json")
+	s.award("kid", "upload", "上传", 5, []string{"a"}, nil)
+	s.award("kid", "bind", "绑定", 3, []string{"b"}, nil)
+	s.award("boss", "organize", "整理", 1, []string{"c"}, []string{"batch1"})
+	s.award("kid", "redeem", "兑换", -2, nil, nil)
+	s.mu.Lock()
+	old := time.Now().AddDate(0, 0, -3).Unix()
+	s.data.Entries = append(s.data.Entries, contribEntry{Time: old, User: "kid", Kind: "fix", Points: 4})
+	s.mu.Unlock()
+	s.revoke("batch1")
+
+	s.mu.Lock()
+	all, kid := s.dailyLocked("", 0), s.dailyLocked("KID", 90)
+	stats := s.statsLocked()
+	s.mu.Unlock()
+	if len(all) != 30 || len(kid) != 90 {
+		t.Fatalf("天数不对：%d %d", len(all), len(kid))
+	}
+	if last := all[29]; last.Day != time.Now().Format("2006-01-02") || last.Points != 8 || last.Kinds["upload"] != 5 {
+		t.Fatalf("今天应是 5+3（兑换、撤销的不算）：%+v", last)
+	}
+	if all[26].Points != 4 {
+		t.Fatalf("3 天前应有 4 分：%+v", all[26])
+	}
+	if stats["kid"].Today != 8 || stats["boss"] != nil { // boss 唯一的一笔撤销了
+		t.Fatalf("今天的得分不对：%+v %+v", stats["kid"], stats["boss"])
+	}
+}

@@ -385,7 +385,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
   box-shadow: var(--shadow); pointer-events: none; transition: width .15s, background-color .15s; }
 .drag-edge.active { width: 56px; background: var(--accent); color: var(--accent-ink); border-style: solid; }
 /* 账号：成员看不到只有管理员能用的东西（后端也会拒绝） */
-body:not(.is-admin) .admin-only { display: none !important; }
+body:not(.is-admin) :is(.admin-only, #contribTrendWhoBox) { display: none !important; } /* 自绘下拉的外框不带 admin-only */
 body.is-admin .member-only { display: none !important; }
 .about-perms { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 .about-perms li { display: flex; gap: 8px; align-items: baseline; }
@@ -1346,7 +1346,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 }
 
 /* 设置 → 贡献 */
-.contrib-me { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.contrib-me { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .contrib-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .contrib-stat b { font-size: 20px; font-variant-numeric: tabular-nums; }
 .contrib-stat span { color: var(--faint); font-size: 12px; }
@@ -1378,6 +1378,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 .contrib-num { width: 90px; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 @media (max-width: 600px) {
   .contrib-me { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contrib-stat.big { grid-column: span 2; }
   .contrib-rules li { grid-template-columns: 3em 1fr; }
   .contrib-rules li .kind { display: none; }
 }
@@ -1492,3 +1493,77 @@ body.is-guest .guest-only { display: block; }
 .spell-words { margin: 6px 0 12px; padding: 14px 12px; border-radius: 12px; text-align: center; font-size: 22px; font-weight: 700; letter-spacing: .08em; color: var(--accent); background: var(--accent-soft); user-select: all; }
 textarea.spell-input { min-height: 0; font-size: 15px; }
 .spell-cast-btn { gap: 4px; }
+
+/* 贡献趋势 */
+.contrib-trend-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.contrib-trend-head h3 { margin: 0; }
+.contrib-trend-head h3 { margin-right: auto; }
+.contrib-board tr.pick { cursor: pointer; }
+.contrib-board tr.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); } /* 正在看的账号：左边一道色条（「我」那行是浅蓝底，别混） */
+.contrib-board tr.on td:nth-child(2) { font-weight: 700; color: var(--accent); }
+@media (hover: hover) { .contrib-board tr.pick:not(.me):hover td { background: var(--sunken); } }
+.contrib-trend-head h3 small { color: var(--faint); font-weight: 400; font-size: 12px; }
+.contrib-range button { font-size: 12.5px; }
+.contrib-trend-sum { margin: 6px 0 4px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.contrib-trend-sum b { color: var(--ink); }
+.contrib-chart { --chart: #1a83d0; position: relative; min-height: 40px; touch-action: pan-y; }
+:root[data-theme="dark"] .contrib-chart { --chart: #4f98ea; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .contrib-chart { --chart: #4f98ea; } }
+.contrib-chart svg { display: block; width: 100%; height: 200px; overflow: visible; fill: none; stroke: none; stroke-width: 0; } /* 盖掉全局图标 svg 的 20px 和描边 */
+.contrib-chart .grid line { stroke: var(--line); stroke-width: 1; }
+.contrib-chart text { fill: var(--faint); font: 11px var(--font-data); font-variant-numeric: tabular-nums; }
+.contrib-chart .xaxis text { fill: var(--muted); }
+.contrib-chart .area { fill: var(--chart); opacity: .1; }
+.contrib-chart .line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.contrib-chart .dot { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
+.contrib-chart .peak { fill: var(--ink); font-weight: 600; }
+.contrib-chart .cross { stroke: var(--muted); stroke-width: 1; }
+.contrib-chart .pt { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
+.contrib-chart .hdot { fill: var(--chart); stroke: var(--surface); stroke-width: 2.5; }
+/* 悬停：十字线、高亮点、提示框缓动跟随；刚移进来（.snap）时不缓动 */
+.contrib-chart .hover { opacity: 0; transition: opacity .15s; pointer-events: none; }
+.contrib-chart.hovering .hover { opacity: 1; }
+.contrib-chart .hx, .contrib-chart .hdot { transition: transform .22s cubic-bezier(.22, .8, .25, 1); }
+.contrib-chart .contrib-tip { left: 0; top: 0; opacity: 0; transition: transform .22s cubic-bezier(.22, .8, .25, 1), opacity .15s; }
+.contrib-chart.hovering .contrib-tip { opacity: 1; }
+.contrib-chart.snap .hx, .contrib-chart.snap .hdot, .contrib-chart.snap .contrib-tip { transition: none; }
+@media (prefers-reduced-motion: reduce) { .contrib-chart .hx, .contrib-chart .hdot, .contrib-chart .contrib-tip { transition: opacity .15s; } }
+.contrib-chart .hit { fill: transparent; cursor: crosshair; }
+.contrib-chart-empty { margin: 8px 0; padding: 22px 12px; border: 1px dashed var(--line); border-radius: 10px; color: var(--faint); font-size: 13px; text-align: center; }
+.contrib-tip { position: absolute; z-index: 2; min-width: 120px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); font-size: 12px; pointer-events: none; }
+.contrib-tip .tip-day { color: var(--muted); }
+.contrib-tip .tip-total { font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.contrib-tip ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.contrib-tip li { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); }
+.contrib-tip li b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.contrib-tip .tip-none { color: var(--faint); }
+.contrib-daily { margin-top: 8px; }
+.contrib-daily summary { cursor: pointer; color: var(--accent); font-size: 13px; width: max-content; }
+.contrib-daily .contrib-board-wrap { max-height: 320px; overflow: auto; margin-top: 6px; }
+
+/* 魔法咒语特效 */
+.spell-words .sw { display: inline-block; animation: spell-word-in .55s cubic-bezier(.2, .8, .25, 1) both; animation-delay: calc(var(--i) * .18s); }
+.spell-words .sep { opacity: .55; margin: 0 .1em; }
+@keyframes spell-word-in {
+  from { opacity: 0; transform: translateY(8px) scale(.9); filter: blur(4px); text-shadow: 0 0 18px #f5c542; }
+  60% { opacity: 1; filter: blur(0); text-shadow: 0 0 14px rgba(245, 197, 66, .9); }
+  to { opacity: 1; transform: none; text-shadow: none; }
+}
+.sparkle-layer { position: fixed; inset: 0; z-index: 200; pointer-events: none; overflow: hidden; }
+.sparkle { position: absolute; font-size: 14px; line-height: 1; text-shadow: 0 0 6px currentColor; will-change: transform, opacity; }
+.spell-input.shake { animation: spell-shake .42s cubic-bezier(.36, .07, .19, .97); border-color: var(--danger) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
+@keyframes spell-shake { 15%, 75% { transform: translateX(-6px); } 30%, 90% { transform: translateX(6px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
+.spell-done { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 4px; text-align: center; }
+.spell-done b { font-size: 18px; color: var(--ink); animation: spell-word-in .5s .15s both; }
+.spell-done span { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.spell-done small { color: var(--muted); font-size: 12px; }
+.spell-ring { position: relative; width: 120px; height: 120px; margin-bottom: 8px; border-radius: 50%; padding: 4px; background: conic-gradient(from 0deg, #f5c542, #ffe9a8, #f5c542, #e8a92a, #f5c542); animation: spell-ring-in .6s cubic-bezier(.2, .9, .3, 1.3) both, spell-ring-pulse 1.6s .6s ease-in-out infinite; box-shadow: 0 0 24px rgba(245, 197, 66, .55); }
+.spell-ring img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--sunken); border: 3px solid var(--surface); }
+@keyframes spell-ring-in { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes spell-ring-pulse { 50% { box-shadow: 0 0 36px rgba(245, 197, 66, .85); } }
+#detail.spell-glow :is(.file a, #rawLink) { animation: spell-glow 1.3s ease-out 2; }
+@keyframes spell-glow { 0% { box-shadow: 0 0 0 0 rgba(245, 197, 66, .9); } 70% { box-shadow: 0 0 0 10px rgba(245, 197, 66, 0); } 100% { box-shadow: 0 0 0 0 rgba(245, 197, 66, 0); } }
+.spell-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; border-radius: 4px; font-size: 11px; background: color-mix(in srgb, #f5c542 22%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #f5c542 55%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .spell-words .sw, .spell-done b, .spell-ring, #detail.spell-glow :is(.file a, #rawLink), .spell-input.shake { animation: none; }
+}

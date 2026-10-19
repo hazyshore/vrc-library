@@ -596,6 +596,7 @@ type itemView struct {
 	Adult     bool          `json:"adult,omitempty"`     // 成人内容（卡片上标 18+）
 	AdultMark string        `json:"adultMark,omitempty"` // 手动标记：adult | safe（空 = 自动判断）
 	Unlocked  bool          `json:"unlocked,omitempty"`  // 没有下载权限、但念咒语解锁了这个素材
+	UnlockEnd int64         `json:"unlockEnd,omitempty"` // 解锁到期时间（卡片角标显示还剩几天）
 }
 
 type strayView struct {
@@ -791,7 +792,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
 		v := lib.view(matched[i])
 		v.Fav = favs[bindKey(matched[i])]
-		v.Unlocked = !me.can(permDownload) && me.unlocked(bindKey(matched[i]))
+		if v.Unlocked = !me.can(permDownload) && me.unlocked(bindKey(matched[i])); v.Unlocked {
+			v.UnlockEnd = me.Unlocks[bindKey(matched[i])]
+		}
 		views = append(views, v)
 	}
 	result["total"] = len(matched)
@@ -899,7 +902,9 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	view := lib.view(item)
 	view.Fav = favSet(r)[bindKey(item)]
 	if a := currentUser(r); a != nil && !a.can(permDownload) {
-		view.Unlocked = a.unlocked(bindKey(item))
+		if view.Unlocked = a.unlocked(bindKey(item)); view.Unlocked {
+			view.UnlockEnd = a.Unlocks[bindKey(item)]
+		}
 	}
 	var shop map[string]any
 	tagCards := []tagCard{}

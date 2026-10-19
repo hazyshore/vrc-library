@@ -628,6 +628,22 @@
             </div>
           </div>
           <div class="set-block">
+            <div class="contrib-trend-head">
+              <h3>贡献趋势 <small id="contribScope"></small></h3>
+              <select class="admin-only" id="contribTrendWho" aria-label="看谁的贡献趋势"></select>
+              <div class="segmented contrib-range" id="contribRange" role="group" aria-label="时间范围">
+                <button type="button" data-days="30" aria-pressed="true">30 天</button>
+                <button type="button" data-days="90" aria-pressed="false">90 天</button>
+              </div>
+            </div>
+            <p class="contrib-trend-sum" id="contribTrendSum"></p>
+            <div class="contrib-chart" id="contribChart"></div>
+            <details class="contrib-daily">
+              <summary>查看每天的数据</summary>
+              <div class="contrib-board-wrap"><table class="contrib-board" id="contribDaily"></table></div>
+            </details>
+          </div>
+          <div class="set-block">
             <h3>排行榜</h3>
             <div class="contrib-board-wrap"><table class="contrib-board" id="contribBoard"></table></div>
           </div>
@@ -838,6 +854,12 @@
         <p class="set-help" id="spellMakeFor"></p>
         <p class="spell-words" id="spellWords"></p>
         <p class="set-help">把咒语发给访客，访客在顶栏「✨ 念咒语」里粘贴，这个素材就能下载了。咒语 7 天内有效，可以给好几个人用；念对后能下载 7 天。访客看不到的素材（成人内容、屏蔽的分类），咒语不起作用。</p>
+      </div>
+      <div class="spell-done" id="spellDone" hidden>
+        <div class="spell-ring"><img id="spellDoneCover" alt=""></div>
+        <b>✨ 咒语生效</b>
+        <span id="spellDoneTitle"></span>
+        <small>7 天内可以下载，马上为你打开</small>
       </div>
       <form id="spellCastForm" hidden>
         <p class="set-help">把收到的魔法咒语整段粘贴进来（带不带前后的文字都行）。</p>

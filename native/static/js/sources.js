@@ -51,7 +51,8 @@ function selectSourceRow(row) {
   document.querySelectorAll('[data-source-row]').forEach(el => el.classList.toggle('on', sourceState.rows[Number(el.dataset.sourceRow)]?.item.id === row?.item.id));
   if (!row) return;
   $('sourceItemTitle').textContent = shownTitle(row.item); $('sourceItemPath').textContent = pathLabel(row.item.path);
-  $('sourceItemSearch').textContent = row.search ? `${sourceAttemptLabel(row.search.status)}${row.search.error ? ' · ' + row.search.error : ''}` : '尚未自动搜图。可点击“搜索当前素材”或批量搜索。';
+  $('sourceItemSearch').textContent = !sourceAuto.enabled ? '' : row.search ? `${sourceAttemptLabel(row.search.status)}${row.search.error ? ' · ' + row.search.error : ''}` : '尚未自动搜图。可点击“搜索当前素材”或批量搜索。';
+  $('sourceItemSearch').hidden = !$('sourceItemSearch').textContent;
   $('sourceLocalSelect').innerHTML = row.item.images.map((name, i) => `<option value="${i}">${esc(name)}</option>`).join('');
   $('sourceLocalSelect').hidden = row.item.images.length < 2;
   renderSourceLocal();

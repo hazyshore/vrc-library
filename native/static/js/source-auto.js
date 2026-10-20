@@ -1,12 +1,17 @@
 'use strict';
 
-const sourceAuto = {job:null, timer:null, seq:0, completed:-1, formDirty:false};
+// 自动搜图（浏览器组件 + Google Lens / Bing）：准确率不如手动、几个素材就触发 Google 验证，用户决定不用了（0.65.0）。
+// 入口藏起来、不再轮询；代码和接口保留，把 enabled 改成 true 就恢复（前端测试里临时打开）。
+const sourceAuto = {enabled:false, job:null, timer:null, seq:0, completed:-1, formDirty:false};
 function sourceAttemptLabel(s) {
   return ({pending:'等待搜索',running:'正在搜图',candidates:'已自动找到候选',empty:'已搜索，未找到支持的商店商品',failed:'自动搜索失败',skipped:'已跳过'})[s] || s;
 }
 function closeSourceAuto() { clearTimeout(sourceAuto.timer); sourceAuto.seq++; }
 async function openSourceAuto() {
   closeSourceAuto(); sourceAuto.completed=-1; sourceAuto.formDirty=false;
+  $('sourceAutoPanel').hidden = !sourceAuto.enabled;
+  for (const o of $('sourceFilter').querySelectorAll('[data-auto]')) o.hidden = o.disabled = !sourceAuto.enabled;
+  if (!sourceAuto.enabled) return;
   $('sourceAutoControls').hidden = !isAdminUser(); $('sourceConsentLabel').hidden = !isAdminUser(); $('sourceWorkerSetup').hidden = !isAdminUser();
   $('sourceAutoConsent').checked=false;
   const seq=sourceAuto.seq;

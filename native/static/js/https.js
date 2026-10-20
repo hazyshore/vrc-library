@@ -113,3 +113,47 @@ function bindHTTPS() {
   $('acmeStart').addEventListener('click', startACME);
   $('acmeClearToken').addEventListener('click', () => { if (confirm('删除保存的 Cloudflare API 令牌？删除后证书到期时不能自动续期。')) saveHTTPS({ cfToken: '-' }, '已删除令牌'); });
 }
+
+/* ---------- 设置 → BOOTH：访问 BOOTH 的代理（netproxy.go） ---------- */
+
+function netTime(sec) {
+  return new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function probeText(label, r) {
+  if (!r) return '';
+  return r.ok ? `${label} ${r.ms} ms` : `${label}失败（${r.error || 'HTTP ' + r.status}）`;
+}
+
+function renderNetwork(d) {
+  if (document.activeElement !== $('netProxy')) $('netProxy').value = d.proxy || '';
+  let text;
+  if (!d.proxy) text = '没有设代理，直接访问 BOOTH。';
+  else if (d.downUntil) text = `代理暂时不可用，正在直连（${netTime(d.downUntil)} 后再试代理）${d.lastError ? '。原因：' + d.lastError : ''}`;
+  else if (d.route === 'proxy') text = '最近一次经代理访问 BOOTH 成功。';
+  else text = '已设代理，还没有访问过 BOOTH。';
+  const test = [probeText('经代理', d.viaProxy), probeText('直连', d.viaDirect)].filter(Boolean).join(' · ');
+  $('netProxyStatus').textContent = test ? `${text} 测试：${test}` : text;
+}
+
+async function loadNetwork() {
+  try { renderNetwork(await api('api/network')); } catch (error) { $('netProxyStatus').textContent = error.message; }
+}
+
+function bindNetwork() {
+  $('netProxySave').addEventListener('click', async () => {
+    try {
+      renderNetwork(await api('api/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proxy: $('netProxy').value.trim() }) }));
+      toast($('netProxy').value.trim() ? '已保存，之后访问 BOOTH 先走代理' : '已关闭代理，直接访问 BOOTH');
+    } catch (error) { toast(error.message); }
+  });
+  $('netProxy').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('netProxySave').click(); });
+  $('netProxyTest').addEventListener('click', async () => {
+    const btn = $('netProxyTest');
+    btn.disabled = true;
+    $('netProxyStatus').textContent = '正在测试（最多 15 秒）…';
+    try {
+      renderNetwork(await api('api/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'test' }) }));
+    } catch (error) { $('netProxyStatus').textContent = error.message; } finally { btn.disabled = false; }
+  });
+}

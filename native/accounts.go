@@ -481,7 +481,7 @@ func requiredRole(method, path string) string {
 	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt":
+		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network":
 		return roleAdmin
 	case "/api/delete":
 		return "perm:" + permDelete

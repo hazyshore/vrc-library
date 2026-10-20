@@ -1604,3 +1604,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
   .mascot-bubble { transition: none; }
 }
 @keyframes pts-calm { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 设置 → BOOTH：代理 */
+.net-proxy-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.net-proxy-row input { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }

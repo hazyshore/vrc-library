@@ -54,7 +54,8 @@ type boothInfo struct {
 	GoneSince   int64           `json:"goneSince,omitempty"` // 发现下架的时间
 }
 
-var boothClient = &http.Client{Timeout: 20 * time.Second}
+// 经 boothNet：设了代理时先走代理，代理不可用时回退直连（netproxy.go）；超时留够代理失败后再直连的时间。
+var boothClient = &http.Client{Timeout: 35 * time.Second, Transport: boothNet}
 
 // boothInterval 两次 BOOTH 请求之间的最短间隔（测试里设为 0）。
 var boothInterval = boothIntervalDefault

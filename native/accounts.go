@@ -471,7 +471,7 @@ func isAdmin(r *http.Request) bool {
 // requiredRole：public 不用登录；member 登录就行；admin 只有管理员。没列出的改动类请求默认要管理员。
 func requiredRole(method, path string) string {
 	switch path {
-	case "/api/source-worker", "/api/source-verify", "/source-verify":
+	case "/api/source-worker", "/api/source-verify", "/source-verify", "/api/source-vision":
 		return roleAdmin
 	case "/api/source-search":
 		if method == http.MethodGet {

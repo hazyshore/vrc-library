@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -112,6 +113,63 @@ func fetchSource(ctx context.Context, raw string, maxBytes int64) ([]byte, strin
 	return data, res.Request.URL.String(), nil
 }
 
+// 图搜缩略图和商店图床：Google 的 gstatic、Jinxxy / Gumroad 的图床在国内直连常常连不上，
+// 这些固定的公网图床域名走「访问 BOOTH 的代理」（代理不可用时照样直连）。
+// 只认这张名单（跳转也要留在名单里），所以不用像任意商品页那样先查 IP 防内网。
+var sourceImageCDN = []string{"gstatic.com", "googleusercontent.com", "ggpht.com", "pximg.net", "bing.net", "bing.com",
+	"jinxxy-cdn.com", "jinxxy.com", "gumroad.com", "gumroadusercontent.com", "itch.zone", "payhip.com"}
+
+func proxiedImageURL(raw string) bool {
+	u, err := safeSourceURL(raw)
+	if err != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	for _, d := range sourceImageCDN {
+		if h == d || strings.HasSuffix(h, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+var sourceImageHTTP = &http.Client{Timeout: 30 * time.Second, Transport: boothNet,
+	CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if len(via) >= 4 || !proxiedImageURL(r.URL.String()) {
+			return errors.New("不支持的图片跳转")
+		}
+		return nil
+	}}
+
+// fetchSourceImage：名单里的图床经代理取，其他地址仍走 fetchSource（直连、拦内网）。
+func fetchSourceImage(ctx context.Context, raw string, maxBytes int64) ([]byte, error) {
+	if !proxiedImageURL(raw) {
+		data, _, err := fetchSource(ctx, raw, maxBytes)
+		return data, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", boothUserAgent)
+	res, err := sourceImageHTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("图床返回 HTTP %d", res.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("响应过大")
+	}
+	return data, nil
+}
+
 var sourceMetaTag = regexp.MustCompile(`(?is)<meta\s+[^>]*>`)
 var sourceAttr = regexp.MustCompile(`(?is)([a-z_:][a-z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 var sourceTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
@@ -196,7 +254,9 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 	item := lib.item(r.URL.Query().Get("id"))
 	src := ""
 	preview := ""
+	key, cid := "", r.URL.Query().Get("candidate")
 	if item != nil {
+		key = bindKey(item)
 		for _, c := range lib.settings.SourceReviews[bindKey(item)].Candidates {
 			if c.ID == r.URL.Query().Get("candidate") {
 				src = c.Thumb
@@ -219,7 +279,7 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, _, err := fetchSource(r.Context(), src, 8<<20)
+	data, err := fetchSourceImage(r.Context(), src, 8<<20)
 	if err != nil {
 		http.Error(w, "商品图暂时无法读取，请打开商品页核对", 502)
 		return
@@ -234,10 +294,34 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "不支持的图片格式", 502)
 		return
 	}
+	lib.cacheSourcePreview(key, cid, data)
 	w.Header().Set("Content-Type", types[format])
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Write(data)
+}
+
+// cacheSourcePreview：候选商品图读到一次就存进 source-previews，下次直接给，不再联网（也不怕图床过期）。
+func (lib *library) cacheSourcePreview(key, cid string, data []byte) {
+	if key == "" || cid == "" || len(data) > 2<<20 {
+		return
+	}
+	hash := fmt.Sprintf("%x", sha256.Sum256(data))
+	dir := lib.dataPath("source-previews")
+	if os.MkdirAll(dir, 0700) != nil || writeBytesAtomic(filepath.Join(dir, hash), data) != nil {
+		return
+	}
+	lib.updateSources(func(rows map[string]sourceReview, _ *settings) error {
+		rev, ok := rows[key]
+		for i := range rev.Candidates {
+			if ok && rev.Candidates[i].ID == cid && rev.Candidates[i].Preview == "" {
+				rev.Candidates[i].Preview = hash
+				rows[key] = rev
+				return nil
+			}
+		}
+		return errSourceSkip
+	})
 }
 
 // readSourceMeta：读商品页的名称、作者、封面（测试里换掉，不联网）。

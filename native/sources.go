@@ -473,11 +473,14 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if b.Action == "confirm" || b.Action == "unconfirm" {
-		lib.rematch()
-		select {
-		case lib.boothWake <- struct{}{}:
-		default:
-		}
+		// 重新分析整个库要好几秒（素材多时更久），放后台做，确认马上返回
+		go func() {
+			lib.rematch()
+			select {
+			case lib.boothWake <- struct{}{}:
+			default:
+			}
+		}()
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

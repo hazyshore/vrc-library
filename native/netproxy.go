@@ -16,7 +16,7 @@ import (
 
 // 访问 BOOTH 的代理：填了代理地址（比如 NAS 上 Mihomo 的 http://127.0.0.1:7890）时 BOOTH 的请求先走代理，
 // 代理连不上、超时或代理自己回 502/503/504 时改为直连，并在 proxyCooldown 内都直连（免得每个请求都先卡一下）。
-// 只管 boothClient（商品资料、搜索、商品图）；其他商店的商品页（sourceHTTP）要先自己解析域名、拦住内网地址，
+// 只管 boothClient（商品资料、搜索、商品图）、Google 识图 API（source_vision.go）和名单里的图床（sourceImageCDN，候选商品图 / 图搜缩略图）；其他商店的商品页（sourceHTTP）要先自己解析域名、拦住内网地址，
 // 走代理就检查不了，所以仍然直连。配置在数据目录 network.json。
 
 const proxyCooldown = 5 * time.Minute

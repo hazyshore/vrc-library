@@ -371,17 +371,12 @@ try {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');
       await openSources(data.items.find(i=>i.title==='Loose Item 02'));
-      const hiddenByDefault=$('sourceAutoPanel').hidden && !(await api('api/source-search')).running;
-      closeSources();
-      sourceAuto.enabled=true; // 入口默认藏起来（0.65.0），测试里打开验证代码仍可用
-      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      const shown=!$('sourceAutoPanel').hidden;
+      $('sourceEngine').value='lens'; $('sourceEngine').dispatchEvent(new Event('change')); // 默认是识图 API，这里测浏览器组件
       $('sourceWorkerURL').value=${JSON.stringify(mockWorkerURL)};
       $('sourceWorkerToken').value=${JSON.stringify(workerToken)};
       $('sourceWorkerSave').click();
       await __t.until(()=>!sourceState.busy && sourceAuto.job?.configured,10000,'连接组件');
-      await sourceAutoAction('start',true);
-      const consentRequired=$('sourceStatus').textContent.includes('勾选');
-      $('sourceAutoConsent').checked=true;
       await sourceAutoAction('start',true);
       closeSources();
       await __t.until(async()=>!(await api('api/source-search')).running,12000,'后台自动搜索完成');
@@ -389,10 +384,10 @@ try {
       const c=sourceState.row.review.candidates[0];
       const img=$('sourceRemoteImage').querySelector('img');
       await __t.until(()=>img?.complete && img.naturalWidth>0,5000,'候选缓存图');
-      const answer={hiddenByDefault,consentRequired,cached:!!c.preview,name:c.name,pending:!sourceState.row.item.source&&!sourceState.row.item.booth,disabled:$('sourceConfirm').disabled};
-      closeSources();sourceAuto.enabled=false;return answer;
+      const answer={shown,cached:!!c.preview,name:c.name,pending:!sourceState.row.item.source&&!sourceState.row.item.booth,disabled:$('sourceConfirm').disabled};
+      closeSources();return answer;
     `);
-    expect(r.hiddenByDefault&&r.consentRequired&&r.cached&&r.pending&&r.disabled&&r.name==='自动搜图测试商品'&&workerSearches===1,JSON.stringify(r));
+    expect(r.shown&&r.cached&&r.pending&&r.disabled&&r.name==='自动搜图测试商品'&&workerSearches===1,JSON.stringify(r));
   });
 
   console.log('成员账号、收藏、偏好跟着账号走');

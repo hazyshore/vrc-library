@@ -186,13 +186,10 @@ func TestAutoSourceWorkerAuthAndRedirect(t *testing.T) {
 		t.Fatal("批量搜图和密钥配置仅管理员")
 	}
 }
-func TestAutoSourceConsentScopeAndNoOverwrite(t *testing.T) {
+func TestAutoSourceScopeAndNoOverwrite(t *testing.T) {
 	lib, item := sourceFixture(t)
 	lib.initSourceSearch()
 	lib.sourceSearch.config = sourceWorkerConfig{URL: "http://127.0.0.1:18892", Token: strings.Repeat("t", 40)}
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "lens", "id": item.ID}); w.Code != 400 {
-		t.Fatal("未告知发送封面不能启动")
-	}
 	setSourceTestQueue(lib, item, 1)
 	lib.sourceSearch.running = false
 	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "bing", "consent": true}); w.Code != 400 {
@@ -209,17 +206,19 @@ func TestAutoSourceConsentScopeAndNoOverwrite(t *testing.T) {
 }
 
 func TestAutoBoothImageHostBoundary(t *testing.T) {
-	for _, ref := range []string{"https://booth.pximg.net.evil.example/image.jpg", "https://booth.pximg.net@127.0.0.1/image.jpg", "https://booth.pximg.net:443/image.jpg", "http://booth.pximg.net/image.jpg", "https://localhost/image.jpg"} {
-		if autoBoothImageURL(ref) {
-			t.Fatal("官方 CDN 下载不能接受其他主机或端口", ref)
+	for _, ref := range []string{"https://booth.pximg.net.evil.example/image.jpg", "https://booth.pximg.net@127.0.0.1/image.jpg", "https://booth.pximg.net:443/image.jpg", "http://booth.pximg.net/image.jpg", "https://localhost/image.jpg", "https://evilgstatic.com/a.jpg", "https://127.0.0.1/a"} {
+		if proxiedImageURL(ref) {
+			t.Fatal("走代理的图床名单不能接受其他主机或端口", ref)
 		}
 	}
-	if !autoBoothImageURL("https://booth.pximg.net/author/product.jpg") {
-		t.Fatal("官方 CDN 地址应可用")
+	for _, ref := range []string{"https://booth.pximg.net/author/product.jpg", "https://encrypted-tbn0.gstatic.com/images?q=tbn:x", "https://jinxxy-c.jinxxy-cdn.com/a.webp"} {
+		if !proxiedImageURL(ref) {
+			t.Fatal("图床地址应可用", ref)
+		}
 	}
 	for _, ref := range []string{"https://127.0.0.1/a", "https://evil.example/a"} {
 		r := httptest.NewRequest("GET", ref, nil)
-		if autoBoothImageHTTP.CheckRedirect(r, []*http.Request{r}) == nil {
+		if sourceImageHTTP.CheckRedirect(r, []*http.Request{r}) == nil {
 			t.Fatal("不能跳转到其他主机")
 		}
 	}

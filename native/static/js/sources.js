@@ -18,7 +18,7 @@ async function openSources(item = null) {
   $('sourceQuery').focus();
 }
 function closeSources() {
-  if (sourceState.busy) return;
+  // 处理中也能关：请求在后台照常完成，关掉后回来的结果按 seq 丢弃
   sourceState.seq++; $('sourceDialog').hidden = true;
   closeSourceAuto();
   sourceState.opener?.focus();
@@ -46,12 +46,12 @@ async function loadSources(selectID = '') {
 }
 function selectSourceRow(row) {
   sourceState.row = row; sourceState.candidate = null;
-  $('sourceEditor').scrollTop = 0;
+  $('sourceEditor').scrollTop = $('sourcePreviewPane').scrollTop = $('sourcePicksPane').scrollTop = 0;
   $('sourceEditor').hidden = !row;
   document.querySelectorAll('[data-source-row]').forEach(el => el.classList.toggle('on', sourceState.rows[Number(el.dataset.sourceRow)]?.item.id === row?.item.id));
   if (!row) return;
   $('sourceItemTitle').textContent = shownTitle(row.item); $('sourceItemPath').textContent = pathLabel(row.item.path);
-  $('sourceItemSearch').textContent = !sourceAuto.enabled ? '' : row.search ? `${sourceAttemptLabel(row.search.status)}${row.search.error ? ' · ' + row.search.error : ''}` : '尚未自动搜图。可点击“搜索当前素材”或批量搜索。';
+  $('sourceItemSearch').textContent = !sourceAuto.enabled ? '' : row.search ? `${sourceAttemptLabel(row.search.status)}${row.search.error ? ' · ' + row.search.error : ''}` : (isAdminUser() ? '尚未图搜。点右边「图搜这个素材」。' : '尚未图搜。');
   $('sourceItemSearch').hidden = !$('sourceItemSearch').textContent;
   $('sourceLocalSelect').innerHTML = row.item.images.map((name, i) => `<option value="${i}">${esc(name)}</option>`).join('');
   $('sourceLocalSelect').hidden = row.item.images.length < 2;
@@ -96,7 +96,7 @@ async function sourceTask(fn) {
   if (sourceState.busy) return;
   sourceState.seq++;
   sourceState.busy = true;
-  const controls = [...$('sourceDialog').querySelectorAll('button,input,select,summary')];
+  const controls = [...$('sourceDialog').querySelectorAll('button:not([data-close-source]),input,select,summary')];
   const previous = controls.map(el => el.disabled);
   controls.forEach(el => { el.disabled = true; });
   $('sourceStatus').textContent = '正在处理…';
@@ -113,8 +113,8 @@ async function reviewSource(action) {
   await sourceTask(async () => {
     await sourcePost('api/source-review', { id: row.item.id, action, candidateId: c.id, expected: row.review.confirmed || '', reviewed: $('sourceReviewed').checked });
     await loadSources(row.item.id);
-    await reload(); await refreshState();
-    if (state.detail?.id === row.item.id) await openDetail(sourceState.row.item, 1);
+    // 主列表、侧栏计数、详情在后台刷新，不挡着继续核对下一项
+    (async () => { await reload(); await refreshState(); if (state.detail?.id === row.item.id) await openDetail(row.item, 1); })().catch(() => {});
     $('sourceStatus').textContent = action === 'confirm' ? '已确认商品来源。可在左侧继续核对下一项。' : '核对状态已保存。';
   });
 }
@@ -125,7 +125,7 @@ function bindSources() {
   $('detail').addEventListener('click', e => { if (e.target.closest('[data-source-find]')) openSources(state.detail); });
   document.querySelectorAll('[data-close-source]').forEach(el => el.addEventListener('click', closeSources));
   $('sourceItems').addEventListener('click', e => { const el = e.target.closest('[data-source-row]'); if (el && !sourceState.busy) selectSourceRow(sourceState.rows[Number(el.dataset.sourceRow)]); });
-  $('sourceCandidates').addEventListener('click', e => { const el = e.target.closest('[data-source-candidate]'); if (el && !sourceState.busy) { selectSourceCandidate(sourceState.row.review.candidates[Number(el.dataset.sourceCandidate)]); $('sourceEditor').scrollTop = 0; } });
+  $('sourceCandidates').addEventListener('click', e => { const el = e.target.closest('[data-source-candidate]'); if (el && !sourceState.busy) { selectSourceCandidate(sourceState.row.review.candidates[Number(el.dataset.sourceCandidate)]); $('sourcePreviewPane').scrollTop = 0; if (getComputedStyle($('sourceEditor')).display === 'block') $('sourceEditor').scrollTop = 0; } });
   $('sourceDialog').addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
     const els = [...$('sourceDialog').querySelectorAll('button,input,select,a[href],summary')].filter(el => !el.disabled && el.getClientRects().length);

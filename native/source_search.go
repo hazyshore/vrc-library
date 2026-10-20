@@ -118,7 +118,7 @@ func (lib *library) sourceJobSnapshot() map[string]any {
 	if j.loadErr != nil {
 		message = "任务记录读取失败，请检查应用数据目录"
 	}
-	return map[string]any{"running": j.running, "configured": j.config.URL != "" && j.config.Token != "", "engine": j.data.Engine, "total": len(j.data.Queue), "counts": counts, "current": current, "message": message, "failures": failures, "updated": j.data.Updated}
+	return map[string]any{"running": j.running, "configured": j.config.URL != "" && j.config.Token != "", "visionKey": lib.loadVisionKey() != "", "engine": j.data.Engine, "total": len(j.data.Queue), "counts": counts, "current": current, "message": message, "failures": failures, "updated": j.data.Updated}
 }
 func validWorkerConfig(c sourceWorkerConfig) error {
 	u, err := url.Parse(c.URL)
@@ -246,7 +246,6 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct {
 		Action, ID, Dir, Q, Engine string
-		Consent                    bool
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&b) != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -268,10 +267,15 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		if j.running {
 			return errors.New("已有自动搜索任务正在运行")
 		}
-		if !b.Consent {
-			return errors.New("开始前请勾选允许将封面缩略图发送到所选搜索引擎")
+		engine := j.data.Engine
+		if b.Action == "start" {
+			engine = b.Engine
 		}
-		if err := validWorkerConfig(j.config); err != nil {
+		if engine == "vision" {
+			if lib.loadVisionKey() == "" {
+				return errors.New("请先填写 Google 识图 API 密钥")
+			}
+		} else if err := validWorkerConfig(j.config); err != nil {
 			return errors.New("请先连接浏览器搜图组件")
 		}
 		previous := j.data
@@ -288,8 +292,8 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 					return errors.New("当前任务还有未完成项，请先点击继续；不能覆盖断点队列")
 				}
 			}
-			if b.Engine != "lens" && b.Engine != "bing" {
-				return errors.New("请选择 Google Lens 或 Bing")
+			if b.Engine != "lens" && b.Engine != "bing" && b.Engine != "vision" {
+				return errors.New("请选择 Google 识图 API、Google Lens 或 Bing")
 			}
 			next.Engine = b.Engine
 			next.Queue = nil
@@ -356,7 +360,11 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancel(context.Background())
 		j.running = true
 		j.cancel = cancel
-		go lib.runSourceSearch(ctx, j.config, lib.searchSourceItem, 5*time.Second)
+		interval := 5 * time.Second // 浏览器组件：别太快
+		if next.Engine == "vision" {
+			interval = 2 * time.Second // 官方接口按次计费、没有验证码，限速只为不撞每分钟额度
+		}
+		go lib.runSourceSearch(ctx, j.config, lib.searchSourceItem, interval)
 		return nil
 	}()
 	if err != nil {
@@ -539,6 +547,13 @@ func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, 
 	if err != nil {
 		return sourceSearchResult{}, err
 	}
+	if engine == "vision" {
+		key := lib.loadVisionKey()
+		if key == "" {
+			return sourceSearchResult{Error: "请先填写 Google 识图 API 密钥", Blocked: true, Complete: true}, nil
+		}
+		return searchVision(ctx, key, image)
+	}
 	var result sourceSearchResult
 	err = callSourceWorker(ctx, c, "/search", map[string]any{"engine": engine, "image": base64.StdEncoding.EncodeToString(image), "refresh": a.Refresh}, &result)
 	// Bing 有时把图片转成文字查询。明确记录这条较弱的证据，不伪称视觉一致。
@@ -575,36 +590,13 @@ func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, 
 
 // 此入口只接收 BOOTH 搜索卡片解析器给出的官方 CDN 图。固定主机且验证 TLS，
 // 使用系统网络栈兼容代理的 fake-IP；不改变任意用户链接的 DNS/IP 检查。
-var autoBoothImageHTTP = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
-	if len(via) > 2 || !autoBoothImageURL(r.URL.String()) {
-		return errors.New("不支持的图片跳转")
-	}
-	return nil
-}}
-
-func autoBoothImageURL(raw string) bool {
-	u, err := safeSourceURL(raw)
-	return err == nil && u.Host == "booth.pximg.net"
-}
+// autoBoothThumb：候选的商品图 / 图搜缩略图（只限 sourceImageCDN 里的图床，经代理）顺便取回来当预览。
 func autoBoothThumb(ctx context.Context, ref string) string {
-	if !autoBoothImageURL(ref) {
+	if !proxiedImageURL(ref) {
 		return ""
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ref, nil)
+	b, err := fetchSourceImage(ctx, ref, 80000)
 	if err != nil {
-		return ""
-	}
-	req.Header.Set("User-Agent", boothUserAgent)
-	res, err := autoBoothImageHTTP.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return ""
-	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 80001))
-	if err != nil || len(b) > 80000 {
 		return ""
 	}
 	return base64.StdEncoding.EncodeToString(b)

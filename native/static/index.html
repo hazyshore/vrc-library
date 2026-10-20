@@ -1147,20 +1147,23 @@
       <button class="btn" id="sourceImport" type="button">导入候选</button><input id="sourceImportFile" type="file" accept=".json,application/json" hidden>
     </div>
     <p id="sourceStatus" class="set-help" role="status"></p>
-    <details class="source-auto" id="sourceAutoPanel" open hidden>
-      <summary>自动搜图 · 后台收集候选</summary>
+    <details class="source-auto" id="sourceAutoPanel">
+      <summary><b>自动搜图</b><span id="sourceAutoBrief"></span></summary>
       <div class="source-actions" id="sourceAutoControls">
-        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="lens">Google Lens</option><option value="bing">Bing 图搜</option></select>
-        <button class="btn primary" id="sourceAutoStart" type="button">批量搜索此范围</button>
-        <button class="btn" id="sourceAutoOne" type="button">搜索当前素材</button>
-        <button class="btn" id="sourceAutoStop" type="button" disabled>暂停</button>
-        <button class="btn" id="sourceAutoResume" type="button" disabled>继续</button>
-        <button class="btn" id="sourceAutoRetry" type="button" disabled>重试失败项</button>
+        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="vision">Google 识图 API</option><option value="lens">Google Lens（浏览器）</option><option value="bing">Bing 图搜（浏览器）</option></select>
+        <!-- 批量搜图会被搜索引擎风控，入口去掉（后端仍支持）；只逐个搜，按钮在右侧候选栏顶上 -->
+        <button class="btn" id="sourceAutoStart" type="button" hidden>批量搜索此范围</button>
+        <button class="btn" id="sourceAutoStop" type="button" hidden>停止</button>
+        <button class="btn" id="sourceAutoResume" type="button" hidden>继续</button>
+        <button class="btn" id="sourceAutoRetry" type="button" hidden>重试失败项</button>
         <button class="btn" id="sourceAutoRefresh" type="button">刷新候选</button>
         <a class="btn" id="sourceVerifyOpen" href="source-verify" target="_blank" rel="noopener">打开验证窗口</a>
       </div>
-      <label id="sourceConsentLabel" class="source-reviewed"><input id="sourceAutoConsent" type="checkbox">允许将封面缩略图发送至所选搜索引擎；找到后仅保存候选</label>
       <p id="sourceJobStatus" class="set-help" role="status">正在读取搜索进度…</p>
+      <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
+        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
+        <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
+      </details>
       <details id="sourceWorkerSetup"><summary>连接浏览器搜图组件（首次使用）</summary>
         <p class="set-help">先按安装说明启动独立浏览器组件。同一台 NAS 填 http://127.0.0.1:18892；远程组件使用 HTTPS。安装包本身不包含浏览器。</p>
         <div class="source-actions"><input id="sourceWorkerURL" placeholder="http://127.0.0.1:18892" aria-label="浏览器组件地址"><input id="sourceWorkerToken" type="password" autocomplete="off" placeholder="组件密钥（已保存时可留空）" aria-label="浏览器组件密钥"><button class="btn" id="sourceWorkerSave" type="button">连接并保存</button></div>
@@ -1169,21 +1172,25 @@
     <div class="source-workspace">
       <aside class="source-queue"><p id="sourceCount" class="set-help"></p><div id="sourceItems"></div><div class="source-pagination"><button class="btn" id="sourcePrev" type="button">上一页</button><button class="btn" id="sourceNext" type="button">下一页</button></div></aside>
       <section class="source-editor" id="sourceEditor" hidden>
+        <div class="source-preview" id="sourcePreviewPane">
         <h3 id="sourceItemTitle"></h3><p id="sourceItemPath" class="set-help"></p>
         <p id="sourceItemSearch" class="set-help"></p>
         <div class="source-compare">
           <figure><div id="sourceLocalImage" class="source-image"></div><figcaption>本地封面</figcaption><select id="sourceLocalSelect" aria-label="选择本地预览图"></select></figure>
           <figure><div id="sourceRemoteImage" class="source-image"></div><figcaption id="sourceRemoteCaption">选择候选查看商品图</figcaption><a id="sourceOpen" target="_blank" rel="noopener noreferrer" hidden>打开商品页核对 ↗</a></figure>
         </div>
-        <p class="set-help">候选会保存在下方。请核对作者和适配版本后再确认；可以用下面的入口手动查找。</p>
-        <div class="source-actions"><a class="btn" id="sourceDownload" download="cover.jpg">下载当前封面</a><a class="btn" href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens ↗</a><a class="btn" href="https://www.bing.com/images" target="_blank" rel="noopener noreferrer">Bing 图搜 ↗</a></div>
-        <div class="source-actions"><input id="sourceBoothQuery" placeholder="输入商品名或封面上的文字" aria-label="BOOTH 候选搜索词"><button class="btn" id="sourceBoothSearch" type="button">搜索 BOOTH 候选</button></div>
-        <div id="sourceCandidates" class="source-candidates"></div>
         <div id="sourceDecision" hidden>
           <label class="source-reviewed"><input id="sourceReviewed" type="checkbox">我已核对商品图、作者和适配版本</label>
           <div class="source-actions"><button class="btn primary" id="sourceConfirm" type="button" disabled>确认来源</button><button class="btn" id="sourceReject" type="button">排除此候选</button><button class="btn" id="sourceUnconfirm" type="button" hidden>撤销来源确认</button></div>
           <p class="set-help" id="sourceConfirmHelp"></p>
         </div>
+        </div>
+        <div class="source-picks" id="sourcePicksPane">
+        <div class="source-actions"><button class="btn primary" id="sourceAutoOne" type="button">图搜这个素材</button></div>
+        <div class="source-actions"><input id="sourceBoothQuery" placeholder="输入商品名或封面上的文字" aria-label="BOOTH 候选搜索词"><button class="btn" id="sourceBoothSearch" type="button">搜索 BOOTH 候选</button></div>
+        <div id="sourceCandidates" class="source-candidates"></div>
+        <p class="set-help">点候选，左边就换成它的商品图。请核对作者和适配版本后再确认；也可用下面的入口补充查找。</p>
+        <div class="source-actions"><a class="btn" id="sourceDownload" download="cover.jpg">下载当前封面</a><a class="btn" href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens ↗</a><a class="btn" href="https://www.bing.com/images" target="_blank" rel="noopener noreferrer">Bing 图搜 ↗</a></div>
         <details id="sourceAddDetails"><summary>添加商品候选（BOOTH / Gumroad / 其他商店）</summary>
           <form id="sourceAddForm" class="source-add">
             <label>商品链接<input id="sourceURL" type="text" required placeholder="https://作者.gumroad.com/l/商品标识"></label>
@@ -1194,6 +1201,7 @@
             <button class="btn" type="submit">保存为候选</button>
           </form>
         </details>
+        </div>
       </section>
     </div>
   </article>

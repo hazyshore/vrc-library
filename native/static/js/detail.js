@@ -186,7 +186,7 @@ function renderDetail(item, data) {
 
   const actions = [];
   if (item.source && item.source.platform !== 'booth') actions.push(`<a class="btn primary" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">${ICON.open}在 ${esc(sourcePlatform(item.source.platform))} 打开</a>`);
-  actions.push(`<button class="btn" type="button" data-source-find>候选与封面核对</button>`);
+  if (!item.booth && !item.source) actions.push(`<button class="btn" type="button" data-source-find>以图搜源</button>`); // 已绑定商店的不用再找
   if (item.booth) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
   actions.push(favDetailButton(item));
   if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
@@ -194,7 +194,6 @@ function renderDetail(item, data) {
   if (item.booth) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
   if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 回收站 里恢复">${ICON.trash}删除</button>`);
   if (can('download') && !isGuestUser() && item.files && item.files.length) actions.push(`<button class="btn" type="button" data-spell-make title="生成一句咒语发给访客，访客念对后就能下载这个素材">✨ 魔法咒语</button>`);
-  if (item.images.length) actions.push(`<a class="btn" id="rawLink" href="${rawURL(item, item.images[state.imageIndex])}" target="_blank" rel="noopener">${ICON.image}查看原图</a>`);
   $('detailActions').innerHTML = actions.join('');
 
   const options = (booth && booth.options) || [];
@@ -291,8 +290,7 @@ function renderStage() {
   img.src = thumbURL(item, name, 1600);
   $('stageBg').style.backgroundImage = `url("${thumbURL(item, name, 360)}")`;
   img.onerror = () => { img.onerror = null; img.src = rawURL(item, name); };
-  const raw = $('rawLink');
-  if (raw) raw.href = rawURL(item, name);
+  if (!$('viewer').hidden) renderViewer();
   // 同一个素材里切图只更新选中的缩略图，不重建整排（避免切换动画时缩略图条闪动）
   const strip = $('strip');
   const stripKey = many ? item.id + '|' + images.length : '';
@@ -355,6 +353,57 @@ function stepImage(delta) {
   slideStage(Math.sign(delta), renderStage);
 }
 
+/* ---------- 全屏看图 ---------- */
+
+// 先放已经加载好的 1600 宽预览，能下载原文件的再换成原图（加载好才换，不闪白）
+function renderViewer() {
+  const item = state.detail, images = item?.images || [];
+  const name = images[state.imageIndex];
+  if (!name) { closeViewer(); return; }
+  const img = $('viewerImg');
+  const preview = thumbURL(item, name, 1600);
+  img.alt = name;
+  img.src = preview;
+  $('viewer').classList.remove('actual');
+  $('viewerIndex').textContent = images.length > 1 ? `${state.imageIndex + 1} / ${images.length}` : '';
+  $('viewerPrev').hidden = $('viewerNext').hidden = images.length < 2;
+  if (canDownload(item)) {
+    const full = new Image();
+    full.onload = () => { if (img.src.endsWith(preview) && $('viewerImg').alt === name) img.src = full.src; };
+    full.src = rawURL(item, name);
+  }
+}
+function openViewer() {
+  if (!state.detail?.images?.length || $('stageImg').hidden) return;
+  $('viewer').hidden = false;
+  renderViewer();
+  $('viewerClose').focus();
+}
+function closeViewer() {
+  if ($('viewer').hidden) return;
+  $('viewer').hidden = true;
+  $('viewerImg').removeAttribute('src');
+}
+function bindViewer() {
+  $('stageImg').addEventListener('click', openViewer);
+  $('viewerClose').addEventListener('click', closeViewer);
+  $('viewerPrev').addEventListener('click', () => stepImage(-1));
+  $('viewerNext').addEventListener('click', () => stepImage(1));
+  // 点图：适应屏幕 ↔ 原始大小（大图可拖滚动条看细节）；点空白处关闭
+  $('viewer').addEventListener('click', (event) => {
+    if (event.target === $('viewerImg')) $('viewer').classList.toggle('actual');
+    else if (event.target === $('viewer')) closeViewer();
+  });
+  let touchX = null;
+  $('viewer').addEventListener('touchstart', (e) => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  $('viewer').addEventListener('touchend', (e) => {
+    if (touchX === null || $('viewer').classList.contains('actual')) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 50) stepImage(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
 function showImage(index) {
   const direction = Math.sign(index - state.imageIndex);
   if (!direction) return;
@@ -363,6 +412,7 @@ function showImage(index) {
 }
 
 function closeDetail() {
+  closeViewer();
   $('detail').hidden = true;
   document.body.style.overflow = '';
   $('stageImg').removeAttribute('src');

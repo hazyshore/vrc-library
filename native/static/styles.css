@@ -1627,3 +1627,65 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 /* 设置 → BOOTH：代理 */
 .net-proxy-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .net-proxy-row input { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+
+/* ---------- 整体手感（0.68.0） ---------- */
+/* 卡片依次浮现（list.js cardsEnter） */
+.card.enter { animation: card-in .36s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--enter, 0) * 25ms); }
+@keyframes card-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+
+/* 按钮：按下缩一下、松开弹回；主按钮点开一圈波纹（fx.js bindPressFx） */
+.btn, .icon-btn, .text-icon-btn, .picker-btn, .tag-page-btn, .toast-action { transition: transform .14s cubic-bezier(.3, 1.6, .5, 1), background-color .15s, border-color .15s, color .15s; }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .text-icon-btn:active:not(:disabled), .picker-btn:active:not(:disabled), .tag-page-btn:active:not(:disabled), .toast-action:active { transform: scale(.95); transition-duration: .06s; }
+.btn.primary, .btn.danger-fill { position: relative; overflow: hidden; isolation: isolate; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .28; transform: scale(0); pointer-events: none; z-index: -1; animation: ripple .55s ease-out forwards; }
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+
+/* 提示条：弹起滑入，按类型配图标，底部倒数条（core.js showToast） */
+.toast { z-index: 200; overflow: hidden; padding: 9px 16px 11px; border-radius: 10px; max-width: min(560px, calc(100vw - 32px)); line-height: 1.45; }
+.toast[data-kind="ok"]::before, .toast[data-kind="error"]::before { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -6px; border-radius: 50%; font-size: 12px; font-weight: 800; line-height: 1; color: #fff; }
+.toast[data-kind="ok"]::before { content: "✓"; background: #2fa66a; }
+.toast[data-kind="error"]::before { content: "!"; background: var(--danger, #d64545); }
+.toast::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: currentColor; opacity: .3; transform-origin: left; }
+.toast.in::after { animation: toast-life var(--toast-ms, 2200ms) linear forwards; }
+.toast[data-kind="error"]::after { background: var(--danger, #d64545); opacity: .8; }
+.toast.in { animation: toast-in .34s cubic-bezier(.2, 1.4, .4, 1); }
+.toast.leaving { animation: toast-out .18s ease-in forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 18px) scale(.94); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 10px) scale(.97); } }
+@keyframes toast-life { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* 弹窗：打开时背景淡入、面板从中间轻轻放大；关闭时快照淡出缩小（fx.js bindDialogFx）。
+   详情有自己的「从卡片放大」，咒语窗口有自己的动画，都不套这个 */
+/* 快照没有 id，也会被 :not(#detail) 选中，所以要排除 .dialog-ghost，否则关闭时快照又播一遍打开动画（闪一下） */
+.detail:not(#detail):not(#spellDialog):not(.dialog-ghost) > .detail-backdrop { animation: fade-in .2s ease-out; }
+.detail:not(#detail):not(#spellDialog):not(.dialog-ghost) > :not(.detail-backdrop) { animation: dialog-in .24s cubic-bezier(.2, .9, .3, 1.08); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+.dialog-ghost { pointer-events: none; }
+.dialog-ghost > .detail-backdrop { animation: fade-out .18s ease-in forwards; }
+.dialog-ghost > :not(.detail-backdrop) { animation: dialog-out .18s ease-in forwards; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(6px) scale(.97); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.enter, .toast.in, .toast.leaving, .ripple, .dialog-ghost, .dialog-ghost > *,
+  .detail:not(#detail):not(#spellDialog) > * { animation: none; }
+  .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .text-icon-btn:active:not(:disabled), .picker-btn:active:not(:disabled), .tag-page-btn:active:not(:disabled), .toast-action:active { transform: none; }
+  .dialog-ghost { display: none; }
+}
+
+/* 详情预览图：点一下全屏看（detail.js renderViewer） */
+#stageImg { cursor: zoom-in; }
+.viewer { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; overflow: auto; background: rgba(5, 8, 12, .92); backdrop-filter: blur(6px); animation: fade-in .18s ease-out; }
+.viewer img { max-width: 100vw; max-height: 100dvh; object-fit: contain; cursor: zoom-in; user-select: none; animation: viewer-in .24s cubic-bezier(.2, .9, .3, 1.05); }
+.viewer.actual { place-items: start; }
+.viewer.actual img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; animation: none; }
+@keyframes viewer-in { from { opacity: 0; transform: scale(.94); } }
+.viewer-btn { position: fixed; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer; transition: background-color .15s, transform .14s; }
+@media (hover: hover) { .viewer-btn:hover { background: rgba(255, 255, 255, .26); } }
+.viewer-btn:active { transform: scale(.92); }
+.viewer-close { top: calc(16px + env(safe-area-inset-top, 0px)); right: 16px; }
+.viewer-prev { left: 16px; top: 50%; margin-top: -22px; }
+.viewer-next { right: 16px; top: 50%; margin-top: -22px; }
+.viewer-index { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 3px 12px; border-radius: 12px; background: rgba(0, 0, 0, .5); color: #fff; font: 12px var(--font-data); }
+.viewer-index:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .viewer, .viewer img { animation: none; } }

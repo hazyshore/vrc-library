@@ -468,8 +468,67 @@ function bindTreePeek() {
   document.addEventListener('dragstart', hide);
 }
 
+/* ---------- 弹窗关闭：淡出缩小 ---------- */
+
+// 打开的动画在 CSS 里（弹窗一显示就播）。关闭时弹窗已经藏起来了，没法再动，
+// 所以拍一份快照盖在原处淡出，播完删掉；代码里判断弹窗开没开照旧用 hidden。
+// 快照保留 id（样式按 id 写的地方才一样）；它加在 body 最后，按 id 找元素时仍先找到真弹窗。
+// 滚动位置藏起来后就读不到了，所以开着时一直记着；输入框里打的字克隆不过来，逐个抄上。
+function bindDialogFx() {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  for (const dialog of document.querySelectorAll('.detail[role="dialog"]')) {
+    if (dialog.id === 'spellDialog') continue; // 咒语窗口有自己的动画
+    let wasOpen = false;
+    const scrolls = new Map();
+    dialog.addEventListener('scroll', (e) => { if (e.target instanceof Element) scrolls.set(e.target, [e.target.scrollTop, e.target.scrollLeft]); }, true);
+    new MutationObserver(() => {
+      if (!dialog.hidden) { wasOpen = true; return; }
+      if (!wasOpen || reduce.matches) { wasOpen = false; scrolls.clear(); return; }
+      wasOpen = false;
+      const ghost = dialog.cloneNode(true);
+      ghost.removeAttribute('role');
+      ghost.hidden = false;
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+      ghost.classList.add('dialog-ghost');
+      const from = [...dialog.querySelectorAll('*')], to = [...ghost.querySelectorAll('*')];
+      from.forEach((el, i) => {
+        if (el.matches('input, textarea, select')) { to[i].value = el.value; if ('checked' in el) to[i].checked = el.checked; }
+      });
+      ghost.querySelectorAll('video, audio').forEach((el) => el.remove());
+      document.body.appendChild(ghost);
+      from.forEach((el, i) => {
+        const s = scrolls.get(el);
+        if (s && to[i]) { to[i].scrollTop = s[0]; to[i].scrollLeft = s[1]; }
+      });
+      scrolls.clear();
+      setTimeout(() => ghost.remove(), 200);
+    }).observe(dialog, { attributes: true, attributeFilter: ['hidden'] });
+  }
+}
+
+/* ---------- 按钮：按下缩一下，主按钮点开一圈波纹 ---------- */
+
+function bindPressFx() {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  document.addEventListener('pointerdown', (event) => {
+    if (reduce.matches || event.button !== 0) return;
+    const btn = event.target.closest('.btn.primary, .btn.danger-fill');
+    if (!btn || btn.disabled) return;
+    const r = btn.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2;
+    const wave = document.createElement('span');
+    wave.className = 'ripple';
+    wave.style.cssText = `width:${size}px;height:${size}px;left:${event.clientX - r.left - size / 2}px;top:${event.clientY - r.top - size / 2}px`;
+    btn.appendChild(wave);
+    wave.addEventListener('animationend', () => wave.remove());
+  }, { passive: true });
+}
+
 function bindFx() {
   bindMascot();
+  bindDialogFx();
+  bindPressFx();
   // 记住最后点 / 松手的位置：得分飘字从这里飘出
   document.addEventListener('pointerdown', rememberPoint, { capture: true, passive: true });
   document.addEventListener('drop', rememberPoint, { capture: true });

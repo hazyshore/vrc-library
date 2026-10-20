@@ -213,6 +213,23 @@ function refreshCard(item) {
   if (index >= 0 && card) card.outerHTML = cardHTML(item, index);
 }
 
+// 新加载的卡片依次从下往上淡入（每张晚 25 毫秒，最多排到第 16 张，后面的一起出来）；播完去掉，不影响拖动等效果
+function cardsEnter(grid, start) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let n = 0;
+  for (const card of grid.querySelectorAll('.card[data-index]')) {
+    if (Number(card.dataset.index) < start) continue;
+    card.style.setProperty('--enter', Math.min(n++, 16));
+    card.classList.add('enter');
+    const done = (e) => {
+      if (e.target !== card) return; // 卡片里别的小动画（收藏星标等）冒泡上来的不算
+      card.classList.remove('enter'); card.style.removeProperty('--enter');
+      card.removeEventListener('animationend', done);
+    };
+    card.addEventListener('animationend', done);
+  }
+}
+
 function skeleton(count) {
   return Array.from({ length: count }, () => '<div class="card skeleton" aria-hidden="true"><div class="cover"></div><div class="card-title">&nbsp;</div></div>').join('');
 }
@@ -314,6 +331,7 @@ async function loadMore() {
     state.total = data.total;
     state.done = state.items.length >= data.total || data.items.length === 0;
     grid.insertAdjacentHTML('beforeend', data.items.map((item, i) => cardHTML(item, start + i)).join(''));
+    cardsEnter(grid, start);
     if (selection.on) refreshSelection();
     $('count').textContent = `${data.total.toLocaleString()} 项`;
     if (data.total === 0) grid.innerHTML = emptyHTML();

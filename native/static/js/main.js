@@ -146,8 +146,15 @@ function bind() {
   }, { passive: true });
   $('nextImg').addEventListener('click', () => stepImage(1));
   $('copyPath').addEventListener('click', copyPath);
+  bindViewer();
 
   document.addEventListener('keydown', (event) => {
+    if (!$('viewer').hidden) { // 全屏看图：Esc 只关大图，← → 换图
+      if (event.key === 'Escape') { event.preventDefault(); closeViewer(); }
+      else if (event.key === 'ArrowLeft') stepImage(-1);
+      else if (event.key === 'ArrowRight') stepImage(1);
+      return;
+    }
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
     if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }

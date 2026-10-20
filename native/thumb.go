@@ -8,12 +8,18 @@ import (
 	_ "image/gif"
 	"image/jpeg"
 	_ "image/png"
+	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
 
+	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
+	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 )
 
@@ -65,11 +71,64 @@ func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 		serve()
 		return
 	}
-	if err := makeThumb(file, cache, width, quality); err != nil {
-		http.Error(w, "缩略图生成失败", http.StatusUnprocessableEntity)
+	if _, failed := thumbFailed.Load(cache); !failed {
+		err = makeThumb(file, cache, width, quality)
+		if err == nil {
+			serve()
+			return
+		}
+		thumbFailed.Store(cache, true) // 同一个文件没改过就不再白解一遍
+		log.Printf("缩略图生成失败 %s：%v", file, err)
+	}
+	// Go 解不开、浏览器却能显示的图（不太规范的 JPEG、AVIF、动态 WebP 等）：不太大就直接给原图，
+	// 免得卡片空着。原图要有看原图的权限（和 /raw 一样）。
+	if info.Size() <= thumbRawFallback && lib.serveRawImage(w, r, file) {
 		return
 	}
-	serve()
+	http.Error(w, "缩略图生成失败", http.StatusUnprocessableEntity)
+}
+
+const thumbRawFallback = 10 << 20
+
+// 生成失败过的缩略图（键是缓存路径，含文件修改时间和大小，文件变了自然换键）
+var thumbFailed sync.Map
+
+func (lib *library) serveRawImage(w http.ResponseWriter, r *http.Request, file string) bool {
+	if a := currentUser(r); a != nil {
+		_, item, ok := lib.resolveFileFor(r, r.URL.Query().Get("id"), r.URL.Query().Get("n"))
+		lib.mu.RLock()
+		allowed := ok && canDownloadItem(a, item)
+		lib.mu.RUnlock()
+		if !allowed {
+			return false
+		}
+	}
+	handle, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer handle.Close()
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(handle, head)
+	kind := http.DetectContentType(head[:n])
+	if strings.ToLower(filepath.Ext(file)) == ".avif" && kind == "application/octet-stream" {
+		kind = "image/avif"
+	}
+	if !strings.HasPrefix(kind, "image/") {
+		return false
+	}
+	if _, err := handle.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	info, err := handle.Stat()
+	if err != nil {
+		return false
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	http.ServeContent(w, r, "", info.ModTime(), handle)
+	return true
 }
 
 func makeThumb(source, target string, width, quality int) error {

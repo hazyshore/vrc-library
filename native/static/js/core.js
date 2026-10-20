@@ -113,13 +113,37 @@ async function api(path, options) {
   return response.json();
 }
 
+// 提示条：弹起滑入，左边按内容配图标（出错 ⚠ / 完成 ✓），底部细条倒数，到时间淡出。
+// kind 不传时按文字猜；图标和倒数条都画在 CSS 里，textContent 只有提示文字。
+const TOAST_BAD = /失败|错误|出错|无法|不能|不支持|不对|拒绝|没有权限|请先|超出|太大|过大/;
+const TOAST_OK = /^已|完成|成功|已保存|已复制/;
+function toastKind(message) {
+  return TOAST_BAD.test(message) ? 'error' : TOAST_OK.test(message) ? 'ok' : 'info';
+}
+function showToast(ms, kind) {
+  const el = $('toast');
+  el.dataset.kind = kind;
+  el.style.setProperty('--toast-ms', ms + 'ms');
+  clearTimeout(hideToast.timer);
+  el.classList.remove('leaving', 'in');
+  el.hidden = false;
+  void el.offsetWidth; // 重新开始滑入和倒数
+  el.classList.add('in');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(hideToast, ms);
+}
+function hideToast() {
+  const el = $('toast');
+  if (el.hidden) return;
+  el.classList.add('leaving');
+  clearTimeout(hideToast.timer);
+  hideToast.timer = setTimeout(() => { el.hidden = true; el.classList.remove('leaving', 'in'); toast.lockedUntil = 0; }, 180);
+}
 // quiet：后台状态类提示（如「扫描完成」），带操作按钮的提示（撤销）显示期间不顶掉它
-function toast(message, quiet) {
+function toast(message, quiet, kind) {
   if (quiet && Date.now() < (toast.lockedUntil || 0)) return;
   toast.lockedUntil = 0;
-  const el = $('toast');
-  el.textContent = message;
-  el.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { el.hidden = true; }, 2200);
+  $('toast').textContent = message;
+  const k = kind || toastKind(String(message));
+  showToast(k === 'error' ? 4000 : 2200, k); // 出错的多留一会儿，来得及看完
 }

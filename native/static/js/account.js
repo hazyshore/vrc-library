@@ -194,9 +194,8 @@ async function checkDownload(event) {
     const data = await api(`api/download-check?id=${encodeURIComponent(url.searchParams.get('id'))}&n=${encodeURIComponent(url.searchParams.get('n'))}`);
     if (data.quota) me.quota = data.quota;
     if (!data.ok) {
-      toast(data.error);
-      clearTimeout(toast.timer);
-      toast.timer = setTimeout(() => { $('toast').hidden = true; }, 8000);
+      toast(data.error, false, 'error');
+      showToast(8000, 'error');
       renderQuotaNote();
       return;
     }

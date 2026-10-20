@@ -293,11 +293,9 @@ async function undoMove(id) {
 function toastAction(message, label, action) {
   const el = $('toast');
   el.innerHTML = `<span>${esc(message)}</span><button type="button" class="toast-action">${esc(label)}</button>`;
-  el.querySelector('button').addEventListener('click', () => { el.hidden = true; action(); });
-  el.hidden = false;
-  clearTimeout(toast.timer);
+  el.querySelector('button').addEventListener('click', () => { hideToast(); action(); });
+  showToast(10000, toastKind(message));
   toast.lockedUntil = Date.now() + 10000;
-  toast.timer = setTimeout(() => { el.hidden = true; toast.lockedUntil = 0; }, 10000);
 }
 
 // 移动记录里的路径（相对授权目录）：所在文件夹，和「衣服 / 女仆」这样的显示

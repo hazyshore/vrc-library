@@ -98,29 +98,56 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 	if len(local) == 0 {
 		return nil, true, nil
 	}
-	query := searchQuery(item)
-	if query == "" {
-		return nil, false, nil
+	queries := lib.searchQueries(item)
+	title := item.Title
+	if len(queries) > 0 {
+		title = queries[0]
 	}
-	cands, err := searchBooth(query)
-	if err == nil && len(cands) == 0 {
-		if words := strings.Fields(query); len(words) > 3 {
-			cands, err = searchBooth(strings.Join(words[:3], " "))
-		}
-	}
+	// 文件名里带商品号的先核对这几个商品（省一次搜索，也不怕标题搜不到）
+	cands, err := idCandidates(item)
 	if err != nil {
 		return nil, false, err
 	}
-	// 批量时每个候选只比第一张商品图，减轻图片服务器的负担
+	if hits = coverHits(local, cands, title); len(hits) > 0 {
+		return hits, false, nil
+	}
+	// 再依次试各个搜索词，哪个搜出封面一致的就停
+	found := false
+	for _, q := range queries {
+		cands, err := searchBooth(q)
+		if err != nil {
+			return nil, false, err
+		}
+		found = found || len(cands) > 0
+		if hits = coverHits(local, cands, title); len(hits) > 0 {
+			return hits, false, nil
+		}
+	}
+	// 都没搜到东西：标题太长时用前三个词再搜一次
+	if !found && len(queries) > 0 {
+		if words := strings.Fields(queries[0]); len(words) > 3 {
+			cands, err := searchBooth(strings.Join(words[:3], " "))
+			if err != nil {
+				return nil, false, err
+			}
+			hits = coverHits(local, cands, title)
+		}
+	}
+	return hits, false, nil
+}
+
+// coverHits：封面一致的候选（最接近的排前）。批量时每个候选只比第一张商品图，减轻图片服务器的负担。
+func coverHits(local []uint64, cands []boothCandidate, title string) []boothCandidate {
 	for i := range cands {
 		if len(cands[i].images) > 1 {
 			cands[i].images = cands[i].images[:1]
 		}
 	}
 	compareCovers(local, cands)
+	var hits []boothCandidate
 	for _, c := range cands {
 		if c.CoverMatch {
-			c.TitleScore = titleScore(query, c.Name)
+			c.TitleScore = titleScore(title, c.Name)
 			hits = append(hits, c)
 		}
 	}
@@ -130,7 +157,7 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 		}
 		return hits[i].TitleScore > hits[j].TitleScore
 	})
-	return hits, false, nil
+	return hits
 }
 
 func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
@@ -246,13 +273,18 @@ type batchSaved struct {
 	Total   int             `json:"total"`
 	Pos     int             `json:"pos"`
 	Message string          `json:"message,omitempty"`
+	Rules   int             `json:"rules,omitempty"`
 }
+
+// batchRules：找法的版本。找法改进后（搜索词、文件名商品号等）加一，旧版「找过没找到」的素材下次会重新找。
+// 2：多个搜索词依次试、去版本号和模型名、文件名里的商品号、搜索包含成人商品（0.69.0）
+const batchRules = 2
 
 func (lib *library) saveBatch() {
 	b := &lib.batch
 	b.mu.Lock()
 	data, err := json.Marshal(batchSaved{Hits: b.hits, Done: b.done, Misses: b.misses, Skipped: b.skipped, Errors: b.errors,
-		Total: len(b.queue), Pos: b.pos, Message: b.message})
+		Total: len(b.queue), Pos: b.pos, Message: b.message, Rules: batchRules})
 	b.mu.Unlock()
 	if err == nil {
 		err = writeBytesAtomic(lib.dataPath("batchfind.json"), data)
@@ -282,7 +314,15 @@ func (lib *library) loadBatch() {
 	b.misses, b.skipped, b.errors = saved.Misses, saved.Skipped, saved.Errors
 	// 进度条：上次的总数和找到的位置；没找完的提示接着找
 	b.queue, b.pos = make([]string, saved.Total), min(saved.Pos, saved.Total)
-	if saved.Pos < saved.Total {
+	if saved.Rules < batchRules {
+		// 找法改进了：之前找过没找到的都重新找（找到待确认的结果保留）
+		b.done = map[string]bool{}
+		for _, h := range b.hits { // 已经找到、等确认的不重复找
+			b.done[h.ID] = true
+		}
+		b.queue, b.pos, b.misses, b.skipped, b.errors = nil, 0, 0, 0, 0
+		b.message = "找法改进了（多个搜索词、文件名里的商品号、包含成人商品）：之前没找到的可以点「开始」重新找一遍"
+	} else if saved.Pos < saved.Total {
 		b.message = "应用重启过，上次没找完：点「继续」接着没找过的往下找"
 	} else {
 		b.message = saved.Message

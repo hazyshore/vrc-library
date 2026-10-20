@@ -39,6 +39,34 @@ func TestBatchFindPersists(t *testing.T) {
 	}
 }
 
+// 找法改进后（旧存档没有 rules 或版本旧）：之前找过没找到的重新找，找到待确认的保留、不重复找
+func TestBatchFindRulesUpgrade(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "A/x.zip", "A/x.png")
+	lib := newTestLibrary(t, root)
+	x := findItem(t, lib, "x")
+	old := `{"hits":[{"id":"` + x.ID + `","title":"x","cand":{"id":"111"}}],"done":{"` + x.ID + `":true,"missed":true},"misses":40,"total":50,"pos":50}`
+	if err := writeBytesAtomic(lib.dataPath("batchfind.json"), []byte(old)); err != nil {
+		t.Fatal(err)
+	}
+	again := &library{dataDir: lib.dataDir, byID: lib.byID}
+	again.batch.alive = again.batchAlive
+	again.loadBatch()
+	b := &again.batch
+	if b.done["missed"] || !b.done[x.ID] || len(b.hits) != 1 || b.misses != 0 || !strings.Contains(b.message, "重新找") {
+		t.Fatalf("旧找法的「没找到」应清掉、待确认的保留：done=%v hits=%d misses=%d %q", b.done, len(b.hits), b.misses, b.message)
+	}
+	// 新版存过之后就不再清：用新找法找过的照常记着
+	b.done["searched-new"] = true
+	again.saveBatch()
+	third := &library{dataDir: lib.dataDir, byID: lib.byID}
+	third.batch.alive = third.batchAlive
+	third.loadBatch()
+	if !third.batch.done["searched-new"] || !third.batch.done[x.ID] {
+		t.Fatalf("同一版找法不应再清：%v", third.batch.done)
+	}
+}
+
 // BOOTH 暂停访问时批量找不停下，等暂停结束自动接着找
 func TestBatchFindWaitsWhilePaused(t *testing.T) {
 	root := t.TempDir()

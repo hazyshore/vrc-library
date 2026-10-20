@@ -285,7 +285,8 @@ func compareCovers(local []uint64, cands []boothCandidate) {
 var thumbMu sync.Mutex
 
 func searchBooth(query string) ([]boothCandidate, error) {
-	response, err := boothGet("https://booth.pm/ja/search/" + url.PathEscape(query))
+	// adult=include：BOOTH 搜索默认隐藏成人商品（光有 adult=t 的 Cookie 不够），不加就永远搜不到 R18 素材
+	response, err := boothGet("https://booth.pm/ja/search/" + url.PathEscape(query) + "?adult=include")
 	if err != nil {
 		return nil, err
 	}
@@ -303,23 +304,6 @@ func searchBooth(query string) ([]boothCandidate, error) {
 	return parseBoothSearch(string(page)), nil
 }
 
-// searchQuery：默认用清理过的标题（去掉【】里的装饰、版本号等）。
-func searchQuery(item *Item) string {
-	plain := func(s string) string {
-		// 装饰符号（✧₊⁺ 之类）对搜索没用，换成空格
-		return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || r == '-' || r == '.' {
-				return r
-			}
-			return ' '
-		}, s)), " ")
-	}
-	if q := plain(cleanTitle(item.Title)); q != "" {
-		return q
-	}
-	return plain(item.Title)
-}
-
 // handleBoothSearch：GET /api/booth-search?id=素材&q=搜索词（可省略）
 func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
@@ -330,8 +314,11 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if query == "" {
-		query = searchQuery(item)
+	queries := lib.searchQueries(item)
+	// 用的是建议的搜索词（没改过）时，搜不到就接着试其他几个；自己改过的只搜那一个
+	tries := []string{query}
+	if len(queries) > 0 && (query == "" || query == queries[0]) {
+		query, tries = queries[0], queries
 	}
 	// suggest=1：只给建议的搜索词（窗口打开时填进搜索框），不访问 BOOTH，等用户确认后再搜
 	if r.URL.Query().Get("suggest") == "1" {
@@ -348,12 +335,33 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	)
 	wg.Add(1)
 	go func() { defer wg.Done(); local = lib.localCoverHashes(item) }()
-	cands, err := searchBooth(query)
+	var cands []boothCandidate
+	var err error
+	for _, q := range tries {
+		if cands, err = searchBooth(q); err != nil || len(cands) > 0 {
+			query = q
+			break
+		}
+	}
 	if err == nil && len(cands) == 0 {
 		// 标题太长搜不到时，用前三个词再搜一次
 		if words := strings.Fields(query); len(words) > 3 {
 			query = strings.Join(words[:3], " ")
 			cands, err = searchBooth(query)
+		}
+	}
+	// 文件名里带商品号的：对应的商品放在最前面（搜索结果里已有的不重复）
+	if err == nil {
+		var ids []boothCandidate
+		ids, err = idCandidates(item)
+		for _, c := range ids {
+			dup := false
+			for _, o := range cands {
+				dup = dup || o.ID == c.ID
+			}
+			if !dup {
+				cands = append([]boothCandidate{c}, cands...)
+			}
 		}
 	}
 	wg.Wait()
@@ -362,8 +370,12 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	compareCovers(local, cands)
+	title := query
+	if len(queries) > 0 {
+		title = queries[0]
+	}
 	for i := range cands {
-		cands[i].TitleScore = titleScore(searchQuery(item), cands[i].Name)
+		cands[i].TitleScore = titleScore(title, cands[i].Name)
 		cands[i].Current = cands[i].ID == item.Booth
 	}
 	sort.SliceStable(cands, func(i, j int) bool {

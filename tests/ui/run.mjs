@@ -625,6 +625,7 @@ try {
     const r = await page.eval(`
       await go(${JSON.stringify('0/' + FULL)});
       const m = document.querySelector('.main'); m.scrollTop = 120; await __t.wait(200);
+      await __t.until(() => !document.querySelector('.card.enter'), 3000, '卡片浮现播完'); // 浮现动画还在动时量位置会不准
       const card = __t.card('Drag Chip Test');
       const before = card.getBoundingClientRect().top;
       const tuckedBefore = $('app').classList.contains('tucked');

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -92,5 +93,25 @@ func TestContribOpenToAll(t *testing.T) {
 	}
 	if w := do("POST", "/api/contrib", `{"action":"redeem","gb":1}`, guest); w.Code != 403 {
 		t.Fatalf("访客不能兑换：%d", w.Code)
+	}
+}
+
+// 改动类请求得的分会放进响应头 X-VRC-Points（没得分就没有这个头）。
+func TestContribPointsHeader(t *testing.T) {
+	lib := &library{contribs: loadContrib(filepath.Join(t.TempDir(), "contrib.json"))}
+	run := func(key string) string {
+		r := httptest.NewRequest("POST", "/api/x", nil)
+		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &account{Name: "kid", Role: roleMember}))
+		w, r2 := withPoints(httptest.NewRecorder(), r)
+		lib.contrib(r2, "bind", "绑定", 3, []string{key}, nil)
+		lib.contrib(r2, "upload", "上传", 10, []string{"up:" + key}, nil)
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return w.(*pointsWriter).ResponseWriter.(*httptest.ResponseRecorder).Header().Get("X-VRC-Points")
+	}
+	if got := run("a"); got != "13" {
+		t.Fatalf("第一次应得 13 分：%q", got)
+	}
+	if got := run("a"); got != "" {
+		t.Fatalf("同一个素材不重复计分，不该有这个头：%q", got)
 	}
 }

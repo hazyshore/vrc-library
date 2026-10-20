@@ -78,7 +78,7 @@ function bind() {
     store.set('kind', state.kind);
     reload();
   });
-  // 手机上「全部 / 有压缩包 / 仅图片」和「检查…」合成一个下拉
+  // 手机上「全部 / 仅图片 / 收藏」和「检查…」合成一个下拉
   const filter = $('filterSelect');
   filter.innerHTML = [...$('kindGroup').children].map((b) => `<option value="${b.dataset.kind}">${b.dataset.kind ? esc(b.textContent) : '全部素材'}</option>`).join('')
     + `<optgroup label="质量检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;

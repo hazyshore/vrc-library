@@ -471,7 +471,7 @@ func isAdmin(r *http.Request) bool {
 // requiredRole：public 不用登录；member 登录就行；admin 只有管理员。没列出的改动类请求默认要管理员。
 func requiredRole(method, path string) string {
 	switch path {
-	case "/api/source-worker":
+	case "/api/source-worker", "/api/source-verify", "/source-verify":
 		return roleAdmin
 	case "/api/source-search":
 		if method == http.MethodGet {
@@ -542,6 +542,9 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(csrfHeader) == "" {
 			writeJSON(w, 403, map[string]string{"error": "请求缺少 " + csrfHeader + " 头"})
 			return
+		}
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/") {
+			w, r = withPoints(w, r)
 		}
 		if need == "public" {
 			next.ServeHTTP(w, r)

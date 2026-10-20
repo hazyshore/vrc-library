@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -300,8 +302,46 @@ func (s *contribStore) balance(user string) int {
 }
 
 // contrib：给当前账号记一笔贡献（没登录时——只在测试里——不记）。
+// 这次请求得的分会加进响应头 X-VRC-Points，页面在操作的位置飘出「+N」。
 func (lib *library) contrib(r *http.Request, kind, text string, per int, keys, refs []string) {
-	lib.contribs.award(currentUserName(r), kind, text, per, keys, refs)
+	n := lib.contribs.award(currentUserName(r), kind, text, per, keys, refs)
+	if p, ok := r.Context().Value(pointsKey{}).(*atomic.Int64); ok && n > 0 {
+		p.Add(int64(n))
+	}
+}
+
+type pointsKey struct{}
+
+// pointsWriter：在写出响应头之前，把这次请求得的分放进 X-VRC-Points。
+type pointsWriter struct {
+	http.ResponseWriter
+	pts   *atomic.Int64
+	wrote bool
+}
+
+func (p *pointsWriter) WriteHeader(code int) {
+	if !p.wrote {
+		p.wrote = true
+		if n := p.pts.Load(); n > 0 {
+			p.Header().Set("X-VRC-Points", strconv.FormatInt(n, 10))
+		}
+	}
+	p.ResponseWriter.WriteHeader(code)
+}
+
+func (p *pointsWriter) Write(b []byte) (int, error) {
+	if !p.wrote {
+		p.WriteHeader(http.StatusOK)
+	}
+	return p.ResponseWriter.Write(b)
+}
+
+func (p *pointsWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
+
+// withPoints：改动类请求用 pointsWriter 包一层，contrib 记的分能回到响应头里。
+func withPoints(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request) {
+	p := &pointsWriter{ResponseWriter: w, pts: new(atomic.Int64)}
+	return p, r.WithContext(context.WithValue(r.Context(), pointsKey{}, p.pts))
 }
 
 // batchTitles：移动批次里各素材的标识（整理按「标题」防重复）。

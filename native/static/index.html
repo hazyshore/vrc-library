@@ -14,7 +14,16 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
     </button>
     <a class="brand" href="#" id="brandLink" aria-label="回到全部素材">
-      <img src="icon.svg" alt="" width="26" height="26">
+      <svg class="brand-mascot" id="brandMascot" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
+        <defs><clipPath id="brandClip"><rect width="64" height="64" rx="15"/></clipPath></defs>
+        <g clip-path="url(#brandClip)">
+          <rect width="64" height="64" rx="15" fill="#fc4d50"/>
+          <path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+          <rect x="14" y="22" width="36" height="30" rx="5" fill="#fff"/>
+          <path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/>
+          <g class="eyes"><ellipse class="pupil" cx="26" cy="30" rx="2.8" ry="3.2" fill="#1d232a"/><ellipse class="pupil" cx="38" cy="30" rx="2.8" ry="3.2" fill="#1d232a"/></g>
+        </g>
+      </svg>
       <span>素材库</span>
     </a>
     <label class="search" for="searchInput">
@@ -40,7 +49,6 @@
       </div>
       <div class="segmented" role="group" aria-label="素材类型" id="kindGroup">
         <button type="button" data-kind="" aria-pressed="true">全部</button>
-        <button type="button" data-kind="archive" aria-pressed="false">含压缩包</button>
         <button type="button" data-kind="image" aria-pressed="false">仅图片</button>
         <button type="button" data-kind="fav" aria-pressed="false">★ 收藏</button>
       </div>
@@ -1139,6 +1147,7 @@
         <button class="btn" id="sourceAutoResume" type="button" disabled>继续</button>
         <button class="btn" id="sourceAutoRetry" type="button" disabled>重试失败项</button>
         <button class="btn" id="sourceAutoRefresh" type="button">刷新候选</button>
+        <a class="btn" id="sourceVerifyOpen" href="source-verify" target="_blank" rel="noopener">打开验证窗口</a>
       </div>
       <label id="sourceConsentLabel" class="source-reviewed"><input id="sourceAutoConsent" type="checkbox">允许将封面缩略图发送至所选搜索引擎；找到后仅保存候选</label>
       <p id="sourceJobStatus" class="set-help" role="status">正在读取搜索进度…</p>

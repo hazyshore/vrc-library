@@ -586,12 +586,12 @@ try {
     const r = await page.eval(`
       await __t.idle();
       await go('');
-      const f = $('filterSelect'); f.value = 'archive'; f.dispatchEvent(new Event('change'));
-      await __t.until(() => !state.loading && state.kind === 'archive', 5000, '有压缩包');
+      const f = $('filterSelect'); f.value = 'image'; f.dispatchEvent(new Event('change'));
+      await __t.until(() => !state.loading && state.kind === 'image', 5000, '仅图片');
       const kinds = [...new Set(state.items.map((i) => i.kind))];
       f.value = ''; f.dispatchEvent(new Event('change'));
       return { kinds, active: f.classList.contains('active') };`);
-    expect(!r.kinds.includes('image'), '「有压缩包」里混进了仅图片');
+    expect(r.kinds.length > 0 && r.kinds.every((k) => k === 'image' || k === 'pack'), '「仅图片」里混进了别的：' + r.kinds.join(','));
   });
 
   await test('手机上没有脚本错误', async () => {

@@ -226,8 +226,12 @@ function moveTargetRect(path) {
   return visible(document.querySelector('.sidebar')) || { left: innerWidth / 2 - 20, top: 0, width: 40, height: 40 };
 }
 
-function flyCardsTo(cards, path) {
-  if (!cards.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
+// total：一共移了几个（看不见的卡片也算），落地时目标分类的数字加这么多
+function flyCardsTo(cards, path, total) {
+  if (!cards.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) {
+    if (total) bumpTarget(path, total);
+    return;
+  }
   const to = moveTargetRect(path);
   const tx = to.left + to.width / 2;
   const ty = to.top + to.height / 2;
@@ -256,21 +260,160 @@ function flyCardsTo(cards, path) {
           void target.offsetWidth;
           target.classList.add('fly-hit');
         }
+        if (i === Math.min(cards.length, 8) - 1) bumpTarget(path, total || cards.length);
       });
   });
 }
 
 /* ---------- 收藏：星标弹一下（setFavorite 刷新卡片后调用） ---------- */
 
+// 收藏：弹一下再迸出几颗金色小星；取消收藏：缩一下
 function popFav(item) {
   const at = state.items.indexOf(item);
   const btns = [document.querySelector(`.fav-btn[data-fav="${at}"]`), document.querySelector('#detailActions [data-fav-detail]')];
+  let burst = false;
   for (const b of btns) {
     if (!b || (b.matches('[data-fav-detail]') && state.detail !== item)) continue;
-    b.classList.remove('pop');
+    b.classList.remove('pop', 'unpop');
     void b.offsetWidth;
-    b.classList.add('pop');
+    b.classList.add(item.fav ? 'pop' : 'unpop');
+    if (item.fav && !burst && b.getBoundingClientRect().width) {
+      burst = true;
+      const svg = b.querySelector('svg') || b;
+      starBurst(svg);
+    }
   }
+}
+
+function starBurst(el) {
+  if (typeof sparkleBurst !== 'function') return;
+  const r = el.getBoundingClientRect();
+  sparkleBurst(r.left + r.width / 2, r.top + r.height / 2, 9, 0.45);
+}
+
+/* ---------- 得分飘字：在刚才操作的位置飘出「+N 贡献」 ---------- */
+
+const lastPoint = { x: 0, y: 0, at: 0 };
+
+function rememberPoint(event) {
+  if (event.clientX || event.clientY) Object.assign(lastPoint, { x: event.clientX, y: event.clientY, at: Date.now() });
+}
+
+function pointsAnchor(url) {
+  const shown = (el) => {
+    const r = el && !el.hidden && el.getBoundingClientRect();
+    return r && r.width && r.bottom > 0 && r.top < innerHeight ? r : null;
+  };
+  if (url.includes('api/upload')) {
+    const r = shown($('uploadDialog').hidden ? null : $('uploadTitle')) || shown($('uploadFloat')) || shown($('uploadBtn'));
+    if (r) return { x: r.left + r.width / 2, y: r.top };
+  }
+  if (Date.now() - lastPoint.at < 15000) return { x: lastPoint.x, y: lastPoint.y - 12 };
+  return { x: innerWidth / 2, y: innerHeight - 90 };
+}
+
+let pointsStack = 0;
+function showPoints(n, url) {
+  const at = pointsAnchor(url);
+  const el = document.createElement('div');
+  el.className = 'pts-float';
+  el.innerHTML = `+${n}<small>贡献</small>`;
+  const lift = pointsStack++ * 22; // 连着得分时往上错开，不叠在一起
+  setTimeout(() => { pointsStack = Math.max(0, pointsStack - 1); }, 700);
+  el.style.left = `${Math.min(Math.max(at.x, 40), innerWidth - 40)}px`;
+  el.style.top = `${Math.max(at.y - lift, 30)}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1600);
+}
+
+/* ---------- 移动落地：目标分类的数字跳一下，旁边飘一个「+N」 ---------- */
+
+function bumpTarget(path, n) {
+  const sel = `[data-dir="${CSS.escape(path)}"]`;
+  for (const target of document.querySelectorAll(`#tree ${sel}, #subdirs ${sel}`)) {
+    const count = target.querySelector('.node-count, small');
+    // 数字本身由 loadTree 更新（服务器回来可能比动画落地还早），这里只让它跳一下
+    if (count) {
+      count.classList.remove('count-bump');
+      void count.offsetWidth;
+      count.classList.add('count-bump');
+    }
+    const r = target.getBoundingClientRect();
+    if (!r.width || matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+    const tag = document.createElement('div');
+    tag.className = 'move-plus';
+    tag.textContent = `+${n}`;
+    tag.style.left = `${r.right - 18}px`;
+    tag.style.top = `${r.top + r.height / 2}px`;
+    document.body.appendChild(tag);
+    setTimeout(() => tag.remove(), 1000);
+  }
+}
+
+/* ---------- 左上角的吉祥物：眼睛跟着鼠标看，悬停眨眼，连点 5 下说句话 ---------- */
+
+const MASCOT_LINES = [
+  '别戳了，痒 🤭',
+  '我是素材库的看门小包 👜',
+  '今天整理了吗？📦',
+  '再戳我就把素材藏起来 🙈',
+  '收藏夹又满了吧 ⭐',
+  '咕噜……喂我点素材 🍙',
+  '你已经是成熟的整理者了 🧹',
+  '嘘，管理员在看 👀',
+  '点我不加贡献分哦 😏',
+  '我肚子里装的都是宝贝 💎',
+];
+
+function bindMascot() {
+  const svg = $('brandMascot');
+  if (!svg) return;
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let frame = 0, px = 0, py = 0;
+  document.addEventListener('pointermove', (event) => {
+    px = event.clientX; py = event.clientY;
+    if (frame || calm()) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      const dx = px - (r.left + r.width / 2), dy = py - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy) || 1;
+      const k = Math.min(1, d / 160) * 3; // 离得近时眼珠动得少
+      svg.style.setProperty('--lx', `${(dx / d * k).toFixed(2)}px`);
+      svg.style.setProperty('--ly', `${(dy / d * k * 0.8).toFixed(2)}px`);
+    });
+  }, { passive: true });
+  const wink = () => { svg.classList.remove('wink'); void svg.getBoundingClientRect(); svg.classList.add('wink'); };
+  $('brandLink').addEventListener('pointerenter', wink);
+  let clicks = 0, clickTimer = 0, line = -1, bubbleTimer = 0;
+  $('brandLink').addEventListener('click', () => {
+    clicks++;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(() => { clicks = 0; }, 1200);
+    svg.classList.remove('hop'); void svg.getBoundingClientRect(); svg.classList.add('hop');
+    if (clicks < 5) return;
+    clicks = 0;
+    let next;
+    do { next = Math.floor(Math.random() * MASCOT_LINES.length); } while (next === line && MASCOT_LINES.length > 1);
+    line = next;
+    let bubble = document.querySelector('.mascot-bubble');
+    if (!bubble) {
+      bubble = document.createElement('div');
+      bubble.className = 'mascot-bubble';
+      bubble.setAttribute('role', 'status');
+      document.body.appendChild(bubble);
+    }
+    const r = svg.getBoundingClientRect();
+    bubble.style.left = `${r.left}px`;
+    bubble.style.top = `${r.bottom + 10}px`;
+    bubble.textContent = MASCOT_LINES[line];
+    svg.classList.add('happy');
+    requestAnimationFrame(() => bubble.classList.add('show'));
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => { bubble.classList.remove('show'); svg.classList.remove('happy'); }, 2600);
+  });
+  svg.addEventListener('animationend', (event) => { if (event.target === svg) svg.classList.remove('hop'); });
 }
 
 /* ---------- 左侧分类：悬停半秒弹出小卡片（最新 4 张封面、素材数、子分类数） ---------- */
@@ -326,6 +469,11 @@ function bindTreePeek() {
 }
 
 function bindFx() {
+  bindMascot();
+  // 记住最后点 / 松手的位置：得分飘字从这里飘出
+  document.addEventListener('pointerdown', rememberPoint, { capture: true, passive: true });
+  document.addEventListener('drop', rememberPoint, { capture: true });
+  document.addEventListener('pointerup', rememberPoint, { capture: true, passive: true });
   bindTreePeek();
   bindAvatarFx();
   bindCardFx();

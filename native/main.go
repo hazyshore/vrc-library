@@ -418,6 +418,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/source-image", lib.handleSourceImage)
 	mux.HandleFunc("/api/source-search", lib.handleSourceSearch)
 	mux.HandleFunc("/api/source-worker", lib.handleSourceWorker)
+	mux.HandleFunc("/source-verify", lib.handleSourceVerifyPage)
+	mux.HandleFunc("/api/source-verify", lib.handleSourceVerify)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
 	mux.HandleFunc("/api/merge", lib.handleMerge)
 	mux.HandleFunc("/api/trash", lib.handleTrash)

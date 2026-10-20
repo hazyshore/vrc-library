@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>搜图浏览器 · 人工验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#25313c;font:15px/1.6 system-ui,sans-serif}main{max-width:1344px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:22px;margin:0}a{color:#1766a5}p{color:#576775;margin:10px 0}nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:18px 0}button,input{font:inherit;border:1px solid #c7d2dc;border-radius:8px;background:white;padding:8px 12px;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}input{min-width:180px;flex:1}button:focus-visible,input:focus-visible,#screen:focus-visible{outline:3px solid #4193d5;outline-offset:2px}#status{padding:10px 14px;background:#e5edf4;border-radius:8px;white-space:pre-wrap}#stage{background:white;border:1px solid #d2dce5;border-radius:10px;overflow:hidden;margin-top:16px;min-height:180px}#screen{display:block;width:100%;height:auto;cursor:default;touch-action:pan-y}#screen[hidden]{display:none}#empty{padding:42px;text-align:center;color:#667784}small{display:block;color:#647382;margin-top:12px}@media(max-width:600px){main{padding:12px}header{align-items:start}h1{font-size:19px}nav{gap:6px}button,input{padding:8px}#empty{padding:24px}}
+</style>
+<main>
+<header><h1>搜图浏览器 · 人工验证</h1><a href="./">返回素材库</a></header>
+<p>这里显示 NAS 搜图浏览器当前的验证页面。请亲自完成页面上的验证；浏览器资料和代理连接会继续保留。</p>
+<nav aria-label="验证操作">
+<button id="refresh" type="button">刷新画面</button>
+<button data-key="Tab" type="button">Tab</button><button data-key="Enter" type="button">回车</button><button data-key="Backspace" type="button">退格</button>
+<input id="text" aria-label="输入到验证页面" maxlength="200" placeholder="需要输入时，先点击画面中的输入框">
+<button id="send" type="button">发送文字</button>
+<button id="discard" type="button">放弃本次验证</button>
+</nav>
+<div id="status" role="status" aria-live="polite">正在连接浏览器…</div>
+<div id="stage"><div id="empty">正在读取验证画面</div><img id="screen" alt="NAS 浏览器实时验证页面，可点击、滚动或使用键盘" tabindex="0" draggable="false" hidden></div>
+<small>完成后回到原素材库窗口，点击“重试失败项”或“搜索当前素材”。这里不会自动恢复批量任务。若页面只有访问限制提示、没有验证码，人工验证也可能无法解除限制。</small>
+</main>
+<script>
+'use strict';
+const screen=document.getElementById('screen'),status=document.getElementById('status'),empty=document.getElementById('empty');
+let frame=null,timer=null,polling=false,queue=Promise.resolve(),pendingInputs=0;
+async function request(body){
+ const options={cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(15000)};
+ if(body){options.method='POST';options.headers={'Content-Type':'application/json','X-VRC-Request':'1'};options.body=JSON.stringify(body);}
+ const response=await fetch('api/source-verify',options);const data=await response.json();
+ if(!response.ok)throw Error(data.error||'读取验证页面失败');return data;
+}
+function controls(available){document.querySelectorAll('[data-key],#send,#discard,#text').forEach(e=>{e.disabled=!available;});}
+async function poll(){
+ clearTimeout(timer);if(polling||pendingInputs)return;
+ polling=true;
+ try{
+  const data=await request();
+  if(data.available){
+   if(typeof data.image!=='string'||data.image.length>900000||!/^[A-Za-z0-9+/=]+$/.test(data.image)||!(data.width>0&&data.width<=2048&&data.height>0&&data.height<=2048))throw Error('验证画面格式错误');
+   frame=data;screen.src='data:image/jpeg;base64,'+data.image;screen.hidden=false;empty.hidden=true;controls(true);
+   status.textContent=data.pending?'等待你手动处理验证 · '+data.host:'页面已离开验证状态。请确认画面后，返回素材库重试当前素材。';
+  }else{frame=null;screen.hidden=true;empty.hidden=false;empty.textContent=data.message||'当前没有验证页面';controls(false);status.textContent='等待搜图任务遇到验证';}
+ }catch(e){status.textContent=e.name==='TimeoutError'?'浏览器响应较慢，稍后会继续读取画面。':e.message;controls(false);}
+ finally{polling=false;timer=setTimeout(poll,document.hidden?3000:1200);}
+}
+function input(body){
+ if(!frame)return;pendingInputs++;clearTimeout(timer);
+ queue=queue.then(()=>request(body)).catch(e=>{status.textContent=e.message;}).finally(()=>{pendingInputs--;if(!pendingInputs)poll();});
+}
+function coordinates(e){const r=screen.getBoundingClientRect();return {x:Math.max(0,Math.min(frame.width-1,(e.clientX-r.left)*frame.width/r.width)),y:Math.max(0,Math.min(frame.height-1,(e.clientY-r.top)*frame.height/r.height))};}
+screen.addEventListener('click',e=>{if(frame){screen.focus({preventScroll:true});input({action:'click',...coordinates(e)});}});
+screen.addEventListener('wheel',e=>{if(frame){e.preventDefault();input({action:'scroll',...coordinates(e),delta:Math.max(-600,Math.min(600,e.deltaY))});}},{passive:false});
+const keys=new Set(['Tab','Enter','Backspace','Delete','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown']);
+screen.addEventListener('keydown',e=>{
+ if(!frame)return;let key=e.key;
+ if((e.ctrlKey||e.metaKey)&&key.toLowerCase()==='a'){e.preventDefault();input({action:'key',key:'Control+A'});return;}
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(keys.has(key)){e.preventDefault();input({action:'key',key:key==='Tab'&&e.shiftKey?'Shift+Tab':key});}
+ else if(key.length===1){e.preventDefault();input({action:'text',text:key});}
+});
+document.querySelectorAll('[data-key]').forEach(b=>b.addEventListener('click',()=>input({action:'key',key:b.dataset.key})));
+document.getElementById('send').addEventListener('click',()=>{const text=document.getElementById('text');if(text.value){input({action:'text',text:text.value});text.value='';}});
+document.getElementById('refresh').addEventListener('click',poll);
+document.getElementById('discard').addEventListener('click',()=>{if(confirm('关闭当前验证页面？之后可以重新搜索。'))input({action:'discard'});});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
+window.addEventListener('pagehide',()=>clearTimeout(timer));controls(false);poll();
+</script>
+</html>

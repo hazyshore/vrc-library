@@ -528,7 +528,7 @@ function moveItemsTo(ids, path) {
     const item = state.items[Number(card.dataset.index)];
     if (item && ids.includes(item.id)) movedCards.push(card);
   });
-  flyCardsTo(movedCards, path);
+  flyCardsTo(movedCards, path, ids.length);
   movedCards.forEach((card) => card.classList.add('moved'));
   ids.forEach((id) => pendingMoves.add(id));
   if (fromDetail) {

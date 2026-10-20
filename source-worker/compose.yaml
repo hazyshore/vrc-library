@@ -7,6 +7,7 @@ services:
       - "127.0.0.1:18892:18892"
     environment:
       SOURCE_WORKER_TOKEN: ${SOURCE_WORKER_TOKEN:?Run python setup.py first}
+      SOURCE_WORKER_PROXY: ${SOURCE_WORKER_PROXY:-}
     volumes:
       - browser-data:/data
     shm_size: 512mb
@@ -16,5 +17,7 @@ services:
       - seccomp=seccomp_profile.json
     cap_drop:
       - ALL
+    cap_add:
+      - SYS_CHROOT
 volumes:
   browser-data:

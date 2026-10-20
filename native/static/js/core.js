@@ -47,6 +47,9 @@ window.fetch = (input, init = {}) => {
   }
   return nativeFetch(input, init).then((response) => {
     if (response.status === 401 && !String(input).includes('api/login')) location.href = 'login';
+    // 这次操作得了贡献分：在操作的位置飘出「+N」（fx.js）
+    const pts = Number(response.headers.get('X-VRC-Points'));
+    if (pts > 0 && typeof showPoints === 'function') showPoints(pts, String(input));
     return response;
   });
 };

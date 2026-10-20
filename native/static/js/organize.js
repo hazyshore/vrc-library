@@ -142,7 +142,7 @@ function renderBatchBar(total) {
   const bar = $('batchBar');
   bar.hidden = state.kind !== 'nobooth' || !total;
   if (bar.hidden) return;
-  $('batchBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个有压缩包、还没有商品来源的素材。可从左侧「来源核对」逐项核对，也可以按名称批量搜索 BOOTH。`;
+  $('batchBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个有压缩包、还没有商品来源的素材。可从左侧「以图搜源」逐项核对，也可以按名称批量搜索 BOOTH。`;
 }
 
 function openBatchDialog() {

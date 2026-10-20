@@ -57,10 +57,9 @@ function renderSourceAuto() {
   $('sourceWorkerSave').disabled=busy||j.running;
   $('sourceVisionSave').disabled=$('sourceVisionClear').disabled=busy||j.running;
   const complete=(c.candidates||0)+(c.empty||0)+failed+(c.skipped||0);
-  $('sourceAutoBrief').textContent = !ready && !j.running ? '未设置，展开填写' :
-    `${SOURCE_ENGINE_NAME[j.engine||$('sourceEngine').value]||''} · ${j.running?'搜索中':'已停止'} ${complete}/${j.total} · 有候选 ${c.candidates||0}${failed?' · 失败 '+failed:''}${j.current?' · 当前：'+j.current:''}`;
-  $('sourceJobStatus').textContent = !ready && !j.running ? ($('sourceEngine').value==='vision' ? '还没有填 Google 识图 API 密钥。填好后即可自动搜索。' : '尚未连接浏览器组件。连接后即可自动搜索，无需逐项上传。') :
-    `${j.running?'搜索中':'已停止'} · 已处理 ${complete}/${j.total} · 有候选 ${c.candidates||0} · 无结果 ${c.empty||0} · 失败 ${failed} · 跳过 ${c.skipped||0}${j.current?' · 当前：'+j.current:''}${j.message?'。'+j.message:''}`;
+  // 状态写在面板标题行上，折叠时也看得到
+  $('sourceJobStatus').textContent = !ready && !j.running ? ($('sourceEngine').value==='vision' ? '还没有填 Google 识图 API 密钥，展开填写。' : '尚未连接浏览器组件，展开填写。') :
+    `${SOURCE_ENGINE_NAME[j.engine||$('sourceEngine').value]||''} · ${j.running?'搜索中':'已停止'} · 已处理 ${complete}/${j.total} · 有候选 ${c.candidates||0} · 无结果 ${c.empty||0} · 失败 ${failed} · 跳过 ${c.skipped||0}${j.current?' · 当前：'+j.current:''}${j.message?'。'+j.message:''}`;
 }
 async function pollSourceAuto(first=false) {
   clearTimeout(sourceAuto.timer);
@@ -87,7 +86,7 @@ async function sourceAutoAction(action, one=false) {
   await sourceTask(async()=>{
     sourceAuto.job=await sourcePost('api/source-search',{action,engine:$('sourceEngine').value,
       id:one?sourceState.row?.item.id:'',dir:one?'':sourceState.dir,q:one?'':$('sourceQuery').value.trim()});
-    $('sourceStatus').textContent=action==='stop'?'正在暂停后台搜索。':(one?'正在图搜这个素材，找到的候选会出现在右边。':'后台任务已开始；可以关闭此窗口，稍后回来核对候选。');
+    $('sourceStatus').textContent=action==='stop'?'正在暂停后台搜索。':(one?'':'后台任务已开始；可以关闭此窗口，稍后回来核对候选。');
   });
   await pollSourceAuto();
 }

@@ -25,7 +25,7 @@ function closeSources() {
 }
 async function loadSources(selectID = '') {
   const seq = ++sourceState.seq;
-  $('sourceStatus').textContent = '正在读取来源核对清单…';
+  $('sourceStatus').textContent = '正在读取清单…';
   try {
     const data = await api('api/sources?' + sourceParams());
     if (seq !== sourceState.seq) return;

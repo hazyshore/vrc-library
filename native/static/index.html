@@ -100,7 +100,9 @@
     <button class="tag-page-btn" id="tagPageBtn" type="button" title="按标签、店铺浏览，或看每个模型各类素材有多少">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>浏览（标签 · 店铺 · 模型）
     </button>
-    <button class="tag-page-btn" id="sourceQueueBtn" type="button">来源核对</button>
+    <button class="tag-page-btn" id="sourceQueueBtn" type="button" title="用封面图搜出商品页，核对后记录来源">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg>以图搜源
+    </button>
     <div class="sidebar-head">
       <span>分类</span>
       <span class="scan-state" id="scanState"></span>
@@ -1138,7 +1140,7 @@
 <div class="detail" id="sourceDialog" hidden role="dialog" aria-modal="true" aria-labelledby="sourceTitle">
   <div class="detail-backdrop" data-close-source></div>
   <article class="move-panel source-panel">
-    <header class="settings-head"><h2 id="sourceTitle">来源核对</h2><button class="btn" data-close-source type="button">关闭</button></header>
+    <header class="settings-head"><h2 id="sourceTitle">以图搜源</h2><button class="btn" data-close-source type="button">关闭</button></header>
     <div class="source-tools">
       <select id="sourceFilter" aria-label="核对状态"><option value="pending">没有来源</option><option value="candidates">已有候选</option><option value="unsearched" data-auto>尚未自动搜索</option><option value="failed" data-auto>自动搜索失败</option><option value="confirmed">已确认来源</option><option value="all">全部素材</option></select>
       <input id="sourceQuery" type="search" placeholder="素材名或路径" aria-label="查找待核对素材">
@@ -1148,7 +1150,7 @@
     </div>
     <p id="sourceStatus" class="set-help" role="status"></p>
     <details class="source-auto" id="sourceAutoPanel">
-      <summary><b>自动搜图</b><span id="sourceAutoBrief"></span></summary>
+      <summary><b>自动搜图</b><span id="sourceJobStatus" role="status">正在读取搜索进度…</span></summary>
       <div class="source-actions" id="sourceAutoControls">
         <select id="sourceEngine" aria-label="自动搜图引擎"><option value="vision">Google 识图 API</option><option value="lens">Google Lens（浏览器）</option><option value="bing">Bing 图搜（浏览器）</option></select>
         <!-- 批量搜图会被搜索引擎风控，入口去掉（后端仍支持）；只逐个搜，按钮在右侧候选栏顶上 -->
@@ -1159,7 +1161,6 @@
         <button class="btn" id="sourceAutoRefresh" type="button">刷新候选</button>
         <a class="btn" id="sourceVerifyOpen" href="source-verify" target="_blank" rel="noopener">打开验证窗口</a>
       </div>
-      <p id="sourceJobStatus" class="set-help" role="status">正在读取搜索进度…</p>
       <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
         <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
         <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
@@ -1191,7 +1192,8 @@
         <div id="sourceCandidates" class="source-candidates"></div>
         <p class="set-help">点候选，左边就换成它的商品图。请核对作者和适配版本后再确认；也可用下面的入口补充查找。</p>
         <div class="source-actions"><a class="btn" id="sourceDownload" download="cover.jpg">下载当前封面</a><a class="btn" href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens ↗</a><a class="btn" href="https://www.bing.com/images" target="_blank" rel="noopener noreferrer">Bing 图搜 ↗</a></div>
-        <details id="sourceAddDetails"><summary>添加商品候选（BOOTH / Gumroad / 其他商店）</summary>
+        <!-- 手动添加候选的入口按用户要求去掉（表单保留给前端测试和以后需要时用） -->
+        <details id="sourceAddDetails" hidden><summary>添加商品候选（BOOTH / Gumroad / 其他商店）</summary>
           <form id="sourceAddForm" class="source-add">
             <label>商品链接<input id="sourceURL" type="text" required placeholder="https://作者.gumroad.com/l/商品标识"></label>
             <button class="btn" id="sourcePreview" type="button">读取名称和封面</button>

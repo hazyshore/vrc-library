@@ -65,7 +65,7 @@ type sourceSearchCandidate struct {
 	Image string `json:"image,omitempty"`
 }
 
-var errSourceSkip = errors.New("素材已不存在、标识不唯一或已有来源，已跳过")
+var errSourceSkip = errors.New("素材已不存在或已有来源，已跳过")
 
 func (lib *library) initSourceSearch() {
 	j := &lib.sourceSearch
@@ -497,12 +497,10 @@ func (lib *library) runSourceSearch(ctx context.Context, config sourceWorkerConf
 func (lib *library) sourceItemForAttempt(a sourceAttempt) (Item, error) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	// 内容相同的重复素材共用一个标识，候选和确认本来就对所有副本一起生效，挑任意一份的封面去搜即可
 	var found *Item
 	for _, item := range lib.byID {
-		if bindKey(item) == a.Key {
-			if found != nil {
-				return Item{}, errors.New("素材标识不唯一，请先核对重复素材")
-			}
+		if bindKey(item) == a.Key && (found == nil || item.ID < found.ID) {
 			found = item
 		}
 	}
@@ -639,10 +637,7 @@ func (lib *library) storeAutoCandidates(a sourceAttempt, candidates []sourceSear
 		var found *Item
 		for _, item := range lib.byID {
 			if bindKey(item) == a.Key {
-				if found != nil {
-					return errSourceSkip
-				}
-				found = item
+				found = item // 重复素材共用标识，候选对所有副本一起生效
 			}
 		}
 		if found == nil || !needsBooth(found) {

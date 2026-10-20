@@ -68,8 +68,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .source-auto[open] summary::before { content: "▾"; }
 .source-auto summary::-webkit-details-marker { display: none; }
 .source-auto summary b { flex: none; }
-#sourceAutoBrief { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.source-auto[open] #sourceAutoBrief { display: none; }
+#sourceJobStatus { color: var(--muted); font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 .source-auto .set-help { margin: 8px 0; overflow-wrap: anywhere; }
 .source-auto .source-reviewed { font-size: 12px; align-items: start; }
 .source-auto .source-actions input { min-width: 170px; }

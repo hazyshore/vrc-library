@@ -923,9 +923,11 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .delete-list li:last-child { border-bottom: 0; }
 .delete-list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .delete-list li small { flex: none; color: var(--faint); font-family: var(--font-mono, monospace); }
-.delete-type { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--danger); }
-.delete-type input { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
-.delete-type input:focus { outline: none; border-color: var(--danger); }
+/* 两步确认的第二个按钮：在清单下面靠左，和右下角的按钮错开 */
+.delete-arm { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 12px; border: 1px dashed color-mix(in srgb, var(--danger) 55%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--danger) 6%, transparent); animation: delete-arm-in .22s ease-out; }
+.delete-arm-hint { font-size: 12.5px; color: var(--danger); }
+@keyframes delete-arm-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .delete-arm { animation: none; } }
 .file .file-del { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
 @media (hover: hover) { .file .file-del:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); } }
 .file .file-del svg { width: 17px; height: 17px; }

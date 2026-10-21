@@ -1090,7 +1090,11 @@
     <div class="move-body">
       <p class="set-help" id="deleteIntro"></p>
       <ul class="delete-list" id="deleteList"></ul>
-      <label class="delete-type" id="deleteTypeWrap" hidden><span id="deleteTypeHint">数量较多，请输入「删除」两个字确认</span><input id="deleteType" type="text" autocomplete="off" spellcheck="false"></label>
+      <!-- 两步确认：先点右下角的按钮，再点这里（位置不同，连点两下不会误删） -->
+      <div class="delete-arm" id="deleteArm" hidden>
+        <button class="btn danger-fill" id="deleteArmBtn" type="button"></button>
+        <span class="delete-arm-hint" id="deleteArmHint"></span>
+      </div>
     </div>
     <footer class="move-foot">
       <button class="btn" type="button" data-close-delete>取消</button>

@@ -19,24 +19,48 @@ function applyDeleteUI() {
 
 let deleteResolve = null;
 
-// 确认窗口：列出要删的东西和总大小；超过 20 项或 5 GB、以及彻底删除时要输入「删除」两个字
+// 确认窗口：列出要删的东西和总大小。超过 20 项或 5 GB、以及彻底删除时要点两下：
+// 先点右下角的按钮，再点清单下面新出现的红色按钮（位置不同，手快连点两下不会误删；5 秒内不点就恢复原样）。
+const deleteArm = { needed: false, armedAt: 0, timer: 0, label: '' };
+
+function disarmDelete() {
+  clearInterval(deleteArm.timer);
+  deleteArm.armedAt = 0;
+  $('deleteArm').hidden = true;
+  $('deleteConfirm').disabled = false;
+  $('deleteConfirm').textContent = deleteArm.label;
+}
+
+function armDelete(summary) {
+  deleteArm.armedAt = Date.now();
+  $('deleteConfirm').disabled = true;
+  $('deleteConfirm').textContent = '点上面的红色按钮确认';
+  $('deleteArm').hidden = false;
+  $('deleteArmBtn').textContent = `再点这里确认：${summary}`;
+  let left = 5;
+  const tick = () => { $('deleteArmHint').textContent = `${left} 秒内不点就取消`; };
+  tick();
+  clearInterval(deleteArm.timer);
+  deleteArm.timer = setInterval(() => { left--; if (left <= 0) disarmDelete(); else tick(); }, 1000);
+  $('deleteArmBtn').focus();
+}
+
 function confirmDelete({ title, intro, lines, total, permanent }) {
   if (deleteResolve) deleteResolve(false);
   return new Promise((resolve) => {
-    const typed = permanent || lines.length > 20 || (total || 0) > 5 * 1024 ** 3;
+    deleteArm.needed = permanent || lines.length > 20 || (total || 0) > 5 * 1024 ** 3;
+    deleteArm.label = permanent ? '彻底删除' : '删除';
+    deleteArm.summary = `${deleteArm.label}${lines.length > 1 ? ` ${lines.length} 项` : ''}${total ? '，共 ' + formatSize(total) : ''}`;
     $('deleteTitle').textContent = title;
     $('deleteIntro').textContent = intro;
     $('deleteList').innerHTML = lines.slice(0, 300).map((l) => `<li><span title="${esc(l.name)}">${esc(l.name)}</span><small>${l.size != null ? formatSize(l.size) : ''}</small></li>`).join('')
       + (lines.length > 300 ? `<li><span>……还有 ${lines.length - 300} 项</span></li>` : '');
-    $('deleteTypeWrap').hidden = !typed;
-    $('deleteTypeHint').textContent = permanent ? '彻底删除后无法恢复，请输入「删除」两个字确认' : '数量较多，请输入「删除」两个字确认';
-    $('deleteType').value = '';
-    $('deleteConfirm').textContent = permanent ? '彻底删除' : '删除';
-    $('deleteConfirm').disabled = typed;
+    disarmDelete();
     $('deleteDialog').hidden = false;
-    (typed ? $('deleteType') : $('deleteConfirm')).focus();
+    $('deleteConfirm').focus();
     deleteResolve = (ok) => {
       deleteResolve = null;
+      disarmDelete();
       $('deleteDialog').hidden = true;
       resolve(ok);
     };
@@ -217,9 +241,15 @@ function bindTrash() {
   $('deleteDialog').addEventListener('click', (event) => {
     if (event.target.closest('[data-close-delete]') && deleteResolve) deleteResolve(false);
   });
-  $('deleteConfirm').addEventListener('click', () => { if (deleteResolve) deleteResolve(true); });
-  $('deleteType').addEventListener('input', (event) => { $('deleteConfirm').disabled = event.target.value.trim() !== '删除'; });
-  $('deleteType').addEventListener('keydown', (event) => { if (event.key === 'Enter' && !$('deleteConfirm').disabled && deleteResolve) deleteResolve(true); });
+  $('deleteConfirm').addEventListener('click', () => {
+    if (!deleteResolve) return;
+    if (deleteArm.needed) armDelete(deleteArm.summary); // 要点两下的：先亮出第二个按钮
+    else deleteResolve(true);
+  });
+  $('deleteArmBtn').addEventListener('click', () => {
+    // 第二个按钮刚出现的一小会儿不算：手快连点（或连按两下回车）时不会直接删掉
+    if (deleteResolve && deleteArm.armedAt && Date.now() - deleteArm.armedAt > 400) deleteResolve(true);
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !$('deleteDialog').hidden) { event.stopImmediatePropagation(); if (deleteResolve) deleteResolve(false); }
   }, true);

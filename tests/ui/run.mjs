@@ -189,6 +189,24 @@ try {
     expect(r.off === 'no_visible_match' && r.usage.includes('今天查询') && r.base.startsWith('http'), JSON.stringify(r));
   });
 
+  await test('彻底删除：点两下（位置不同），手快连点不算', async () => {
+    const r = await page.eval(`
+      let result = null;
+      confirmDelete({ title: 't', intro: 'i', lines: [{ name: 'a.zip', size: 1024 }], total: 1024, permanent: true }).then((ok) => { result = ok; });
+      const armHiddenBefore = $('deleteArm').hidden;
+      $('deleteConfirm').click();
+      const armShown = !$('deleteArm').hidden;
+      const moved = $('deleteArmBtn').getBoundingClientRect().top < $('deleteConfirm').getBoundingClientRect().top;
+      $('deleteArmBtn').click(); // 紧接着连点：不算
+      await __t.wait(50);
+      const tooFast = result;
+      await __t.wait(450);
+      $('deleteArmBtn').click();
+      await __t.until(() => result !== null, 2000, '确认');
+      return { armHiddenBefore, armShown, moved, tooFast, result, closed: $('deleteDialog').hidden };`);
+    expect(r.armHiddenBefore && r.armShown && r.moved && r.tooFast === null && r.result === true && r.closed, JSON.stringify(r));
+  });
+
   await test('BOOTH 已购：没连账号时显示连接步骤，Cookie 格式不对会提示', async () => {
     const r = await page.eval(`
       $('ownedBtn').click();

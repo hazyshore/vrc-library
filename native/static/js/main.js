@@ -156,6 +156,7 @@ function bind() {
       return;
     }
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
+    if (!$('ownedDialog').hidden) { if (event.key === 'Escape' && $('detail').hidden) closeOwned(); return; }
     if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
     if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }
     if (event.key === 'Escape' && !$('avatarPop').hidden) { closeAvatarPop(); $('avatarBtn').focus(); return; }
@@ -227,6 +228,8 @@ async function init() {
   bindContrib();
   bindHTTPS();
   bindNetwork();
+  bindExtensionSettings();
+  bindOwned();
   bindSpell();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();
@@ -256,6 +259,14 @@ async function init() {
   renderTree();
   state.started = true;
   reload();
+  // 扩展返回的素材链接。详情接口仍会检查当前账号可见范围，不依赖当前列表筛选。
+  const linkedItem = new URLSearchParams(location.search).get('item');
+  if (linkedItem) {
+    try {
+      const data = await api('api/item?id=' + encodeURIComponent(linkedItem));
+      await openDetail(data.item);
+    } catch (error) { toast(error.message); }
+  }
 }
 
 init();

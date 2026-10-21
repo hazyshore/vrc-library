@@ -107,6 +107,10 @@ func (lib *library) treeFor(v *visibility) *treeNode {
 // guestAllowed：访客能用的接口（其余一律拒绝）。
 func guestAllowed(method, path string) bool {
 	switch path {
+	case "/api/extension/info", "/api/extension/lookup":
+		return method == http.MethodGet
+	case "/api/extension/lookup-batch":
+		return method == http.MethodPost
 	case "/api/me", "/api/logout", "/api/ping", "/api/state", "/api/tree", "/api/items", "/api/item",
 		"/thumb", "/raw", "/api/download-check", "/api/favorite", "/api/spell/cast":
 		return true

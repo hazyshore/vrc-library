@@ -1689,3 +1689,77 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .viewer-index { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 3px 12px; border-radius: 12px; background: rgba(0, 0, 0, .5); color: #fff; font: 12px var(--font-data); }
 .viewer-index:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .viewer, .viewer img { animation: none; } }
+
+/* 设置 → 浏览器扩展：最近谁在用 */
+.ext-usage { overflow-x: auto; }
+.ext-usage table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ext-usage th, .ext-usage td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ext-usage th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.ext-usage td small { color: var(--muted); margin-left: 4px; }
+#extBase { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); color: var(--ink); font: 13px var(--font-data); }
+
+/* ---------- BOOTH 已购（owned.js） ---------- */
+#ownedDialog { z-index: 150; }
+.move-panel.owned-panel { width: min(1100px, 96vw); height: min(900px, 94dvh); max-height: 94dvh; max-width: none; display: flex; flex-direction: column; }
+.owned-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 24px; }
+.owned-setup { max-width: 720px; margin: 12px auto; }
+.owned-setup h3 { margin: 8px 0; }
+.owned-steps { margin: 10px 0 14px; padding-left: 20px; line-height: 1.8; font-size: 13.5px; }
+.owned-steps code, .owned-setup code { font: 12px var(--font-data); background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+.owned-steps kbd { font: 11px var(--font-data); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+#ownedCookie { flex: 1 1 260px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 13px var(--font-data); }
+.owned-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 10px 0 8px; border-bottom: 1px solid var(--line); }
+.owned-status, .owned-target, .owned-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.owned-status { justify-content: space-between; font-size: 13.5px; }
+.owned-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.owned-target { margin: 8px 0 0; font-size: 13.5px; }
+.owned-head > .set-help { margin: 6px 0 8px; }
+.owned-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; }
+.owned-dot.good { background: #2fa66a; }
+.owned-dot.bad { background: var(--danger, #d64545); }
+.owned-dot.busy { background: var(--accent); animation: owned-blink 1s ease-in-out infinite; }
+@keyframes owned-blink { 50% { opacity: .3; } }
+.owned-picker { margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); }
+.owned-picker .move-list { max-height: 240px; overflow: auto; }
+.owned-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.owned-filter button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 16px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.owned-filter button .num { margin-left: 6px; color: var(--muted); font: 12px var(--font-data); }
+.owned-filter button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#ownedQuery { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.owned-empty { text-align: center; padding: 40px 0; }
+.owned-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.owned-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--sunken); display: block; }
+.owned-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.owned-title { font-weight: 600; overflow-wrap: anywhere; }
+.owned-title a { color: inherit; text-decoration: none; }
+.owned-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.owned-meta .btn { height: 28px; padding: 0 10px; margin-left: 4px; }
+.owned-st.ok { color: #2fa66a; border-color: color-mix(in srgb, #2fa66a 40%, var(--line)); }
+.owned-st.accent { color: var(--accent); border-color: var(--accent); }
+.owned-st.warn { color: var(--warn, #c98a12); border-color: color-mix(in srgb, var(--warn, #c98a12) 45%, var(--line)); }
+.owned-locals { margin-top: 6px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.owned-local { border: 0; background: var(--sunken); color: var(--ink); border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 12.5px; cursor: pointer; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owned-files { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.owned-files li, .owned-downloads li { display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 30px; }
+.owned-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-data); font-size: 12.5px; }
+.owned-files li.have .owned-file-name { color: var(--muted); }
+.owned-have { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.owned-files .btn { height: 28px; padding: 0 12px; }
+.owned-downloads { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
+.owned-dl-head { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.owned-dl-head span { flex: 1; color: var(--muted); }
+.owned-downloads ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.owned-downloads li { position: relative; flex-wrap: wrap; }
+.owned-dl-state { color: var(--muted); font-size: 12.5px; white-space: nowrap; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.owned-dl.done .owned-dl-state { color: #2fa66a; }
+.owned-dl.failed .owned-dl-state { color: var(--danger, #d64545); }
+.owned-bar { flex-basis: 100%; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.owned-bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+@media (hover: hover) { .owned-filter button:hover, .owned-local:hover { border-color: var(--accent); } }
+@media (max-width: 720px) {
+  .move-panel.owned-panel { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .owned-body { padding: 4px 12px 20px; }
+  .owned-item { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
+  .owned-thumb { width: 56px; height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .owned-dot.busy { animation: none; } }

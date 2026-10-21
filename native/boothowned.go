@@ -1,0 +1,1123 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"log"
+	"mime"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// BOOTH 已购：每个账号粘贴自己 BOOTH 的登录 Cookie，NAS 读「已购资料库」「礼物」「免费下载」三个列表，
+// 按下载文件名对上库里的压缩包（一键绑定 BOOTH 号），库里没有的可以直接下载到 NAS 入库。
+//   - 按素材库账号隔离：Cookie、清单、下载位置、下载记录各管各的，别的账号（包括管理员）看不到，也用不了。
+//     Cookie 存在数据目录 booth-accounts.json，不进备份、不回传页面。访客不能用。
+//   - 看自己的已购：管理员和成员都行；绑定 BOOTH 号要「BOOTH 绑定」权限，下载到 NAS 要「上传」权限。
+//   - 访问 accounts.booth.pm / booth.pm 都走「访问 BOOTH 的代理」（boothNet），和其他 BOOTH 请求共用每 3 秒一次的节奏。
+//   - 下载跳转到文件服务器时 Go 会自动去掉 Cookie 头（跨域名），登录 Cookie 只发给 booth.pm。
+
+const boothSessionName = "_plaza_session_nktz7u"
+
+// 测试里换成假服务器
+var (
+	ownedAccountsBase = "https://accounts.booth.pm"
+	ownedDownloadBase = "https://booth.pm"
+	// 绑定后补资料、下载后入库扫描（测试里换掉，不联网、不等扫描）
+	ownedFill   = func(lib *library, items []*Item) { lib.fillBound(items) }
+	ownedRescan = func(lib *library) { lib.scheduleUploadRescan() }
+)
+
+var (
+	errOwnedNoPage     = errors.New("BOOTH 没有这一页")
+	errBoothLoggedOut  = errors.New("BOOTH 登录已失效（或 Cookie 不对），请在浏览器里重新登录 BOOTH，再把新的 Cookie 粘贴过来")
+	boothSessionValue  = regexp.MustCompile(`^[A-Za-z0-9%._~+/=\-]+$`) // 长度另外查（20–4096）
+	boothSessionInLine = regexp.MustCompile(regexp.QuoteMeta(boothSessionName) + `=([^;\s]+)`)
+)
+
+/* ---------- 登录 Cookie 与下载位置 ---------- */
+
+type boothAccount struct {
+	Cookie  string `json:"cookie,omitempty"`
+	Target  string `json:"target,omitempty"` // 下载到哪个文件夹（树路径，如 0/未整理）
+	Checked int64  `json:"checked,omitempty"`
+	OK      bool   `json:"ok,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// 素材库账号名 → 这个账号的 BOOTH 登录和下载位置
+var boothAcct = struct {
+	sync.Mutex
+	loaded bool
+	all    map[string]boothAccount
+}{}
+
+func (lib *library) loadBoothAccounts() {
+	if boothAcct.loaded {
+		return
+	}
+	boothAcct.loaded, boothAcct.all = true, map[string]boothAccount{}
+	if data, err := os.ReadFile(lib.dataPath("booth-accounts.json")); err == nil {
+		json.Unmarshal(data, &boothAcct.all)
+	}
+}
+
+func (lib *library) boothAccount(user string) boothAccount {
+	boothAcct.Lock()
+	defer boothAcct.Unlock()
+	lib.loadBoothAccounts()
+	return boothAcct.all[user]
+}
+
+func (lib *library) setBoothAccount(user string, change func(*boothAccount)) error {
+	boothAcct.Lock()
+	defer boothAcct.Unlock()
+	lib.loadBoothAccounts()
+	next := map[string]boothAccount{}
+	for k, v := range boothAcct.all {
+		next[k] = v
+	}
+	a := next[user]
+	change(&a)
+	if a == (boothAccount{}) {
+		delete(next, user) // 断开且没设下载位置：整条删掉
+	} else {
+		next[user] = a
+	}
+	if err := writeJSONAtomic(lib.dataPath("booth-accounts.json"), next); err != nil {
+		return err
+	}
+	boothAcct.all = next
+	return nil
+}
+
+// claimLegacyOwned：0.72.0–0.72.1 只有一份（只有管理员能用）。升级后第一个打开的管理员接过来，改成按账号存。
+func (lib *library) claimLegacyOwned(user string) {
+	legacy := lib.dataPath("booth-account.json")
+	data, err := os.ReadFile(legacy)
+	if err != nil {
+		return
+	}
+	var a boothAccount
+	if json.Unmarshal(data, &a) == nil && lib.boothAccount(user) == (boothAccount{}) {
+		if lib.setBoothAccount(user, func(x *boothAccount) { *x = a }) != nil {
+			return
+		}
+		if old := lib.dataPath("booth-owned.json"); fileExistsPath(old) {
+			os.MkdirAll(lib.dataPath("booth-owned"), 0o700)
+			os.Rename(old, lib.ownedPath(user))
+		}
+		log.Printf("BOOTH 已购：原来的登录和清单归到账号 %s", user)
+	}
+	os.Remove(legacy)
+}
+
+func fileExistsPath(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// ownedPath：每个账号一份清单。文件名用账号名的摘要，账号名里有什么字符都不怕。
+func (lib *library) ownedPath(user string) string {
+	sum := sha256.Sum256([]byte(user))
+	return filepath.Join(lib.dataPath("booth-owned"), hex.EncodeToString(sum[:8])+".json")
+}
+
+// parseBoothSession：接受 Cookie 的值，或者整段「名=值; 名=值」（从开发者工具复制的请求头）。
+func parseBoothSession(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	raw = strings.TrimPrefix(raw, "Cookie:")
+	raw = strings.TrimSpace(raw)
+	if m := boothSessionInLine.FindStringSubmatch(raw); m != nil {
+		raw = m[1]
+	}
+	if len(raw) < 20 || len(raw) > 4096 || !boothSessionValue.MatchString(raw) {
+		return "", errors.New("认不出 Cookie：请粘贴 " + boothSessionName + " 的值（开发者工具 → 应用 / 存储 → Cookie → booth.pm）")
+	}
+	return raw, nil
+}
+
+/* ---------- 带登录访问 BOOTH ---------- */
+
+var boothAccountClient = &http.Client{Timeout: 35 * time.Second, Transport: boothNet,
+	// 不自动跟随：没登录时 BOOTH 会跳到登录页，要能认出来
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// boothAccountGet：带登录 Cookie 取一页（已购列表等）。跳到登录页时返回 errBoothLoggedOut。
+func (lib *library) boothAccountGet(ctx context.Context, user, url string) ([]byte, error) {
+	cookie := lib.boothAccount(user).Cookie
+	if cookie == "" {
+		return nil, errors.New("还没有填 BOOTH 登录 Cookie")
+	}
+	boothWait()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", boothUserAgent)
+	req.Header.Set("Cookie", boothSessionName+"="+cookie)
+	res, err := boothAccountClient.Do(req)
+	if err != nil {
+		return nil, &boothFetchError{pause: 5 * time.Minute, msg: "无法连接 BOOTH：" + err.Error()}
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 && res.StatusCode < 400 {
+		if strings.Contains(res.Header.Get("Location"), "sign_in") {
+			return nil, errBoothLoggedOut
+		}
+		return nil, fmt.Errorf("BOOTH 跳转到了 %s", res.Header.Get("Location"))
+	}
+	if res.StatusCode == http.StatusUnauthorized {
+		return nil, errBoothLoggedOut
+	}
+	if res.StatusCode == http.StatusNotFound {
+		return nil, errOwnedNoPage
+	}
+	if res.StatusCode != http.StatusOK {
+		return nil, statusError(res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	if strings.Contains(string(body), `action="https://accounts.booth.pm/users/sign_in"`) || strings.Contains(string(body), "/users/sign_in\" method=\"post\"") {
+		return nil, errBoothLoggedOut
+	}
+	return body, nil
+}
+
+/* ---------- 解析已购 / 礼物 / 免费下载列表 ---------- */
+
+type boothOwnedFile struct {
+	ID   string `json:"id"` // downloadables 编号
+	Name string `json:"name"`
+}
+
+type boothOwned struct {
+	ID    string           `json:"id"` // 商品号
+	Title string           `json:"title"`
+	Shop  string           `json:"shop,omitempty"`
+	Thumb string           `json:"thumb,omitempty"`
+	Kinds []string         `json:"kinds"` // purchase / gift / free
+	Files []boothOwnedFile `json:"files"`
+}
+
+var (
+	ownedBlock = regexp.MustCompile(`<div class="bg-white p-16`)
+	ownedItem  = regexp.MustCompile(`href="https://(?:[\w-]+\.)?booth\.pm/(?:[\w-]+/)?items/(\d{1,12})"`)
+	ownedTitle = regexp.MustCompile(`font-bold text-16[^"]*">([^<]*)<`)
+	ownedShop  = regexp.MustCompile(`text-14 text-text-gray600 break-all">([^<]*)<`)
+	ownedThumb = regexp.MustCompile(`class="l-library-item-thumbnail" src="(https://booth\.pximg\.net/[^"]+)"`)
+	ownedFile  = regexp.MustCompile(`(?s)<div class="text-14">([^<]*)</div>.*?data-href="https://booth\.pm/downloadables/(\d{1,12})"`)
+	// 分页链接：完整网址或相对写法（/library?page=2、/library/gifts?page=2）都认
+	ownedPage = regexp.MustCompile(`href="(?:https://accounts\.booth\.pm)?/library(/gifts|/free_downloads)?\?(?:[^"]*&amp;|[^"]*&)?page=(\d{1,4})[^"]*"`)
+)
+
+// parseBoothOwned：一页里的商品，以及这个列表的最大页码（看分页链接）。
+func parseBoothOwned(page, kind, path string) ([]boothOwned, int) {
+	var out []boothOwned
+	chunks := ownedBlock.Split(page, -1)
+	for _, b := range chunks[1:] {
+		m := ownedItem.FindStringSubmatch(b)
+		if m == nil {
+			continue
+		}
+		o := boothOwned{ID: m[1], Kinds: []string{kind}, Files: []boothOwnedFile{}}
+		if t := ownedTitle.FindStringSubmatch(b); t != nil {
+			o.Title = strings.TrimSpace(html.UnescapeString(t[1]))
+		}
+		if s := ownedShop.FindStringSubmatch(b); s != nil {
+			o.Shop = strings.TrimSpace(html.UnescapeString(s[1]))
+		}
+		if t := ownedThumb.FindStringSubmatch(b); t != nil {
+			o.Thumb = t[1]
+		}
+		for _, f := range ownedFile.FindAllStringSubmatch(b, -1) {
+			o.Files = append(o.Files, boothOwnedFile{ID: f[2], Name: strings.TrimSpace(html.UnescapeString(f[1]))})
+		}
+		out = append(out, o)
+	}
+	maxPage := 1
+	for _, p := range ownedPage.FindAllStringSubmatch(page, -1) {
+		if p[1] == path {
+			if n, _ := strconv.Atoi(p[2]); n > maxPage {
+				maxPage = n
+			}
+		}
+	}
+	return out, maxPage
+}
+
+/* ---------- 同步：三个列表逐页读完，每个账号存一份 booth-owned/<摘要>.json ---------- */
+
+type boothOwnedSaved struct {
+	Synced int64        `json:"synced"`
+	Items  []boothOwned `json:"items"`
+}
+
+type ownedUserState struct {
+	loaded  bool
+	saved   boothOwnedSaved
+	running bool
+	message string
+	cancel  context.CancelFunc
+}
+
+var boothOwnedState = struct {
+	sync.Mutex
+	users map[string]*ownedUserState
+}{users: map[string]*ownedUserState{}}
+
+// ownedState：这个账号的读取状态。调用方持有 boothOwnedState 锁。
+func ownedState(user string) *ownedUserState {
+	st := boothOwnedState.users[user]
+	if st == nil {
+		st = &ownedUserState{}
+		boothOwnedState.users[user] = st
+	}
+	return st
+}
+
+func (lib *library) boothOwnedItems(user string) boothOwnedSaved {
+	boothOwnedState.Lock()
+	defer boothOwnedState.Unlock()
+	st := ownedState(user)
+	if !st.loaded {
+		st.loaded = true
+		if data, err := os.ReadFile(lib.ownedPath(user)); err == nil {
+			json.Unmarshal(data, &st.saved)
+		}
+	}
+	return st.saved
+}
+
+var boothOwnedLists = []struct{ kind, url, path string }{
+	{"purchase", "/library", ""},
+	{"gift", "/library/gifts", "/gifts"},
+	{"free", "/library/free_downloads", "/free_downloads"},
+}
+
+const boothOwnedMaxPages = 300
+
+func (lib *library) startBoothOwnedSync(user string) {
+	lib.boothOwnedItems(user)
+	boothOwnedState.Lock()
+	defer boothOwnedState.Unlock()
+	st := ownedState(user)
+	if st.running {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	st.running, st.cancel, st.message = true, cancel, "正在读取已购列表…"
+	go lib.runBoothOwnedSync(ctx, user)
+}
+
+func (lib *library) runBoothOwnedSync(ctx context.Context, user string) {
+	setMsg := func(s string) {
+		boothOwnedState.Lock()
+		ownedState(user).message = s
+		boothOwnedState.Unlock()
+	}
+	byID := map[string]*boothOwned{}
+	var order []string
+	var failed error
+	for _, list := range boothOwnedLists {
+		// 一页一页往后读，读到没有商品的一页为止（分页链接只用来显示总页数，写法变了也不会漏页）
+		last, prevFirst := 1, ""
+		for page := 1; page <= boothOwnedMaxPages; page++ {
+			total := ""
+			if last > page {
+				total = fmt.Sprintf(" / %d", last)
+			}
+			setMsg(fmt.Sprintf("正在读取%s第 %d%s 页…", boothOwnedKindName[list.kind], page, total))
+			body, err := lib.boothAccountGet(ctx, user, fmt.Sprintf("%s%s?page=%d", ownedAccountsBase, list.url, page))
+			if errors.Is(err, errOwnedNoPage) && page > 1 {
+				break // 翻过了最后一页
+			}
+			if err != nil {
+				failed = err
+				break
+			}
+			items, maxPage := parseBoothOwned(string(body), list.kind, list.path)
+			if maxPage > last {
+				last = maxPage
+			}
+			if len(items) == 0 || items[0].ID == prevFirst {
+				break // 没有商品了；或者页码超出后 BOOTH 一直给最后一页
+			}
+			prevFirst = items[0].ID
+			for _, it := range items {
+				if old := byID[it.ID]; old != nil {
+					// 同一个商品既买过又收到过礼物等：合并来源和文件
+					if !containsString(old.Kinds, list.kind) {
+						old.Kinds = append(old.Kinds, list.kind)
+					}
+					for _, f := range it.Files {
+						dup := false
+						for _, g := range old.Files {
+							dup = dup || g.ID == f.ID
+						}
+						if !dup {
+							old.Files = append(old.Files, f)
+						}
+					}
+					continue
+				}
+				it := it
+				byID[it.ID] = &it
+				order = append(order, it.ID)
+			}
+		}
+		if failed != nil {
+			break
+		}
+	}
+	if lib.boothAccount(user).Cookie != "" { // 读的过程中断开了就别再写回状态
+		lib.setBoothAccount(user, func(a *boothAccount) {
+			a.Checked, a.OK, a.Error = time.Now().Unix(), failed == nil, ""
+			if failed != nil {
+				a.Error = failed.Error()
+			}
+		})
+	}
+	boothOwnedState.Lock()
+	defer boothOwnedState.Unlock()
+	st := ownedState(user)
+	st.running, st.cancel = false, nil
+	if failed != nil {
+		// 读到一半失败：保留上次完整的清单，不用半份覆盖
+		st.message = "读取失败：" + failed.Error()
+		return
+	}
+	saved := boothOwnedSaved{Synced: time.Now().Unix(), Items: make([]boothOwned, 0, len(order))}
+	for _, id := range order {
+		saved.Items = append(saved.Items, *byID[id])
+	}
+	os.MkdirAll(lib.dataPath("booth-owned"), 0o700)
+	if err := writeJSONAtomic(lib.ownedPath(user), saved); err != nil {
+		st.message = "保存失败：" + err.Error()
+		return
+	}
+	st.saved = saved
+	files := 0
+	for _, it := range saved.Items {
+		files += len(it.Files)
+	}
+	st.message = fmt.Sprintf("已读取 %d 个商品、%d 个文件", len(saved.Items), files)
+	log.Printf("BOOTH 已购：%s 读取 %d 个商品、%d 个文件", user, len(saved.Items), files)
+}
+
+var boothOwnedKindName = map[string]string{"purchase": "已购", "gift": "礼物", "free": "免费下载"}
+
+/* ---------- 对上库里的素材 ---------- */
+
+type boothOwnedLocal struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Path  string `json:"path"`
+	Booth string `json:"booth,omitempty"`
+}
+
+type boothOwnedView struct {
+	boothOwned
+	Status string `json:"status"` // bound：库里已有素材绑着这个商品；match：文件名对上了、还没绑；other：对上的素材绑着别的商品；missing：库里没有
+	Files  []struct {
+		boothOwnedFile
+		Have bool `json:"have"` // 库里有同名文件
+	} `json:"files"`
+	Local []boothOwnedLocal `json:"local,omitempty"` // 绑着这个商品，或文件名对上的素材
+}
+
+// ownedFileKey：比较文件名用（不分大小写、全半角）。
+func ownedFileKey(name string) string { return foldText(filepath.Base(name)) }
+
+// 只由这些词（加上模型名、版本号）组成的文件名太常见，别的商品里也会有同名文件
+var ownedGenericWords = map[string]bool{"texture": true, "textures": true, "material": true, "materials": true, "body": true,
+	"hair": true, "fbx": true, "prefab": true, "full": true, "fullset": true, "set": true, "pack": true, "package": true,
+	"psd": true, "png": true, "unitypackage": true, "data": true, "files": true, "file": true, "main": true, "assets": true,
+	"for": true, "ver": true, "v": true, "sample": true, "readme": true, "manual": true, "option": true, "options": true}
+
+// ownedGenericName：文件名光凭自己认不出是哪个商品（「Manuka.zip」「Texture_v2.zip」这种）。
+func ownedGenericName(name string, m *matcher) bool {
+	stem := filepath.Base(name)
+	for ext := strings.ToLower(filepath.Ext(stem)); ownedArchiveExt[ext] || len(ext) == 4 && isAllDigitsWord(ext[1:]); ext = strings.ToLower(filepath.Ext(stem)) {
+		stem = stem[:len(stem)-len(ext)] // .zip、.unitypackage，以及 .7z.001 这种分卷；「_1.0.3」里的 .3 不算扩展名
+	}
+	stem = trailingVersion.ReplaceAllString(versionWord.ReplaceAllString(stem, " "), " ")
+	words := strings.Fields(plainQuery(stem))
+	letters := 0
+	generic := true
+	for _, w := range words {
+		lw := strings.ToLower(w)
+		if !ownedGenericWords[lw] && !isAvatarWord(m, w) && !isAllDigitsWord(lw) {
+			generic = false
+		}
+		letters += len(titleKey(w))
+	}
+	return generic || letters < 5
+}
+
+var ownedArchiveExt = map[string]bool{".zip": true, ".rar": true, ".7z": true, ".unitypackage": true, ".gz": true, ".tgz": true, ".tar": true, ".xz": true}
+
+func isAllDigitsWord(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// ownedTitleLike：库里素材和商品名是不是同一个东西（去掉促销、适配人数等再比）。
+// 文件夹里只有一个压缩包时素材标题就是压缩包名（「Kikyo」），商品名在文件夹名里，所以上两层文件夹名也比。
+func ownedTitleLike(product string, item *Item) bool {
+	names := []string{item.Title}
+	dir := item.Dir
+	for i := 0; i < 2 && dir != "" && dir != "."; i++ {
+		names = append(names, path.Base(dir))
+		dir = path.Dir(dir)
+	}
+	cleaned := cleanTitle(product)
+	for _, local := range names {
+		if titleScore(cleanTitle(local), product) >= 0.6 || titleScore(cleaned, local) >= 0.6 {
+			return true
+		}
+	}
+	return false
+}
+
+// 同一个文件名在库里出现在超过这么多个素材里，就不能光凭文件名认
+const ownedMaxNameHits = 3
+
+// boothOwnedViews：按下载文件名找库里的素材。调用方持有 lib.mu 读锁；m 要在拿锁之前取（queryMatcher 自己会拿读锁）。
+// 光文件名同名不够：文件名太常见（只是模型名等）或者库里很多素材都有时，还要标题像才算。
+// vis：这个账号能看到的范围（nil 表示全部）；看不到的素材不列出、也不算「库里有」。
+func (lib *library) boothOwnedViews(items []boothOwned, m *matcher, vis *visibility) []boothOwnedView {
+	byFile := map[string][]*Item{}
+	byBooth := map[string][]*Item{}
+	if lib.index != nil {
+		for _, item := range lib.index.Items {
+			if vis != nil && !vis.allows(lib, item) {
+				continue
+			}
+			if item.Booth != "" {
+				byBooth[item.Booth] = append(byBooth[item.Booth], item)
+			}
+			for _, f := range item.Files {
+				if listableOrArchive(f.Name) {
+					k := ownedFileKey(f.Name)
+					byFile[k] = append(byFile[k], item)
+				}
+			}
+		}
+	}
+	local := func(item *Item) boothOwnedLocal {
+		return boothOwnedLocal{ID: item.ID, Title: item.Title, Path: treePath(item.Root, item.Dir), Booth: item.Booth}
+	}
+	out := make([]boothOwnedView, 0, len(items))
+	for _, it := range items {
+		v := boothOwnedView{boothOwned: it}
+		v.Files = []struct {
+			boothOwnedFile
+			Have bool `json:"have"`
+		}{} // 没有文件的商品（外部链接等）也给空数组，页面上不会出错
+		seen := map[string]bool{}
+		for _, item := range byBooth[it.ID] {
+			seen[item.ID] = true
+			v.Local = append(v.Local, local(item))
+		}
+		matched, other := 0, 0
+		for _, f := range it.Files {
+			hits := byFile[ownedFileKey(f.Name)]
+			plain := !ownedGenericName(f.Name, m) && len(hits) <= ownedMaxNameHits
+			have := false
+			for _, item := range hits {
+				if item.Booth != it.ID && !plain && !ownedTitleLike(it.Title, item) {
+					continue // 文件名太常见、标题也对不上：多半是别的商品里的同名文件
+				}
+				have = true
+				if seen[item.ID] {
+					continue
+				}
+				seen[item.ID] = true
+				v.Local = append(v.Local, local(item))
+				if item.Booth == "" {
+					matched++
+				} else if item.Booth != it.ID {
+					other++
+				}
+			}
+			v.Files = append(v.Files, struct {
+				boothOwnedFile
+				Have bool `json:"have"`
+			}{f, have})
+		}
+		switch {
+		case len(byBooth[it.ID]) > 0:
+			v.Status = "bound"
+		case matched > 0:
+			v.Status = "match"
+		case other > 0:
+			v.Status = "other"
+		default:
+			v.Status = "missing"
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// bindOwned：把文件名对上、还没有商品号的素材绑到对应商品。返回绑上的素材。
+func (lib *library) bindOwned(user string, vis *visibility, ids []string) ([]*Item, error) {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	owned := lib.boothOwnedItems(user).Items
+	m := lib.queryMatcher() // 拿写锁之前取：它自己要读锁
+	lib.mu.Lock()
+	if lib.settings.BoothBinds == nil {
+		lib.settings.BoothBinds = map[string]string{}
+	}
+	var bound []*Item
+	for _, v := range lib.boothOwnedViews(owned, m, vis) {
+		if !want[v.ID] || v.Status != "match" {
+			continue
+		}
+		for _, l := range v.Local {
+			item := lib.item(l.ID)
+			if item == nil || !needsBooth(item) {
+				continue
+			}
+			lib.settings.BoothBinds[bindKey(item)] = v.ID
+			item.Booth = v.ID
+			bound = append(bound, item)
+		}
+	}
+	lib.mu.Unlock()
+	if len(bound) == 0 {
+		return nil, nil
+	}
+	if err := lib.saveSettings(); err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(bound))
+	for _, item := range bound {
+		keys = append(keys, bindKey(item))
+	}
+	lib.touchMatch(keys...)
+	go ownedFill(lib, bound)
+	return bound, nil
+}
+
+/* ---------- 下载到 NAS ---------- */
+
+type boothDownload struct {
+	User    string `json:"-"`    // 哪个素材库账号排的（用它的 BOOTH 登录和下载位置；只给它自己看）
+	File    string `json:"file"` // downloadables 编号
+	Booth   string `json:"booth"`
+	Name    string `json:"name"`
+	Title   string `json:"title"`
+	Status  string `json:"status"` // queued / running / done / skipped / failed
+	Error   string `json:"error,omitempty"`
+	Size    int64  `json:"size,omitempty"`
+	Got     int64  `json:"got,omitempty"`
+	Path    string `json:"path,omitempty"` // 存到了哪（树路径）
+	Updated int64  `json:"updated"`
+}
+
+var boothDL = struct {
+	sync.Mutex
+	list      []*boothDownload
+	running   bool
+	current   *boothDownload
+	curCancel context.CancelFunc // 只停当前这一个（某个账号点「停止」时，别的账号排的照常下）
+	speed     float64            // 字节 / 秒
+}{}
+
+var boothDownloadClient = &http.Client{Transport: boothNet} // 大文件不设总超时；停止时取消 context
+
+func (lib *library) queueBoothDownloads(user string, fileIDs []string) (int, error) {
+	acct := lib.boothAccount(user)
+	if acct.Cookie == "" {
+		return 0, errors.New("还没有填 BOOTH 登录 Cookie")
+	}
+	if acct.Target == "" {
+		return 0, errors.New("请先选择下载到哪个文件夹")
+	}
+	byFile := map[string][2]string{} // 文件编号 → 商品号、文件名
+	titles := map[string]string{}
+	for _, it := range lib.boothOwnedItems(user).Items {
+		titles[it.ID] = it.Title
+		for _, f := range it.Files {
+			byFile[f.ID] = [2]string{it.ID, f.Name}
+		}
+	}
+	boothDL.Lock()
+	defer boothDL.Unlock()
+	added := 0
+	for _, id := range fileIDs {
+		info, ok := byFile[id]
+		if !ok {
+			continue
+		}
+		dup := false
+		for _, d := range boothDL.list {
+			dup = dup || d.User == user && d.File == id && (d.Status == "queued" || d.Status == "running")
+		}
+		if dup {
+			continue
+		}
+		boothDL.list = append(boothDL.list, &boothDownload{User: user, File: id, Booth: info[0], Name: info[1], Title: titles[info[0]], Status: "queued", Updated: time.Now().UnixMilli()})
+		added++
+	}
+	// 只留最近 300 条记录
+	if n := len(boothDL.list); n > 300 {
+		boothDL.list = boothDL.list[n-300:]
+	}
+	if added > 0 && !boothDL.running {
+		boothDL.running = true
+		go lib.runBoothDownloads()
+	}
+	return added, nil
+}
+
+func (lib *library) runBoothDownloads() {
+	defer func() {
+		boothDL.Lock()
+		boothDL.running, boothDL.current, boothDL.curCancel, boothDL.speed = false, nil, nil, 0
+		boothDL.Unlock()
+	}()
+	for {
+		boothDL.Lock()
+		var next *boothDownload
+		for _, d := range boothDL.list {
+			if d.Status == "queued" {
+				next = d
+				break
+			}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		if next != nil {
+			next.Status, next.Updated = "running", time.Now().UnixMilli()
+			boothDL.current, boothDL.curCancel = next, cancel
+		}
+		boothDL.Unlock()
+		if next == nil {
+			cancel()
+			return
+		}
+		path, size, skipped, err := lib.downloadOwnedFile(ctx, next)
+		stopped := ctx.Err() != nil
+		cancel()
+		boothDL.Lock()
+		boothDL.current, boothDL.curCancel = nil, nil
+		next.Updated = time.Now().UnixMilli()
+		switch {
+		case err != nil && stopped:
+			next.Status, next.Error = "failed", "已停止"
+		case err != nil:
+			next.Status, next.Error = "failed", err.Error()
+		case skipped:
+			next.Status, next.Path, next.Size = "skipped", path, size
+		default:
+			next.Status, next.Path, next.Size, next.Got = "done", path, size, size
+		}
+		stopAll := errors.Is(err, errBoothLoggedOut)
+		if stopAll {
+			// 这个账号的登录失效：它后面排的也不会成功，全部标失败（别的账号照常下）
+			for _, d := range boothDL.list {
+				if d.Status == "queued" && d.User == next.User {
+					d.Status, d.Error = "failed", errBoothLoggedOut.Error()
+				}
+			}
+		}
+		boothDL.Unlock()
+		if stopAll {
+			lib.setBoothAccount(next.User, func(a *boothAccount) { a.OK, a.Error = false, errBoothLoggedOut.Error() })
+			continue
+		}
+		var fe *boothFetchError
+		if errors.As(err, &fe) {
+			// BOOTH 拒绝或连不上：停下，别连着撞
+			boothDL.Lock()
+			for _, d := range boothDL.list {
+				if d.Status == "queued" {
+					d.Status, d.Error = "failed", err.Error()
+				}
+			}
+			boothDL.Unlock()
+			return
+		}
+	}
+}
+
+// ownedFolderName：每个商品一个文件夹（商品名），文件夹名里不能用的字符换掉。
+func ownedFolderName(title, booth string) string {
+	name := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || r < 0x20 {
+			return ' '
+		}
+		return r
+	}, cleanTitle(title))
+	name = strings.Trim(strings.Join(strings.Fields(name), " "), ". @#")
+	if r := []rune(name); len(r) > 80 {
+		name = strings.TrimSpace(string(r[:80]))
+	}
+	if validFolderName(name) != nil {
+		name = "BOOTH " + booth
+	}
+	return name
+}
+
+// downloadOwnedFile：下载一个文件到「下载位置/商品名/」。同名同大小已经有了就跳过。
+func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (string, int64, bool, error) {
+	acct := lib.boothAccount(d.User)
+	lib.mu.RLock()
+	root, rel, err := lib.parseTreePath(acct.Target)
+	rootDir := ""
+	if err == nil {
+		rootDir = lib.roots[root]
+	}
+	lib.mu.RUnlock()
+	if err != nil {
+		return "", 0, false, errors.New("下载位置无效，请重新选择")
+	}
+	baseDir := displayPath(rootDir, rel)
+	if st, err := os.Stat(baseDir); err != nil || !st.IsDir() {
+		return "", 0, false, errors.New("下载位置的文件夹不在了，请重新选择")
+	}
+	boothWait()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ownedDownloadBase+"/downloadables/"+d.File, nil)
+	if err != nil {
+		return "", 0, false, err
+	}
+	req.Header.Set("User-Agent", boothUserAgent)
+	req.Header.Set("Cookie", boothSessionName+"="+acct.Cookie)
+	res, err := boothDownloadClient.Do(req)
+	if err != nil {
+		return "", 0, false, &boothFetchError{pause: 5 * time.Minute, msg: "无法连接 BOOTH：" + err.Error()}
+	}
+	defer res.Body.Close()
+	if res.Request != nil && strings.Contains(res.Request.URL.Path, "sign_in") || res.StatusCode == http.StatusUnauthorized {
+		return "", 0, false, errBoothLoggedOut
+	}
+	if res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone {
+		return "", 0, false, errors.New("这个文件在 BOOTH 上已经没有了（作者删除或更新了文件），请重新读取已购列表")
+	}
+	if res.StatusCode != http.StatusOK {
+		return "", 0, false, statusError(res.StatusCode)
+	}
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+		return "", 0, false, errBoothLoggedOut // 给的是网页不是文件：一般是登录失效
+	}
+	name := d.Name
+	if _, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
+		name = params["filename"]
+	}
+	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	if !utf8.ValidString(name) || uploadAllowed(name, true) != nil {
+		name = filepath.Base(strings.ReplaceAll(d.Name, "\\", "/"))
+	}
+	if err := uploadAllowed(name, true); err != nil {
+		return "", 0, false, fmt.Errorf("文件名「%s」不能存：%v", name, err)
+	}
+	size := res.ContentLength
+	folder := ownedFolderName(d.Title, d.Booth)
+	destDir := filepath.Join(baseDir, folder)
+	treeDest := strings.Trim(acct.Target+"/"+folder, "/")
+	if st, err := os.Stat(filepath.Join(destDir, name)); err == nil && st.Mode().IsRegular() && (size < 0 || st.Size() == size) {
+		return treeDest + "/" + name, st.Size(), true, nil
+	}
+	if free, ok := freeBytes(rootDir); ok && size > 0 && free < uint64(size)+(512<<20) {
+		return "", 0, false, fmt.Errorf("存储空间不够：还剩 %s，这个文件要 %s", formatBytes(int64(free)), formatBytes(size))
+	}
+	staging := lib.uploadStaging(root)
+	if err := os.MkdirAll(staging, 0o775); err != nil {
+		return "", 0, false, err
+	}
+	part := filepath.Join(staging, "booth-"+d.File+".part")
+	f, err := os.Create(part)
+	if err != nil {
+		return "", 0, false, err
+	}
+	boothDL.Lock()
+	d.Size = size
+	boothDL.Unlock()
+	got, err := copyCounting(ctx, f, res.Body, d)
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err == nil && size >= 0 && got != size {
+		err = fmt.Errorf("下载不完整：收到 %s，应为 %s", formatBytes(got), formatBytes(size))
+	}
+	if err != nil {
+		os.Remove(part)
+		return "", 0, false, err
+	}
+	beginOwnWrite()
+	if err = os.MkdirAll(destDir, 0o775); err == nil {
+		name = freeName(destDir, name)
+		err = os.Rename(part, filepath.Join(destDir, name))
+	}
+	endOwnWrite()
+	if err != nil {
+		os.Remove(part)
+		return "", 0, false, describeRenameError(err, name)
+	}
+	log.Printf("BOOTH 已购：下载 #%s %s（%s）", d.Booth, name, formatBytes(got))
+	if listableOrArchive(name) {
+		lib.bindUploaded(name, got, d.Booth) // 和上传时填了 BOOTH 链接一样：入库后自动绑定、补资料
+	}
+	ownedRescan(lib)
+	return treeDest + "/" + name, got, false, nil
+}
+
+// copyCounting：边写边记进度和速度。
+func copyCounting(ctx context.Context, w io.Writer, r io.Reader, d *boothDownload) (int64, error) {
+	buf := make([]byte, 256<<10)
+	var total int64
+	lastT, lastN := time.Now(), int64(0)
+	for {
+		if ctx.Err() != nil {
+			return total, ctx.Err()
+		}
+		n, err := r.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return total, werr
+			}
+			total += int64(n)
+			if now := time.Now(); now.Sub(lastT) >= 500*time.Millisecond {
+				boothDL.Lock()
+				d.Got, d.Updated = total, now.UnixMilli()
+				boothDL.speed = float64(total-lastN) / now.Sub(lastT).Seconds()
+				boothDL.Unlock()
+				lastT, lastN = now, total
+			}
+		}
+		if err == io.EOF {
+			return total, nil
+		}
+		if err != nil {
+			return total, err
+		}
+	}
+}
+
+/* ---------- 接口 ---------- */
+
+// handleBoothOwned：
+//
+//	GET  /api/booth-owned                                       登录状态、下载位置、清单（含和库里的对应）、同步和下载进度
+//	POST /api/booth-owned {action:"cookie", cookie}              保存登录 Cookie（"" 清除）并测试
+//	POST /api/booth-owned {action:"target", target}              下载位置（树路径）
+//	POST /api/booth-owned {action:"sync"}                         重新读取已购 / 礼物 / 免费下载
+//	POST /api/booth-owned {action:"bind", ids:[商品号]}          文件名对上的素材绑定商品号
+//	POST /api/booth-owned {action:"download", files:[文件编号]}  下载到 NAS
+//	POST /api/booth-owned {action:"stop"}                         停止读取和下载
+//	POST /api/booth-owned {action:"clear"}                        清掉已结束的下载记录
+func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
+	me := currentUser(r)
+	if me == nil || me.Role == roleGuest {
+		writeJSON(w, 403, map[string]string{"error": "访客账号不能使用 BOOTH 已购"})
+		return
+	}
+	user := me.Name
+	if me.Role == roleAdmin {
+		lib.claimLegacyOwned(user)
+	}
+	if r.Method == http.MethodPost {
+		var body struct {
+			Action string   `json:"action"`
+			Cookie string   `json:"cookie"`
+			Target string   `json:"target"`
+			IDs    []string `json:"ids"`
+			Files  []string `json:"files"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) != nil {
+			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+			return
+		}
+		need := map[string]string{"bind": permBooth, "download": permUpload, "target": permUpload}[body.Action]
+		if need != "" && !me.can(need) {
+			writeJSON(w, 403, map[string]string{"error": "这个账号没有「" + permLabels[need] + "」权限，请找管理员开通"})
+			return
+		}
+		switch body.Action {
+		case "cookie":
+			cookie := ""
+			if strings.TrimSpace(body.Cookie) != "" {
+				var err error
+				if cookie, err = parseBoothSession(body.Cookie); err != nil {
+					writeJSON(w, 400, map[string]string{"error": err.Error()})
+					return
+				}
+			}
+			if err := lib.setBoothAccount(user, func(a *boothAccount) { a.Cookie, a.OK, a.Error, a.Checked = cookie, false, "", 0 }); err != nil {
+				writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+				return
+			}
+			if cookie == "" {
+				lib.stopOwned(user)
+				lib.note(r, "settings", "断开 BOOTH 账号")
+				break
+			}
+			lib.note(r, "settings", "连接 BOOTH 账号")
+			// 保存后马上读一次列表：既测试登录，也把清单拿回来
+			lib.startBoothOwnedSync(user)
+		case "target":
+			lib.mu.RLock()
+			root, rel, err := lib.parseTreePath(body.Target)
+			dir := ""
+			if err == nil {
+				dir = displayPath(lib.roots[root], rel)
+			}
+			lib.mu.RUnlock()
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+				writeJSON(w, 400, map[string]string{"error": "文件夹不存在"})
+				return
+			}
+			if err := lib.setBoothAccount(user, func(a *boothAccount) { a.Target = strings.Trim(body.Target, "/") }); err != nil {
+				writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+				return
+			}
+		case "sync":
+			if lib.boothAccount(user).Cookie == "" {
+				writeJSON(w, 400, map[string]string{"error": "请先连上 BOOTH 账号"})
+				return
+			}
+			lib.startBoothOwnedSync(user)
+		case "bind":
+			bound, err := lib.bindOwned(user, lib.visibilityFor(r), body.IDs)
+			if err != nil {
+				writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+				return
+			}
+			if len(bound) > 0 {
+				lib.note(r, "bind", fmt.Sprintf("按 BOOTH 已购文件名绑定 Booth 号：%d 个素材", len(bound)))
+				keys := make([]string, 0, len(bound))
+				for _, item := range bound {
+					keys = append(keys, "bind:"+bindKey(item))
+				}
+				lib.contrib(r, "bind", fmt.Sprintf("按 BOOTH 已购绑定 Booth 号：%d 个素材", len(bound)), lib.contribs.pts("bind"), keys, nil)
+			}
+			lib.writeBoothOwned(w, r, map[string]any{"bound": len(bound)})
+			return
+		case "download":
+			n, err := lib.queueBoothDownloads(user, body.Files)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			if n > 0 {
+				lib.note(r, "upload", fmt.Sprintf("从 BOOTH 已购下载 %d 个文件到 NAS", n))
+			}
+			lib.writeBoothOwned(w, r, map[string]any{"queued": n})
+			return
+		case "stop":
+			lib.stopOwned(user)
+		case "clear":
+			boothDL.Lock()
+			kept := boothDL.list[:0:0]
+			for _, d := range boothDL.list {
+				if d.User != user || d.Status == "queued" || d.Status == "running" {
+					kept = append(kept, d)
+				}
+			}
+			boothDL.list = kept
+			boothDL.Unlock()
+		default:
+			writeJSON(w, 400, map[string]string{"error": "未知操作"})
+			return
+		}
+	} else if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "需要 GET 或 POST"})
+		return
+	}
+	lib.writeBoothOwned(w, r, nil)
+}
+
+// stopOwned：停掉这个账号正在读的清单、正在下的和排着的文件（别的账号的不动）。
+func (lib *library) stopOwned(user string) {
+	boothOwnedState.Lock()
+	if st := boothOwnedState.users[user]; st != nil && st.cancel != nil {
+		st.cancel()
+	}
+	boothOwnedState.Unlock()
+	boothDL.Lock()
+	if boothDL.current != nil && boothDL.current.User == user && boothDL.curCancel != nil {
+		boothDL.curCancel()
+	}
+	for _, d := range boothDL.list {
+		if d.User == user && d.Status == "queued" {
+			d.Status, d.Error = "failed", "已停止"
+		}
+	}
+	boothDL.Unlock()
+}
+
+func (lib *library) writeBoothOwned(w http.ResponseWriter, r *http.Request, extra map[string]any) {
+	me := currentUser(r)
+	user := me.Name
+	acct := lib.boothAccount(user)
+	saved := lib.boothOwnedItems(user)
+	boothOwnedState.Lock()
+	st := ownedState(user)
+	syncing, message := st.running, st.message
+	boothOwnedState.Unlock()
+	m := lib.queryMatcher()
+	vis := lib.visibilityFor(r)
+	lib.mu.RLock()
+	views := lib.boothOwnedViews(saved.Items, m, vis)
+	lib.mu.RUnlock()
+	boothDL.Lock()
+	downloads := []boothDownload{}
+	active := false
+	for i := len(boothDL.list) - 1; i >= 0; i-- { // 新的在前；只给自己排的
+		if d := boothDL.list[i]; d.User == user {
+			downloads = append(downloads, *d)
+			active = active || d.Status == "queued" || d.Status == "running"
+		}
+	}
+	speed := 0.0
+	if boothDL.current != nil && boothDL.current.User == user {
+		speed = boothDL.speed
+	}
+	boothDL.Unlock()
+	counts := map[string]int{}
+	for _, v := range views {
+		counts[v.Status]++
+	}
+	// items 保持 BOOTH 上的顺序（获取时间从新到旧）
+	out := map[string]any{
+		"hasCookie": acct.Cookie != "", "ok": acct.OK, "checked": acct.Checked, "error": acct.Error,
+		"target": acct.Target, "synced": saved.Synced, "syncing": syncing, "message": message,
+		"items": views, "counts": counts,
+		"downloads": downloads, "downloading": active, "speed": int64(speed),
+		"canBind": me.can(permBooth), "canDownload": me.can(permUpload),
+	}
+	for k, v := range extra {
+		out[k] = v
+	}
+	writeJSON(w, 200, out)
+}

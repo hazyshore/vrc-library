@@ -103,6 +103,9 @@
     <button class="tag-page-btn" id="sourceQueueBtn" type="button" title="用封面图搜出商品页，核对后记录来源">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg>以图搜源
     </button>
+    <button class="tag-page-btn no-guest" id="ownedBtn" type="button" title="你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg>BOOTH 已购
+    </button>
     <div class="sidebar-head">
       <span>分类</span>
       <span class="scan-state" id="scanState"></span>
@@ -334,6 +337,7 @@
         <button class="admin-only" type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
         <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
         <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
+        <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
         <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
       </nav>
@@ -846,6 +850,50 @@
           </div>
         </section>
 
+        <section class="set-page" data-page="extension" role="tabpanel" hidden>
+          <div class="set-block">
+            <div class="set-row">
+              <div>
+                <h3>允许浏览器扩展查询</h3>
+                <p class="set-help">RipperStore 等浏览器扩展可以在商品页上查「素材库里有没有」：按商品链接和名称查本地索引，只读，不联网、不改绑定、不下载。沿用素材库的登录，每个人只能查到自己看得到的素材。关掉后扩展会显示「管理员关闭了查询」。</p>
+              </div>
+              <label class="switch" for="extEnabled"><input id="extEnabled" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">允许浏览器扩展查询</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>访客也能用</span>
+                <p class="set-help">访客查到的同样会过滤掉成人内容和屏蔽的分类。</p>
+              </div>
+              <label class="switch" for="extGuests"><input id="extGuests" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">访客也能用</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <label for="extNameMatch">没有准确来源时按名称找</label>
+                <p class="set-help">商品链接对不上时，按商品名找名字像的素材，标为「疑似已有，待核对」。嫌误报多就调严格；只想看准确匹配就关掉。已确认是别的商品的素材，名字再像也不会算进去。</p>
+              </div>
+              <select id="extNameMatch" aria-label="名称匹配">
+                <option value="normal">正常（容忍少量拼写差异）</option>
+                <option value="strict">严格（名字一样或整段包含）</option>
+                <option value="off">关闭（只看商品链接）</option>
+              </select>
+            </div>
+            <p class="set-status" id="extStatus"></p>
+          </div>
+          <div class="set-block">
+            <h3>最近谁在用</h3>
+            <p class="set-help">只记在内存里，应用重启后从头算。「查询」按查了几个商品算（批量查询里的每一个都算一次）。</p>
+            <div id="extUsage" class="ext-usage"></div>
+          </div>
+          <div class="set-block">
+            <h3>接入信息</h3>
+            <p class="set-help">在扩展里填这个素材库地址，并在同一个浏览器里登录素材库。</p>
+            <div class="net-proxy-row">
+              <input id="extBase" readonly aria-label="素材库地址">
+              <button class="btn" id="extCopy" type="button">复制</button>
+            </div>
+            <p class="set-help" id="extInfo"></p>
+          </div>
+        </section>
         <section class="set-page" data-page="about" role="tabpanel" hidden>
           <div class="set-block">
             <h3>VRC 素材库</h3>
@@ -1145,6 +1193,59 @@
   <span class="viewer-index" id="viewerIndex"></span>
 </div>
 <button class="upload-float" id="uploadFloat" type="button" hidden><span class="upload-float-ring" aria-hidden="true"></span><span id="uploadFloatText"></span></button>
+<div class="detail" id="ownedDialog" hidden role="dialog" aria-modal="true" aria-labelledby="ownedTitle">
+  <div class="detail-backdrop" data-close-owned></div>
+  <article class="move-panel owned-panel">
+    <header class="settings-head"><h2 id="ownedTitle">BOOTH 已购</h2><button class="btn" data-close-owned type="button">关闭</button></header>
+    <div class="owned-body">
+      <!-- 还没填 Cookie：说明怎么拿 -->
+      <section class="owned-setup" id="ownedSetup" hidden>
+        <h3>先连上你的 BOOTH 账号</h3>
+        <p class="set-help">素材库需要用你的 BOOTH 登录状态读「已购资料库」「礼物」「免费下载」，并把文件下载到 NAS。每个素材库账号各连各的：你的 Cookie、已购清单和下载记录只有你自己能看到和使用，别的账号（包括管理员）看不到。Cookie 存在 NAS 的数据目录，不进备份，也不会再显示出来。它相当于你的 BOOTH 登录，<b>不要发给别人</b>。</p>
+        <ol class="owned-steps">
+          <li>用电脑浏览器（Chrome / Edge）打开 <a href="https://accounts.booth.pm/library" target="_blank" rel="noopener noreferrer">accounts.booth.pm/library</a>，确认已经登录。</li>
+          <li>按 <kbd>F12</kbd> 打开开发者工具 →「应用」（Application）→ 左边「Cookie」→ 选 <code>https://accounts.booth.pm</code>。</li>
+          <li>在列表里找到 <code>_plaza_session_nktz7u</code>，双击它的「值」，全选复制。</li>
+          <li>粘贴到下面，点「保存并读取」。过期了（大约几周到几个月）再照这样换一次。</li>
+        </ol>
+        <div class="net-proxy-row">
+          <input id="ownedCookie" type="password" autocomplete="off" spellcheck="false" placeholder="_plaza_session_nktz7u 的值" aria-label="BOOTH 登录 Cookie">
+          <button class="btn primary" id="ownedCookieSave" type="button">保存并读取</button>
+          <button class="btn" id="ownedCookieCancel" type="button" hidden>取消</button>
+        </div>
+      </section>
+      <!-- 已连上：状态、下载位置、筛选 -->
+      <section class="owned-head" id="ownedHead" hidden>
+        <div class="owned-status">
+          <span id="ownedState"></span>
+          <span class="owned-actions">
+            <button class="btn" id="ownedSync" type="button">重新读取</button>
+            <button class="btn" id="ownedCookieChange" type="button">更换 Cookie</button>
+            <button class="btn danger" id="ownedCookieClear" type="button">断开</button>
+          </span>
+        </div>
+        <div class="owned-target">
+          <span>下载到：<b id="ownedTargetPath">还没选</b></span>
+          <button class="btn" id="ownedTargetChange" type="button">更改</button>
+        </div>
+        <div class="owned-picker" id="ownedPicker" hidden>
+          <div class="move-crumbs" id="ownedCrumbs"></div>
+          <ul class="move-list" id="ownedDirList"></ul>
+          <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">选这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
+        </div>
+        <p class="set-help">每个商品下载到「下载位置 / 商品名 /」里，入库后自动绑定 BOOTH 号、补资料。已经有同名同大小的文件就跳过。</p>
+        <div class="owned-filter" id="ownedFilter" role="tablist"></div>
+        <div class="owned-tools">
+          <input id="ownedQuery" type="search" placeholder="商品名、店铺或文件名" aria-label="筛选已购商品">
+          <button class="btn primary" id="ownedBulk" type="button" hidden></button>
+        </div>
+      </section>
+      <div class="owned-downloads" id="ownedDownloads" hidden></div>
+      <div class="owned-list" id="ownedList"></div>
+    </div>
+  </article>
+</div>
+
 <div class="detail" id="sourceDialog" hidden role="dialog" aria-modal="true" aria-labelledby="sourceTitle">
   <div class="detail-backdrop" data-close-source></div>
   <article class="move-panel source-panel">
@@ -1242,6 +1343,8 @@
 <script src="js/fx.js"></script>
 <script src="js/contrib.js"></script>
 <script src="js/https.js"></script>
+<script src="js/extension.js"></script>
+<script src="js/owned.js"></script>
 <script src="js/guest.js"></script>
 <script src="js/spell.js"></script>
 <script src="js/main.js"></script>

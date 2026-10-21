@@ -481,8 +481,12 @@ func requiredRole(method, path string) string {
 	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network":
+		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings":
 		return roleAdmin
+	case "/api/booth-owned":
+		return roleMember // 每个账号用自己的 BOOTH 登录、看自己的已购；绑定 / 下载在 handler 里按权限查，访客不能用
+	case "/api/extension/lookup-batch":
+		return roleMember // 批量查询是 POST，但只读（访客能不能用见 guestAllowed 和扩展设置）
 	case "/api/delete":
 		return "perm:" + permDelete
 	case "/raw":

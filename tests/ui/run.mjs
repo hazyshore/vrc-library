@@ -159,6 +159,50 @@ try {
     expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
   });
 
+  await test('扩展名称查询返回疑似匹配，详情链接能跨筛选打开素材', async () => {
+    const found = await page.eval(`
+      const r = await fetch('api/extension/lookup?' + new URLSearchParams({ name: 'Loose Item 02' }));
+      if (!r.ok) throw new Error('查询失败 ' + r.status);
+      const d = await r.json();
+      const m = d.matches.find(m => m.name === 'Loose Item 02');
+      if (!m || d.status !== 'name_match' || m.matchKind !== 'name') throw new Error('名称不能直接标记为已入库');
+      store.set('kind', 'image'); return m;`);
+    await load(page, found.libraryUrl);
+    const opened = await page.eval(`await __t.until(() => !$('detail').hidden && state.detail?.id === ${JSON.stringify(found.itemId)}, 10000, '扩展详情链接'); return $('detailTitle').textContent;`);
+    expect(opened.includes('Loose Item 02'), '详情应显示匹配素材：' + opened);
+    await load(page, '', true);
+  });
+
+  await test('设置 → 浏览器扩展：关掉名称匹配后扩展只看商品链接，最近使用列出查询', async () => {
+    const r = await page.eval(`
+      await fetch('api/extension/lookup?' + new URLSearchParams({ name: 'Loose Item 02' }));
+      openSettings(); showSettingsTab('extension');
+      await __t.until(() => $('extUsage').querySelector('td'), 5000, '最近使用');
+      $('extNameMatch').value = 'off'; $('extNameMatch').dispatchEvent(new Event('change'));
+      await __t.until(async () => (await api('api/extension-settings')).nameMatch === 'off', 5000, '保存设置');
+      const off = await (await fetch('api/extension/lookup?' + new URLSearchParams({ name: 'Loose Item 02' }))).json();
+      $('extNameMatch').value = 'normal'; $('extNameMatch').dispatchEvent(new Event('change'));
+      await __t.until(async () => (await api('api/extension-settings')).nameMatch === 'normal', 5000, '恢复设置');
+      const usage = $('extUsage').textContent;
+      closeSettings();
+      return { off: off.status, usage, base: $('extBase').value };`);
+    expect(r.off === 'no_visible_match' && r.usage.includes('今天查询') && r.base.startsWith('http'), JSON.stringify(r));
+  });
+
+  await test('BOOTH 已购：没连账号时显示连接步骤，Cookie 格式不对会提示', async () => {
+    const r = await page.eval(`
+      $('ownedBtn').click();
+      await __t.until(() => !$('ownedDialog').hidden && !$('ownedSetup').hidden, 5000, '连接步骤');
+      const headHidden = $('ownedHead').hidden;
+      $('ownedCookie').value = 'bad value';
+      $('ownedCookieSave').click();
+      await __t.until(() => !$('toast').hidden && $('toast').textContent.includes('Cookie'), 5000, '格式提示');
+      const msg = $('toast').textContent;
+      closeOwned();
+      return { headHidden, msg, closed: $('ownedDialog').hidden };`);
+    expect(r.headHidden && r.closed && r.msg.includes('认不出'), JSON.stringify(r));
+  });
+
   await test('左侧分类按 A–Z 排序（中文拼音与英文混排）', async () => {
     const top = await page.eval(`return [...document.querySelectorAll('#tree > ul > li > .node [data-dir], #tree .node-link')].map((e) => e.textContent.trim())`);
     const at = (s) => top.findIndex((t) => t.startsWith(s));
@@ -254,6 +298,7 @@ try {
     expect(cls.TOUCH || (!cls.touch && !cls.pressing), '有鼠标的设备上页面带着触屏样式，真实鼠标拖动会被取消：' + JSON.stringify(cls));
     await page.eval(`await __t.idle(); await __t.wait(1000); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(500); return true`);
     const pos = await page.eval(`
+      await __t.until(() => !document.querySelector('.card.enter'), 3000, '卡片浮现播完'); // 动画中量位置会偏
       const card = __t.card(${JSON.stringify(title)});
       if (!card) throw new Error('找不到卡片');
       card.scrollIntoView({ block: 'center' }); await __t.wait(200);
@@ -691,8 +736,12 @@ try {
   const dragToTree = async (title, folder) => {
     await page.eval(`await __t.idle(); await __t.wait(1500); await go(${JSON.stringify('0/' + FULL)}); await __t.wait(500); return true`);
     const r = await page.eval(`
+      await __t.until(() => !document.querySelector('.card.enter'), 3000, '卡片浮现播完'); // 动画中量位置会偏
       const card = __t.card(${JSON.stringify(title)});
       if (!card) throw new Error('找不到卡片');
+      // 左侧分类栏比屏幕高时（矮屏平板），目标分类要先滚到看得见的地方，用户也是这样操作
+      const target = document.querySelector('#tree [data-dir$=${JSON.stringify('/' + folder)}]');
+      if (target) target.scrollIntoView({ block: 'center' });
       card.scrollIntoView({ block: 'center' }); await __t.wait(300);
       const [x, y] = __t.center(card);
       __t.touch('touchstart', card, x, y); await __t.wait(600);

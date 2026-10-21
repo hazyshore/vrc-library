@@ -363,7 +363,6 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .text-icon-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; flex: none; white-space: nowrap; font-weight: 600; }
 @media (hover: hover) { .text-icon-btn:hover { color: var(--accent); border-color: var(--accent); } }
 .text-icon-btn svg { width: 18px; height: 18px; }
-.sidebar-foot { padding: 10px 16px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); line-height: 1.6; overflow-wrap: anywhere; }
 
 /* 主区 */
 .main { grid-row: 1 / -1; grid-column: 2; overflow: auto; padding: calc(var(--top-h, 61px) + 14px) 20px 32px; min-width: 0; scroll-padding-top: var(--top-h, 61px); }
@@ -1492,7 +1491,7 @@ textarea.https-hosts, textarea.https-pem { min-height: 0; }
 body.is-guest #sourceQueueBtn, body.is-guest #checkSelect, body.is-guest #checkSelectBox, body.is-guest #rescanBtn,
 body.is-guest #selectBtn, body.is-guest .upload-btn, body.is-guest #suggestAllBtn, body.is-guest #activityBlock, body.is-guest .scan-state,
 body.is-guest .settings-nav [data-tab]:not([data-tab="general"]):not([data-tab="account"]):not([data-tab="contrib"]):not([data-tab="about"]), body.is-guest .no-guest,
-body.is-guest #passwordForm, body.is-guest #passwordHelp, body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row), body.is-guest .sidebar-foot { display: none !important; }
+body.is-guest #passwordForm, body.is-guest #passwordHelp, body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row) { display: none !important; }
 .guest-scope { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
 .dirpick-panel { width: min(560px, 100%); }
 .dirpick-list { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }

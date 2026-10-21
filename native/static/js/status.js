@@ -25,10 +25,6 @@ async function refreshState() {
     $('rescanBtn').classList.toggle('spinning', Boolean(s.scanning || s.settling));
     updateCheckCounts(s);
     $('scanState').textContent = s.scanning ? `扫描中 · ${s.walked} 个文件夹` : s.settling ? '等待导入完成' : '';
-    const roots = (s.roots || []).map((r) => esc(r)).join('<br>');
-    $('libraryFoot').innerHTML = s.ready
-      ? `${roots}<br>${(s.count || 0).toLocaleString()} 项 · ${new Date(s.scanTime).toLocaleString()} 更新`
-      : roots || '未授权目录';
     const notice = $('notice');
     const problems = [].concat(s.errors || [], s.error ? [s.error] : []);
     notice.hidden = problems.length === 0;

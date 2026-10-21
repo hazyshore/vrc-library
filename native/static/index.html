@@ -1196,6 +1196,29 @@
   <div class="detail-backdrop" data-close-owned></div>
   <article class="move-panel owned-panel">
     <header class="settings-head"><h2 id="ownedTitle">BOOTH 已购</h2><button class="btn" data-close-owned type="button">关闭</button></header>
+    <!-- 已连上：状态、筛选、下载位置。放在滚动区外面，列表滚动时它不动，也不会从上面漏出内容 -->
+    <section class="owned-head" id="ownedHead" hidden>
+      <div class="owned-row">
+        <span class="owned-state" id="ownedState"></span>
+        <button class="text-btn" id="ownedCookieChange" type="button">更换 Cookie</button>
+        <button class="text-btn owned-danger" id="ownedCookieClear" type="button">断开</button>
+        <button class="btn" id="ownedSync" type="button">重新读取</button>
+      </div>
+      <div class="owned-row">
+        <div class="owned-filter" id="ownedFilter" role="tablist"></div>
+        <input id="ownedQuery" type="search" placeholder="商品名、店铺或文件名" aria-label="筛选已购商品">
+        <button class="btn primary" id="ownedBulk" type="button" hidden></button>
+        <button class="owned-target" id="ownedTargetChange" type="button" title="每个商品下载到「下载位置 / 商品名 /」里，入库后自动绑定 BOOTH 号、补资料；已经有同名同大小的文件就跳过。点这里更改">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>下载到：<b id="ownedTargetPath">还没选</b></span>
+        </button>
+        <span class="owned-target-note" id="ownedTargetNote" hidden></span>
+      </div>
+      <div class="owned-picker" id="ownedPicker" hidden>
+        <div class="move-crumbs" id="ownedCrumbs"></div>
+        <ul class="move-list" id="ownedDirList"></ul>
+        <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">选这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
+      </div>
+    </section>
     <div class="owned-body">
       <!-- 还没填 Cookie：说明怎么拿 -->
       <section class="owned-setup" id="ownedSetup" hidden>
@@ -1211,32 +1234,6 @@
           <input id="ownedCookie" type="password" autocomplete="off" spellcheck="false" placeholder="_plaza_session_nktz7u 的值" aria-label="BOOTH 登录 Cookie">
           <button class="btn primary" id="ownedCookieSave" type="button">保存并读取</button>
           <button class="btn" id="ownedCookieCancel" type="button" hidden>取消</button>
-        </div>
-      </section>
-      <!-- 已连上：状态、下载位置、筛选 -->
-      <section class="owned-head" id="ownedHead" hidden>
-        <div class="owned-status">
-          <span id="ownedState"></span>
-          <span class="owned-actions">
-            <button class="btn" id="ownedSync" type="button">重新读取</button>
-            <button class="btn" id="ownedCookieChange" type="button">更换 Cookie</button>
-            <button class="btn danger" id="ownedCookieClear" type="button">断开</button>
-          </span>
-        </div>
-        <div class="owned-target">
-          <span>下载到：<b id="ownedTargetPath">还没选</b></span>
-          <button class="btn" id="ownedTargetChange" type="button">更改</button>
-        </div>
-        <div class="owned-picker" id="ownedPicker" hidden>
-          <div class="move-crumbs" id="ownedCrumbs"></div>
-          <ul class="move-list" id="ownedDirList"></ul>
-          <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">选这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
-        </div>
-        <p class="set-help">每个商品下载到「下载位置 / 商品名 /」里，入库后自动绑定 BOOTH 号、补资料。已经有同名同大小的文件就跳过。</p>
-        <div class="owned-filter" id="ownedFilter" role="tablist"></div>
-        <div class="owned-tools">
-          <input id="ownedQuery" type="search" placeholder="商品名、店铺或文件名" aria-label="筛选已购商品">
-          <button class="btn primary" id="ownedBulk" type="button" hidden></button>
         </div>
       </section>
       <div class="owned-downloads" id="ownedDownloads" hidden></div>

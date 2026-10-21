@@ -1700,31 +1700,41 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 /* ---------- BOOTH 已购（owned.js） ---------- */
 #ownedDialog { z-index: 150; }
 .move-panel.owned-panel { width: min(1100px, 96vw); height: min(900px, 94dvh); max-height: 94dvh; max-width: none; display: flex; flex-direction: column; }
-.owned-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 24px; }
 .owned-setup { max-width: 720px; margin: 12px auto; }
 .owned-setup h3 { margin: 8px 0; }
 .owned-steps { margin: 10px 0 14px; padding-left: 20px; line-height: 1.8; font-size: 13.5px; }
 .owned-steps code, .owned-setup code { font: 12px var(--font-data); background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
 .owned-steps kbd { font: 11px var(--font-data); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 #ownedCookie { flex: 1 1 260px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 13px var(--font-data); }
-.owned-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 10px 0 8px; border-bottom: 1px solid var(--line); }
-.owned-status, .owned-target, .owned-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.owned-status { justify-content: space-between; font-size: 13.5px; }
 .owned-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-.owned-target { margin: 8px 0 0; font-size: 13.5px; }
-.owned-head > .set-help { margin: 6px 0 8px; }
+/* 顶部两行：状态 + 操作；筛选、搜索、下载位置。在滚动区外面，列表滚动时不动 */
+.owned-body { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 24px; }
+.owned-head { flex: none; padding: 10px 20px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.owned-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; font-size: 13.5px; }
+.owned-state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owned-row .text-btn { font-size: 13px; font-weight: 500; color: var(--muted); }
+.owned-row .owned-danger { color: var(--danger, #d64545); }
+.owned-row #ownedSync { height: 32px; }
+.owned-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+#ownedQuery { flex: 1 1 180px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+#ownedBulk { height: 32px; }
+.owned-target { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 280px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.owned-target svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.owned-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owned-target.unset { border-color: var(--warn, #c98a12); color: var(--warn, #c98a12); }
+.owned-target-note { font-size: 12.5px; color: var(--muted); }
+.owned-picker { margin: 0; }
+.owned-item:first-child { padding-top: 12px; }
 .owned-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; }
 .owned-dot.good { background: #2fa66a; }
 .owned-dot.bad { background: var(--danger, #d64545); }
 .owned-dot.busy { background: var(--accent); animation: owned-blink 1s ease-in-out infinite; }
 @keyframes owned-blink { 50% { opacity: .3; } }
-.owned-picker { margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); }
+.owned-picker { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); }
 .owned-picker .move-list { max-height: 240px; overflow: auto; }
-.owned-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .owned-filter button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 16px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .owned-filter button .num { margin-left: 6px; color: var(--muted); font: 12px var(--font-data); }
 .owned-filter button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-#ownedQuery { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .owned-empty { text-align: center; padding: 40px 0; }
 .owned-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .owned-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--sunken); display: block; }
@@ -1744,7 +1754,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .owned-files li.have .owned-file-name { color: var(--muted); }
 .owned-have { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .owned-files .btn { height: 28px; padding: 0 12px; }
-.owned-downloads { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
+.owned-downloads { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
 .owned-dl-head { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
 .owned-dl-head span { flex: 1; color: var(--muted); }
 .owned-downloads ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; }
@@ -1754,10 +1764,12 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .owned-dl.failed .owned-dl-state { color: var(--danger, #d64545); }
 .owned-bar { flex-basis: 100%; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .owned-bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
-@media (hover: hover) { .owned-filter button:hover, .owned-local:hover { border-color: var(--accent); } }
+@media (hover: hover) { .owned-filter button:hover, .owned-local:hover, .owned-target:hover { border-color: var(--accent); } }
 @media (max-width: 720px) {
   .move-panel.owned-panel { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
-  .owned-body { padding: 4px 12px 20px; }
+  .owned-body { padding: 0 12px 20px; }
+  .owned-head { padding: 8px 12px; }
+  .owned-target { max-width: 100%; }
   .owned-item { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
   .owned-thumb { width: 56px; height: 56px; }
 }

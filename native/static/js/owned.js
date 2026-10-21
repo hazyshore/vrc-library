@@ -52,8 +52,11 @@ function renderOwned(d) {
   else state = '<span class="owned-dot"></span>还没读取过';
   $('ownedState').innerHTML = state;
   $('ownedSync').disabled = d.syncing;
-  $('ownedTargetPath').textContent = !d.canDownload ? '这个账号没有「上传」权限，不能下载到 NAS（找管理员开通）' : d.target ? pathLabel(d.target) : '还没选（下载前先选一个文件夹）';
+  $('ownedTargetPath').textContent = d.target ? pathLabel(d.target) : '还没选';
+  $('ownedTargetChange').classList.toggle('unset', !d.target);
   $('ownedTargetChange').hidden = !d.canDownload;
+  $('ownedTargetNote').hidden = d.canDownload;
+  $('ownedTargetNote').textContent = '没有「上传」权限，不能下载到 NAS';
   // 筛选
   const c = d.counts || {};
   const tabs = [['all', '全部', d.items.length], ['missing', '库里没有', c.missing || 0], ['match', '可绑定', c.match || 0], ['bound', '已绑定', c.bound || 0], ['other', '绑着别的商品', c.other || 0]];

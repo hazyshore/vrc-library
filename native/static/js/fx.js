@@ -533,8 +533,109 @@ function bindFx() {
   document.addEventListener('pointerdown', rememberPoint, { capture: true, passive: true });
   document.addEventListener('drop', rememberPoint, { capture: true });
   document.addEventListener('pointerup', rememberPoint, { capture: true, passive: true });
+  // 复制成功时把刚点的按钮变成 ✓（右键菜单里的复制项点完菜单就关了，只有提示条）
+  document.addEventListener('click', (event) => {
+    const el = event.target.closest('button, .text-btn');
+    if (el) Object.assign(lastPress, { el, at: Date.now() });
+  }, { capture: true, passive: true });
   bindTreePeek();
   bindAvatarFx();
   bindCardFx();
   bindDetailZoom();
+}
+
+/* ---------- 新入库小圆点：上次来过以后才入库的素材，打开看过就消失 ---------- */
+
+// 隔 30 分钟以上再打开算新的一次：以上一次活动的时间为界；同一次里刷新页面，圆点还在
+const NEW_KEY = 'vrc-new-since';
+const newMarks = (() => {
+  const now = Math.floor(Date.now() / 1000);
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(NEW_KEY)) || {}; } catch { /* 隐私模式等：不标 */ }
+  const fresh = !saved.at || now - saved.at > 1800;
+  const marks = { since: fresh ? saved.at || 0 : saved.since || 0, seen: new Set(fresh ? [] : saved.seen || []), at: now };
+  const save = () => {
+    marks.at = Math.floor(Date.now() / 1000);
+    try { localStorage.setItem(NEW_KEY, JSON.stringify({ since: marks.since, at: marks.at, seen: [...marks.seen].slice(-500) })); } catch { /* 存不了就算了 */ }
+  };
+  save();
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+  marks.save = save;
+  return marks;
+})();
+
+function isNewItem(item) {
+  return !!newMarks.since && item.added > newMarks.since && !newMarks.seen.has(item.id);
+}
+
+function markItemSeen(item) {
+  if (!isNewItem(item)) return;
+  newMarks.seen.add(item.id);
+  newMarks.save();
+  const i = state.items ? state.items.indexOf(item) : -1;
+  const dot = i >= 0 && document.querySelector(`.card[data-index="${i}"] .new-dot`);
+  if (dot) { dot.classList.add('gone'); setTimeout(() => dot.remove(), 300); }
+}
+
+/* ---------- 复制：刚点的按钮变成 ✓「已复制」，1.2 秒后变回 ---------- */
+
+const lastPress = { el: null, at: 0 };
+
+function copiedFx() {
+  const el = lastPress.el;
+  if (!el || !el.isConnected || Date.now() - lastPress.at > 3000 || el.classList.contains('copied')) return;
+  const html = el.innerHTML;
+  const width = el.getBoundingClientRect().width;
+  el.classList.add('copied');
+  el.style.minWidth = `${width}px`; // 文字变短时按钮不缩，旁边的东西不跳
+  el.innerHTML = el.querySelector('svg') && !el.textContent.trim()
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+    : '<svg class="copied-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>已复制';
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    el.innerHTML = html;
+    el.classList.remove('copied');
+    el.style.minWidth = '';
+  }, 1200);
+}
+
+/* ---------- 空状态：吉祥物配表情 ---------- */
+
+// mood：search 歪头找（问号）/ empty 往下看 / error 晕了（× 眼）/ busy 忙着（眼睛左右转）/ clean 干净（眯眼笑、星星）
+function mascotHTML(mood) {
+  const eyes = mood === 'error'
+    ? '<path class="mx" d="m22.5 27 7 7m0-7-7 7M34.5 27l7 7m0-7-7 7" stroke="#1d232a" stroke-width="2.6" stroke-linecap="round"/>'
+    : mood === 'clean'
+      ? '<path d="M22.5 31.5q3.5-4 7 0M34.5 31.5q3.5-4 7 0" fill="none" stroke="#1d232a" stroke-width="2.6" stroke-linecap="round"/>'
+      : '<g class="m-eyes"><ellipse class="pupil" cx="26" cy="30.5" rx="2.8" ry="3.2" fill="#1d232a"/><ellipse class="pupil" cx="38" cy="30.5" rx="2.8" ry="3.2" fill="#1d232a"/></g>';
+  const extra = {
+    search: '<text class="m-q" x="52" y="15" font-size="15" font-weight="800" fill="var(--accent)">?</text>',
+    error: '<path class="m-drop" d="M53 14q3 5 0 7a3 3 0 0 1-3-3q0-2 3-4z" fill="#5aa9e6"/>',
+    clean: '<path class="m-star" d="m54 8 1.4 3.2 3.4.4-2.6 2.2.8 3.4-3-1.8-3 1.8.8-3.4-2.6-2.2 3.4-.4z" fill="#f5b301"/>',
+  }[mood] || '';
+  return `<svg class="mascot-big m-${mood}" viewBox="-4 -4 72 72" aria-hidden="true">
+    <g class="m-body"><path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#fc4d50" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="12" y="22" width="40" height="34" rx="7" fill="#fc4d50"/><rect x="16" y="25" width="32" height="27" rx="5" fill="#fff"/>
+    <path d="m20 49 8-9 5 6 4-4 6 7z" fill="#fc4d50" opacity=".85"/>${eyes}</g>${extra}</svg>`;
+}
+
+/* ---------- 免费鸡蛋：排队时轻轻晃，下载中随进度裂开，下完破壳跳出小鸡，失败变灰晃两下 ---------- */
+
+const eggLast = new Map(); // 文件编号 → 上次画的状态：只有刚从下载中变成完成时才播破壳
+
+function eggHTML(file, status, pct) {
+  const prev = eggLast.get(file);
+  eggLast.set(file, status);
+  const top = '<path class="egg-top" d="M5.2 13C5.5 7.8 8.3 2.5 12 2.5s6.5 5.3 6.8 10.5l-1.6 1-2.4-1.9-2.1 2.2-2.2-2.4-2 2.2z"/>';
+  const bottom = '<path class="egg-bottom" d="m5.2 13 3 1.6 2-2.2 2.2 2.4 2.1-2.2 2.4 1.9 1.9-1.5c.1.3.1.5.1.8a7 7 0 0 1-14 0c0-.3 0-.5.1-.8z"/>';
+  if (status === 'done' || status === 'skipped') {
+    const hatch = prev === 'running' || prev === 'queued';
+    return `<svg class="egg${hatch ? ' hatch' : ' hatched'}" viewBox="0 0 24 24" aria-hidden="true">
+      <g class="chick"><circle cx="12" cy="10.5" r="5" fill="#ffd34d"/><circle cx="13.6" cy="9.6" r=".9" fill="#1d232a"/><path d="m16.4 10.6 2.2.8-2.2.8z" fill="#ff9a3c"/></g>${bottom}${hatch ? top : ''}</svg>`;
+  }
+  // 没破的蛋画成一整个（看不到分界线）；下载中裂纹从左往右随进度变长
+  const whole = '<path class="egg-whole" d="M12 2.5c-3.7 0-6.9 5.6-6.9 10.8a6.9 6.9 0 0 0 13.8 0C18.9 8.1 15.7 2.5 12 2.5z"/>';
+  const crack = `<path class="egg-crack" pathLength="1" style="stroke-dashoffset:${1 - Math.min(1, Math.max(0, pct || 0) / 100)}" d="m5.6 13 2.6 1.6 2-2.2 2.2 2.4 2.1-2.2 2.4 1.9 1.7-1.3"/>`;
+  return `<svg class="egg ${status}" viewBox="0 0 24 24" aria-hidden="true">${whole}${status === 'running' ? crack : ''}</svg>`;
 }

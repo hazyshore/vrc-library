@@ -103,8 +103,8 @@
     <button class="tag-page-btn" id="sourceQueueBtn" type="button" title="用封面图搜出商品页，核对后记录来源">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg>以图搜源
     </button>
-    <button class="tag-page-btn no-guest" id="ownedBtn" type="button" title="你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg>BOOTH 已购
+    <button class="tag-page-btn no-guest" id="ownedBtn" type="button" title="你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS；也可以浏览、下载 BOOTH 上的免费鸡蛋（免费素材）">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg>BOOTH 已购与免费鸡蛋
     </button>
     <div class="sidebar-head">
       <span>分类</span>
@@ -1199,7 +1199,7 @@
 <div class="detail" id="ownedDialog" hidden role="dialog" aria-modal="true" aria-labelledby="ownedTitle">
   <div class="detail-backdrop" data-close-owned></div>
   <article class="move-panel owned-panel">
-    <header class="settings-head"><h2 id="ownedTitle">BOOTH 已购</h2><button class="btn" data-close-owned type="button">关闭</button></header>
+    <header class="settings-head"><h2 id="ownedTitle">BOOTH 已购与免费鸡蛋</h2><button class="btn" data-close-owned type="button">关闭</button></header>
     <!-- 已连上：状态、筛选、下载位置。放在滚动区外面，列表滚动时它不动，也不会从上面漏出内容 -->
     <section class="owned-head" id="ownedHead" hidden>
       <div class="owned-row">
@@ -1208,16 +1208,23 @@
         <button class="text-btn owned-danger" id="ownedCookieClear" type="button">断开</button>
         <button class="btn" id="ownedSync" type="button">重新读取</button>
       </div>
-      <div class="owned-row">
+      <div class="owned-row" id="ownedFilterRow">
         <div class="owned-filter" id="ownedFilter" role="tablist"></div>
         <input id="ownedQuery" type="search" placeholder="商品名、店铺或文件名" aria-label="筛选已购商品">
         <button class="btn primary" id="ownedBulk" type="button" hidden></button>
-        <button class="owned-target" id="ownedTargetChange" type="button" title="每个商品下载到「下载位置 / 商品名 /」里，入库后自动绑定 BOOTH 号、补资料；已经有同名同大小的文件就跳过。点这里更改">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>下载到：<b id="ownedTargetPath">还没选</b></span>
+        <button class="owned-target" id="ownedTargetChange" type="button" title="每次点「下载」都会先选放到哪个分类；这里是默认打开的位置（上次选的）。每个商品放在「所选分类 / 商品名 /」里，入库后自动绑定 BOOTH 号、补资料；已经有同名同大小的文件就跳过">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>上次下载到：<b id="ownedTargetPath">还没选</b></span>
         </button>
         <span class="owned-target-note" id="ownedTargetNote" hidden></span>
       </div>
+      <form class="owned-row owned-free-row" id="ownedFreeForm">
+        <svg class="owned-free-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 7h18v4H3zM12 7v14M12 7S10.5 3 8 3.5 6.5 7 12 7zm0 0s1.5-4 4-3.5S17.5 7 12 7z"/></svg>
+        <input id="ownedFreeURL" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="免费鸡蛋 / 限时免费鸡蛋：贴 BOOTH 商品链接，直接下载到 NAS" aria-label="BOOTH 免费鸡蛋链接">
+        <button class="btn" id="ownedFreeGo" type="submit">读取</button>
+        <button class="btn primary" id="ownedBrowseBtn" type="button" title="列出 BOOTH 上 VRChat 标签、价格为 0 的免费鸡蛋（含限时免费）">浏览免费鸡蛋</button>
+      </form>
       <div class="owned-picker" id="ownedPicker" hidden>
+        <p class="owned-pick-note" id="ownedPickNote"></p>
         <div class="move-crumbs" id="ownedCrumbs"></div>
         <ul class="move-list" id="ownedDirList"></ul>
         <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">选这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
@@ -1240,8 +1247,30 @@
           <button class="btn" id="ownedCookieCancel" type="button" hidden>取消</button>
         </div>
       </section>
+      <section class="owned-free" id="ownedFree" hidden></section>
       <div class="owned-downloads" id="ownedDownloads" hidden></div>
       <div class="owned-list" id="ownedList"></div>
+      <!-- 浏览 BOOTH 上的免费商品：点卡片读出文件（显示在上面的免费卡片里） -->
+      <section class="owned-browse" id="ownedBrowse" hidden>
+        <div class="owned-browse-bar">
+          <select id="ownedBrowseCat" aria-label="分类"><option value="">全部分类</option></select>
+          <input id="ownedBrowseQ" type="search" placeholder="关键词（可空）" aria-label="关键词">
+          <select id="ownedBrowseMode" aria-label="范围" title="有的商品只有一个版本免费（比如某个模型版限时免费），BOOTH 显示的价格是「¥ 300~」，只看 ¥0 时找不到；「含部分免费」改搜标题写着無料 / Free 的商品，点开确认有没有免费版本">
+            <option value="">只看 ¥0</option><option value="muryo">含部分免费（無料）</option><option value="free">含部分免费（Free）</option>
+          </select>
+          <select id="ownedBrowseSort" aria-label="排序"><option value="new">最新</option><option value="">人气</option></select>
+          <span class="owned-browse-total" id="ownedBrowseTotal"></span>
+          <button class="btn" id="ownedBrowseBack" type="button">返回已购</button>
+        </div>
+        <div class="owned-browse-main">
+          <div class="owned-browse-left" id="ownedBrowseLeft">
+            <div class="owned-browse-grid" id="ownedBrowseGrid"></div>
+            <div class="owned-browse-pager" id="ownedBrowsePager"></div>
+          </div>
+          <!-- 选中的免费鸡蛋详情和下载记录（placeFreeSide 移进来） -->
+          <aside class="owned-browse-side" id="ownedBrowseSide" hidden></aside>
+        </div>
+      </section>
     </div>
   </article>
 </div>

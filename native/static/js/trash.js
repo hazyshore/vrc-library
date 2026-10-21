@@ -199,7 +199,7 @@ async function loadTrash() {
         ${it.cover ? `<img src="api/trash-file?root=${b.root}&p=${encodeURIComponent(it.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg'}))">` : '<div class="noimg"></div>'}
         <div><b title="${esc(it.title)}">${esc(it.title)}</b><small title="${esc(where(it.entries[0]))}">原位置：${esc(where(it.entries[0]))}${it.entries.length > 1 ? ` · ${it.entries.length} 个文件` : ''}</small></div>
       </li>`).join('')}</ul>
-    </li>`).join('');
+    </li>`).join('') || `<li class="empty-mascot">${mascotHTML('clean')}<span>干干净净，什么都没有</span></li>`;
 }
 
 async function purgeTrash(id) {

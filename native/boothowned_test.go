@@ -176,7 +176,7 @@ func TestBoothOwnedFlow(t *testing.T) {
 	if boothDL.list[len(boothDL.list)-1].Status != "skipped" || downloads != 2 {
 		t.Fatalf("已有同名同大小的应跳过：%+v", *boothDL.list[len(boothDL.list)-1])
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, "未整理", "Missing Hair")); len(entries) != 1 {
+	if entries, _ := os.ReadDir(filepath.Join(root, "未整理", "Missing Hair")); len(entries) != 2 { // 压缩包 + 下载说明.txt
 		t.Fatalf("不应多出副本：%d", len(entries))
 	}
 }
@@ -191,8 +191,8 @@ func TestOwnedGenericNames(t *testing.T) {
 	lib := newTestLibrary(t, root)
 	lib.singleNames = []string{"Manuka", "Lime", "Kikyo"}
 	items := []boothOwned{
-		{ID: "1", Title: "【10アバター対応】純白のシュガー❤ (Full Set フルセット)", Files: []boothOwnedFile{{"a", "Kikyo.zip"}, {"b", "Manuka.zip"}, {"c", "LIME.zip"}}},
-		{ID: "2", Title: "【Unity/VRChat】Cosmic Springjoint by Raivo", Files: []boothOwnedFile{{"d", "Cosmic_Springjoint_by_Raivo.zip"}}},
+		{ID: "1", Title: "【10アバター対応】純白のシュガー❤ (Full Set フルセット)", Files: []boothOwnedFile{{ID: "a", Name: "Kikyo.zip"}, {ID: "b", Name: "Manuka.zip"}, {ID: "c", Name: "LIME.zip"}}},
+		{ID: "2", Title: "【Unity/VRChat】Cosmic Springjoint by Raivo", Files: []boothOwnedFile{{ID: "d", Name: "Cosmic_Springjoint_by_Raivo.zip"}}},
 	}
 	m := lib.queryMatcher()
 	lib.mu.RLock()
@@ -208,9 +208,25 @@ func TestOwnedGenericNames(t *testing.T) {
 	if views[1].Status != "match" || len(views[1].Local) != 1 {
 		t.Fatalf("特别的文件名应直接对上：%+v", views[1])
 	}
+	// 文件名够特别，但对上的素材已经绑着别的商品、标题也不像：是那个商品自己的文件（同一家店每个商品都附的包），不算「库里有」
+	touch(t, root, "Clothes/Ocean Diver/Shop_Common_Pack.zip", "Clothes/Ocean Diver/a.png", "Clothes/Mermaid Suit Old/Mermaid_Suit_Body.zip", "Clothes/Mermaid Suit Old/b.png")
+	lib = newTestLibrary(t, root)
+	for _, item := range lib.index.Items {
+		if item.Title == "Ocean Diver" || item.Title == "Mermaid Suit Old" {
+			item.Booth = "500"
+		}
+	}
+	m = lib.queryMatcher()
+	lib.mu.RLock()
+	views = lib.boothOwnedViews([]boothOwned{{ID: "3", Title: "Mermaid Suit", Files: []boothOwnedFile{{ID: "e", Name: "Shop_Common_Pack.zip"}, {ID: "f", Name: "Mermaid_Suit_Body.zip"}}}}, m, nil)
+	lib.mu.RUnlock()
+	if v := views[0]; v.Files[0].Have || !v.Files[1].Have || v.Status != "other" || len(v.Local) != 1 {
+		t.Fatalf("绑着别的商品、标题不像的同名文件不算；标题像的标「绑着别的商品」：%+v", v)
+	}
 	for name, generic := range map[string]bool{"Manuka.zip": true, "LIME_v1.2.zip": true, "Texture.zip": true, "Body_Kikyo.unitypackage": true,
 		"Moonlight_Dress_1.0.3.zip": false, "Manuka_Pussy.zip": false, "Hoodie.7z.001": false, "a1.zip": true,
-		"Ring_V03.zip": true} { // 去掉版本号只剩「Ring」：太常见，要再看标题
+		"Ring_V03.zip": true, // 去掉版本号只剩「Ring」：太常见，要再看标题
+		"SetUpIntroduction.zip": true, "導入説明書.zip": true, "MissionMermaidenSuit_v1.0.zip": false} {
 		if got := ownedGenericName(name, m); got != generic {
 			t.Errorf("%s：通用=%v，期望 %v", name, got, generic)
 		}

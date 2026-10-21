@@ -221,6 +221,116 @@ try {
     expect(r.headHidden && r.closed && r.msg.includes('认不出'), JSON.stringify(r));
   });
 
+  await test('BOOTH 免费商品：读到的文件按库里有 / 下载中 / 可下载显示，链接不对会提示', async () => {
+    const r = await page.eval(`
+      $('ownedBtn').click();
+      await __t.until(() => !$('ownedDialog').hidden && !$('ownedSetup').hidden, 5000, '已购窗口');
+      const real = owned.data;
+      renderOwned({ ...real, hasCookie: true, items: [], target: '0/x', canDownload: true,
+        downloads: [{ booth: '777', file: '8002', name: 'b.zip', status: 'queued' }],
+        free: { price: '¥ 0', paid: 1, variations: [{ name: 'Free', price: 0, files: ['8001', '8002', '8003'] }, { name: 'Support', price: 500 }], item: { id: '777', title: 'Free Suit', shop: 'Shop', files: [
+          { id: '8001', name: 'a.zip', size: '1 MB' }, { id: '8002', name: 'b.zip' }, { id: '8003', name: 'c.zip', have: true }] } } });
+      const box = $('ownedFree');
+      const shown = !box.hidden && box.textContent.includes('Free Suit') && box.textContent.includes('1 MB');
+      const buttons = [...box.querySelectorAll('[data-free-download]')].map((b) => b.dataset.freeDownload);
+      const text = box.textContent;
+      const eggQueued = !!box.querySelector('.egg.queued');
+      // 点「下载」先选位置：弹出选择器、写明下哪个文件，还没开始下
+      box.querySelector('[data-free-download="8001"]').click();
+      await __t.until(() => !$('ownedPicker').hidden && $('ownedPickNote').textContent.includes('a.zip'), 3000, '选位置');
+      const picker = { pending: owned.pending && owned.pending.action === 'free-download' && owned.pending.files.join() === '8001' };
+      $('ownedPickCancel').click();
+      picker.cancelled = $('ownedPicker').hidden && !owned.pending;
+      box.querySelector('[data-free-close]').click();
+      const closed = box.hidden;
+      $('ownedFreeURL').value = 'abc';
+      $('ownedFreeGo').click();
+      await __t.until(() => !$('toast').hidden && $('toast').textContent.includes('商品号'), 5000, '链接提示');
+      renderOwned(real);
+      closeOwned();
+      return { shown, buttons, paidNote: text.includes('1 个收费档位') && text.includes('¥ 500'), busy: text.includes('排队中') && eggQueued, picker, have: text.includes('已入库'), closed };`);
+    expect(r.shown && r.buttons.join() === '8001' && r.paidNote && r.busy && r.have && r.closed && r.picker.pending && r.picker.cancelled, JSON.stringify(r));
+  });
+
+  await test('BOOTH 下载断线重试：汇总与展开记录显示保留进度和续传提示', async () => {
+    const r = await page.eval(`
+      $('ownedBtn').click();
+      await __t.until(() => !$('ownedDialog').hidden && owned.data, 5000, '已购窗口');
+      const real = owned.data;
+      owned.dlOpen = true;
+      renderOwned({ ...real, hasCookie: true, items: [], downloading: true, speed: 0,
+        downloads: [{ booth: '777', file: '8001', name: 'Suit.zip', title: 'Suit', status: 'running', size: 10485760, got: 3145728,
+          message: '正在从 3.0 MB 继续下载' }] });
+      const result = { summary: $('ownedDownloads').querySelector('.owned-dl-sum').textContent,
+        row: $('ownedDownloads').querySelector('li').textContent };
+      renderOwned(real); closeOwned(); return result;`);
+    expect(r.summary.includes('继续下载') && r.row.includes('3.0 MB / 10.0 MB') && r.row.includes('继续下载'), JSON.stringify(r));
+  });
+
+  await test('互动效果：搜不到时吉祥物歪头、新入库圆点看过消失、复制按钮变 ✓、免费鸡蛋下完才破壳', async () => {
+    const r = await page.eval(`
+      const res = {};
+      // 空状态吉祥物
+      state.q = 'zzz-不存在的素材-zzz'; await reload(); await __t.idle();
+      res.mascot = !!document.querySelector('#grid .empty .mascot-big.m-search');
+      state.q = ''; await reload(); await __t.idle();
+      await __t.until(() => !document.querySelector('.card.enter'), 3000, '卡片浮现');
+      // 新入库圆点：把「上次来过」设到最早一个素材之前，重画后有圆点；打开详情后消失
+      const oldSince = newMarks.since;
+      newMarks.since = Math.min(...state.items.map((x) => x.added || 0)) - 1;
+      newMarks.seen.clear();
+      await reload(); await __t.idle();
+      const first = state.items[0];
+      res.dots = document.querySelectorAll('#grid .new-dot').length;
+      markItemSeen(first);
+      await __t.wait(400);
+      res.firstGone = !document.querySelector('.card[data-index="0"] .new-dot');
+      res.stillNew = isNewItem(state.items[1]) && !isNewItem(first);
+      newMarks.since = oldSince; newMarks.seen.clear(); newMarks.save();
+      await reload(); await __t.idle();
+      // 复制成功：刚点的按钮变成「已复制」，1.2 秒后变回
+      const btn = document.createElement('button');
+      btn.className = 'text-btn'; btn.textContent = '复制';
+      document.body.appendChild(btn);
+      btn.click();
+      copiedFx();
+      res.copied = btn.classList.contains('copied') && btn.textContent.includes('已复制');
+      await __t.wait(1400);
+      res.restored = btn.textContent === '复制' && !btn.classList.contains('copied');
+      btn.remove();
+      // 鸡蛋：第一次看到已完成的不播破壳；从下载中变成完成才播
+      res.eggStatic = eggHTML('e1', 'done', 100).includes('hatched');
+      res.eggCrack = eggHTML('e2', 'running', 40).includes('stroke-dashoffset:0.6');
+      res.eggHatch = eggHTML('e2', 'done', 100).includes(' hatch"');
+      res.eggOnce = eggHTML('e2', 'done', 100).includes('hatched');
+      return res;`);
+    expect(r.mascot && r.dots > 1 && r.firstGone && r.stillNew && r.copied && r.restored && r.eggStatic && r.eggCrack && r.eggHatch && r.eggOnce, JSON.stringify(r));
+  });
+
+  await test('浏览免费鸡蛋：网格卡片标出已入库（含刚下完的）/ 已领 / 部分免费，翻页按钮按页码禁用，返回已购恢复列表', async () => {
+    const r = await page.eval(`
+      $('ownedBtn').click();
+      await __t.until(() => !$('ownedDialog').hidden && owned.data, 5000, '已购窗口');
+      const real = owned.data;
+      owned.data = { ...real, hasCookie: true, items: [], downloads: [{ booth: '3', file: 'x', status: 'done' }] };
+      owned.browse = { cat: '', q: '', sort: 'new', page: 1, loading: false, error: '',
+        data: { total: 23245, pages: 388, cards: [{ id: '1', name: 'Free A', shop: 'S', have: true }, { id: '2', name: 'Free B', shop: 'S', owned: true }, { id: '3', name: 'Free C', shop: 'S' }, { id: '4', name: 'Part D', shop: 'S', price: '¥ 300~' }] } };
+      renderBrowse();
+      const cards = [...document.querySelectorAll('#ownedBrowseGrid [data-browse-id]')];
+      const res = {
+        shown: !$('ownedBrowse').hidden && $('ownedList').hidden && $('ownedFilterRow').hidden,
+        count: cards.length, badges: cards.map((c) => c.querySelector('.chip')?.textContent || '').join(','),
+        prevDisabled: document.querySelector('[data-browse-page="0"]').disabled, nextEnabled: !document.querySelector('[data-browse-page="2"]').disabled,
+        total: $('ownedBrowseTotal').textContent,
+      };
+      $('ownedBrowseBack').click();
+      res.back = $('ownedBrowse').hidden && !$('ownedList').hidden && !$('ownedFilterRow').hidden;
+      owned.data = real;
+      closeOwned();
+      return res;`);
+    expect(r.shown && r.count === 4 && r.badges === '✓ 已入库,已领,✓ 已入库,部分免费？¥ 300~' && r.prevDisabled && r.nextEnabled && r.total.includes('23,245') && r.back, JSON.stringify(r));
+  });
+
   await test('左侧分类按 A–Z 排序（中文拼音与英文混排）', async () => {
     const top = await page.eval(`return [...document.querySelectorAll('#tree > ul > li > .node [data-dir], #tree .node-link')].map((e) => e.textContent.trim())`);
     const at = (s) => top.findIndex((t) => t.startsWith(s));

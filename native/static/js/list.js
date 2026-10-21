@@ -152,7 +152,7 @@ function cardHTML(item, index) {
       ? `<a class="booth-link store-link" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer" title="在 ${esc(store)} 打开商品${item.source.name ? '：' + esc(item.source.name) : ''}" aria-label="在 ${esc(store)} 打开 ${esc(item.title)}">${ICON.open}${esc(store)}</a>`
       : '';
   return `<div class="card${pendingMoves.has(item.id) ? ' moved' : ''}" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
-    <div class="cover">${cover}${favButton(item, index)}${quickButtons(item)}${badge}${booth}</div>
+    <div class="cover">${cover}${isNewItem(item) ? '<span class="new-dot" title="上次来过以后新入库的"></span>' : ''}${favButton(item, index)}${quickButtons(item)}${badge}${booth}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
     <div class="card-meta"><span class="meta-chips">${spellBadge(item)}${adultBadge(item)}${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${item.stray ? `<span class="gone-chip stray-chip" title="${esc(`压缩包「${item.stray.title}」在「${pathLabel(item.stray.path)}」，可在 质量检查 → 残留图片 里并回或删除`)}">残留</span>` : ''}${mineBadge(item)}${fitBadge(item)}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
     ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}
@@ -336,7 +336,7 @@ async function loadMore() {
     $('count').textContent = `${data.total.toLocaleString()} 项`;
     if (data.total === 0) grid.innerHTML = emptyHTML();
   } catch (error) {
-    if (token === state.token) $('grid').innerHTML = `<div class="empty"><strong>没能读取素材列表</strong>${esc(error.message)}</div>`;
+    if (token === state.token) $('grid').innerHTML = `<div class="empty">${mascotHTML('error')}<strong>没能读取素材列表</strong>${esc(error.message)}</div>`;
   } finally {
     if (token === state.token) state.loading = false;
   }
@@ -349,11 +349,11 @@ function sentinelVisible() {
 }
 
 function emptyHTML() {
-  if (lastState && !lastState.ready) return '<div class="empty"><strong>正在建立素材索引</strong>首次扫描完成后会自动显示。</div>';
-  if (lastState && (!lastState.roots || lastState.roots.length === 0)) return '<div class="empty"><strong>还没有授权资源库目录</strong>在飞牛「应用中心 → VRC 素材库 → 应用设置 → 授权目录」中添加 VRChat Resource Library，保存后重启应用。</div>';
-  if (state.avatar) return `<div class="empty"><strong>这里没有识别到适配 ${esc(state.avatar)} 的素材</strong>压缩包读取或 BOOTH 补充还在进行时，结果会继续增加；也可以取消模型筛选或换个分类。</div>`;
-  if (state.q) return `<div class="empty"><strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
-  return '<div class="empty"><strong>这个文件夹里没有素材</strong>可以从左侧选择其他分类。</div>';
+  if (lastState && !lastState.ready) return `<div class="empty">${mascotHTML('busy')}<strong>正在建立素材索引</strong>首次扫描完成后会自动显示。</div>`;
+  if (lastState && (!lastState.roots || lastState.roots.length === 0)) return `<div class="empty">${mascotHTML('empty')}<strong>还没有授权资源库目录</strong>在飞牛「应用中心 → VRC 素材库 → 应用设置 → 授权目录」中添加 VRChat Resource Library，保存后重启应用。</div>`;
+  if (state.avatar) return `<div class="empty">${mascotHTML('search')}<strong>这里没有识别到适配 ${esc(state.avatar)} 的素材</strong>压缩包读取或 BOOTH 补充还在进行时，结果会继续增加；也可以取消模型筛选或换个分类。</div>`;
+  if (state.q) return `<div class="empty">${mascotHTML('search')}<strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
+  return `<div class="empty">${mascotHTML('empty')}<strong>这个文件夹里没有素材</strong>可以从左侧选择其他分类。</div>`;
 }
 
 function go(dir) {

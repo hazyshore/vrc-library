@@ -10,6 +10,7 @@ async function openDetail(item, attempt) {
   item.images = item.images || [];
   item.files = item.files || [];
   state.detail = item;
+  markItemSeen(item);
   if (!attempt) {
     state.imageIndex = Math.max(0, item.images.indexOf(item.cover));
     $('detail').hidden = false;
@@ -265,6 +266,7 @@ async function copyText(text, label) {
     area.remove();
   }
   toast(ok ? `已复制${label}` : `浏览器不允许直接复制，请手动选中${label}`);
+  if (ok) copiedFx();
   return ok;
 }
 

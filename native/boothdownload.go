@@ -25,11 +25,17 @@ const ownedDownloadAttempts = 4
 var (
 	ownedDownloadIdle = 45 * time.Second
 	ownedRetryDelay   = 2 * time.Second
+	ownedSlowWarmup   = 10 * time.Second
+	ownedSlowWindow   = 30 * time.Second
+	ownedSlowRate     = int64(64 << 10) // 字节/秒；只对可安全续传且有另一条线路的文件生效
 	errOwnedIdle      = errors.New("下载连接长时间没有收到数据")
+	errOwnedSlow      = errors.New("下载持续低速，尝试切换文件线路")
 	ownedRangePattern = regexp.MustCompile(`^bytes ([0-9]+)-([0-9]+)/([0-9]+)$`)
 )
 
 type ownedTemporaryError struct{ error }
+
+func (e *ownedTemporaryError) Unwrap() error { return e.error }
 
 type ownedPartialMeta struct {
 	Name      string `json:"name"`
@@ -46,7 +52,11 @@ type ownedTransfer struct {
 // 隔离账号、商品、文件、档位和目的分类；不保存 Cookie 或会过期的签名 URL。
 // 与网页上传分开，避免上传清理任务误删正在下载的文件。
 func ownedPartialDir(root string, d *boothDownload) string {
-	sum := sha256.Sum256([]byte(strings.Join([]string{d.User, d.Booth, d.File, d.Variant, d.Target, d.Name}, "\x00")))
+	key := strings.Join([]string{d.User, d.Booth, d.File, d.Variant, d.Target, d.Name}, "\x00")
+	if d.Existing {
+		key += "\x00existing"
+	}
+	sum := sha256.Sum256([]byte(key))
 	return filepath.Join(root, ".vrc-BOOTH下载中", hex.EncodeToString(sum[:]))
 }
 
@@ -94,20 +104,38 @@ func ownedRange(raw string) (start, end, total int64, ok bool) {
 }
 
 type ownedFileTransport struct {
-	base        http.RoundTripper
-	origin      string
-	directFiles bool
+	base      http.RoundTripper
+	origin    string
+	fileRoute string
+	trace     *ownedRouteTrace
+}
+
+type ownedRouteTrace struct {
+	route     string
+	canSwitch bool
 }
 
 func (t ownedFileTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if t.directFiles && t.base == boothNet && r.URL.Scheme+"://"+r.URL.Host != t.origin {
-		// 仅本次重试的文件服务器直连；BOOTH 登录入口仍走原路线，不改全局代理设置。
-		return boothNet.direct.RoundTrip(r)
+	if t.base == boothNet {
+		isFile := r.URL.Scheme+"://"+r.URL.Host != t.origin
+		boothNet.mu.Lock()
+		via := boothNet.via
+		boothNet.mu.Unlock()
+		t.trace.canSwitch = isFile && via != nil
+		if isFile && t.fileRoute == "direct" {
+			t.trace.route = "direct"
+			return boothNet.direct.RoundTrip(r)
+		}
+		if isFile && t.fileRoute == "proxy" && via != nil {
+			t.trace.route = "proxy"
+			return via.RoundTrip(r)
+		}
+		return boothNet.roundTrip(r, func(route string) { t.trace.route = route })
 	}
 	return t.base.RoundTrip(r)
 }
 
-func ownedClient(directFiles bool) *http.Client {
+func ownedClient(fileRoute string, trace *ownedRouteTrace) *http.Client {
 	c := *boothDownloadClient
 	base := c.Transport
 	if base == nil {
@@ -115,7 +143,7 @@ func ownedClient(directFiles bool) *http.Client {
 	}
 	u, _ := url.Parse(ownedDownloadBase)
 	origin := u.Scheme + "://" + u.Host
-	c.Transport = ownedFileTransport{base, origin, directFiles}
+	c.Transport = ownedFileTransport{base, origin, fileRoute, trace}
 	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
 			return errors.New("文件下载跳转次数过多")
@@ -135,6 +163,31 @@ type ownedIdleReader struct {
 	timer *time.Timer
 }
 
+// 启动预热后按完整时间窗判断低速；不把小文件、未知大小或不能可靠续传的文件中断。
+type ownedSpeedReader struct {
+	r                io.Reader
+	start            time.Time
+	bytes, remaining int64
+}
+
+func (r *ownedSpeedReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	r.remaining -= int64(n)
+	now := time.Now()
+	if now.Before(r.start) {
+		return n, err
+	}
+	r.bytes += int64(n)
+	if elapsed := now.Sub(r.start); elapsed >= ownedSlowWindow {
+		slow := float64(r.bytes)/elapsed.Seconds() < float64(ownedSlowRate)
+		r.start, r.bytes = now, 0
+		if err == nil && slow && r.remaining > 1<<20 {
+			return n, errOwnedSlow
+		}
+	}
+	return n, err
+}
+
 func (r ownedIdleReader) Read(p []byte) (int, error) {
 	n, err := r.r.Read(p)
 	if n > 0 {
@@ -149,6 +202,8 @@ func (lib *library) fetchOwnedFile(ctx context.Context, d *boothDownload, root, 
 		return ownedTransfer{}, err
 	}
 	var last error
+	fileRoute := ""
+	switchedSlow := false
 	for attempt := 1; attempt <= ownedDownloadAttempts; attempt++ {
 		if ctx.Err() != nil {
 			return ownedTransfer{}, ctx.Err()
@@ -156,7 +211,11 @@ func (lib *library) fetchOwnedFile(ctx context.Context, d *boothDownload, root, 
 		boothDL.Lock()
 		if attempt > 1 {
 			d.Message = fmt.Sprintf("连接中断，正在重试 %d/%d（保留已下载进度）", attempt, ownedDownloadAttempts)
+			if errors.Is(last, errOwnedSlow) {
+				d.Message = "持续低速，正在切换文件线路（保留已下载进度）"
+			}
 		}
+		d.Route = ""
 		boothDL.speed = 0
 		boothDL.Unlock()
 		if attempt > 1 {
@@ -168,20 +227,28 @@ func (lib *library) fetchOwnedFile(ctx context.Context, d *boothDownload, root, 
 			case <-timer.C:
 			}
 		}
-		result, err := lib.ownedTransferAttempt(ctx, d, root, dest, dir, attempt%2 == 0)
+		trace := &ownedRouteTrace{}
+		result, err := lib.ownedTransferAttempt(ctx, d, root, dest, dir, fileRoute, trace, !switchedSlow && attempt < ownedDownloadAttempts)
 		if err == nil {
 			return result, nil
 		}
 		last = err
+		if errors.Is(err, errOwnedSlow) {
+			switchedSlow = true // 一份文件最多因低速换线一次，避免两边都慢时反复中断。
+		}
 		var temporary *ownedTemporaryError
 		if !errors.As(err, &temporary) {
 			return ownedTransfer{}, err
+		}
+		fileRoute = "direct"
+		if trace.route == "direct" {
+			fileRoute = "proxy"
 		}
 	}
 	return ownedTransfer{}, fmt.Errorf("下载连接中断，已尝试 %d 次；临时进度已保留，点“重试”继续（%v）", ownedDownloadAttempts, last)
 }
 
-func (lib *library) ownedTransferAttempt(parent context.Context, d *boothDownload, root, dest, dir string, directFiles bool) (ownedTransfer, error) {
+func (lib *library) ownedTransferAttempt(parent context.Context, d *boothDownload, root, dest, dir, fileRoute string, trace *ownedRouteTrace, watchSlow bool) (ownedTransfer, error) {
 	part, metaPath := filepath.Join(dir, "data.part"), filepath.Join(dir, "meta.json")
 	var meta ownedPartialMeta
 	for _, file := range []string{part, metaPath} {
@@ -214,7 +281,7 @@ func (lib *library) ownedTransferAttempt(parent context.Context, d *boothDownloa
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 		req.Header.Set("If-Range", meta.Validator)
 	}
-	res, err := ownedClient(directFiles).Do(req)
+	res, err := ownedClient(fileRoute, trace).Do(req)
 	if err != nil {
 		if parent.Err() != nil {
 			return ownedTransfer{}, parent.Err()
@@ -299,13 +366,18 @@ func (lib *library) ownedTransferAttempt(parent context.Context, d *boothDownloa
 	}
 	boothDL.Lock()
 	d.Size, d.Got, d.Updated = size, offset, time.Now().UnixMilli()
+	d.Route = trace.route
 	if offset > 0 {
 		d.Message = "正在从 " + formatBytes(offset) + " 继续下载"
 	} else {
 		d.Message = ""
 	}
 	boothDL.Unlock()
-	got, err := copyCounting(ctx, f, ownedIdleReader{res.Body, timer}, d, offset)
+	var reader io.Reader = ownedIdleReader{res.Body, timer}
+	if watchSlow && trace.canSwitch && validator != "" && size-offset > 1<<20 {
+		reader = &ownedSpeedReader{r: reader, start: time.Now().Add(ownedSlowWarmup), remaining: size - offset}
+	}
+	got, err := copyCounting(ctx, f, reader, d, offset)
 	if closeErr := f.Close(); closeErr != nil {
 		return ownedTransfer{}, closeErr
 	}

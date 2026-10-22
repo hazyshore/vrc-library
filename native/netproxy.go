@@ -134,17 +134,28 @@ func proxyFailed(resp *http.Response, err error) bool {
 }
 
 func (p *proxyFallback) RoundTrip(req *http.Request) (*http.Response, error) {
+	return p.roundTrip(req, nil)
+}
+
+// report 属于这一个请求，不能用共享的最近访问状态推断文件正在走哪条线路。
+func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http.Response, error) {
+	if report == nil {
+		report = func(string) {}
+	}
 	p.mu.Lock()
 	via, down := p.via, time.Now().Before(p.downUntil)
 	p.mu.Unlock()
 	if via == nil || down {
+		report("direct")
 		p.note("direct", "")
 		return p.direct.RoundTrip(req)
 	}
 	// 有请求体的要能重放才能回退（BOOTH 的请求都是 GET，这里只是保险）
 	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		report("proxy")
 		return via.RoundTrip(req)
 	}
+	report("proxy")
 	resp, err := via.RoundTrip(req)
 	if !proxyFailed(resp, err) {
 		p.note("proxy", "")
@@ -175,6 +186,7 @@ func (p *proxyFallback) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
+	report("direct")
 	return p.direct.RoundTrip(again)
 }
 

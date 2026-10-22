@@ -21,12 +21,14 @@ func ownedTransferFixture(t *testing.T) (*library, *boothDownload) {
 	t.Helper()
 	oldDelay, oldIdle, oldInterval := ownedRetryDelay, ownedDownloadIdle, boothInterval
 	oldFill, oldRescan, oldBase := ownedFill, ownedRescan, ownedDownloadBase
+	oldWarmup, oldWindow, oldRate := ownedSlowWarmup, ownedSlowWindow, ownedSlowRate
 	ownedRetryDelay, boothInterval = 0, 0
 	ownedFill, ownedRescan = func(*library, []*Item) {}, func(*library) {}
 	resetOwnedState()
 	t.Cleanup(func() {
 		ownedRetryDelay, ownedDownloadIdle, boothInterval = oldDelay, oldIdle, oldInterval
 		ownedFill, ownedRescan, ownedDownloadBase = oldFill, oldRescan, oldBase
+		ownedSlowWarmup, ownedSlowWindow, ownedSlowRate = oldWarmup, oldWindow, oldRate
 		resetOwnedState()
 	})
 	root := t.TempDir()
@@ -304,5 +306,140 @@ func TestOwnedDownloadFileRouteAndCookie(t *testing.T) {
 	}
 	if p.state()["proxy"] != proxy.URL {
 		t.Fatal("不能修改全局代理配置")
+	}
+}
+
+func TestOwnedDownloadSustainedSlowRoute(t *testing.T) {
+	for _, mode := range []string{"proxy-slow", "direct-slow", "both-slow", "no-validator", "fast", "healthy-stream", "small", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			lib, d := ownedTransferFixture(t)
+			ownedSlowWarmup, ownedSlowWindow, ownedSlowRate = 10*time.Millisecond, 40*time.Millisecond, 1<<30
+			data := []byte(strings.Repeat("PK-slow-route-", 350000))
+			if mode == "fast" || mode == "healthy-stream" {
+				ownedSlowRate = 64 << 10
+			}
+			if mode == "small" {
+				data = data[:512<<10]
+			}
+			var proxyHits, directHits, rangeHits atomic.Int32
+			serve := func(w http.ResponseWriter, r *http.Request, slow bool) {
+				if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+					t.Error("CDN 不应收到登录凭据")
+				}
+				if mode != "no-validator" {
+					w.Header().Set("ETag", `"same"`)
+				}
+				w.Header().Set("Content-Type", "application/zip")
+				start := 0
+				if r.Header.Get("Range") != "" {
+					rangeHits.Add(1)
+					fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &start)
+					if start == 0 || r.Header.Get("If-Range") != `"same"` {
+						t.Error("切线必须保留偏移及强校验器")
+					}
+					w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(data)-1, len(data)))
+				}
+				w.Header().Set("Content-Length", strconv.Itoa(len(data)-start))
+				if start > 0 {
+					w.WriteHeader(206)
+				}
+				if !slow {
+					w.Write(data[start:])
+					return
+				}
+				for pos := start; pos < len(data); {
+					end := min(pos+64<<10, len(data))
+					if _, err := w.Write(data[pos:end]); err != nil {
+						return
+					}
+					w.(http.Flusher).Flush()
+					pos = end
+					select {
+					case <-r.Context().Done():
+						return
+					case <-time.After(5 * time.Millisecond):
+					}
+				}
+			}
+			cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				directHits.Add(1)
+				serve(w, r, mode == "direct-slow" || mode == "both-slow")
+			}))
+			defer cdn.Close()
+			origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Cookie") == "" {
+					t.Error("BOOTH 登录入口仍需 Cookie")
+				}
+				http.Redirect(w, r, cdn.URL+"/file", 302)
+			}))
+			defer origin.Close()
+			direct := newDirectTransport()
+			defer direct.CloseIdleConnections()
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Host == strings.TrimPrefix(cdn.URL, "http://") {
+					n := proxyHits.Add(1)
+					if mode == "direct-slow" && n == 1 {
+						w.WriteHeader(502) // 实际落到直连；不能仅按“配置了代理”推断路线。
+						return
+					}
+					serve(w, r, mode != "direct-slow" && mode != "fast")
+					return
+				}
+				clone := r.Clone(r.Context())
+				clone.RequestURI = ""
+				res, err := direct.RoundTrip(clone)
+				if err != nil {
+					w.WriteHeader(502)
+					return
+				}
+				defer res.Body.Close()
+				for k, values := range res.Header {
+					w.Header()[k] = values
+				}
+				w.WriteHeader(res.StatusCode)
+				io.Copy(w, res.Body)
+			}))
+			defer proxy.Close()
+			oldNet, oldClient := boothNet, boothDownloadClient
+			u, _ := url.Parse(proxy.URL)
+			p := &proxyFallback{direct: direct}
+			p.set(u)
+			boothNet, boothDownloadClient = p, &http.Client{Transport: p}
+			defer func() { p.via.CloseIdleConnections(); boothNet, boothDownloadClient = oldNet, oldClient }()
+			ownedDownloadBase = origin.URL
+			ctx := context.Background()
+			if mode == "cancel" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 25*time.Millisecond)
+				defer cancel()
+			}
+			path, _, _, err := lib.downloadOwnedFile(ctx, d)
+			if mode == "cancel" {
+				if err == nil || proxyHits.Load() != 1 || directHits.Load() != 0 {
+					t.Fatalf("主动停止不能换线重试：%v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(lib.roots[0], filepath.FromSlash(strings.TrimPrefix(path, "0/"))))
+			if err != nil || !bytes.Equal(got, data) {
+				t.Fatal("换线后必须完整一致，不能混合/遗漏字节", err)
+			}
+			wantProxy, wantDirect, wantRange, wantRoute := int32(1), int32(1), int32(1), "direct"
+			if mode == "direct-slow" {
+				wantProxy, wantRoute = 2, "proxy"
+			}
+			if mode == "no-validator" || mode == "fast" || mode == "healthy-stream" || mode == "small" {
+				wantDirect, wantRange, wantRoute = 0, 0, "proxy"
+			}
+			if proxyHits.Load() != wantProxy || directHits.Load() != wantDirect || rangeHits.Load() != wantRange || d.Route != wantRoute {
+				t.Fatalf("低速仅换一次、直连慢能换回代理、安全续传及真实路线：proxy=%d direct=%d ranges=%d route=%s", proxyHits.Load(), directHits.Load(), rangeHits.Load(), d.Route)
+			}
+			if p.state()["proxy"] != proxy.URL {
+				t.Fatal("不能更改全局代理配置")
+			}
+		})
 	}
 }

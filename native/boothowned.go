@@ -436,8 +436,9 @@ type boothOwnedLocal struct {
 
 type boothOwnedView struct {
 	boothOwned
-	Status string `json:"status"` // bound：库里已有素材绑着这个商品；match：文件名对上了、还没绑；other：对上的素材绑着别的商品；missing：库里没有
-	Files  []struct {
+	DownloadDir string `json:"downloadDir,omitempty"` // 唯一已绑定商品文件夹，可直接补下文件
+	Status      string `json:"status"`                // bound：库里已有素材绑着这个商品；match：文件名对上了、还没绑；other：对上的素材绑着别的商品；missing：库里没有
+	Files       []struct {
 		boothOwnedFile
 		Have bool `json:"have"` // 库里有同名文件
 	} `json:"files"`
@@ -540,6 +541,7 @@ func (lib *library) boothOwnedViews(items []boothOwned, m *matcher, vis *visibil
 	out := make([]boothOwnedView, 0, len(items))
 	for _, it := range items {
 		v := boothOwnedView{boothOwned: it}
+		v.DownloadDir = ownedProductDir(byBooth[it.ID])
 		v.Files = []struct {
 			boothOwnedFile
 			Have bool `json:"have"`
@@ -638,20 +640,22 @@ func (lib *library) bindOwned(user string, vis *visibility, ids []string) ([]*It
 /* ---------- 下载到 NAS ---------- */
 
 type boothDownload struct {
-	User    string `json:"-"`    // 哪个素材库账号排的（用它的 BOOTH 登录和下载位置；只给它自己看）
-	File    string `json:"file"` // downloadables 编号
-	Variant string `json:"-"`    // 免费商品的版本号（下载链接上的 variation_id）
-	Target  string `json:"-"`    // 排队时选的下载位置（树路径）；每次下载可以选不同的分类
-	Booth   string `json:"booth"`
-	Name    string `json:"name"`
-	Title   string `json:"title"`
-	Status  string `json:"status"` // queued / running / done / skipped / failed
-	Error   string `json:"error,omitempty"`
-	Message string `json:"message,omitempty"` // 重试 / 续传提示
-	Size    int64  `json:"size,omitempty"`
-	Got     int64  `json:"got,omitempty"`
-	Path    string `json:"path,omitempty"` // 存到了哪（树路径）
-	Updated int64  `json:"updated"`
+	User     string `json:"-"`    // 哪个素材库账号排的（用它的 BOOTH 登录和下载位置；只给它自己看）
+	File     string `json:"file"` // downloadables 编号
+	Variant  string `json:"-"`    // 免费商品的版本号（下载链接上的 variation_id）
+	Target   string `json:"-"`    // 排队时选的下载位置（树路径）；每次下载可以选不同的分类
+	Existing bool   `json:"-"`    // Target 是现有商品目录，不再在里面建商品子目录
+	Booth    string `json:"booth"`
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Status   string `json:"status"` // queued / running / done / skipped / failed
+	Error    string `json:"error,omitempty"`
+	Message  string `json:"message,omitempty"` // 重试 / 续传提示
+	Route    string `json:"route,omitempty"`   // 当前文件响应实际走的线路：proxy / direct
+	Size     int64  `json:"size,omitempty"`
+	Got      int64  `json:"got,omitempty"`
+	Path     string `json:"path,omitempty"` // 存到了哪（树路径）
+	Updated  int64  `json:"updated"`
 }
 
 var boothDL = struct {
@@ -666,11 +670,15 @@ var boothDL = struct {
 var boothDownloadClient = &http.Client{Transport: boothNet} // 大文件不设总超时；停止时取消 context
 
 func (lib *library) queueBoothDownloads(user string, fileIDs []string) (int, error) {
+	return lib.queueOwnedDownloads(user, fileIDs, false)
+}
+
+func (lib *library) queueOwnedDownloads(user string, fileIDs []string, existing bool) (int, error) {
 	acct := lib.boothAccount(user)
 	if acct.Cookie == "" {
 		return 0, errors.New("还没有填 BOOTH 登录 Cookie")
 	}
-	if acct.Target == "" {
+	if acct.Target == "" && !existing {
 		return 0, errors.New("请先选择下载到哪个文件夹")
 	}
 	type fileInfo struct {
@@ -684,6 +692,20 @@ func (lib *library) queueBoothDownloads(user string, fileIDs []string) (int, err
 		for _, f := range it.Files {
 			byFile[f.ID] = fileInfo{it.ID, f}
 		}
+	}
+	targets := map[string]string{}
+	if existing {
+		lib.mu.RLock()
+		for _, id := range fileIDs {
+			if info, ok := byFile[id]; ok {
+				targets[id] = lib.ownedBoundDir(info.booth, nil)
+				if targets[id] == "" {
+					lib.mu.RUnlock()
+					return 0, errors.New("无法确定唯一的原商品文件夹，请刷新清单后选择位置")
+				}
+			}
+		}
+		lib.mu.RUnlock()
 	}
 	boothDL.Lock()
 	defer boothDL.Unlock()
@@ -700,7 +722,11 @@ func (lib *library) queueBoothDownloads(user string, fileIDs []string) (int, err
 		if dup {
 			continue
 		}
-		boothDL.list = append(boothDL.list, &boothDownload{User: user, File: id, Variant: info.f.Variation, Target: acct.Target, Booth: info.booth, Name: info.f.Name, Title: titles[info.booth], Status: "queued", Updated: time.Now().UnixMilli()})
+		target := acct.Target
+		if existing {
+			target = targets[id]
+		}
+		boothDL.list = append(boothDL.list, &boothDownload{User: user, File: id, Variant: info.f.Variation, Target: target, Existing: existing, Booth: info.booth, Name: info.f.Name, Title: titles[info.booth], Status: "queued", Updated: time.Now().UnixMilli()})
 		added++
 	}
 	// 只留最近 300 条记录
@@ -805,6 +831,11 @@ func ownedFolderName(title, booth string) string {
 
 // downloadOwnedFile：下载一个文件到「下载位置/商品名/」。同名同大小已经有了就跳过。
 func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (string, int64, bool, error) {
+	if d.Existing {
+		if err := lib.checkOwnedExisting(d); err != nil {
+			return "", 0, false, err
+		}
+	}
 	acct := lib.boothAccount(d.User)
 	target := d.Target
 	if target == "" {
@@ -827,6 +858,9 @@ func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (st
 	folder := ownedFolderName(d.Title, d.Booth)
 	destDir := filepath.Join(baseDir, folder)
 	treeDest := strings.Trim(target+"/"+folder, "/")
+	if d.Existing {
+		destDir, treeDest = baseDir, target
+	}
 	result, err := lib.fetchOwnedFile(ctx, d, rootDir, destDir)
 	if err != nil {
 		return "", 0, false, err
@@ -836,11 +870,20 @@ func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (st
 		return treeDest + "/" + name, got, true, nil
 	}
 	beginOwnWrite()
-	if err = os.MkdirAll(destDir, 0o775); err == nil {
+	err = func() error {
+		fileOpsMu.Lock()
+		defer fileOpsMu.Unlock()
+		if d.Existing {
+			if err := lib.checkOwnedExisting(d); err != nil {
+				return err
+			}
+		} else if err := os.MkdirAll(destDir, 0o775); err != nil {
+			return err
+		}
 		writeOwnedNote(destDir, d.Title, d.Booth)
 		name = freeName(destDir, name)
-		err = os.Rename(part, filepath.Join(destDir, name))
-	}
+		return os.Rename(part, filepath.Join(destDir, name))
+	}()
 	endOwnWrite()
 	if err != nil {
 		return "", 0, false, describeRenameError(err, name)
@@ -937,17 +980,18 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		var body struct {
-			Action string   `json:"action"`
-			Cookie string   `json:"cookie"`
-			Target string   `json:"target"`
-			IDs    []string `json:"ids"`
-			Files  []string `json:"files"`
-			URL    string   `json:"url"`
-			Cat    string   `json:"cat"`
-			Q      string   `json:"q"`
-			Sort   string   `json:"sort"`
-			Mode   string   `json:"mode"`
-			Page   int      `json:"page"`
+			Action   string   `json:"action"`
+			Cookie   string   `json:"cookie"`
+			Target   string   `json:"target"`
+			Existing bool     `json:"existing"`
+			IDs      []string `json:"ids"`
+			Files    []string `json:"files"`
+			URL      string   `json:"url"`
+			Cat      string   `json:"cat"`
+			Q        string   `json:"q"`
+			Sort     string   `json:"sort"`
+			Mode     string   `json:"mode"`
+			Page     int      `json:"page"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -1008,13 +1052,13 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 			lib.writeBoothOwned(w, r, map[string]any{"bound": len(bound)})
 			return
 		case "download":
-			if body.Target != "" { // 这次选的位置：记下来，也是下次的默认
+			if body.Target != "" && !body.Existing { // 普通下载才修改默认分类，补下沿用原商品目录
 				if err := lib.setOwnedTarget(user, body.Target); err != nil {
 					writeJSON(w, 400, map[string]string{"error": err.Error()})
 					return
 				}
 			}
-			n, err := lib.queueBoothDownloads(user, body.Files)
+			n, err := lib.queueOwnedDownloads(user, body.Files, body.Existing)
 			if err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
@@ -1039,13 +1083,13 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 				lib.writeBoothOwned(w, r, map[string]any{"free": lib.freeView(it, lib.visibilityFor(r))})
 				return
 			}
-			if body.Target != "" {
+			if body.Target != "" && !body.Existing {
 				if err := lib.setOwnedTarget(user, body.Target); err != nil {
 					writeJSON(w, 400, map[string]string{"error": err.Error()})
 					return
 				}
 			}
-			n, err := lib.queueBoothFree(user, id, body.Files)
+			n, err := lib.queueBoothFreeTo(user, id, body.Files, body.Existing)
 			if err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return

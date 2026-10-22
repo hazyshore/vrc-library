@@ -225,7 +225,7 @@ func TestOwnedGenericNames(t *testing.T) {
 	}
 	for name, generic := range map[string]bool{"Manuka.zip": true, "LIME_v1.2.zip": true, "Texture.zip": true, "Body_Kikyo.unitypackage": true,
 		"Moonlight_Dress_1.0.3.zip": false, "Manuka_Pussy.zip": false, "Hoodie.7z.001": false, "a1.zip": true,
-		"Ring_V03.zip": true, // 去掉版本号只剩「Ring」：太常见，要再看标题
+		"Ring_V03.zip":          true, // 去掉版本号只剩「Ring」：太常见，要再看标题
 		"SetUpIntroduction.zip": true, "導入説明書.zip": true, "MissionMermaidenSuit_v1.0.zip": false} {
 		if got := ownedGenericName(name, m); got != generic {
 			t.Errorf("%s：通用=%v，期望 %v", name, got, generic)
@@ -276,7 +276,7 @@ func TestBoothOwnedPerAccount(t *testing.T) {
 		t.Fatal("旧文件应归掉，成员的不受影响")
 	}
 	// 权限：成员默认没有上传权限，不能选下载位置、不能下载；绑定照常（有 BOOTH 绑定权限）
-	for _, body := range []string{`{"action":"download","files":["7001"]}`, `{"action":"target","target":"0/A"}`} {
+	for _, body := range []string{`{"action":"download","files":["7001"]}`, `{"action":"download","files":["7001"],"existing":true}`, `{"action":"free-download","url":"777","existing":true}`, `{"action":"target","target":"0/A"}`} {
 		if w := extensionPost(t, lib, roleMember, "/api/booth-owned", body); w.Code != 403 {
 			t.Fatalf("没有上传权限：%s → %d", body, w.Code)
 		}

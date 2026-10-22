@@ -252,19 +252,91 @@ try {
     expect(r.shown && r.buttons.join() === '8001' && r.paidNote && r.busy && r.have && r.closed && r.picker.pending && r.picker.cancelled, JSON.stringify(r));
   });
 
+  await test('补下缺失文件：已购和免费鸡蛋沿用原商品目录，未确认目录仍选位置', async () => {
+    const r = await page.eval(`
+      await openOwned();
+      const real = owned.data, realFetch = window.fetch;
+      const sent = [];
+      const it = { id: '777', title: 'MiluMoco', status: 'bound', downloadDir: '0/Clothes/Renamed MiluMoco', local: [],
+        files: [{ id: '8001', name: 'Manuka.zip', have: true }, { id: '8002', name: 'Fuyett.zip' }, { id: '8003', name: 'FullSet.zip' }] };
+      window.fetch = async (url, opts) => {
+        if (String(url).endsWith('api/booth-owned') && opts?.method === 'POST') {
+          sent.push(JSON.parse(opts.body));
+          return new Response(JSON.stringify({ ...real, synced: 1, hasCookie: true, canDownload: true, items: [it], queued: sent.length }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return realFetch(url, opts);
+      };
+      try {
+        renderOwned({ ...real, synced: 1, hasCookie: true, canDownload: true, items: [it] });
+        document.querySelector('[data-owned-download="8002"]').click();
+        await __t.until(() => sent.length === 1 && owned.data.queued === 1, 3000, '直接补下已购文件');
+        const ownedDirect = $('ownedPicker').hidden && sent[0].existing === true && !sent[0].target && sent[0].files.join() === '8002';
+        owned.free = { item: it }; renderOwnedFree();
+        document.querySelector('[data-free-download="8003"]').click();
+        await __t.until(() => sent.length === 2 && owned.data.queued === 2, 3000, '直接补下免费文件');
+        const freeDirect = $('ownedPicker').hidden && sent[1].existing === true && !sent[1].target && sent[1].action === 'free-download';
+        owned.free = null;
+        renderOwned({ ...real, synced: 1, hasCookie: true, canDownload: true, items: [{ ...it, downloadDir: '' }] });
+        document.querySelector('[data-owned-download="8002"]').click();
+        const fallback = !$('ownedPicker').hidden && sent.length === 2 && !owned.pending.existing;
+        $('ownedPickCancel').click();
+        return { ownedDirect, freeDirect, fallback };
+      } finally {
+        window.fetch = realFetch; owned.free = null; renderOwned(real); closeOwned();
+      }`);
+    expect(r.ownedDirect && r.freeDirect && r.fallback, JSON.stringify(r));
+  });
+
+  await test('免费鸡蛋长文件名：桌面侧栏和窄屏中省略名称，大小、排队状态与重试按钮不溢出', async () => {
+    await page.eval(`
+      await openOwned();
+      await __t.until(() => !$('ownedDialog').hidden && owned.data, 5000, '已购窗口');
+      window.__longFileReal = owned.data;
+      const name = 'MiluMoco_FullSet_Manuka_Fuyett_' + 'LongFileName_'.repeat(12) + 'v1.0.1.zip';
+      const files = [0,1,2,3].map(i => ({ id: String(i), name, size: '202 MB' }));
+      owned.browse = { cat: '', q: '', sort: 'new', page: 1, loading: false,
+        data: { total: 0, pages: 1, cards: [] } };
+      renderOwned({ ...owned.data, hasCookie: true, items: [], canDownload: true,
+        downloads: [{ booth: '777', file: '0', status: 'queued' },
+          { booth: '777', file: '1', status: 'running', size: 100, got: 9 },
+          { booth: '777', file: '2', status: 'failed', error: '测试断线' }],
+        free: { item: { id: '777', title: '长文件名测试', files },
+          variations: [{ name: 'Full Set', price: 0, files: files.map(x => x.id) }] } });
+      clearTimeout(owned.timer); return true;`);
+    try {
+      for (const width of [1280, 834, 402]) {
+        await page.device({ width, height: 900 });
+        const r = await page.eval(`
+          const box = document.querySelector('#ownedFree .free-var');
+          const rect = box.getBoundingClientRect();
+          const rows = [...box.querySelectorAll('.owned-files li')];
+          const pane = $('ownedBrowseSide');
+          return { count: rows.length, noOverflow: box.scrollWidth <= box.clientWidth + 1 && pane.scrollWidth <= pane.clientWidth + 1,
+            names: rows.every(row => { const e=row.firstElementChild; return e.clientWidth > 0 && e.scrollWidth > e.clientWidth && e.title === e.textContent; }),
+            states: rows.every(row => [...row.children].slice(1).every(e => {
+              const b=e.getBoundingClientRect(); return b.left >= rect.left && b.right <= rect.right;
+            })) };`);
+        expect(r.count === 4 && r.noOverflow && r.names && r.states, width + 'px：' + JSON.stringify(r));
+      }
+    } finally {
+      await page.device({ width: 1280, height: 800 });
+      await page.eval(`owned.free = null; owned.browse = null; renderOwned(window.__longFileReal); closeOwned(); delete window.__longFileReal; return true;`);
+    }
+  });
+
   await test('BOOTH 下载断线重试：汇总与展开记录显示保留进度和续传提示', async () => {
     const r = await page.eval(`
-      $('ownedBtn').click();
+      await openOwned();
       await __t.until(() => !$('ownedDialog').hidden && owned.data, 5000, '已购窗口');
       const real = owned.data;
       owned.dlOpen = true;
       renderOwned({ ...real, hasCookie: true, items: [], downloading: true, speed: 0,
         downloads: [{ booth: '777', file: '8001', name: 'Suit.zip', title: 'Suit', status: 'running', size: 10485760, got: 3145728,
-          message: '正在从 3.0 MB 继续下载' }] });
+          route: 'direct', message: '正在从 3.0 MB 继续下载' }] });
       const result = { summary: $('ownedDownloads').querySelector('.owned-dl-sum').textContent,
         row: $('ownedDownloads').querySelector('li').textContent };
       renderOwned(real); closeOwned(); return result;`);
-    expect(r.summary.includes('继续下载') && r.row.includes('3.0 MB / 10.0 MB') && r.row.includes('继续下载'), JSON.stringify(r));
+    expect(r.summary.includes('文件直连') && r.summary.includes('继续下载') && r.row.includes('文件直连') && r.row.includes('3.0 MB / 10.0 MB') && r.row.includes('继续下载'), JSON.stringify(r));
   });
 
   await test('互动效果：搜不到时吉祥物歪头、新入库圆点看过消失、复制按钮变 ✓、免费鸡蛋下完才破壳', async () => {

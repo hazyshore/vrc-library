@@ -192,12 +192,13 @@ function renderOwnedDownloads() {
   const failed = count('failed');
   const cur = list.find((x) => x.status === 'running');
   const pct = cur && cur.size > 0 ? Math.min(100, Math.round((cur.got || 0) * 100 / cur.size)) : 0;
+  const route = (x) => ({ proxy: '文件代理', direct: '文件直连' }[x?.route] || '');
   const summary = active
-    ? `<b>下载中</b> 还剩 ${active} 个${d.speed ? ' · ' + formatSize(d.speed) + '/s' : ''}${cur ? ` · <span class="owned-dl-cur" title="${esc(cur.name)}">${esc(cur.name)} ${pct}%${cur.message ? ' · ' + esc(cur.message) : ''}</span>` : ''}`
+    ? `<b>下载中</b> 还剩 ${active} 个${d.speed ? ' · ' + formatSize(d.speed) + '/s' : ''}${route(cur) ? ' · ' + route(cur) : ''}${cur ? ` · <span class="owned-dl-cur" title="${esc(cur.name)}">${esc(cur.name)} ${pct}%${cur.message ? ' · ' + esc(cur.message) : ''}</span>` : ''}`
     : `<b>下载完成</b> ${done} 个已入库${failed ? ` · <span class="egg-bad">${failed} 个失败</span>` : ''}`;
   const rows = list.slice(0, 30).map((x) => {
     const p = x.size > 0 ? Math.min(100, Math.round((x.got || 0) * 100 / x.size)) : 0;
-    const text = { queued: '排队中', running: (x.size > 0 ? `${p}% · ${formatSize(x.got || 0)} / ${formatSize(x.size)}` : formatSize(x.got || 0)) + (x.message ? ' · ' + x.message : ''), done: '✓ 已入库', skipped: '已经有了', failed: x.error || '失败' }[x.status];
+    const text = { queued: '排队中', running: (x.size > 0 ? `${p}% · ${formatSize(x.got || 0)} / ${formatSize(x.size)}` : formatSize(x.got || 0)) + (route(x) ? ' · ' + route(x) : '') + (x.message ? ' · ' + x.message : ''), done: '✓ 已入库', skipped: '已经有了', failed: x.error || '失败' }[x.status];
     return `<li class="owned-dl ${x.status}"><span class="owned-file-name" title="${esc(x.title)}">${esc(x.name)}</span><span class="owned-dl-state" title="${esc(x.path || x.error || '')}">${esc(text)}</span></li>`;
   }).join('');
   box.innerHTML = `<div class="owned-dl-head">
@@ -324,8 +325,19 @@ async function loadOwnedDir(path) {
   $('ownedPickHere').textContent = data.path ? `下载到「${crumbs.at(-1).name}」` : '先选一个文件夹';
 }
 
-// 下载前先选放到哪个分类：从上次选的位置打开，选好才开始下（每个商品在里面建「商品名」文件夹）
-function pickThenDownload(body, what) {
+// 已绑定到唯一商品文件夹时直接补下；其他情况仍选择分类并新建商品文件夹。
+async function pickThenDownload(body, what) {
+  const items = body.action === 'free-download'
+    ? [owned.free?.item].filter(Boolean)
+    : (body.files || []).map(id => owned.data?.items.find(it => it.files?.some(f => f.id === id)));
+  if (items.length && items.every(it => it?.downloadDir)) {
+    try {
+      const d = await ownedPost({ ...body, existing: true });
+      renderOwned(d);
+      toast(d.queued ? `已开始补下 ${d.queued} 个文件到原商品文件夹` : '已经在下载了');
+    } catch (error) { toast(error.message); }
+    return;
+  }
   owned.pending = body;
   $('ownedPickNote').innerHTML = `<b>${esc(what)}</b>放到哪个分类？会在里面建一个「商品名」文件夹。`;
   $('ownedPicker').hidden = false;

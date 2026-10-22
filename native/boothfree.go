@@ -211,6 +211,10 @@ func (lib *library) freeView(it *boothFreeItem, vis *visibility) map[string]any 
 
 // queueBoothFree：只下载这个商品的免费文件（files 为空 = 全部）。先记进清单，下载队列从清单里取文件信息。
 func (lib *library) queueBoothFree(user, id string, files []string) (int, error) {
+	return lib.queueBoothFreeTo(user, id, files, false)
+}
+
+func (lib *library) queueBoothFreeTo(user, id string, files []string, existing bool) (int, error) {
 	it, err := lib.freeLookup(user, id)
 	if err != nil {
 		return 0, err
@@ -222,7 +226,7 @@ func (lib *library) queueBoothFree(user, id string, files []string) (int, error)
 	if acct.Cookie == "" {
 		return 0, errors.New("还没有填 BOOTH 登录 Cookie")
 	}
-	if acct.Target == "" {
+	if acct.Target == "" && !existing {
 		return 0, errors.New("请先选择下载到哪个文件夹")
 	}
 	want := map[string]bool{}
@@ -241,7 +245,7 @@ func (lib *library) queueBoothFree(user, id string, files []string) (int, error)
 	if err := lib.addOwnedItem(user, it.boothOwned); err != nil {
 		return 0, errors.New("保存失败：" + err.Error())
 	}
-	return lib.queueBoothDownloads(user, ids)
+	return lib.queueOwnedDownloads(user, ids, existing)
 }
 
 /* ---------- 浏览 BOOTH 上的免费商品（VRChat 标签、价格上限 0，每页 60 个） ---------- */
@@ -273,9 +277,9 @@ var freeModes = map[string]string{"": "", "muryo": "無料", "free": "free"}
 var (
 	freeTitleWord = regexp.MustCompile(`(?i)無料|free`)
 	freeNotFree   = regexp.MustCompile(`(?i)無料(アップデート|アプデ|配布中止|期間終了)|free\s*update`) // 免费更新不是免费商品
-	freeTotal     = regexp.MustCompile(`対象商品\s*([\d,]{1,12})\s*件`)     // 「対象商品 161 件」
-	freeTotalAlt  = regexp.MustCompile(`([\d,]{1,12})(?:点を通販|件)`) // 网页标题「…161点を通販できる!」等
-	freePageLink = regexp.MustCompile(`[?&;]page=(\d{1,5})`)
+	freeTotal     = regexp.MustCompile(`対象商品\s*([\d,]{1,12})\s*件`)                   // 「対象商品 161 件」
+	freeTotalAlt  = regexp.MustCompile(`([\d,]{1,12})(?:点を通販|件)`)                    // 网页标题「…161点を通販できる!」等
+	freePageLink  = regexp.MustCompile(`[?&;]page=(\d{1,5})`)
 )
 
 // parseFreePage：列表页里的商品卡片（价格为 0 的；partial 时也要标题写着無料 / Free 的）、总件数和最大页码。

@@ -174,6 +174,7 @@ func main() {
 	go lib.watchLoop()
 	go lib.boothLoop()
 	go lib.autoBackupLoop()
+	go lib.upkeepLoop()
 	if lib.index != nil {
 		lib.requestAnalyze()
 	}

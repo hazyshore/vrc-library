@@ -36,7 +36,7 @@ const (
 )
 
 // 显示用的分类（排行榜按这几类分开统计）
-var contribKindLabel = map[string]string{"upload": "上传", "organize": "整理", "bind": "来源", "fix": "修正", "redeem": "兑换额度", "adjust": "管理员调整"}
+var contribKindLabel = map[string]string{"upload": "上传", "organize": "整理", "bind": "来源", "fix": "修正", "redeem": "兑换额度", "adjust": "管理员调整", "upkeep": "每日扣分", "welcome": "新成员赠送"}
 
 type contribEntry struct {
 	Time    int64    `json:"time"`
@@ -53,6 +53,7 @@ type contribFile struct {
 	Rate    int            `json:"rate,omitempty"`   // 每 1 GB 额外额度要多少分；0 = 默认
 	Points  map[string]int `json:"points,omitempty"` // 管理员改过的得分：规则 → 分数（没改过的用默认）
 	Entries []contribEntry `json:"entries"`
+	Upkeep  *upkeepConfig  `json:"upkeep,omitempty"` // 账号维持：每日扣分、新成员赠送、未登录删除（upkeep.go）
 }
 
 // 得分规则（顺序就是页面上的顺序）：id、类别、默认分数、说明
@@ -240,7 +241,7 @@ func (s *contribStore) statsLocked() map[string]*contribStat {
 			out[key] = st
 		}
 		st.Balance += e.Points
-		if e.Kind == "redeem" {
+		if balanceOnlyKind(e.Kind) { // 兑换、每日扣分、赠送：只动可用分，不算得分
 			continue
 		}
 		st.Earned += e.Points
@@ -276,7 +277,7 @@ func (s *contribStore) dailyLocked(user string, days int) []contribDay {
 		at[out[i].Day] = &out[i]
 	}
 	for _, e := range s.data.Entries {
-		if e.Revoked || e.Kind == "redeem" || user != "" && !strings.EqualFold(e.User, user) {
+		if e.Revoked || balanceOnlyKind(e.Kind) || user != "" && !strings.EqualFold(e.User, user) {
 			continue
 		}
 		d := at[time.Unix(e.Time, 0).Format("2006-01-02")]
@@ -374,6 +375,10 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 			Reason string         `json:"reason"`
 			Rate   int            `json:"rate"`
 			Rules  map[string]int `json:"rules"` // action=points：规则 → 分数
+			// action=upkeep：每天扣几分、新成员送几分、从没登录的账号几天后删除
+			Daily   int `json:"daily"`
+			Welcome int `json:"welcome"`
+			Expire  int `json:"expire"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&b) != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -383,12 +388,17 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		switch b.Action {
 		case "redeem":
 			err = lib.redeemContrib(me, b.GB)
-		case "adjust", "rate", "points":
+		case "adjust", "rate", "points", "upkeep":
 			if !isAdmin(r) {
 				writeJSON(w, 403, map[string]string{"error": "只有管理员可以调整"})
 				return
 			}
-			if b.Action == "points" {
+			if b.Action == "upkeep" {
+				err = s.setUpkeep(b.Daily, b.Welcome, b.Expire)
+				if err == nil {
+					lib.note(r, "account", fmt.Sprintf("修改账号维持规则：成员每天扣 %d 分、新成员送 %d 分、从没登录的账号 %d 天后删除", b.Daily, b.Welcome, b.Expire))
+				}
+			} else if b.Action == "points" {
 				err = lib.setContribPoints(b.Rules)
 				if err == nil {
 					lib.note(r, "account", "修改贡献得分规则")
@@ -414,6 +424,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 				default:
 					s.award(b.User, "adjust", "管理员 "+me+"："+reason, b.Points, nil, nil)
 					lib.note(r, "account", fmt.Sprintf("调整 %s 的贡献值 %+d（%s）", b.User, b.Points, reason))
+					lib.restoreIfFunded(b.User) // 因为扣光被停用的，加够了就恢复
 				}
 			}
 		default:
@@ -499,7 +510,8 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "trend": trend, "rate": rate, "daily": daily,
 		"labels": contribKindLabel,
-		"rules":  rules}
+		"rules":  rules,
+		"upkeep": lib.contribs.upkeepSettings()}
 	if lib.accounts != nil && !guest {
 		out["quota"] = lib.accounts.quota(me)
 	}

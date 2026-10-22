@@ -1399,6 +1399,12 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 #contribRecent li.revoked { opacity: .5; }
 #contribRecent li.revoked .kind { text-decoration: line-through; }
 .contrib-num { width: 90px; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.contrib-upkeep { margin: 10px 0 0; }
+.contrib-upkeep.warn { color: var(--warn, #c98a12); font-weight: 600; }
+.contrib-upkeep-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0; font-size: 13.5px; }
+.contrib-upkeep-set label { display: inline-flex; align-items: center; gap: 6px; }
+.contrib-upkeep-set .contrib-num { width: 72px; }
+.contrib-upkeep-set .set-help { flex-basis: 100%; margin: 0; }
 @media (max-width: 600px) {
   .contrib-me { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .contrib-stat.big { grid-column: span 2; }

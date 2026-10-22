@@ -641,6 +641,7 @@
           <div class="set-block no-guest">
             <h3>我的贡献</h3>
             <div class="contrib-me" id="contribMe"></div>
+            <p class="set-help contrib-upkeep" id="contribUpkeepNote" hidden></p>
             <div class="contrib-redeem" id="contribRedeem" hidden>
               <label for="contribGB">兑换当日下载额度</label>
               <div class="contrib-redeem-row">
@@ -690,6 +691,14 @@
               <label for="contribRate">兑换比例（积分 / GB）</label>
               <input id="contribRate" type="number" min="1" max="10000" step="1" class="contrib-num">
               <button class="btn" id="contribRateSave" type="button">保存</button>
+            </div>
+            <div class="contrib-upkeep-set">
+              <b>账号维持</b>
+              <label>成员每天扣<input id="upkeepDaily" type="number" min="0" max="1000" step="1" class="contrib-num">分</label>
+              <label>新成员送<input id="upkeepWelcome" type="number" min="0" max="100000" step="1" class="contrib-num">分</label>
+              <label>从没登录过的账号<input id="upkeepExpire" type="number" min="0" max="3650" step="1" class="contrib-num">天后删除</label>
+              <button class="btn" id="upkeepSave" type="button">保存</button>
+              <p class="set-help">可用积分扣到 0 的成员会自动停用，给他加分后自动恢复（你手动停用的不会被自动恢复）。从没登录过的成员 / 访客账号创建满天数后自动删除。管理员不受影响；每日扣分和赠送只动可用积分，不进排行和趋势。填 0 关闭对应规则。</p>
             </div>
             <form class="account-form" id="contribAdjust" autocomplete="off">
               <label>账号<select id="contribAdjustUser"></select></label>

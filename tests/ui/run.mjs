@@ -189,6 +189,21 @@ try {
     expect(r.off === 'no_visible_match' && r.usage.includes('今天查询') && r.base.startsWith('http'), JSON.stringify(r));
   });
 
+  await test('设置 → 贡献：管理员看到账号维持规则（默认每天扣 1、送 7、7 天未登录删除），能保存', async () => {
+    const r = await page.eval(`
+      openSettings(); showSettingsTab('contrib');
+      await __t.until(() => $('upkeepDaily').value !== '', 5000, '账号维持');
+      const shown = [$('upkeepDaily').value, $('upkeepWelcome').value, $('upkeepExpire').value].join();
+      $('upkeepDaily').value = '2'; $('upkeepSave').click();
+      await __t.until(async () => (await api('api/contrib')).upkeep.daily === 2, 5000, '保存');
+      $('upkeepDaily').value = '1'; $('upkeepSave').click();
+      await __t.until(async () => (await api('api/contrib')).upkeep.daily === 1, 5000, '恢复');
+      const adminNote = $('contribUpkeepNote').hidden; // 管理员不扣分，不显示提醒
+      closeSettings();
+      return { shown, adminNote };`);
+    expect(r.shown === '1,7,7' && r.adminNote, JSON.stringify(r));
+  });
+
   await test('彻底删除：点两下（位置不同），手快连点不算', async () => {
     const r = await page.eval(`
       let result = null;

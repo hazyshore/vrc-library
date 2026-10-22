@@ -125,7 +125,7 @@ async function renderAccountPage() {
 }
 
 function statusText(a) {
-  return `${ROLE_LABEL[a.role] || '成员'}${a.disabled ? ' · 已停用' : ''} · ${onlineText(a)}`;
+  return `${ROLE_LABEL[a.role] || '成员'}${a.disabled ? (a.autoOff === 'points' ? ' · 积分扣光已停用（加分后自动恢复）' : ' · 已停用') : ''} · ${onlineText(a)}`;
 }
 
 // 账号页开着时每 15 秒刷新一次在线状态（只改在线点和状态文字，不重画整行，正在填的输入框不受影响）

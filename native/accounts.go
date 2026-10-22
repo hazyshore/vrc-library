@@ -58,6 +58,7 @@ type account struct {
 	Iter      int             `json:"iter"`
 	Created   int64           `json:"created"`
 	Disabled  bool            `json:"disabled,omitempty"`
+	AutoOff   string          `json:"autoOff,omitempty"` // 系统自动停用的原因（upkeep.go：points = 贡献分扣光）；管理员手动停用 / 启用时清掉
 	LastSeen  int64           `json:"lastSeen,omitempty"`
 	MyAvatars []string        `json:"myAvatars,omitempty"`
 	Favorites []string        `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
@@ -355,6 +356,9 @@ func (s *accountStore) login(name, password, ip string) (string, *account, error
 			}
 		}
 		if ok && a != nil && a.Disabled {
+			if a.AutoOff == autoOffPoints {
+				return "", nil, errors.New("贡献积分已经扣光，这个账号暂时停用了，请找管理员加分（加分后自动恢复）")
+			}
 			return "", nil, errors.New("这个账号已停用")
 		}
 		return "", nil, errors.New("用户名或密码不对")
@@ -801,6 +805,7 @@ type accountRow struct {
 	Created  int64           `json:"created"`
 	LastSeen int64           `json:"lastSeen,omitempty"`
 	Disabled bool            `json:"disabled,omitempty"`
+	AutoOff  string          `json:"autoOff,omitempty"` // 系统自动停用的原因（points：贡献分扣光）
 	Sessions int             `json:"sessions"`
 	Online   int             `json:"online"`           // 现在开着页面的设备数
 	Recent   int             `json:"recent"`           // 5 分钟内用过的设备数（手机锁屏、后台标签页会被系统暂停，心跳停了就不算「在线」）
@@ -859,6 +864,11 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("账号：%s 对 %q 执行了 %s", me.Name, body.Name, body.Action)
+		if body.Action == "create" || body.Action == "role" {
+			if a := s.userByName(body.Name); a != nil && a.Role == roleMember && lib.contribs != nil {
+				lib.enrollMember(a.Name, time.Now()) // 新成员送分（以前当过成员的不再送）
+			}
+		}
 		lib.note(r, "account", accountActionText(body.Action, body.Name, body.Role))
 	}
 	s.mu.Lock()
@@ -879,7 +889,7 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		rollQuotaLocked(a, time.Now())
-		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, Sessions: n, Online: online, Recent: recent, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms(),
+		rows = append(rows, accountRow{Name: a.Name, Role: a.Role, Created: a.Created, LastSeen: a.LastSeen, Disabled: a.Disabled, AutoOff: a.AutoOff, Sessions: n, Online: online, Recent: recent, Active: active, Self: strings.EqualFold(a.Name, me.Name), Perms: a.effectivePerms(),
 			Limit: a.DailyLimit, Today: a.DLUsed, Blocked: a.Blocked})
 	}
 	s.mu.Unlock()
@@ -944,13 +954,13 @@ func (s *accountStore) adminAction(me, action, name, password, role string) erro
 		if a.Role == roleAdmin && !a.Disabled && s.activeAdminsLocked() <= 1 {
 			return errors.New("至少要留一个管理员")
 		}
-		a.Disabled = true
+		a.Disabled, a.AutoOff = true, ""
 		s.revokeLocked(a.Name)
 	case "enable":
 		if a == nil {
 			return errors.New("账号不存在")
 		}
-		a.Disabled = false
+		a.Disabled, a.AutoOff = false, ""
 	case "delete":
 		if a == nil {
 			return errors.New("账号不存在")

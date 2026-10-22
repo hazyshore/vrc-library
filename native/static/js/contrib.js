@@ -42,6 +42,21 @@ function renderContrib() {
     <div class="contrib-stat"><b>${m.month.toLocaleString()}</b><span>本月</span></div>
     <div class="contrib-stat"><b>${d.rank ? '第 ' + d.rank : '—'}</b><span>排名</span></div>`;
 
+  // 账号维持：成员每天扣分，提醒还能用几天
+  const u = d.upkeep || {};
+  const member = me.role === 'member';
+  $('contribUpkeepNote').hidden = !member || !u.daily;
+  if (member && u.daily) {
+    const days = Math.floor(m.balance / u.daily);
+    $('contribUpkeepNote').classList.toggle('warn', days <= 3);
+    $('contribUpkeepNote').textContent = `成员账号每天扣 ${u.daily} 积分维持，可用积分扣到 0 账号会停用（管理员给你加分后自动恢复）。按现在的积分还能用 ${days} 天，上传、整理、绑定来源都能挣积分。`;
+  }
+  if (isAdminUser()) {
+    for (const [id, v] of [['upkeepDaily', u.daily], ['upkeepWelcome', u.welcome], ['upkeepExpire', u.expire]]) {
+      if (document.activeElement !== $(id)) $(id).value = v ?? '';
+    }
+  }
+
   // 兑换：只有有每日下载限量的账号需要
   const q = d.quota || {};
   $('contribRedeem').hidden = !q.limit;
@@ -135,6 +150,12 @@ function bindContrib() {
     try {
       await contribPost({ action: 'points', rules });
       toast('已恢复默认分数');
+    } catch (error) { toast(error.message); }
+  });
+  $('upkeepSave').addEventListener('click', async () => {
+    try {
+      await contribPost({ action: 'upkeep', daily: Number($('upkeepDaily').value), welcome: Number($('upkeepWelcome').value), expire: Number($('upkeepExpire').value) });
+      toast('账号维持规则已保存');
     } catch (error) { toast(error.message); }
   });
   $('contribRateSave').addEventListener('click', async () => {

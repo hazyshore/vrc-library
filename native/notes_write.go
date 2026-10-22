@@ -265,9 +265,14 @@ func (lib *library) writeNotesFor(id string) bool {
 		base string
 	}
 	var targets []target
+	held := false // 有素材在等改名：这次先不写它，也不把这个商品记成「说明已写完」
 	if info != nil && lib.index != nil && !blocked {
 		for _, item := range lib.index.Items {
 			if item.Booth == id && item.Kind != "image" && item.Root < len(lib.roots) {
+				if lib.renameHeldLocked(item.ID) {
+					held = true
+					continue
+				}
 				targets = append(targets, target{item, displayPath(lib.roots[item.Root], item.Base)})
 			}
 		}
@@ -313,7 +318,7 @@ func (lib *library) writeNotesFor(id string) bool {
 	}
 	if ok {
 		lib.mu.Lock()
-		if cached := lib.boothCache[id]; cached != nil {
+		if cached := lib.boothCache[id]; cached != nil && !held {
 			cached.NoteDone = true
 		}
 		lib.noteWritten += len(targets)
@@ -330,7 +335,7 @@ func (lib *library) nextNoteBackfill() string {
 		return ""
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || item.Kind == "image" {
+		if item.Booth == "" || item.Kind == "image" || lib.renameHeldLocked(item.ID) {
 			continue
 		}
 		if info := lib.boothCache[item.Booth]; boothDone(info) && !info.NoteDone {

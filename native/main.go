@@ -93,6 +93,7 @@ type library struct {
 	imagePausedUntil time.Time // 图片服务器拒绝访问或连不上：只暂停补图和下商品图，不影响搜索和补资料
 	noteWritten      int
 	coverTried       map[string]bool
+	renameHold       map[string]time.Time // 绑定后要改名的素材（ID → 到期）：改名前后台不按旧文件名写说明、补图（renamehold.go）
 	coversAdded      int
 	galleryTried     map[string]bool
 	galleryAdded     int

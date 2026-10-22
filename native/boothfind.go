@@ -432,6 +432,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	held := false // 等改名：后台先别按旧文件名补说明和图
 	lib.mu.Lock()
 	item := lib.item(body.ID)
 	if item == nil {
@@ -448,6 +449,10 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 			lib.settings.BoothBinds = map[string]string{}
 		}
 		lib.settings.BoothBinds[key] = booth
+		if body.Rename && booth != previous {
+			lib.holdForRenameLocked(item.ID)
+			held = true
+		}
 		item.Booth = booth
 	}
 	lib.mu.Unlock()
@@ -478,6 +483,10 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		lib.note(r, "bind", "给「"+item.Title+"」绑定 Booth 号 "+booth)
 		lib.contrib(r, "bind", "给「"+item.Title+"」绑定 Booth 号", lib.contribs.pts("bind"), []string{"bind:" + bindKey(item)}, nil)
 	}
+	if held && !lib.canOrganize(r) {
+		lib.releaseRename(item.ID)
+		held = false
+	}
 	if body.Rename && lib.canOrganize(r) {
 		// 先取商品名，改名后扫描，再按新名字补资料（下载说明、商品图就直接用新名字写）
 		if err := lib.fetchAndStore(booth); err == nil {
@@ -500,6 +509,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				// 没改成（扫描中、同名太多、权限不够等）：绑定照常，按原名补资料，把原因告诉页面
+				lib.releaseRename(item.ID)
 				msg := ""
 				if err != nil {
 					msg = err.Error()
@@ -517,6 +527,9 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	if held {
+		lib.releaseRename(item.ID) // 没走到改名（取不到商品名等）：放开，按原名补
 	}
 	result, err := lib.refreshBooth(item)
 	if err != nil {

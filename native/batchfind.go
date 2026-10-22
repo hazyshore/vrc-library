@@ -421,6 +421,9 @@ func (lib *library) batchBind(w http.ResponseWriter, r *http.Request, ids []stri
 			continue
 		}
 		lib.settings.BoothBinds[bindKey(item)] = h.Cand.ID
+		if rename {
+			lib.holdForRenameLocked(item.ID) // 改名前后台别按旧文件名补说明和图
+		}
 		item.Booth = h.Cand.ID
 		bound = append(bound, item)
 	}
@@ -487,6 +490,9 @@ func (lib *library) batchBind(w http.ResponseWriter, r *http.Request, ids []stri
 			lib.scheduleUploadRescan()
 		}
 		result["renamed"] = len(done)
+	}
+	for _, item := range bound {
+		lib.releaseRename(item.ID) // 没改成（或没要求改名）的放开，按原名补
 	}
 	go lib.fillBound(bound)
 	writeJSON(w, 200, result)

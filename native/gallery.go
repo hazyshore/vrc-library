@@ -90,7 +90,7 @@ func (lib *library) nextGalleryItem() *Item {
 		return nil
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || len(item.Parts) > 0 || lib.galleryTried[galleryKey(item)] {
+		if item.Booth == "" || len(item.Parts) > 0 || lib.galleryTried[galleryKey(item)] || lib.renameHeldLocked(item.ID) {
 			continue
 		}
 		if galleryNeeded(item, lib.boothCache[item.Booth]) {
@@ -120,7 +120,7 @@ func (lib *library) galleryPendingCount() int {
 func (lib *library) fillGallery(item *Item) error {
 	key := galleryKey(item)
 	lib.mu.Lock()
-	if lib.galleryTried[key] || item.Root >= len(lib.roots) {
+	if lib.galleryTried[key] || item.Root >= len(lib.roots) || lib.renameHeldLocked(item.ID) {
 		lib.mu.Unlock()
 		return nil
 	}

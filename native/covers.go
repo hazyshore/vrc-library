@@ -167,7 +167,7 @@ func (lib *library) nextCoverItem() *Item {
 		return nil
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || item.Cover != "" || item.Kind == "image" || lib.coverTried[item.ID] {
+		if item.Booth == "" || item.Cover != "" || item.Kind == "image" || lib.coverTried[item.ID] || lib.renameHeldLocked(item.ID) {
 			continue
 		}
 		if info := lib.boothCache[item.Booth]; info != nil && info.Status == "ok" {
@@ -180,7 +180,7 @@ func (lib *library) nextCoverItem() *Item {
 // fillCover 给一个素材补图；旧缓存没有图片地址时先读一次商品 JSON。
 func (lib *library) fillCover(item *Item) error {
 	lib.mu.Lock()
-	if lib.coverTried[item.ID] || item.Cover != "" || item.Root >= len(lib.roots) {
+	if lib.coverTried[item.ID] || item.Cover != "" || item.Root >= len(lib.roots) || lib.renameHeldLocked(item.ID) {
 		lib.mu.Unlock()
 		return nil
 	}

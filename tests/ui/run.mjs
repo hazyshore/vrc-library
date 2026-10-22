@@ -293,7 +293,7 @@ try {
         owned.free = null;
         renderOwned({ ...real, synced: 1, hasCookie: true, canDownload: true, items: [{ ...it, downloadDir: '' }] });
         document.querySelector('[data-owned-download="8002"]').click();
-        const fallback = !$('ownedPicker').hidden && sent.length === 2 && !owned.pending.existing;
+        const fallback = !$('ownedPicker').hidden && sent.slice(2).every((b) => b.action === 'suggest-dir') && !owned.pending.existing; // 只多一个预选分类的查询，没有下载
         $('ownedPickCancel').click();
         return { ownedDirect, freeDirect, fallback };
       } finally {
@@ -392,6 +392,24 @@ try {
       res.eggOnce = eggHTML('e2', 'done', 100).includes('hatched');
       return res;`);
     expect(r.mascot && r.dots > 1 && r.firstGone && r.stillNew && r.copied && r.restored && r.eggStatic && r.eggCrack && r.eggHatch && r.eggOnce, JSON.stringify(r));
+  });
+
+  await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {
+    const r = await page.eval(`
+      $('ownedBtn').click();
+      await __t.until(() => !$('ownedDialog').hidden && owned.data, 5000, '已购窗口');
+      const real = owned.data;
+      renderOwned({ ...real, hasCookie: true, items: [], target: '', canDownload: true, downloads: [],
+        free: { price: '¥ 0', paid: 0, variations: [{ name: 'Free', price: 0, files: ['9001'] }], item: { id: '99999991', title: '【無料】競泳水着【3Avatars】', shop: 'Shop', files: [{ id: '9001', name: 'swim.zip' }] } } });
+      $('ownedFree').querySelector('[data-free-download="9001"]').click();
+      await __t.until(() => $('ownedPickNote').textContent.includes('已预选') && $('ownedCrumbs').textContent.includes('泳装'), 5000, '预选');
+      const res = { note: $('ownedPickNote').textContent, here: $('ownedCrumbs').querySelector('.here')?.textContent };
+      $('ownedPickCancel').click();
+      owned.free = null;
+      renderOwned(real);
+      closeOwned();
+      return res;`);
+    expect(r.here === '泳装' && r.note.includes('水着'), JSON.stringify(r));
   });
 
   await test('浏览免费鸡蛋：网格卡片标出已入库（含刚下完的）/ 已领 / 部分免费，翻页按钮按页码禁用，返回已购恢复列表', async () => {

@@ -987,6 +987,7 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 			IDs      []string `json:"ids"`
 			Files    []string `json:"files"`
 			URL      string   `json:"url"`
+			Title    string   `json:"title"` // action=suggest-dir：商品名（没缓存商品资料时用）
 			Cat      string   `json:"cat"`
 			Q        string   `json:"q"`
 			Sort     string   `json:"sort"`
@@ -1106,6 +1107,25 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeJSON(w, 200, map[string]any{"browse": page, "categories": freeCategories})
+			return
+		case "suggest-dir":
+			// 预选下载分类：免费鸡蛋用刚读到的标签和类别，已购的用缓存里的商品资料，都没有就只看商品名
+			id := parseBoothRef(strings.TrimSpace(body.URL))
+			title, tags, category := strings.TrimSpace(body.Title), []string(nil), ""
+			boothOwnedState.Lock()
+			if st := ownedState(user); st.free != nil && st.free.ID == id {
+				title, tags, category = st.free.Title, st.free.Tags, st.free.Category
+			}
+			boothOwnedState.Unlock()
+			lib.mu.RLock()
+			if info := lib.boothCache[id]; id != "" && info != nil && info.Status == "ok" && tags == nil {
+				if info.Name != "" {
+					title = info.Name
+				}
+				tags, category = info.Tags, info.Category
+			}
+			lib.mu.RUnlock()
+			writeJSON(w, 200, map[string]any{"suggest": lib.suggestDownloadDir(title, tags, category)})
 			return
 		case "stop":
 			lib.stopOwned(user)

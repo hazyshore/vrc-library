@@ -1737,6 +1737,8 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .owned-picker { margin: 0; }
 .owned-pick-note { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .owned-pick-note b { color: var(--ink); }
+.owned-pick-suggest { display: block; margin-top: 4px; color: #2fa66a; }
+.owned-pick-suggest .text-btn { margin-left: 10px; font-size: 12.5px; }
 .owned-free-row { flex-wrap: nowrap; }
 .owned-free-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linejoin: round; }
 #ownedFreeURL { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 13px var(--font-data); }

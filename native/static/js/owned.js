@@ -339,9 +339,24 @@ async function pickThenDownload(body, what) {
     return;
   }
   owned.pending = body;
+  const last = owned.data?.target || uploadDefaultTarget() || '';
   $('ownedPickNote').innerHTML = `<b>${esc(what)}</b>放到哪个分类？会在里面建一个「商品名」文件夹。`;
   $('ownedPicker').hidden = false;
-  loadOwnedDir(owned.data?.target || uploadDefaultTarget() || '');
+  // 只有一个商品时预选分类：按商品名、标签、类别推荐（クマリ専用 + テクスチャ → 单模型 / Kumaly / 贴图）
+  const ids = [...new Set(items.filter(Boolean).map((it) => it.id))];
+  let start = last;
+  if (ids.length === 1) {
+    $('ownedDirList').innerHTML = '<li class="move-empty">正在找合适的分类…</li>';
+    try {
+      const { suggest } = await ownedPost({ action: 'suggest-dir', url: ids[0], title: items[0].title || '' });
+      if (owned.pending !== body) return; // 等的时候已经取消或换了一个
+      if (suggest && suggest.path) {
+        start = suggest.path;
+        $('ownedPickNote').insertAdjacentHTML('beforeend', `<span class="owned-pick-suggest">已预选「${esc(suggest.name)}」${suggest.why && suggest.why.length ? `：${esc(suggest.why.join('；'))}` : ''}${last && last !== suggest.path ? `<button class="text-btn" type="button" data-owned-dir="${esc(last)}">用上次的位置（${esc(pathLabel(last))}）</button>` : ''}</span>`);
+      }
+    } catch { /* 推荐失败：从上次的位置打开 */ }
+  }
+  loadOwnedDir(start);
 }
 
 /* ---------- 绑定事件 ---------- */

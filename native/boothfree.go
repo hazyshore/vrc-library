@@ -27,6 +27,8 @@ type boothFreeItem struct {
 	Variations []freeVariation `json:"variations"`
 	Images     []freeImage     `json:"images"`
 	Desc       string          `json:"desc,omitempty"` // 商品介绍（截短）：限时免费的期限一般写在这里
+	Tags       []string        `json:"-"`              // 标签和类别：预选下载分类用（downloaddir.go）
+	Category   string          `json:"-"`
 }
 
 // freeVariation：商品的一个档位（版本）。免费的带文件编号（对应 Files），收费的只有名称和价格。
@@ -71,6 +73,12 @@ func fetchBoothFree(id string) (*boothFreeItem, error) {
 		Name        string `json:"name"`
 		Price       string `json:"price"`
 		Description string `json:"description"`
+		Tags        []struct {
+			Name string `json:"name"`
+		} `json:"tags"`
+		Category struct {
+			Name string `json:"name"`
+		} `json:"category"`
 		Shop        struct {
 			Name string `json:"name"`
 		} `json:"shop"`
@@ -94,6 +102,10 @@ func fetchBoothFree(id string) (*boothFreeItem, error) {
 	}
 	it := &boothFreeItem{boothOwned: boothOwned{ID: id, Title: raw.Name, Shop: raw.Shop.Name, Kinds: []string{"free"}, Files: []boothOwnedFile{}}, Price: raw.Price}
 	it.Variations, it.Images = []freeVariation{}, []freeImage{}
+	it.Category = raw.Category.Name
+	for _, t := range raw.Tags {
+		it.Tags = append(it.Tags, t.Name)
+	}
 	for _, img := range raw.Images {
 		if !strings.HasPrefix(img.Original, "https://booth.pximg.net/") {
 			continue

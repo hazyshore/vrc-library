@@ -94,8 +94,8 @@ function renderLocation(subdirs) {
   $('subdirs').classList.toggle('ava-grid', avaGrid);
   $('subdirs').innerHTML = state.q ? '' : directChip + dirs.map((d) => {
     const a = avaGrid && avatarByDir(d.path);
-    if (a) return `<button class="folder-chip ava-card${d.count ? '' : ' empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${a.ja ? ' ' + esc(a.ja) : ''}">${avatarFace(a, 240, 'card')}<span class="ava-card-name">${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
-    return `<button class="folder-chip${d.count ? '' : ' empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : '（空文件夹）'}${planRule(d.name) ? '\n放：' + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
+    if (a) return `<button class="folder-chip ava-card${d.count ? '' : ' is-empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${a.ja ? ' ' + esc(a.ja) : ''}">${avatarFace(a, 240, 'card')}<span class="ava-card-name">${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
+    return `<button class="folder-chip${d.count ? '' : ' is-empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : '（空文件夹）'}${planRule(d.name) ? '\n放：' + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
   }).join('');
   updateSubdirsCollapse(state.q ? 0 : dirs.length);
 }

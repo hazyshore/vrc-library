@@ -250,7 +250,7 @@ function renderRelated(item, data) {
   $('tagSection').hidden = cards.length === 0;
   $('tagStrip').innerHTML = cards.map((c) => {
     const bg = c.coverId ? ` style="background-image:url('${thumbURL({ id: c.coverId }, c.cover, 240)}')"` : '';
-    return `<button class="tag-tile${c.count ? '' : ' empty'}" type="button" data-tag="${esc(c.tag)}"${bg} title="${c.count ? `本地还有 ${c.count} 个带「${esc(c.tag)}」标签的素材，点一下筛选` : `本地没有其他带「${esc(c.tag)}」的素材，点一下在 BOOTH 搜索`}">
+    return `<button class="tag-tile${c.count ? '' : ' is-empty'}" type="button" data-tag="${esc(c.tag)}"${bg} title="${c.count ? `本地还有 ${c.count} 个带「${esc(c.tag)}」标签的素材，点一下筛选` : `本地没有其他带「${esc(c.tag)}」的素材，点一下在 BOOTH 搜索`}">
       <span class="name">${esc(c.tag)}</span><span class="num">${c.count ? `本地 ${c.count} 个` : '在 BOOTH 搜索'}</span>
       <a class="ext-link" href="${boothTagURL(c.tag)}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 搜索「${esc(c.tag)}」" aria-label="在 BOOTH 搜索 ${esc(c.tag)}">${ICON.open}</a>
     </button>`;
@@ -303,7 +303,7 @@ function bindRelated() {
     if (event.target.closest('.ext-link')) return; // 角上的 ↗ 直接去 BOOTH
     const tile = event.target.closest('[data-tag]');
     if (!tile) return;
-    if (tile.classList.contains('empty')) window.open(boothTagURL(tile.dataset.tag), '_blank', 'noopener');
+    if (tile.classList.contains('is-empty')) window.open(boothTagURL(tile.dataset.tag), '_blank', 'noopener');
     else setRelFilter('tag', tile.dataset.tag);
   });
   $('shopStrip').addEventListener('click', (event) => {

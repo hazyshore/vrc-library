@@ -204,6 +204,19 @@ try {
     expect(r.shown === '1,7,7' && r.adminNote, JSON.stringify(r));
   });
 
+  await test('空的子分类标签和其他标签一样大（不套用「没有素材」提示框的样式）', async () => {
+    const r = await page.eval(`
+      const saved = state.lastSubdirs;
+      renderLocation([{ name: 'Has Items', path: '0/zz-a', count: 3 }, { name: 'Empty One', path: '0/zz-b', count: 0 }]);
+      const full = document.querySelector('#subdirs [data-dir="0/zz-a"]').getBoundingClientRect();
+      const empty = document.querySelector('#subdirs [data-dir="0/zz-b"]');
+      const box = empty.getBoundingClientRect();
+      const res = { full: Math.round(full.height), empty: Math.round(box.height), dashed: getComputedStyle(empty).borderStyle };
+      renderLocation(saved);
+      return res;`);
+    expect(Math.abs(r.empty - r.full) <= 2 && r.dashed.includes('dashed'), JSON.stringify(r));
+  });
+
   await test('彻底删除：点两下（位置不同），手快连点不算', async () => {
     const r = await page.eval(`
       let result = null;

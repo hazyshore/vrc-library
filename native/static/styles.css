@@ -1704,6 +1704,32 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .ext-usage { overflow-x: auto; }
 .ext-usage table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ext-usage th, .ext-usage td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+/* 设置 → QQ 机器人（bot.js） */
+.bot-tokens { overflow-x: auto; margin: 10px 0; }
+.bot-tokens table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bot-tokens th, .bot-tokens td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.bot-tokens td small { color: var(--muted); font-family: var(--font-data); }
+.bot-tokens tr.off td { color: var(--muted); }
+.bot-tokens .chip { margin: 0 4px 4px 0; }
+.bot-create { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-top: 10px; font-size: 13.5px; }
+.bot-create label { display: flex; flex-direction: column; gap: 4px; }
+.bot-create input, .bot-create select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.bot-scopes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.bot-scopes legend { padding: 0 4px; color: var(--muted); font-size: 12.5px; }
+.bot-scopes label, .bot-create .bot-adult { flex-direction: row; align-items: center; gap: 6px; }
+.bot-scopes input, .bot-adult input { height: auto; }
+.bot-secret { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--warn, #c98a12); border-radius: 10px; background: color-mix(in srgb, var(--warn, #c98a12) 8%, var(--surface)); font-size: 13px; }
+.bot-secret p { margin: 0 0 8px; }
+#botSecretValue { font-family: var(--font-data); }
+.bot-rec-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.bot-rec-list li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.bot-rec-kind { flex: none; white-space: nowrap; min-width: 5.6em; text-align: center; padding: 1px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+.bot-rec-kind.spell { background: color-mix(in srgb, #9b59d0 14%, var(--surface)); color: #9b59d0; }
+.bot-rec-kind.freebie { /* 不能叫 .egg：和下载进度的鸡蛋图标（.egg，22px 宽）撞名 */ background: color-mix(in srgb, #2fa66a 14%, var(--surface)); color: #2fa66a; }
+.bot-rec-kind.bad { background: color-mix(in srgb, var(--danger, #d64545) 12%, var(--surface)); color: var(--danger, #d64545); font-family: var(--font-data); }
+.bot-rec-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bot-rec-main small { color: var(--muted); overflow-wrap: anywhere; }
+.bot-rec-line { overflow-wrap: anywhere; } /* 标题和「· 文件名 · 大小」在同一行（外层是竖排 flex） */
 .ext-usage th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .ext-usage td small { color: var(--muted); margin-left: 4px; }
 #extBase { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); color: var(--ink); font: 13px var(--font-data); }

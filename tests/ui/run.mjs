@@ -217,6 +217,37 @@ try {
     expect(Math.abs(r.empty - r.full) <= 2 && r.dashed.includes('dashed'), JSON.stringify(r));
   });
 
+  await test('设置 → QQ 机器人：创建 Token 只显示一次，机器人能用它查询，撤销后立即失效', async () => {
+    const r = await page.eval(`
+      openSettings(); showSettingsTab('bot');
+      await __t.until(() => $('botUser').options.length > 0 && $('botScopes').querySelector('input'), 5000, '机器人设置');
+      $('botName').value = '测试机器人';
+      $('botCreate').requestSubmit();
+      await __t.until(() => !$('botSecret').hidden && $('botSecretValue').value.startsWith('vrcb_'), 5000, '新 Token');
+      const token = $('botSecretValue').value;
+      const info = await (await fetch('api/coopanion/v1/info', { headers: { Authorization: 'Bearer ' + token } })).json();
+      const search = await (await fetch('api/coopanion/v1/search?limit=2', { headers: { Authorization: 'Bearer ' + token } })).json();
+      const listed = $('botTokens').textContent.includes('测试机器人');
+      $('botSecretHide').click();
+      const revokeBtn = document.querySelector('[data-bot-revoke]');
+      const realConfirm = window.confirm; window.confirm = () => true;
+      revokeBtn.click();
+      window.confirm = realConfirm;
+      await __t.until(() => $('botTokens').textContent.includes('已撤销'), 5000, '撤销');
+      // 用原生 fetch：页面包过的 fetch 遇到 401 会跳登录页（core.js），机器人接口的 401 不该影响页面
+      const after = (await nativeFetch('api/coopanion/v1/info', { headers: { Authorization: 'Bearer ' + token } })).status;
+      const cookieOnly = (await nativeFetch('api/coopanion/v1/info')).status; // 网页登录的 Cookie 不能当机器人凭据
+      // 最近记录：三种标签宽度一致、文字不溢出（「免费鸡蛋」曾撞上鸡蛋图标的 .egg 被压成 22px）
+      renderBotAdmin({ ...bot.data, jobs: [{ id: 'job_1', tokenName: 't', booth: '1234', title: 'Egg', files: 1, created: 1, ready: 2 }],
+        shares: [{ id: 'share_1', tokenName: 't', title: 'File', name: 'a.zip', size: 1, created: 1, status: 'done', uses: 1 }],
+        spells: [{ id: 'spell_1', tokenName: 't', title: 'Spell', created: 1, expires: 2 }] });
+      const kinds = [...$('botRecords').querySelectorAll('.bot-rec-kind')];
+      const chips = { n: kinds.length, overflow: kinds.some((k) => k.scrollWidth > k.clientWidth + 1), widths: [...new Set(kinds.map((k) => Math.round(k.getBoundingClientRect().width)))].length };
+      closeSettings();
+      return { caps: info.capabilities, items: (search.items || []).length, listed, hidden: $('botSecret').hidden, after, cookieOnly, lan: $('botLanMore').textContent, chips };`);
+    expect(r.caps.includes('search') && r.items === 2 && r.listed && r.hidden && r.after === 401 && r.cookieOnly === 401 && r.lan.includes('只监听本机') && r.chips.n === 3 && !r.chips.overflow && r.chips.widths === 1, JSON.stringify(r)); // 测试服务只监听 127.0.0.1
+  });
+
   await test('彻底删除：点两下（位置不同），手快连点不算', async () => {
     const r = await page.eval(`
       let result = null;

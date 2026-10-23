@@ -485,7 +485,7 @@ func requiredRole(method, path string) string {
 	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings":
+		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
 		return roleAdmin
 	case "/api/booth-owned":
 		return roleMember // 每个账号用自己的 BOOTH 登录、看自己的已购；绑定 / 下载在 handler 里按权限查，访客不能用
@@ -538,6 +538,16 @@ func secureRequest(r *http.Request) bool {
 // authMiddleware：认证、防跨站伪造、按角色放行。
 func (lib *library) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// QQ 机器人接口：只认 Bearer Token（botapi.go 里逐个请求检查），不看 Cookie、不要 CSRF 头；
+		// 这里不放行别的东西——handler 自己验证，没有凭据一律 401
+		if strings.HasPrefix(r.URL.Path, botPrefix) || strings.HasPrefix(r.URL.Path, botDownloadPath) {
+			if lib.bot == nil {
+				botErr(w, 404, "not_found", "机器人接口没有启用")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		need := requiredRole(r.Method, r.URL.Path)
 		var user *account
 		if c, err := r.Cookie(sessionCookie); err == nil {

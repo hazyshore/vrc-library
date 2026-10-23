@@ -674,9 +674,17 @@ func (lib *library) queueBoothDownloads(user string, fileIDs []string) (int, err
 }
 
 func (lib *library) queueOwnedDownloads(user string, fileIDs []string, existing bool) (int, error) {
+	return lib.queueOwnedDownloadsAt(user, fileIDs, "", existing)
+}
+
+// queueOwnedDownloadsAt：at 不为空时下到这个分类（机器人下载免费鸡蛋时由服务器选好），不改账号的默认下载位置。
+func (lib *library) queueOwnedDownloadsAt(user string, fileIDs []string, at string, existing bool) (int, error) {
 	acct := lib.boothAccount(user)
 	if acct.Cookie == "" {
 		return 0, errors.New("还没有填 BOOTH 登录 Cookie")
+	}
+	if at != "" {
+		acct.Target = at
 	}
 	if acct.Target == "" && !existing {
 		return 0, errors.New("请先选择下载到哪个文件夹")

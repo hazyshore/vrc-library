@@ -337,6 +337,7 @@
         <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
         <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
         <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
+        <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">QQ 机器人</button>
         <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
       </nav>
@@ -902,6 +903,44 @@
             <p class="set-help" id="extInfo"></p>
           </div>
         </section>
+        <section class="set-page" data-page="bot" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>机器人 Token</h3>
+            <p class="set-help">QQ 机器人（Coopanion「VRC 素材库」拓展）用专用 Token 访问 <code>api/coopanion/v1/</code>：只能做勾选的事，看到的素材和绑定的账号一样（访客的屏蔽分类照样屏蔽；成人内容默认不出现）。Token 只在创建时显示一次，素材库只存它的摘要；撤销、账号停用后立即失效。</p>
+            <div class="bot-tokens" id="botTokens"></div>
+            <form class="bot-create" id="botCreate" autocomplete="off">
+              <label>名称<input id="botName" maxlength="40" required placeholder="如 肥鱼"></label>
+              <label>绑定账号<select id="botUser"></select></label>
+              <label>有效期<select id="botDays"><option value="0">不过期</option><option value="30">30 天</option><option value="90">90 天</option><option value="365">1 年</option></select></label>
+              <fieldset class="bot-scopes" id="botScopes"><legend>能做什么</legend></fieldset>
+              <label class="bot-adult"><input type="checkbox" id="botAdult">也能看到成人内容</label>
+              <button class="btn primary" type="submit">创建 Token</button>
+            </form>
+            <div class="bot-secret" id="botSecret" hidden>
+              <p><b>新 Token（只显示这一次，关掉就看不到了）：</b>填进机器人的「素材库 Token」，不要发到群里。</p>
+              <div class="net-proxy-row"><input id="botSecretValue" readonly aria-label="新 Token"><button class="btn" id="botSecretCopy" type="button">复制</button><button class="btn" id="botSecretHide" type="button">我已保存</button></div>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>接入信息</h3>
+            <p class="set-help">在机器人的连接页填这个<b>内网 HTTP 地址</b>，并打开「允许内网 HTTP」。机器人、NapCat 和素材库都在这台 NAS 上，走内网不出局域网，更快也更安全；不要填外网的 HTTPS 地址。</p>
+            <div class="net-proxy-row"><input id="botBase" readonly aria-label="内网服务地址"><button class="btn" id="botBaseCopy" type="button">复制</button></div>
+            <p class="set-help" id="botLanMore"></p>
+            <p class="set-help" id="botInfo"></p>
+          </div>
+          <div class="set-block">
+            <h3>最近发出的文件、咒语和免费鸡蛋下载</h3>
+            <p class="set-help">文件票据 2 分钟内要开始下载；撤销只能让还没下完的停下，已经发到 QQ 的收不回来。咒语只记编号，不记原文。机器人那边显示「结果未知」时，可以按幂等键查这里的记录。</p>
+            <div class="net-proxy-row"><input id="botIdem" placeholder="幂等键（可以只填开头几位）" aria-label="按幂等键查"><button class="btn" id="botIdemGo" type="button">查</button></div>
+            <div id="botIdemResult"></div>
+            <div class="bot-records" id="botRecords"></div>
+          </div>
+          <div class="set-block">
+            <h3>最近被拒绝的请求</h3>
+            <p class="set-help">机器人说「库那边拒绝了」时看这里：是哪个 Token、哪个接口、为什么。只记在内存里（最近 50 条，重启清空），不记 Token 和咒语。</p>
+            <div class="bot-records" id="botRejects"></div>
+          </div>
+        </section>
         <section class="set-page" data-page="about" role="tabpanel" hidden>
           <div class="set-block">
             <h3>VRC 素材库</h3>
@@ -1382,6 +1421,7 @@
 <script src="js/contrib.js"></script>
 <script src="js/https.js"></script>
 <script src="js/extension.js"></script>
+<script src="js/bot.js"></script>
 <script src="js/owned.js"></script>
 <script src="js/guest.js"></script>
 <script src="js/spell.js"></script>

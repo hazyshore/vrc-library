@@ -46,6 +46,7 @@ function showSettingsTab(tab) {
   if (tab === 'https') loadHTTPS();
   if (tab === 'booth') loadNetwork();
   if (tab === 'extension') loadExtensionSettings();
+  if (tab === 'bot') loadBotAdmin();
   if (tab === 'plan') { loadPlan(); showPlanView(store.get('planView', 'cloth')); if (store.get('planView', 'cloth') === 'sub') loadSubPlan(); }
 }
 

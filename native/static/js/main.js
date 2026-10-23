@@ -229,6 +229,7 @@ async function init() {
   bindHTTPS();
   bindNetwork();
   bindExtensionSettings();
+  bindBotAdmin();
   bindOwned();
   bindSpell();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);

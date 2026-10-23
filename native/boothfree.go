@@ -227,6 +227,11 @@ func (lib *library) queueBoothFree(user, id string, files []string) (int, error)
 }
 
 func (lib *library) queueBoothFreeTo(user, id string, files []string, existing bool) (int, error) {
+	return lib.queueBoothFreeAt(user, id, files, "", existing)
+}
+
+// queueBoothFreeAt：at 见 queueOwnedDownloadsAt。
+func (lib *library) queueBoothFreeAt(user, id string, files []string, at string, existing bool) (int, error) {
 	it, err := lib.freeLookup(user, id)
 	if err != nil {
 		return 0, err
@@ -238,7 +243,7 @@ func (lib *library) queueBoothFreeTo(user, id string, files []string, existing b
 	if acct.Cookie == "" {
 		return 0, errors.New("还没有填 BOOTH 登录 Cookie")
 	}
-	if acct.Target == "" && !existing {
+	if acct.Target == "" && at == "" && !existing {
 		return 0, errors.New("请先选择下载到哪个文件夹")
 	}
 	want := map[string]bool{}
@@ -257,7 +262,7 @@ func (lib *library) queueBoothFreeTo(user, id string, files []string, existing b
 	if err := lib.addOwnedItem(user, it.boothOwned); err != nil {
 		return 0, errors.New("保存失败：" + err.Error())
 	}
-	return lib.queueOwnedDownloads(user, ids, existing)
+	return lib.queueOwnedDownloadsAt(user, ids, at, existing)
 }
 
 /* ---------- 浏览 BOOTH 上的免费商品（VRChat 标签、价格上限 0，每页 60 个） ---------- */
@@ -280,6 +285,7 @@ type freePage struct {
 	Cards []freeCard `json:"cards"`
 	Total int        `json:"total"` // 「23,245件」
 	Pages int        `json:"pages"`
+	At    time.Time  `json:"-"` // 这一页是什么时候从 BOOTH 读的（机器人接口要报给对方）
 }
 
 // 「部分免费」：BOOTH 算商品价格时不算免费版本（「¥ 300~」，只有一个版本限时免费），按价格上限 0 筛不出来。
@@ -390,6 +396,11 @@ type freeListCached struct {
 
 // browseFree：读一页免费商品（同一页 10 分钟内不重复读），标上自己领过的和库里有的。
 func (lib *library) browseFree(user string, vis *visibility, cat, q, sort, mode string, page int) (freePage, error) {
+	return lib.browseFreeSince(user, vis, cat, q, sort, mode, page, time.Time{})
+}
+
+// browseFreeSince：缓存比 since 早的也重新读（机器人查「今天」时，跨了日本时间零点的旧缓存不能当今天的用）。
+func (lib *library) browseFreeSince(user string, vis *visibility, cat, q, sort, mode string, page int, since time.Time) (freePage, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -400,7 +411,7 @@ func (lib *library) browseFree(user string, vis *visibility, cat, q, sort, mode 
 	freeListCache.Lock()
 	cached, ok := freeListCache.pages[link]
 	freeListCache.Unlock()
-	if !ok || time.Since(cached.at) > 10*time.Minute {
+	if !ok || time.Since(cached.at) > 10*time.Minute || cached.at.Before(since) {
 		res, err := boothGet(link)
 		if err != nil {
 			return freePage{}, err
@@ -417,6 +428,7 @@ func (lib *library) browseFree(user string, vis *visibility, cat, q, sort, mode 
 			return freePage{}, err
 		}
 		cached = freeListCached{at: time.Now(), page: parseFreePage(string(body), mode != "")}
+		cached.page.At = cached.at
 		freeListCache.Lock()
 		if len(freeListCache.pages) > 200 {
 			freeListCache.pages = map[string]freeListCached{}

@@ -133,9 +133,20 @@ func (lib *library) handleSpell(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
 		return
 	}
-	s := lib.accounts
+	text, sp, err := lib.accounts.createSpell(user.Name, key, title)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+		return
+	}
+	lib.note(r, "spell", "给「"+title+"」念了一句魔法咒语")
+	writeJSON(w, 200, map[string]any{"spell": text, "expires": sp.Expires, "title": title})
+}
+
+// createSpell：给素材（bindKey）生成一句新咒语并保存。网页念咒语和机器人接口（botshare.go）共用。
+func (s *accountStore) createSpell(by, key, title string) (string, *spell, error) {
 	now := time.Now()
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.pruneSpellsLocked(now.Unix())
 	if s.Spells == nil {
 		s.Spells = map[string]*spell{}
@@ -144,16 +155,13 @@ func (lib *library) handleSpell(w http.ResponseWriter, r *http.Request) {
 	for s.Spells[text] != nil {
 		text = newSpellText()
 	}
-	sp := &spell{Key: key, Title: title, By: user.Name, Created: now.Unix(), Expires: now.Add(spellTTL).Unix()}
+	sp := &spell{Key: key, Title: title, By: by, Created: now.Unix(), Expires: now.Add(spellTTL).Unix()}
 	s.Spells[text] = sp
-	err := s.saveLocked()
-	s.mu.Unlock()
-	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
-		return
+	if err := s.saveLocked(); err != nil {
+		delete(s.Spells, text)
+		return "", nil, err
 	}
-	lib.note(r, "spell", "给「"+title+"」念了一句魔法咒语")
-	writeJSON(w, 200, map[string]any{"spell": text, "expires": sp.Expires, "title": title})
+	return text, sp, nil
 }
 
 // handleSpellCast：POST /api/spell/cast {text} 念咒语：认出咒语后，这个账号 7 天内可以下载对应素材。

@@ -34,6 +34,8 @@ type library struct {
 	accounts     *accountStore       // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
 	activity     *activityLog        // 操作记录（activity.go），有自己的锁
 	contribs     *contribStore       // 贡献值（contrib.go），有自己的锁
+	bot          *botStore           // QQ 机器人接口：Token、文件票据、幂等记录（botapi.go），有自己的锁
+	listen       string              // HTTP 监听地址（-listen）：机器人接入信息用它拼内网地址
 	matchTimes   map[string]int64    // 「最近匹配」排序：bindKey → 匹配到来源的时间（matchtime.go），受 mu 保护
 	matchSeed    bool                // 还没有记录文件：第一次按入库时间补
 	strays       map[string]strayRef // 残留图片 → 对应的压缩包素材（strays.go），受 mu 保护
@@ -154,11 +156,12 @@ func main() {
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		log.Fatalf("无法创建数据目录：%v", err)
 	}
-	lib := &library{dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
+	lib := &library{listen: *listen, dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
 	lib.activity = loadActivity(lib.dataPath("activity.json"))
 	lib.contribs = loadContrib(lib.dataPath("contrib.json"))
+	lib.bot = loadBotStore(lib.dataPath("bot.json"))
 	lib.https = newHTTPSManager(*dataDir)
 	boothNet.load(lib.dataPath("network.json"))
 	extensionSettings.load(lib.dataPath("extension.json"))
@@ -408,6 +411,9 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/items", lib.handleItems)
 	mux.HandleFunc("/api/extension/", lib.handleExtension)
 	mux.HandleFunc("/api/extension-settings", lib.handleExtensionSettings)
+	mux.HandleFunc(botPrefix, lib.handleBot)
+	mux.HandleFunc(botDownloadPath, lib.handleBotDownload)
+	mux.HandleFunc("/api/bot-admin", lib.handleBotAdmin)
 	mux.HandleFunc("/api/booth-owned", lib.handleBoothOwned)
 	mux.HandleFunc("/api/item", lib.handleItem)
 	mux.HandleFunc("/api/rescan", lib.handleRescan)

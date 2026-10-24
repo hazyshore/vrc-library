@@ -49,6 +49,7 @@ type boothInfo struct {
 	ImagesVer   int             `json:"imagesVer,omitempty"`
 	Version     string          `json:"version,omitempty"`    // 商品名、介绍里最新的版本号
 	VerDone     bool            `json:"verDone,omitempty"`    // 已提取过版本号
+	VerRule     int             `json:"verRule,omitempty"`    // 提取时用的规则（versionRule），旧了就重新提取
 	ChangeNote  string          `json:"changeNote,omitempty"` // 重新查看时发现的变化
 	ChangedAt   int64           `json:"changedAt,omitempty"`
 	GoneSince   int64           `json:"goneSince,omitempty"` // 发现下架的时间
@@ -228,7 +229,7 @@ func (lib *library) storeBooth(id string, info *boothInfo, intro string) {
 		kept.Status, kept.Fetched, kept.GoneSince = "gone", time.Now().Unix(), time.Now().Unix()
 		info = &kept
 	} else if info.Status == "ok" {
-		info.Version, info.VerDone = maxVersion(info.Name, info.Desc, intro), true
+		info.Version, info.VerDone, info.VerRule = maxVersion(info.Name, info.Desc, intro), true, versionRule
 		noteChanges(old, info)
 		// 补图、写说明的记录沿用
 		if old != nil {

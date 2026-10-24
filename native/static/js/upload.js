@@ -445,7 +445,7 @@ function bindUpload() {
   });
   // 整个页面：拖文件进来
   document.addEventListener('dragover', (event) => {
-    if (!hasFiles(event) || !$('uploadDialog').hidden || !can('upload')) return;
+    if (!hasFiles(event) || !$('uploadDialog').hidden || !$('boardDialog').hidden || !can('upload')) return;
     event.preventDefault();
     const node = event.target.closest?.('#tree [data-dir]');
     document.querySelectorAll('#tree .upload-over').forEach((n) => { if (n !== node) n.classList.remove('upload-over'); });
@@ -455,7 +455,7 @@ function bindUpload() {
   const clear = () => { document.body.classList.remove('upload-dragging'); document.querySelectorAll('#tree .upload-over').forEach((n) => n.classList.remove('upload-over')); };
   document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) clear(); });
   document.addEventListener('drop', (event) => {
-    if (!hasFiles(event) || !$('uploadDialog').hidden || !can('upload')) return;
+    if (!hasFiles(event) || !$('uploadDialog').hidden || !$('boardDialog').hidden || !can('upload')) return; // 搭配图里拖进来的是照片，不是上传
     event.preventDefault();
     const node = event.target.closest?.('#tree [data-dir]');
     clear();

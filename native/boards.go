@@ -1,0 +1,290 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// 保存的搭配图（board.js）：每个账号一个文件夹 boards/<账号名摘要>/<搭配编号>/，里面
+//   board.json（名称、颜色、卡片位置和文字）、photo（拍照图原文件）、thumb（列表用的预览图，浏览器画好传上来）。
+// 访客账号常是几个人共用，不能保存。只存卡片引用的素材编号 / 商品号，素材删了卡片上的图就空着，照样能打开。
+
+type boardCard struct {
+	ID      string  `json:"id"`
+	Cover   string  `json:"cover"`
+	Image   string  `json:"image"`
+	Title   string  `json:"title"`
+	Caption string  `json:"caption"`
+	Label   string  `json:"label"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	PX      float64 `json:"px"`
+	PY      float64 `json:"py"`
+}
+
+type savedBoard struct {
+	ID      string      `json:"id"`
+	Name    string      `json:"name"`
+	Updated int64       `json:"updated"`
+	Size    float64     `json:"size"`
+	Color   string      `json:"color"`
+	Cards   []boardCard `json:"cards"`
+}
+
+const (
+	boardMaxPhoto = 30 << 20
+	boardMaxThumb = 2 << 20
+	boardMaxCards = 60
+	boardMaxCount = 300
+)
+
+var (
+	boardsMu     sync.Mutex
+	boardIDRe    = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	boardColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	boardImageRe = regexp.MustCompile(`^api/board-image\?booth=\d{4,9}$`)
+)
+
+func (lib *library) boardsDir(user string) string {
+	sum := sha256.Sum256([]byte(user))
+	return filepath.Join(lib.dataPath("boards"), hex.EncodeToString(sum[:8]))
+}
+
+func boardClip(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) > n {
+		r = r[:n]
+	}
+	return string(r)
+}
+
+func clamp01(v float64) float64 {
+	if v != v || v < 0 { // NaN 也当 0
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+// cleanBoard：只留认得的字段和合理的值（前端传来的，不可信）。
+func cleanBoard(b *savedBoard) {
+	b.Name = boardClip(b.Name, 60)
+	if b.Size < 0.08 || b.Size > 0.4 || b.Size != b.Size {
+		b.Size = 0.2
+	}
+	if !boardColorRe.MatchString(b.Color) {
+		b.Color = "#ee8fab"
+	}
+	if len(b.Cards) > boardMaxCards {
+		b.Cards = b.Cards[:boardMaxCards]
+	}
+	for i := range b.Cards {
+		c := &b.Cards[i]
+		c.ID, c.Cover = boardClip(c.ID, 80), boardClip(c.Cover, 300)
+		c.Title, c.Caption, c.Label = boardClip(c.Title, 200), boardClip(c.Caption, 120), boardClip(c.Label, 40)
+		if !boardImageRe.MatchString(c.Image) {
+			c.Image = ""
+		}
+		c.X, c.Y, c.PX, c.PY = clamp01(c.X), clamp01(c.Y), clamp01(c.PX), clamp01(c.PY)
+	}
+}
+
+func readBoard(dir string) (*savedBoard, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "board.json"))
+	if err != nil {
+		return nil, err
+	}
+	var b savedBoard
+	if err := json.Unmarshal(data, &b); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// saveUpload：把表单里的一个文件存成 dir/name（先写临时文件再改名）；要是图片、不超过 limit。没有这个文件返回 false。
+func saveUpload(r *http.Request, field, dir, name string, limit int64) (bool, error) {
+	file, _, err := r.FormFile(field)
+	if err == http.ErrMissingFile {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(file, head)
+	if !strings.HasPrefix(http.DetectContentType(head[:n]), "image/") {
+		return false, errBoard("只能保存图片")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return false, err
+	}
+	tmp := filepath.Join(dir, name+".tmp")
+	out, err := os.Create(tmp)
+	if err != nil {
+		return false, err
+	}
+	written, err := io.Copy(out, io.LimitReader(file, limit+1))
+	out.Close()
+	if err == nil && written > limit {
+		err = errBoard("图片太大")
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return false, err
+	}
+	return true, os.Rename(tmp, filepath.Join(dir, name))
+}
+
+type errBoard string
+
+func (e errBoard) Error() string { return string(e) }
+
+// handleBoards：
+//
+//	GET    /api/boards                  我的搭配列表
+//	GET    /api/boards?id=X             一个搭配的内容
+//	GET    /api/boards?id=X&f=photo     拍照图 / f=thumb 预览图
+//	POST   /api/boards                  表单：meta（JSON，带 id 是覆盖保存）、photo（新建必带）、thumb
+//	DELETE /api/boards?id=X
+func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
+	user := currentUser(r)
+	if user == nil || user.Role == roleGuest {
+		writeJSON(w, 403, map[string]string{"error": "访客账号不能保存搭配图"})
+		return
+	}
+	root := lib.boardsDir(user.Name)
+	id := r.URL.Query().Get("id")
+	if id != "" && !boardIDRe.MatchString(id) {
+		writeJSON(w, 400, map[string]string{"error": "搭配编号不对"})
+		return
+	}
+	boardsMu.Lock()
+	defer boardsMu.Unlock()
+	switch r.Method {
+	case http.MethodGet:
+		if id == "" {
+			entries, _ := os.ReadDir(root)
+			list := []map[string]any{}
+			for _, e := range entries {
+				if b, err := readBoard(filepath.Join(root, e.Name())); err == nil && e.Name() == b.ID {
+					list = append(list, map[string]any{"id": b.ID, "name": b.Name, "updated": b.Updated, "cards": len(b.Cards)})
+				}
+			}
+			sort.Slice(list, func(i, j int) bool { return list[i]["updated"].(int64) > list[j]["updated"].(int64) })
+			writeJSON(w, 200, map[string]any{"boards": list})
+			return
+		}
+		dir := filepath.Join(root, id)
+		switch f := r.URL.Query().Get("f"); f {
+		case "photo", "thumb":
+			data, err := os.ReadFile(filepath.Join(dir, f))
+			if err != nil {
+				http.Error(w, "没有这张图", 404)
+				return
+			}
+			w.Header().Set("Content-Type", http.DetectContentType(data))
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "private, max-age=31536000") // 地址里带更新时间，改了就换地址
+			w.Write(data)
+		default:
+			b, err := readBoard(dir)
+			if err != nil {
+				writeJSON(w, 404, map[string]string{"error": "这个搭配已经不在了"})
+				return
+			}
+			writeJSON(w, 200, b)
+		}
+	case http.MethodPost:
+		r.Body = http.MaxBytesReader(w, r.Body, boardMaxPhoto+boardMaxThumb+(1<<20))
+		if err := r.ParseMultipartForm(8 << 20); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "照片太大或上传中断（照片不超过 30 MB）"})
+			return
+		}
+		defer r.MultipartForm.RemoveAll()
+		var b savedBoard
+		if err := json.Unmarshal([]byte(r.FormValue("meta")), &b); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+			return
+		}
+		cleanBoard(&b)
+		isNew := b.ID == ""
+		if isNew {
+			entries, _ := os.ReadDir(root)
+			if len(entries) >= boardMaxCount {
+				writeJSON(w, 400, map[string]string{"error": "搭配太多了，先删掉一些旧的"})
+				return
+			}
+			var raw [8]byte
+			rand.Read(raw[:])
+			b.ID = hex.EncodeToString(raw[:])
+		} else if !boardIDRe.MatchString(b.ID) {
+			writeJSON(w, 400, map[string]string{"error": "搭配编号不对"})
+			return
+		}
+		dir := filepath.Join(root, b.ID)
+		if !isNew {
+			if _, err := os.Stat(filepath.Join(dir, "board.json")); err != nil {
+				writeJSON(w, 404, map[string]string{"error": "这个搭配已经被删掉了，请另存为新的"})
+				return
+			}
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		fail := func(err error) {
+			if isNew {
+				os.RemoveAll(dir)
+			}
+			code := 500
+			if _, ok := err.(errBoard); ok {
+				code = 400
+			}
+			writeJSON(w, code, map[string]string{"error": err.Error()})
+		}
+		got, err := saveUpload(r, "photo", dir, "photo", boardMaxPhoto)
+		if err == nil && isNew && !got {
+			err = errBoard("新建的搭配要带照片")
+		}
+		if err == nil {
+			_, err = saveUpload(r, "thumb", dir, "thumb", boardMaxThumb)
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		b.Updated = time.Now().UnixMilli()
+		data, _ := json.MarshalIndent(b, "", "  ")
+		if err := writeBytesAtomic(filepath.Join(dir, "board.json"), data); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"id": b.ID, "updated": b.Updated})
+	case http.MethodDelete:
+		if id == "" {
+			writeJSON(w, 400, map[string]string{"error": "缺少搭配编号"})
+			return
+		}
+		if err := os.RemoveAll(filepath.Join(root, id)); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	default:
+		writeJSON(w, 405, map[string]string{"error": "不支持的请求"})
+	}
+}

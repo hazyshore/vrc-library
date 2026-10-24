@@ -157,6 +157,7 @@ function bind() {
     }
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (!$('ownedDialog').hidden) { if (event.key === 'Escape' && $('detail').hidden) closeOwned(); return; }
+    if (!$('boardDialog').hidden) { if (event.key === 'Escape') closeBoard(); return; }
     if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
     if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }
     if (event.key === 'Escape' && !$('avatarPop').hidden) { closeAvatarPop(); $('avatarBtn').focus(); return; }
@@ -232,6 +233,7 @@ async function init() {
   bindBotAdmin();
   bindOwned();
   bindSpell();
+  bindBoard();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });

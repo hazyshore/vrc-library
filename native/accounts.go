@@ -487,6 +487,8 @@ func requiredRole(method, path string) string {
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
 		return roleAdmin
+	case "/api/boards":
+		return roleMember // 每个账号存自己的搭配图；访客在 handler 里拒绝
 	case "/api/booth-owned":
 		return roleMember // 每个账号用自己的 BOOTH 登录、看自己的已购；绑定 / 下载在 handler 里按权限查，访客不能用
 	case "/api/extension/lookup-batch":

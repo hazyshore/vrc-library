@@ -23,7 +23,14 @@ var (
 	versionToken = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])v(?:er(?:sion)?)?[._ ]?(\d{1,3}(?:\.\d{1,3}){1,3})\b`)
 	// 介绍里提到这些工具的行，版本号多半是工具的（如 lilToon v1.7.3 以上），不算商品版本
 	toolLine = regexp.MustCompile(`(?i)liltoon|poiyomi|sdk|unity|modular|vrcfury|blender|vcc|vpm|aao|ma\b|shader|シェーダー|unitypackage`)
+	// 对应模型清单里的行（「〇【オリジナル3Dモデル】 Sio / しお / ver.2.00」），版本号是模型的，不算商品版本
+	modelLine = regexp.MustCompile(`(?i)モデル|model|素体|模型`)
+	// 更新记录的标题：有这一段时只认这一段之后的版本号
+	historyHead = regexp.MustCompile(`(?i)更新履歴|更新記録|更新记录|更新日志|アップデート履歴|update\s*(history|log|note)|change\s*log|release\s*notes?`)
 )
+
+// versionRule：版本号的认法改了就加一，缓存里的商品版本号会按新规则重新提取。
+const versionRule = 2
 
 type updateRef struct {
 	Note   string `json:"note"`
@@ -32,18 +39,35 @@ type updateRef struct {
 	Sig    string `json:"sig"`              // 忽略时记下的标识
 }
 
-// maxVersion：一段段文字里最大的版本号（跳过提到工具的行）。
+// maxVersion：一段段文字里最大的版本号。跳过提到工具、模型的行；一段文字里有「更新履歴」之类的标题，
+// 并且标题之后有版本号时，只认标题之后的（前面的多半是对应模型、工具的版本）。
 func maxVersion(texts ...string) string {
 	best := ""
 	for _, text := range texts {
-		for _, line := range strings.Split(text, "\n") {
-			if toolLine.MatchString(line) {
+		var all, history []string
+		inHistory := false
+		lines := strings.Split(text, "\n")
+		for _, line := range lines {
+			if historyHead.MatchString(line) {
+				inHistory = true
+			}
+			// 模型行只在介绍（多行）里跳过：商品名、文件名本身就是模型（「オリジナル3Dモデル マヌカ ver1.02」）时版本号是它自己的
+			if toolLine.MatchString(line) || (len(lines) > 1 && modelLine.MatchString(line)) {
 				continue
 			}
 			for _, m := range versionToken.FindAllStringSubmatch(line, -1) {
-				if best == "" || compareVersions(m[1], best) > 0 {
-					best = m[1]
+				all = append(all, m[1])
+				if inHistory {
+					history = append(history, m[1])
 				}
+			}
+		}
+		if len(history) > 0 {
+			all = history
+		}
+		for _, v := range all {
+			if best == "" || compareVersions(v, best) > 0 {
+				best = v
 			}
 		}
 	}
@@ -96,6 +120,17 @@ func noteChanges(old, info *boothInfo) {
 		info.ChangeNote = strings.Join(notes, "；")
 		info.ChangedAt = time.Now().Unix()
 	}
+}
+
+// dropStaleVersionNote：按新规则重新提取版本号后，之前记下的「版本 vX → vY」对不上新版本号的去掉（多半是误认）。
+func dropStaleVersionNote(note, version string) string {
+	var keep []string
+	for _, part := range strings.Split(note, "；") {
+		if part != "" && (!strings.HasPrefix(part, "版本 v") || strings.HasSuffix(part, "→ v"+version)) {
+			keep = append(keep, part)
+		}
+	}
+	return strings.Join(keep, "；")
 }
 
 // itemUpdate：这个素材是否可能有新版本。调用方需持有读锁。
@@ -163,7 +198,7 @@ func (lib *library) buildUpdates() {
 	}
 	var missing []string
 	for id, info := range lib.boothCache {
-		if info.Status == "ok" && !info.VerDone {
+		if info.Status == "ok" && (!info.VerDone || info.VerRule < versionRule) {
 			missing = append(missing, id)
 		}
 	}
@@ -172,7 +207,8 @@ func (lib *library) buildUpdates() {
 		intro := lib.readBoothIntro(id)
 		lib.mu.Lock()
 		if info := lib.boothCache[id]; info != nil {
-			info.Version, info.VerDone = maxVersion(info.Name, info.Desc, intro), true
+			info.Version, info.VerDone, info.VerRule = maxVersion(info.Name, info.Desc, intro), true, versionRule
+			info.ChangeNote = dropStaleVersionNote(info.ChangeNote, info.Version)
 		}
 		lib.mu.Unlock()
 	}

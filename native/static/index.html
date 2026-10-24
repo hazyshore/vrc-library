@@ -106,6 +106,9 @@
     <button class="tag-page-btn no-guest" id="ownedBtn" type="button" title="你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS；也可以浏览、下载 BOOTH 上的免费鸡蛋（免费素材）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg>BOOTH 已购与免费鸡蛋
     </button>
+    <button class="tag-page-btn" id="boardBtn" type="button" title="上传一张模型的拍照图，选库里用到的素材，拉线指到图上对应的位置，导出成图片">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="11" r="3"/><path d="M6 8h3M6 16l5-5"/></svg>搭配图
+    </button>
     <div class="sidebar-head">
       <span>分类</span>
       <span class="scan-state" id="scanState"></span>
@@ -1244,6 +1247,60 @@
   <span class="viewer-index" id="viewerIndex"></span>
 </div>
 <button class="upload-float" id="uploadFloat" type="button" hidden><span class="upload-float-ring" aria-hidden="true"></span><span id="uploadFloatText"></span></button>
+<!-- 搭配图（board.js）：拍照图 + 素材卡片 + 连线，在浏览器里画，导出 PNG -->
+<div class="detail" id="boardDialog" hidden role="dialog" aria-modal="true" aria-labelledby="boardTitle">
+  <div class="detail-backdrop" data-close-board></div>
+  <article class="move-panel board-panel">
+    <header class="settings-head"><h2 id="boardTitle">搭配图</h2>
+      <span class="board-head-name no-guest">
+        <input type="text" id="boardName" placeholder="给这套搭配起个名字" maxlength="60" aria-label="搭配名称">
+        <span class="board-state" id="boardState"></span>
+      </span>
+      <span class="board-head-btns">
+        <button class="btn primary no-guest" id="boardSave" type="button">保存</button>
+        <button class="btn" id="boardPhotoBtn" type="button">选择照片…</button>
+        <button class="btn" id="boardExport" type="button">导出 PNG</button>
+        <button class="btn" data-close-board type="button">关闭</button>
+      </span>
+      <input type="file" id="boardPhotoInput" accept="image/*" hidden>
+    </header>
+    <div class="board-body">
+      <!-- 左：找素材（分类树 + 结果），中：画布，右：我的搭配 / 样式 / 图上的素材 -->
+      <section class="board-finder" aria-label="添加素材">
+        <div class="board-sec-head"><b>添加素材</b>
+          <span class="board-tabs" id="boardTabs" role="group" aria-label="从哪里找"><button type="button" data-board-tab="fav">★ 收藏</button><button type="button" data-board-tab="all">全部</button></span>
+        </div>
+        <input class="board-q" type="search" id="boardQ" placeholder="搜索素材名，或贴 BOOTH 链接 / 商品号">
+        <div class="board-finder-cols">
+          <nav class="tree board-tree" id="boardTree" aria-label="按分类找"></nav>
+          <div class="board-results" id="boardResults"></div>
+        </div>
+      </section>
+      <div class="board-stage" id="boardStage">
+        <canvas id="boardCanvas" aria-label="搭配图预览：拖卡片换位置，拖线头的圆点指到对应部位，滚轮缩放，放大后拖空白处移动"></canvas>
+        <div class="board-empty" id="boardEmpty">点「选择照片…」或把模型的拍照图拖到这里<br><small>点「保存」之前照片只在这台设备的浏览器里</small></div>
+        <button class="board-zoom" id="boardZoom" type="button" hidden title="回到整张（双击空白处也可以）"></button>
+      </div>
+      <aside class="board-side">
+        <section class="board-sec no-guest">
+          <div class="board-sec-head"><b>我的搭配 <span id="boardSaveCount"></span></b>
+            <span><button class="text-btn" id="boardSaveAs" type="button">另存为新的</button> · <button class="text-btn" id="boardNew" type="button">新建</button></span>
+          </div>
+          <div class="board-saves" id="boardSaves"></div>
+        </section>
+        <section class="board-sec">
+          <div class="board-sec-head"><b>样式</b></div>
+          <div class="board-colors" id="boardColors"></div>
+          <label class="board-size">卡片大小<input type="range" id="boardSize" min="12" max="30" step="1"></label>
+        </section>
+        <section class="board-sec">
+          <div class="board-sec-head"><b>图上的素材 <span id="boardCount"></span></b><button class="text-btn" id="boardClear" type="button">全部去掉</button></div>
+          <div class="board-cards" id="boardCards"></div>
+        </section>
+      </aside>
+    </div>
+  </article>
+</div>
 <div class="detail" id="ownedDialog" hidden role="dialog" aria-modal="true" aria-labelledby="ownedTitle">
   <div class="detail-backdrop" data-close-owned></div>
   <article class="move-panel owned-panel">
@@ -1425,6 +1482,7 @@
 <script src="js/owned.js"></script>
 <script src="js/guest.js"></script>
 <script src="js/spell.js"></script>
+<script src="js/board.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

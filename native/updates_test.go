@@ -16,6 +16,17 @@ func TestMaxVersion(t *testing.T) {
 	if maxVersion("2026.08.15 update", "Unity 2022.3.22") != "" {
 		t.Fatal("日期、Unity 版本不算")
 	}
+	// 对应模型清单里的版本号不算；有更新履歴时只认那一段（例 items/8607168：しお ver.2.00、本体 v1.0）
+	noctaire := "対応アバター\n〇オリジナル3Dモデル「マヌカ」ver1.02\n〇【オリジナル3Dモデル】 Sio / しお / ver.2.00\n・Lapwing v3.1\n更新履歴\n2026/08/15\n真央対応追加 v1.0\n販売開始"
+	if got := maxVersion("【15アバター対応 】宵凪-Noctaire", noctaire); got != "1.0" {
+		t.Fatalf("应只认更新履歴里的 v1.0：%q", got)
+	}
+	if got := maxVersion("オリジナル3Dモデル『マヌカ』ver1.02"); got != "1.02" {
+		t.Fatalf("模型商品自己的名字里的版本号要认：%q", got)
+	}
+	if got := dropStaleVersionNote("版本 v1.0 → v2.00；新增购买选项：Sio", "1.0"); got != "新增购买选项：Sio" {
+		t.Fatalf("误认的版本变化应去掉：%q", got)
+	}
 	if compareVersions("1.10", "1.9") <= 0 || compareVersions("2.0", "2.0.0") != 0 {
 		t.Fatal("版本比较不对")
 	}

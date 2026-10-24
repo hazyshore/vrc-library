@@ -438,6 +438,95 @@ try {
     expect(r.mascot && r.dots > 1 && r.firstGone && r.stillNew && r.copied && r.restored && r.eggStatic && r.eggCrack && r.eggHatch && r.eggOnce, JSON.stringify(r));
   });
 
+  await test('搭配图：默认列收藏、可切全部、按分类树筛、认 BOOTH 链接 / 商品号；滚轮缩放和平移；拖进照片（不触发上传）、点搜索结果加卡片、拖线头和卡片、导出原尺寸 PNG，草稿记在本机；保存、新建、从我的搭配打开、删除', async () => {
+    const r = await page.eval(`
+      localStorage.removeItem('vrc-board');
+      // 添加素材默认只列收藏；切到「全部」列所有素材
+      const favItem = state.items.find((i) => i.cover);
+      await api('api/favorite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: favItem.id, on: true }) });
+      $('boardBtn').click();
+      await __t.until(() => !$('boardDialog').hidden && document.querySelector('.board-pick'), 8000, '搭配图搜索结果');
+      const favs = { tab: board.tab, ids: board.results.map((i) => i.id) };
+      document.querySelector('[data-board-tab="all"]').click();
+      await __t.until(() => board.results.length > 1, 5000, '全部素材');
+      // BOOTH 链接 / 商品号能认出来；不是链接的给出提示
+      const refs = [boardBoothRef('https://booth.pm/en/items/6739092'), boardBoothRef('8607168'), boardBoothRef('Room Me')];
+      let badRef = '';
+      try { await api('api/board-booth?ref=abc'); } catch (e) { badRef = e.message; }
+      await api('api/favorite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: favItem.id, on: false }) });
+      // 拖一张照片进画布
+      const c = document.createElement('canvas'); c.width = 600; c.height = 800;
+      const x = c.getContext('2d'); x.fillStyle = '#abcdef'; x.fillRect(0, 0, 600, 800);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      const dt = new DataTransfer(); dt.items.add(new File([blob], 'photo.png', { type: 'image/png' }));
+      $('boardStage').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      await __t.until(() => board.photo, 5000, '照片');
+      const res = { upload: $('uploadDialog').hidden, empty: $('boardEmpty').hidden,
+        fav: favs.tab === 'fav' && favs.ids.length === 1 && favs.ids[0] === favItem.id, all: board.tab === 'all',
+        refs: refs.join(',') === '6739092,8607168,', badRef: badRef.includes('不是 BOOTH') };
+      document.querySelector('.board-pick').click();
+      res.cards = board.cards.length;
+      res.row = document.querySelectorAll('.board-row').length;
+      // 滚轮放大：以指针处为中心，指针下的那一点不动；放大后照样能拖线头
+      const cv = $('boardCanvas'); const rc = cv.getBoundingClientRect(); const card = board.cards[0];
+      const at = (fx, fy) => { const v = boardView(); return [rc.left + v.x + fx * v.w, rc.top + v.y + fy * v.h]; };
+      const [zx, zy] = at(0.5, 0.4);
+      cv.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: zx, clientY: zy, deltaY: -600 }));
+      const [zx2, zy2] = at(0.5, 0.4);
+      res.zoom = board.view && board.view.zoom > 2 && Math.abs(zx2 - zx) < 3 && Math.abs(zy2 - zy) < 3 && !$('boardZoom').hidden;
+      res.zoomInfo = [board.view?.zoom, zx2 - zx, zy2 - zy];
+      const fire = (t, px, py) => cv.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: px, clientY: py, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      // 拖线头到画面正中（放大状态下）
+      let [sx, sy] = at(card.px, card.py);
+      let [ex, ey] = at(0.5, 0.5);
+      fire('pointerdown', sx, sy); fire('pointermove', ex, ey); fire('pointerup', ex, ey);
+      res.pin = Math.abs(card.px - 0.5) < 0.02 && Math.abs(card.py - 0.5) < 0.02;
+      // 拖空白处平移
+      const before = board.view.x;
+      fire('pointerdown', rc.left + 5, rc.top + rc.height - 5); fire('pointermove', rc.left + 45, rc.top + rc.height - 5); fire('pointerup', rc.left + 45, rc.top + rc.height - 5);
+      res.pan = Math.abs(board.view.x - before - 40) < 1;
+      $('boardZoom').click();
+      res.reset = !board.view && $('boardZoom').hidden;
+      // 拖卡片：不出画面
+      [sx, sy] = at(card.x, card.y);
+      fire('pointerdown', sx, sy);
+      fire('pointermove', rc.left - 200, rc.top + rc.height * 2);
+      fire('pointerup', rc.left - 200, rc.top + rc.height * 2);
+      res.inside = card.x >= board.size / 2 - 0.001 && card.y <= 1;
+      // 左边分类树：点分类只列这个分类里的素材
+      const node = document.querySelector('#boardTree [data-board-dir]:not([data-board-dir=""])');
+      node.click();
+      const dir = node.dataset.boardDir;
+      const inDir = () => board.results.length > 0 && board.results.every((i) => i.path === dir || i.path.startsWith(dir + '/'));
+      res.tree = await __t.until(() => board.dir === dir && inDir() && document.querySelector('#boardTree .node.active [data-board-dir="' + CSS.escape(dir) + '"]'), 5000, '按分类筛').catch(() => false);
+      document.querySelector('#boardTree [data-board-dir=""]').click();
+      const label = document.querySelector('[data-board-label="0"]');
+      label.value = '前髪'; label.dispatchEvent(new Event('input', { bubbles: true }));
+      const png = await createImageBitmap(await boardBlob());
+      res.size = png.width + 'x' + png.height;
+      res.saved = JSON.parse(localStorage.getItem('vrc-board')).cards[0].label;
+      // 保存到素材库 → 新建（清空）→ 从「我的搭配」打开，照片和卡片回来 → 删除
+      const confirm0 = window.confirm; window.confirm = () => true;
+      $('boardName').value = '测试搭配';
+      await saveBoard(false);
+      const savedId = board.savedId;
+      await __t.until(() => document.querySelector('[data-board-open="' + savedId + '"]'), 5000, '我的搭配列表');
+      res.state = $('boardState').textContent;
+      newBoard();
+      res.cleared = !board.photo && board.cards.length === 0 && !board.savedId;
+      document.querySelector('[data-board-open="' + savedId + '"]').click();
+      await __t.until(() => board.photo && board.cards.length === 1, 5000, '打开保存的搭配');
+      res.reopened = board.cards[0].label === '前髪' && board.photo.naturalWidth === 600 && $('boardName').value === '测试搭配' && !board.dirty;
+      await deleteSavedBoard(savedId);
+      await __t.until(() => !document.querySelector('[data-board-open]'), 5000, '删除后列表为空');
+      window.confirm = confirm0;
+      closeBoard();
+      res.closed = $('boardDialog').hidden;
+      localStorage.removeItem('vrc-board');
+      return res;`);
+    expect(r.upload && r.empty && r.fav && r.all && r.refs && r.badRef && r.cards === 1 && r.row === 1 && r.zoom && r.pin && r.pan && r.reset && r.tree && r.inside && r.size === '600x800' && r.saved === '前髪' && r.state === '已保存' && r.cleared && r.reopened && r.closed, JSON.stringify(r));
+  });
+
   await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {
     const r = await page.eval(`
       $('ownedBtn').click();

@@ -1,0 +1,104 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/png"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func boardRequest(t *testing.T, lib *library, user, method, endpoint string, meta string, photo []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	contentType := ""
+	if method == "POST" {
+		form := multipart.NewWriter(&body)
+		form.WriteField("meta", meta)
+		if photo != nil {
+			part, _ := form.CreateFormFile("photo", "p.png")
+			part.Write(photo)
+			part, _ = form.CreateFormFile("thumb", "t.png")
+			part.Write(photo)
+		}
+		form.Close()
+		contentType = form.FormDataContentType()
+	}
+	r := httptest.NewRequest(method, endpoint, &body)
+	if contentType != "" {
+		r.Header.Set("Content-Type", contentType)
+	}
+	r.Header.Set(csrfHeader, "1")
+	r.Header.Set("User-Agent", "Mozilla/5.0 Chrome/140.0 Safari/537.36")
+	token, _, err := lib.accounts.login(user, user+"-password", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	w := httptest.NewRecorder()
+	lib.routes().ServeHTTP(w, r)
+	return w
+}
+
+func TestBoards(t *testing.T) {
+	lib := extensionFixture(t) // 管理员 boss、成员 member、访客 guest
+	var img bytes.Buffer
+	png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 4, 6)))
+	photo := img.Bytes()
+
+	if w := boardRequest(t, lib, roleGuest, "POST", "/api/boards", `{"name":"x"}`, photo); w.Code != 403 {
+		t.Fatalf("访客不能保存：%d", w.Code)
+	}
+	if w := boardRequest(t, lib, roleMember, "POST", "/api/boards", `{"name":"无照片"}`, nil); w.Code != 400 {
+		t.Fatalf("新建要带照片：%d %s", w.Code, w.Body)
+	}
+	if w := boardRequest(t, lib, roleMember, "POST", "/api/boards", `{"name":"假图"}`, []byte("not an image")); w.Code != 400 {
+		t.Fatalf("不是图片要拒绝：%d", w.Code)
+	}
+	// 新建：坐标越界、颜色不对、外部图片地址都被清理
+	meta := `{"name":"  第一套  ","size":0.2,"color":"red","cards":[{"id":"a1","caption":"Hair","label":"前髪","x":2,"y":-1,"px":0.5,"py":0.5,"image":"https://evil.example/x.png"},{"id":"booth:123456","image":"api/board-image?booth=123456"}]}`
+	w := boardRequest(t, lib, roleMember, "POST", "/api/boards", meta, photo)
+	if w.Code != 200 {
+		t.Fatalf("保存：%d %s", w.Code, w.Body)
+	}
+	var saved struct{ ID string }
+	json.Unmarshal(w.Body.Bytes(), &saved)
+
+	w = boardRequest(t, lib, roleMember, "GET", "/api/boards?id="+saved.ID, "", nil)
+	var b savedBoard
+	json.Unmarshal(w.Body.Bytes(), &b)
+	if b.Name != "第一套" || b.Color != "#ee8fab" || b.Cards[0].X != 1 || b.Cards[0].Y != 0 || b.Cards[0].Image != "" || b.Cards[1].Image == "" {
+		t.Fatalf("清理不对：%+v", b)
+	}
+	if w := boardRequest(t, lib, roleMember, "GET", "/api/boards?id="+saved.ID+"&f=photo", "", nil); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), photo) {
+		t.Fatalf("照片：%d", w.Code)
+	}
+	// 覆盖保存不带照片：照片保留
+	if w := boardRequest(t, lib, roleMember, "POST", "/api/boards", `{"id":"`+saved.ID+`","name":"改名"}`, nil); w.Code != 200 {
+		t.Fatalf("覆盖保存：%d %s", w.Code, w.Body)
+	}
+	w = boardRequest(t, lib, roleMember, "GET", "/api/boards", "", nil)
+	if !strings.Contains(w.Body.String(), `"name":"改名"`) {
+		t.Fatalf("列表：%s", w.Body)
+	}
+	// 别的账号看不到
+	if w := boardRequest(t, lib, "boss", "GET", "/api/boards", "", nil); strings.Contains(w.Body.String(), saved.ID) {
+		t.Fatalf("管理员不应看到成员的搭配：%s", w.Body)
+	}
+	if w := boardRequest(t, lib, "boss", "GET", "/api/boards?id="+saved.ID, "", nil); w.Code != 404 {
+		t.Fatalf("别人的搭配：%d", w.Code)
+	}
+	if w := boardRequest(t, lib, roleMember, "GET", "/api/boards?id=../../x", "", nil); w.Code != 400 {
+		t.Fatalf("编号格式：%d", w.Code)
+	}
+	if w := boardRequest(t, lib, roleMember, "DELETE", "/api/boards?id="+saved.ID, "", nil); w.Code != 200 {
+		t.Fatalf("删除：%d", w.Code)
+	}
+	if w := boardRequest(t, lib, roleMember, "POST", "/api/boards", `{"id":"`+saved.ID+`","name":"x"}`, nil); w.Code != 404 {
+		t.Fatalf("删掉后覆盖保存应提示：%d", w.Code)
+	}
+}

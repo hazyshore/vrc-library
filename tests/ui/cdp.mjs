@@ -20,6 +20,8 @@ export async function launchBrowser(port) {
   const proc = spawn(exe, [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-gpu',
+    // Edge 会在测试用的新配置里弹「同步确认」页（edge://sync-confirmation-dialog），打断测试；关掉同步和后台联网
+    '--disable-sync', '--disable-background-networking',
     '--hide-scrollbars', '--mute-audio', 'about:blank',
   ], { stdio: 'ignore' });
   let version;

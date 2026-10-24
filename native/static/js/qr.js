@@ -1,13 +1,37 @@
 'use strict';
 
-// 二维码生成（搭配图里印商品链接用）：字节模式、纠错等级 M、版本 1–10（最多 216 字节，商品链接够用），
+// 二维码生成（搭配图里印商品链接、素材清单用）：字节模式、纠错等级 M、版本 1–40（最多 2331 字节），
 // 按规范挑罚分最低的掩码。qrMatrix(text) → { size, dark(x, y) }；drawQR 在画布上画出来（带白边）。
 
-const QR_EC_M = { // 版本 1–10、纠错 M：每块纠错码字数、块数、总码字数
-  ecc: [10, 16, 26, 18, 24, 16, 18, 22, 22, 26],
-  blocks: [1, 1, 1, 2, 2, 4, 4, 4, 5, 5],
-  raw: [26, 44, 70, 100, 134, 172, 196, 242, 292, 346],
+const QR_EC_M = { // 纠错 M：版本 1–40 每块纠错码字数、块数；总码字数按版本算（qrRawCodewords）
+  ecc: [10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+  blocks: [1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
 };
+const QR_MAX_VERSION = 40;
+
+// qrRawCodewords：这个版本去掉定位、定时、校正、格式、版本信息后能放的码字数
+function qrRawCodewords(ver) {
+  let bits = (16 * ver + 128) * ver + 64;
+  if (ver >= 2) {
+    const n = Math.floor(ver / 7) + 2;
+    bits -= (25 * n - 10) * n - 55;
+    if (ver >= 7) bits -= 36;
+  }
+  return Math.floor(bits / 8);
+}
+
+// qrCapacity：这个版本（纠错 M、字节模式）最多放多少字节
+function qrCapacity(ver) {
+  const dataBits = (qrRawCodewords(ver) - QR_EC_M.ecc[ver - 1] * QR_EC_M.blocks[ver - 1]) * 8;
+  return Math.floor((dataBits - 4 - (ver < 10 ? 8 : 16)) / 8);
+}
+
+// qrVersionFor：放得下这段文字的最小版本（放不下返回 0）
+function qrVersionFor(text) {
+  const n = new TextEncoder().encode(text).length;
+  for (let v = 1; v <= QR_MAX_VERSION; v++) if (qrCapacity(v) >= n) return v;
+  return 0;
+}
 
 function qrGfMul(x, y) {
   let z = 0;
@@ -45,7 +69,7 @@ function qrRsRemainder(data, divisor) {
 function qrAlignment(ver, size) {
   if (ver === 1) return [];
   const n = Math.floor(ver / 7) + 2;
-  const step = Math.ceil((size - 13) / (n * 2 - 2)) * 2;
+  const step = ver === 32 ? 26 : Math.ceil((size - 13) / (n * 2 - 2)) * 2; // 版本 32 是规范里唯一不按公式的
   const out = [6];
   for (let pos = size - 7; out.length < n; pos -= step) out.splice(1, 0, pos);
   return out;
@@ -53,7 +77,7 @@ function qrAlignment(ver, size) {
 
 // qrCodewords：数据加纠错码，按块交错好的码字序列
 function qrCodewords(bytes, ver) {
-  const ecLen = QR_EC_M.ecc[ver - 1], numBlocks = QR_EC_M.blocks[ver - 1], raw = QR_EC_M.raw[ver - 1];
+  const ecLen = QR_EC_M.ecc[ver - 1], numBlocks = QR_EC_M.blocks[ver - 1], raw = qrRawCodewords(ver);
   const capacity = raw - ecLen * numBlocks;
   // 位流：模式 0100、长度、数据、结束符，再补 0xEC 0x11
   const bits = [];
@@ -134,9 +158,8 @@ function qrPenalty(m, size) {
 
 function qrMatrix(text) {
   const bytes = [...new TextEncoder().encode(text)];
-  let ver = 1;
-  while (ver <= 10 && QR_EC_M.raw[ver - 1] - QR_EC_M.ecc[ver - 1] * QR_EC_M.blocks[ver - 1] < bytes.length + (ver < 10 ? 2 : 3)) ver++;
-  if (ver > 10) return null; // 太长了
+  const ver = qrVersionFor(text);
+  if (!ver) return null; // 太长了
   const size = ver * 4 + 17;
   const mods = Array.from({ length: size }, () => new Array(size).fill(false));
   const fixed = Array.from({ length: size }, () => new Array(size).fill(false));

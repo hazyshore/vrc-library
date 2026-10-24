@@ -11,9 +11,11 @@ const board = {
   cards: [],        // { id, cover, title, caption, label, x, y, px, py }
   size: 0.2,        // 卡片边长占画面宽度的比例
   color: '#ee8fab',
-  style: 'glow',     // glow 发光卡片 | list 编号清单（右边带素材清单）
+  theme: 'sweet',   // 风格预设（BOARD_THEMES）
+  style: 'glow',     // 跟着预设：glow 卡片摆在照片上 | list 右边带素材清单（保存时一起存，旧版本只认这个）
   qr: '',           // 二维码：'' 不印 | each 每件素材旁边一个（商品页）| one 整张图一个（自己填链接）
-  qrOne: { link: '', x: 0.86, y: 0.9, size: 0.16 }, // 整张一个：链接、中心位置（按照片比例）、边长（照片宽度的比例）
+  qrOne: { content: 'list', link: '', x: 0.86, y: 0.9, size: 0.16 }, // 整张一个：内容（list 素材清单 | link 自填链接）、中心位置（按照片比例）、边长（照片宽度的比例）
+  showId: false,    // 卡片 / 清单上显示 BOOTH 商品号（#1234567），别人能照着搜
   qrBg: 'white',    // 二维码背景：white 白底 | glass 半透明 | none 透明
   hover: -1,        // 预览时鼠标指着的素材：其他变暗、这个放大
   fx: { dim: 0, focus: [], raf: 0 }, // 高亮的过渡：dim 其他素材变暗的程度、focus[i] 第 i 件放大的程度（0–1，逐帧趋近目标）
@@ -62,7 +64,7 @@ function closeBoard() {
 function saveBoardDraft(clean) {
   board.dirty = !clean;
   try {
-    localStorage.setItem(BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, color: board.color, style: board.style, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg,
+    localStorage.setItem(BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, color: board.color, style: board.style, theme: board.theme, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg, showId: board.showId,
       savedId: board.savedId, name: board.name, photoDirty: board.photoDirty, dirty: board.dirty }));
   } catch { /* 本机存不了就算了，不影响编辑 */ }
   renderBoardState();
@@ -101,7 +103,8 @@ async function loadBoardDraft() {
       board.cards = saved.cards.filter((c) => c && c.id);
       board.size = Number(saved.size) || board.size;
       board.color = /^#[0-9a-f]{6}$/i.test(saved.color) ? saved.color : board.color;
-      board.style = saved.style === 'list' ? 'list' : 'glow';
+      board.theme = boardThemeFrom(saved);
+      board.style = boardIsList() ? 'list' : 'glow';
       boardQRFrom(saved);
       board.savedId = /^[0-9a-f]{16}$/.test(saved.savedId || '') ? saved.savedId : '';
       board.name = String(saved.name || '');
@@ -123,6 +126,12 @@ async function loadBoardDraft() {
   } catch { /* 没有照片 */ }
   renderBoardSide();
   drawBoardPreview();
+  boardRepairLinks();
+}
+
+// boardRepairLinks：草稿 / 保存的搭配里有 0.85.4 存坏的链接（items/[object Object]）就重新补
+function boardRepairLinks() {
+  if (board.cards.some((c) => c.link !== undefined && boardBadLink(c.link))) boardFillLinks();
 }
 
 // ---------- 照片和素材 ----------
@@ -211,25 +220,73 @@ function boardQRFrom(saved) {
   board.qr = saved.qr === true ? 'each' : ['each', 'one'].includes(saved.qr) ? saved.qr : '';
   const one = saved.qrOne || {};
   const num = (v, d, lo, hi) => (Number.isFinite(v) && v >= lo && v <= hi ? v : d);
-  board.qrOne = { link: typeof one.link === 'string' ? one.link : '', x: num(one.x, 0.86, 0, 1), y: num(one.y, 0.9, 0, 1), size: num(one.size, 0.16, 0.05, 0.4) };
+  const link = typeof one.link === 'string' ? one.link : '';
+  board.qrOne = { content: one.content === 'link' || (!one.content && link) ? 'link' : 'list', link, x: num(one.x, 0.86, 0, 1), y: num(one.y, 0.9, 0, 1), size: num(one.size, 0.16, 0.05, 0.4) };
   board.qrBg = ['white', 'glass', 'none'].includes(saved.qrBg) ? saved.qrBg : 'white';
+  board.showId = !!saved.showId;
 }
 
-// boardItemLink：二维码里放的链接：BOOTH 商品页，或确认过的其他商店链接
+// boardBoothId：卡片对应的 BOOTH 商品号（从链接或「booth:」编号里取）
+function boardBoothId(card) {
+  if (card.id.startsWith('booth:')) return card.id.slice(6);
+  const m = /booth\.pm\/(?:[a-z-]+\/)?items\/(\d{4,9})/.exec(card.link || '');
+  return m ? m[1] : '';
+}
+
+// boardListText：素材清单文字（整张一个二维码扫出来就是这段；也能复制去发帖）。
+//   【搭配名】
+//   01 前髪｜Lady Half twin
+//   https://booth.pm/ja/items/7914719
+function boardListText() {
+  const lines = [`【${board.name || '使用素材'}】`];
+  board.cards.forEach((c, i) => {
+    const name = [...String(c.caption || c.title || '')].slice(0, 40).join('');
+    lines.push(`${String(i + 1).padStart(2, '0')}${c.label ? ' ' + c.label : ''}｜${name}`);
+    if (/^https:\/\//.test(c.link || '')) lines.push(c.link);
+  });
+  return lines.join('\n');
+}
+
+// boardOneQRText：整张一个二维码里放什么（空 = 还没东西可放）
+function boardOneQRText() {
+  if (board.qrOne.content === 'link') return /^https?:\/\/\S+$/.test(board.qrOne.link) ? board.qrOne.link : '';
+  return board.cards.length ? boardListText() : '';
+}
+
+// renderBoardQRInfo：整张一个二维码装的是清单时，提示它有多密（格子多了印小会扫不出来）
+function renderBoardQRInfo() {
+  const el = $('boardQRInfo');
+  const text = board.qr === 'one' ? boardOneQRText() : '';
+  if (!text || board.qrOne.content !== 'list') { el.hidden = true; return; }
+  const ver = qrVersionFor(text);
+  el.hidden = false;
+  if (!ver) { el.textContent = '清单太长，装不进一个二维码。去掉几件素材，或把素材名改短。'; el.classList.add('warn'); return; }
+  const cells = ver * 4 + 17;
+  const tight = cells > 60;
+  el.classList.toggle('warn', tight);
+  el.textContent = `扫码后显示整份清单（${new TextEncoder().encode(text).length} 字节，二维码 ${cells}×${cells} 格）。` +
+    (tight ? '格子比较密，建议把二维码调大一些，导出后先用手机扫一下；发到 X 被压缩后可能扫不出。' : '');
+}
+
+// boardItemLink：二维码里放的链接：BOOTH 商品页，或确认过的其他商店链接（item.booth 是商品号字符串）
 function boardItemLink(item) {
-  if (item.booth) return boothURL(item.booth);
+  if (typeof item.booth === 'string' && /^\d{4,9}$/.test(item.booth)) return boothURL(item.booth);
   const url = item.source?.url || '';
   return /^https:\/\//.test(url) ? url : '';
 }
 
 // boardFillLinks：以前加的卡片没记链接（0.85.2 之前），打开二维码时按素材编号补上
+// （0.85.4 补链接时把详情接口的整个返回当成了素材，存进去的是「items/[object Object]」，这种也重新补）
+const boardBadLink = (link) => link === undefined || /\[object|%5Bobject/i.test(link);
+
 async function boardFillLinks() {
   let changed = false;
   for (const card of board.cards) {
-    if (card.link !== undefined) continue;
+    if (!boardBadLink(card.link)) continue;
     if (card.id.startsWith('booth:')) { card.link = boothURL(card.id.slice(6)); changed = true; continue; }
     try {
-      card.link = boardItemLink(await api('api/item?id=' + encodeURIComponent(card.id)));
+      const data = await api('api/item?id=' + encodeURIComponent(card.id)); // 返回 { item: 素材, booth: 商品资料, … }
+      card.link = boardItemLink(data.item || {});
     } catch { card.link = ''; }
     changed = true;
   }
@@ -325,12 +382,16 @@ function renderBoardSide() {
   $('boardColors').innerHTML = BOARD_COLORS.map((c) => `<button type="button" class="board-swatch${c === board.color ? ' on' : ''}" data-board-color="${c}" style="background:${c}" aria-label="颜色 ${c}"></button>`).join('')
     + `<input type="color" id="boardColorPick" value="${board.color}" aria-label="自选颜色">`;
   $('boardSize').value = Math.round(board.size * 100);
-  for (const b of $('boardStyles').children) b.setAttribute('aria-pressed', String(b.dataset.boardStyle === board.style));
+  $('boardThemes').innerHTML = Object.entries(BOARD_THEMES).map(([key, t]) => `<button type="button" class="board-theme" data-board-theme="${key}" aria-pressed="${key === board.theme}"><span class="board-theme-chip ${t.card}${t.panel === 'dark' ? ' dark' : ''}${t.layout === 'list' ? ' list' : ''}" style="--c:${t.color}"></span>${t.name}</button>`).join('');
   for (const b of $('boardQRMode').children) b.setAttribute('aria-pressed', String(b.dataset.boardQr === board.qr));
   for (const b of $('boardQRBg').children) b.setAttribute('aria-pressed', String(b.dataset.boardQrbg === board.qrBg));
   $('boardQROne').hidden = board.qr !== 'one';
   $('boardQRBgRow').hidden = !board.qr;
   if (document.activeElement !== $('boardQRLink')) $('boardQRLink').value = board.qrOne.link;
+  for (const b of $('boardQRContent').children) b.setAttribute('aria-pressed', String(b.dataset.boardQrc === board.qrOne.content));
+  $('boardQRLink').hidden = board.qrOne.content !== 'link';
+  $('boardShowId').checked = board.showId;
+  renderBoardQRInfo();
   $('boardQRSize').value = Math.round(board.qrOne.size * 100);
   $('boardQRHint').hidden = board.qrBg !== 'none' || !board.qr;
   $('boardCount').textContent = board.cards.length ? `· ${board.cards.length}` : '';
@@ -394,21 +455,67 @@ function wrapLines(ctx, text, width, max) {
 // 编号清单样式：照片右边接一块素材清单，宽度 = 照片高度 × BOARD_PANEL；卡片是小方块，带编号，弧线连到圆圈线头
 const BOARD_PANEL = 0.36;
 
+// 风格预设：选一个就整套换掉卡片形状、连线、线头、字体、边框和清单栏，主题色换成它的默认色（之后还能自己改）。
+//   layout：free 卡片摆在照片上 | list 照片右边接素材清单
+//   card：glow 发光圆角卡 | square 编号小方块 | circle 圆形 | polaroid 拍立得 | tag 标签
+//   line：straight 直线 | curve 弧线 | dashed 虚线；lineColor：accent 主题色 | white 白色
+//   pin：dot 实心圆点 | ring 空心圆环；font：sans | serif | round；frame：'' | white 照片加白边；panel：light | dark
+const BOARD_THEMES = {
+  sweet: { name: '甜美发光', layout: 'free', card: 'glow', line: 'straight', lineColor: 'accent', pin: 'dot', font: 'sans', frame: '', color: '#ee8fab' },
+  magazine: { name: '杂志清单', layout: 'list', card: 'square', line: 'curve', lineColor: 'white', pin: 'ring', font: 'serif', frame: '', panel: 'light', color: '#b49aea' },
+  night: { name: '暗夜清单', layout: 'list', card: 'square', line: 'curve', lineColor: 'white', pin: 'ring', font: 'serif', frame: '', panel: 'dark', color: '#8fb4ee' },
+  journal: { name: '手账拍立得', layout: 'free', card: 'polaroid', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: 'white', color: '#f0b062' },
+  bubble: { name: '圆圆泡泡', layout: 'free', card: 'circle', line: 'curve', lineColor: 'white', pin: 'dot', font: 'round', frame: '', color: '#8fb4ee' },
+  minimal: { name: '极简标签', layout: 'free', card: 'tag', line: 'straight', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#1d2129' },
+};
+const BOARD_CARD_SCALE = { glow: 1, square: 0.5, circle: 0.62, polaroid: 0.72, tag: 1.15 }; // 卡片宽度相对「卡片大小」
+
+function boardTheme() {
+  return BOARD_THEMES[board.theme] || BOARD_THEMES.sweet;
+}
+
+function boardIsList() {
+  return boardTheme().layout === 'list';
+}
+
+function boardThemeFont(kind) {
+  const base = boardFont();
+  if (kind === 'serif') return `Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", serif`;
+  if (kind === 'round') return `"Zen Maru Gothic", "M PLUS Rounded 1c", "Yu Gothic UI", ${base}`;
+  return base;
+}
+
+// boardThemeFrom：旧草稿 / 保存的搭配只有 style（glow / list），对应到预设
+function boardThemeFrom(saved) {
+  return BOARD_THEMES[saved.theme] ? saved.theme : saved.style === 'list' ? 'magazine' : 'sweet';
+}
+
 function boardPanelW(W, H) {
-  return board.style === 'list' ? Math.round(H * BOARD_PANEL) : 0;
+  return boardIsList() ? Math.round(H * BOARD_PANEL) : 0;
+}
+
+// boardCardSize：卡片在照片上占的宽高（拍立得下面多一截写字，标签是扁的）
+function boardCardSize(W) {
+  const kind = boardTheme().card;
+  const w = board.size * W * BOARD_CARD_SCALE[kind];
+  return { w, h: kind === 'polaroid' ? w * 1.2 : kind === 'tag' ? w * 0.34 : w };
 }
 
 function boardGeom(card, W, H) {
-  const side = board.size * W * (board.style === 'list' ? 0.5 : 1);
-  return { side, x: card.x * W - side / 2, y: card.y * H - side / 2, cx: card.x * W, cy: card.y * H, px: card.px * W, py: card.py * H };
+  const { w, h } = boardCardSize(W);
+  return { side: w, w, h, x: card.x * W - w / 2, y: card.y * H - h / 2, cx: card.x * W, cy: card.y * H, px: card.px * W, py: card.py * H };
 }
 
-// edgePoint：从卡片中心指向线头的方向，和卡片边框的交点（线从这里出发）
+// edgePoint：从卡片中心指向线头的方向，和卡片边框（圆形卡片是圆周）的交点，线从这里出发
 function edgePoint(g) {
   const dx = g.px - g.cx, dy = g.py - g.cy;
-  const half = g.side / 2;
-  if (Math.abs(dx) <= half && Math.abs(dy) <= half) return null; // 线头在卡片里面：不画线
-  const t = half / Math.max(Math.abs(dx), Math.abs(dy));
+  if (boardTheme().card === 'circle') {
+    const len = Math.hypot(dx, dy), r = g.w / 2;
+    return len <= r ? null : [g.cx + dx / len * r, g.cy + dy / len * r];
+  }
+  const hw = g.w / 2, hh = g.h / 2;
+  if (Math.abs(dx) <= hw && Math.abs(dy) <= hh) return null; // 线头在卡片里面：不画线
+  const t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
   return [g.cx + dx * t, g.cy + dy * t];
 }
 
@@ -475,9 +582,10 @@ function darken(hex, f) {
 
 // drawBoard：W×H 是照片的大小；编号清单样式在 x = W 处接着画清单。preview 时画选中框和鼠标高亮；t 是动效进度（秒）
 function drawBoard(ctx, W, H, preview, t = null) {
-  const font = boardFont();
+  const theme = boardTheme();
+  const font = boardThemeFont(theme.font);
   const color = board.color;
-  const list = board.style === 'list';
+  const list = theme.layout === 'list';
   // 高亮按过渡中的值画（不是一下子切换）；导出和动效里不高亮
   const fx = preview && t == null ? board.fx : null;
   const dim = fx ? fx.dim : 0;
@@ -489,7 +597,8 @@ function drawBoard(ctx, W, H, preview, t = null) {
   if (dim > 0.005) { ctx.fillStyle = `rgba(0,0,0,${0.18 * dim})`; ctx.fillRect(0, 0, W, H); } // 指着某件素材时照片也压暗一点，突出它
 
   // 线和线头在卡片下面
-  const lineW = list ? Math.max(1.2, W * 0.002) : Math.max(1.5, W * 0.0028);
+  const white = theme.lineColor === 'white';
+  const lineW = white ? Math.max(1.2, W * 0.002) : Math.max(1.5, W * 0.0028);
   board.cards.forEach((card, i) => {
     const g = boardGeom(card, W, H);
     const from = edgePoint(g);
@@ -498,25 +607,24 @@ function drawBoard(ctx, W, H, preview, t = null) {
     ctx.save();
     ctx.globalAlpha = alphaOf(i);
     ctx.lineCap = 'round';
-    const pts = boardLinePoints(from, g, list);
-    if (list) {
+    const pts = boardLinePoints(from, g, theme.line === 'curve');
+    if (white) {
       ctx.strokeStyle = 'rgba(255,255,255,.95)';
       ctx.shadowColor = 'rgba(0,0,0,.35)';
-      ctx.shadowBlur = lineW * 2;
-      ctx.lineWidth = lineW * (1 + 0.8 * focus(i));
     } else {
       ctx.strokeStyle = color;
       ctx.shadowColor = 'rgba(255,255,255,.9)';
-      ctx.shadowBlur = lineW * 2;
-      ctx.lineWidth = lineW;
     }
+    ctx.shadowBlur = lineW * 2;
+    ctx.lineWidth = lineW * (1 + 0.8 * focus(i));
+    if (theme.line === 'dashed') ctx.setLineDash([lineW * 3.5, lineW * 2.5]);
     strokePartial(ctx, pts, easeOut(a.line));
+    ctx.setLineDash([]);
     if (a.pin > 0) {
-      const p = easeBack(a.pin);
+      const p = easeBack(a.pin) * (1 + 0.25 * focus(i));
       ctx.beginPath();
-      if (list) {
-        const r = g.side * 0.16 * p * (1 + 0.25 * focus(i));
-        ctx.arc(g.px, g.py, r, 0, Math.PI * 2);
+      if (theme.pin === 'ring') {
+        ctx.arc(g.px, g.py, Math.max(5, W * 0.013) * p, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill();
         ctx.lineWidth = lineW * 1.3; ctx.stroke();
       } else {
@@ -535,14 +643,26 @@ function drawBoard(ctx, W, H, preview, t = null) {
     ctx.save();
     ctx.globalAlpha = alphaOf(i) * boardClamp(a.card * 1.6);
     // 弹出（动效）/ 放大（鼠标指着）：以卡片中心缩放
-    const scale = easeBack(a.card) * (1 + focus(i) * (list ? 0.15 : 0.06));
+    const scale = easeBack(a.card) * (1 + focus(i) * (theme.card === 'square' ? 0.15 : 0.06));
     ctx.translate(g.cx, g.cy); ctx.scale(scale, scale); ctx.translate(-g.cx, -g.cy);
-    if (list) drawListCard(ctx, card, g, i, font, preview && i === board.sel);
-    else drawGlowCard(ctx, card, g, font, color, W, preview && i === board.sel);
+    const selected = preview && i === board.sel;
+    if (theme.card === 'square') drawListCard(ctx, card, g, i, boardThemeFont('sans'), selected);
+    else if (theme.card === 'circle') drawCircleCard(ctx, card, g, font, color, W, selected);
+    else if (theme.card === 'polaroid') drawPolaroidCard(ctx, card, g, i, font, color, selected);
+    else if (theme.card === 'tag') drawTagCard(ctx, card, g, font, color, selected);
+    else drawGlowCard(ctx, card, g, font, color, W, selected);
     if (!list && board.qr === 'each' && /^https:\/\//.test(card.link || '')) drawCardQR(ctx, card, g, W);
     ctx.restore();
   });
 
+  if (theme.frame === 'white') { // 照片四周一圈白边（像相纸）
+    const fw = Math.max(4, W * 0.022);
+    ctx.save();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = fw;
+    ctx.strokeRect(fw / 2, fw / 2, W - fw, H - fw);
+    ctx.restore();
+  }
   if (board.qr === 'one') drawOneQR(ctx, W, H, preview, t);
   if (list) drawAssetPanel(ctx, W, H, t, dim, focus);
 }
@@ -563,10 +683,12 @@ function drawGlowCard(ctx, card, g, font, color, W, selected) {
   roundRectPath(ctx, g.x, g.y, g.side, g.side, r);
   ctx.clip();
   drawCover(ctx, card, g.x, g.y, g.side);
-  if (card.caption) {
+  const boothId = board.showId ? boardBoothId(card) : '';
+  if (card.caption || boothId) {
     const fs = g.side * 0.075;
     ctx.font = `700 ${fs}px ${font}`;
-    const lines = wrapLines(ctx, card.caption, g.side * 0.84, 3);
+    const lines = card.caption ? wrapLines(ctx, card.caption, g.side * 0.84, boothId ? 2 : 3) : [];
+    if (boothId) lines.unshift('#' + boothId);
     const textH = lines.length * fs * 1.25;
     const grad = ctx.createLinearGradient(0, g.y + g.side - textH - g.side * 0.28, 0, g.y + g.side);
     grad.addColorStop(0, hexAlpha(color, 0));
@@ -613,6 +735,131 @@ function drawGlowCard(ctx, card, g, font, color, W, selected) {
   }
 }
 
+// selectBox：预览里选中卡片的虚线框
+function selectBox(ctx, x, y, w, h, r) {
+  ctx.save();
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = '#1a83d0';
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, x - 5, y - 5, w + 10, h + 10, r + 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// cardTitle：卡片上写的名字，打开「显示 BOOTH 号」时前面加 #商品号
+function cardTitle(card) {
+  const id = board.showId ? boardBoothId(card) : '';
+  return [id && '#' + id, card.caption || card.title || ''].filter(Boolean).join(' ');
+}
+
+// 圆圆泡泡：圆形封面，外面一圈主题色环 + 白环，下面写部位和名字
+function drawCircleCard(ctx, card, g, font, color, W, selected) {
+  const r = g.w / 2;
+  ctx.save();
+  ctx.shadowColor = hexAlpha(color, 0.8);
+  ctx.shadowBlur = r * 0.35;
+  ctx.beginPath(); ctx.arc(g.cx, g.cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(g.cx, g.cy, r * 0.93, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(g.cx, g.cy, r * 0.86, 0, Math.PI * 2);
+  ctx.clip();
+  drawCover(ctx, card, g.cx - r * 0.86, g.cy - r * 0.86, r * 1.72);
+  ctx.restore();
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.lineJoin = 'round';
+  let y = g.y + g.h + r * 0.12;
+  if (card.label) {
+    const fs = r * 0.3;
+    ctx.font = `700 ${fs}px ${font}`;
+    ctx.lineWidth = fs * 0.3; ctx.strokeStyle = '#fff';
+    ctx.strokeText(card.label, g.cx, y, W); ctx.fillStyle = darken(color, 0.25); ctx.fillText(card.label, g.cx, y, W);
+    y += fs * 1.25;
+  }
+  const fs = r * 0.19;
+  ctx.font = `600 ${fs}px ${font}`;
+  ctx.lineWidth = fs * 0.35; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.fillStyle = '#2b2f36';
+  wrapLines(ctx, cardTitle(card), r * 2.6, 2).forEach((line, k) => { ctx.strokeText(line, g.cx, y + k * fs * 1.25); ctx.fillText(line, g.cx, y + k * fs * 1.25); });
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, r);
+}
+
+// 手账拍立得：白边相纸，微微歪一点，顶上贴一截半透明胶带，下面白边写部位和名字
+function drawPolaroidCard(ctx, card, g, i, font, color, selected) {
+  const tilt = (i % 2 ? 1 : -1) * 0.05;
+  const pad = g.w * 0.07, img = g.w - pad * 2;
+  ctx.save();
+  ctx.translate(g.cx, g.cy); ctx.rotate(tilt); ctx.translate(-g.cx, -g.cy);
+  ctx.shadowColor = 'rgba(0,0,0,.3)';
+  ctx.shadowBlur = g.w * 0.08;
+  ctx.shadowOffsetY = g.w * 0.025;
+  ctx.fillStyle = '#fffdf8';
+  ctx.fillRect(g.x, g.y, g.w, g.h);
+  ctx.shadowColor = 'transparent';
+  drawCover(ctx, card, g.x + pad, g.y + pad, img);
+  // 胶带
+  ctx.save();
+  ctx.translate(g.cx, g.y + pad * 0.2); ctx.rotate(-tilt * 2);
+  ctx.fillStyle = hexAlpha(color, 0.55);
+  ctx.fillRect(-g.w * 0.18, -g.w * 0.05, g.w * 0.36, g.w * 0.1);
+  ctx.restore();
+  // 下面的白边写字
+  const areaY = g.y + pad + img, areaH = g.h - pad - img;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = [];
+  const fs = Math.min(areaH * 0.3, g.w * 0.085);
+  ctx.font = `600 ${fs}px ${font}`;
+  if (card.label) lines.push({ text: card.label, color: darken(color, 0.3), bold: true });
+  wrapLines(ctx, cardTitle(card), g.w - pad * 2, card.label ? 1 : 2).forEach((l) => lines.push({ text: l, color: '#3b3f46' }));
+  lines.forEach((l, k) => {
+    ctx.font = `${l.bold ? 700 : 500} ${fs}px ${font}`;
+    ctx.fillStyle = l.color;
+    ctx.fillText(l.text, g.cx, areaY + areaH / 2 + (k - (lines.length - 1) / 2) * fs * 1.3, g.w - pad * 2);
+  });
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, 2);
+}
+
+// 极简标签：白色半透明小标签，左边一个小圆缩略图，右边两行：部位（粗）、名字（细）
+function drawTagCard(ctx, card, g, font, color, selected) {
+  const r = g.h * 0.32;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.25)';
+  ctx.shadowBlur = g.h * 0.3;
+  roundRectPath(ctx, g.x, g.y, g.w, g.h, r);
+  ctx.fillStyle = 'rgba(255,255,255,.93)';
+  ctx.fill();
+  ctx.restore();
+  const pad = g.h * 0.14, th = g.h - pad * 2;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(g.x + pad + th / 2, g.cy, th / 2, 0, Math.PI * 2); ctx.clip();
+  drawCover(ctx, card, g.x + pad, g.y + pad, th);
+  ctx.restore();
+  const tx = g.x + pad * 2 + th, tw = g.x + g.w - pad * 1.5 - tx;
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  const title = cardTitle(card);
+  if (card.label) {
+    ctx.font = `700 ${g.h * 0.27}px ${font}`;
+    ctx.fillStyle = color === '#1d2129' ? '#1d2129' : darken(color, 0.3);
+    ctx.fillText(wrapLines(ctx, card.label, tw, 1)[0] || '', tx, g.y + g.h * 0.34);
+    ctx.font = `500 ${g.h * 0.2}px ${font}`;
+    ctx.fillStyle = '#5b6370';
+    ctx.fillText(wrapLines(ctx, title, tw, 1)[0] || '', tx, g.y + g.h * 0.68);
+  } else {
+    ctx.font = `600 ${g.h * 0.22}px ${font}`;
+    ctx.fillStyle = '#1d2129';
+    wrapLines(ctx, title, tw, 2).forEach((l, k, all) => ctx.fillText(l, tx, g.cy + (k - (all.length - 1) / 2) * g.h * 0.28));
+  }
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, r);
+}
+
 function boardOneQRRect(W, H) {
   const side = board.qrOne.size * W;
   return { side, x: board.qrOne.x * W - side / 2, y: board.qrOne.y * H - side / 2 };
@@ -620,10 +867,10 @@ function boardOneQRRect(W, H) {
 
 function drawOneQR(ctx, W, H, preview, t) {
   const r = boardOneQRRect(W, H);
-  const ok = /^https?:\/\/\S+$/.test(board.qrOne.link);
+  const text = boardOneQRText();
   ctx.save();
   if (t != null) ctx.globalAlpha = boardClamp((t - (boardAnimLength() - 1.1)) / 0.4);
-  if (ok) drawQR(ctx, board.qrOne.link, r.x, r.y, r.side, board.qrBg);
+  const ok = !!text && drawQR(ctx, text, r.x, r.y, r.side, board.qrBg);
   if (preview && (!ok || board.qrSel)) {
     ctx.setLineDash([6, 5]);
     ctx.strokeStyle = '#1a83d0';
@@ -636,27 +883,27 @@ function drawOneQR(ctx, W, H, preview, t) {
       ctx.font = `600 ${Math.max(11, r.side * 0.1)}px ${boardFont()}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('填二维码链接', r.x + r.side / 2, r.y + r.side / 2, r.side * 0.9);
+      ctx.fillText(board.qrOne.content === 'link' ? '填二维码链接' : !board.cards.length ? '还没有素材' : '清单太长', r.x + r.side / 2, r.y + r.side / 2, r.side * 0.9);
     }
   }
   ctx.restore();
 }
 
 function drawCardQR(ctx, card, g, W) {
-  const q = g.side * 0.42, gap = g.side * 0.06;
+  const q = boardTheme().card === 'tag' ? g.h * 1.3 : g.w * 0.42, gap = g.w * 0.06;
   // 先放在朝画面中间那一侧（卡片一般贴着边，外侧没地方），放不下再放另一侧
-  const inward = g.cx < W / 2 ? g.x + g.side + gap : g.x - gap - q;
-  const outward = g.cx < W / 2 ? g.x - gap - q : g.x + g.side + gap;
+  const inward = g.cx < W / 2 ? g.x + g.w + gap : g.x - gap - q;
+  const outward = g.cx < W / 2 ? g.x - gap - q : g.x + g.w + gap;
   const x = inward >= 0 && inward + q <= W ? inward : outward;
   if (board.qrBg === 'white') {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.25)';
     ctx.shadowBlur = q * 0.12;
     ctx.fillStyle = '#fff';
-    ctx.fillRect(x, g.y + g.side - q, q, q);
+    ctx.fillRect(x, g.y + g.h - q, q, q);
     ctx.restore();
   }
-  drawQR(ctx, card.link, x, g.y + g.side - q, q, board.qrBg);
+  drawQR(ctx, card.link, x, g.y + g.h - q, q, board.qrBg);
 }
 
 function drawListCard(ctx, card, g, i, font, selected) {
@@ -707,14 +954,18 @@ function boardPanelRows(P, H) {
 
 function drawAssetPanel(ctx, W, H, t, dim, focus) {
   const P = boardPanelW(W, H);
+  const theme = boardTheme();
   const font = boardFont();
-  const serif = 'Georgia, "Times New Roman", "Noto Serif JP", serif';
-  const ink = '#1d2129', muted = '#6b7380', accent = darken(board.color, 0.35);
+  const serif = boardThemeFont(theme.font === 'sans' ? 'serif' : theme.font);
+  const dark = theme.panel === 'dark';
+  const ink = dark ? '#eef0f4' : '#1d2129', muted = dark ? '#9aa1ad' : '#6b7380';
+  const accent = dark ? board.color : darken(board.color, 0.35);
+  const numColor = dark ? '#4b505b' : '#c3c8d0', rule = dark ? '#2b2e36' : '#e6e9ee';
   const { pad, top, rowH } = boardPanelRows(P, H);
   const spaced = (v) => { if ('letterSpacing' in ctx) ctx.letterSpacing = v; };
   ctx.save();
   ctx.translate(W, 0);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = dark ? '#16171c' : '#fff';
   ctx.fillRect(0, 0, P, H);
   // 标题
   const headA = t == null ? 1 : easeOut(boardClamp(t / 0.5));
@@ -740,7 +991,7 @@ function drawAssetPanel(ctx, W, H, t, dim, focus) {
     const shift = (1 - easeOut(a.card)) * P * 0.05;
     if (f > 0.01) { // 高亮框跟着过渡淡入淡出
       ctx.globalAlpha = rowA * f;
-      ctx.fillStyle = hexAlpha(board.color, 0.12);
+      ctx.fillStyle = hexAlpha(board.color, dark ? 0.18 : 0.12);
       ctx.fillRect(pad * 0.5, y + 2, P - pad, rowH - 4);
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
@@ -749,7 +1000,7 @@ function drawAssetPanel(ctx, W, H, t, dim, focus) {
     ctx.globalAlpha = rowA;
     const numFs = Math.min(rowH * 0.36, P * 0.085);
     ctx.font = `400 ${numFs}px ${serif}`;
-    ctx.fillStyle = f > 0.5 ? accent : '#c3c8d0';
+    ctx.fillStyle = f > 0.5 ? accent : numColor;
     ctx.textBaseline = 'top';
     ctx.fillText(String(i + 1).padStart(2, '0'), pad + shift, y + rowH * 0.12);
     const hasQR = board.qr === 'each' && /^https:\/\//.test(card.link || '');
@@ -761,8 +1012,8 @@ function drawAssetPanel(ctx, W, H, t, dim, focus) {
     spaced(`${smallFs * 0.12}px`);
     ctx.fillStyle = muted;
     const shop = (card.shop || '').toUpperCase();
-    let line1 = shop;
-    if (card.label) line1 = shop ? `${shop} · ${card.label}` : card.label;
+    const boothId = board.showId ? boardBoothId(card) : '';
+    const line1 = [boothId && '#' + boothId, shop, card.label].filter(Boolean).join(' · ');
     ctx.fillText(wrapLines(ctx, line1, tw, 1)[0] || '', tx, y + rowH * 0.14);
     spaced('0px');
     const nameFs = Math.min(P * 0.045, rowH * 0.22);
@@ -770,7 +1021,7 @@ function drawAssetPanel(ctx, W, H, t, dim, focus) {
     ctx.fillStyle = ink;
     wrapLines(ctx, card.caption || card.title || '', tw, 2).forEach((l, k) => ctx.fillText(l, tx, y + rowH * 0.14 + smallFs * 1.5 + k * nameFs * 1.25));
     if (i < board.cards.length - 1) {
-      ctx.fillStyle = '#e6e9ee';
+      ctx.fillStyle = rule;
       ctx.fillRect(pad, y + rowH - 1, P - pad * 2, 1);
     }
   });
@@ -798,7 +1049,7 @@ function boardFit() {
   const wrap = $('boardStage');
   const aspect = boardAspect();
   const pad = 16;
-  const extra = board.style === 'list' ? BOARD_PANEL * aspect : 0; // 清单宽度相对照片宽度
+  const extra = boardIsList() ? BOARD_PANEL * aspect : 0; // 清单宽度相对照片宽度
   const w = Math.max(80, Math.min((wrap.clientWidth - pad * 2) / (1 + extra), (wrap.clientHeight - pad * 2) / aspect));
   return { x: (wrap.clientWidth - w * (1 + extra)) / 2, y: (wrap.clientHeight - w * aspect) / 2, w, h: w * aspect };
 }
@@ -1017,7 +1268,7 @@ async function saveBoard(asNew) {
   const name = $('boardName').value.trim() || board.name || `搭配 ${formatDate(Math.floor(Date.now() / 1000))}`;
   const id = asNew ? '' : board.savedId;
   const form = new FormData();
-  form.append('meta', JSON.stringify({ id, name, size: board.size, color: board.color, style: board.style, qrMode: board.qr, qrLink: board.qrOne.link, qrX: board.qrOne.x, qrY: board.qrOne.y, qrSize: board.qrOne.size, qrBg: board.qrBg, cards: board.cards }));
+  form.append('meta', JSON.stringify({ id, name, size: board.size, color: board.color, style: board.style, theme: board.theme, qrMode: board.qr, qrContent: board.qrOne.content, showId: board.showId, qrLink: board.qrOne.link, qrX: board.qrOne.x, qrY: board.qrOne.y, qrSize: board.qrOne.size, qrBg: board.qrBg, cards: board.cards }));
   if (!id || board.photoDirty) form.append('photo', board.photoBlob, 'photo');
   await boardCoversReady();
   const thumb = await boardThumb();
@@ -1054,8 +1305,9 @@ async function openSavedBoard(id) {
     board.cards = saved.cards || [];
     board.size = saved.size || 0.2;
     board.color = saved.color || BOARD_COLORS[0];
-    board.style = saved.style === 'list' ? 'list' : 'glow';
-    boardQRFrom({ qr: saved.qrMode || (saved.qr ? 'each' : ''), qrOne: { link: saved.qrLink, x: saved.qrX, y: saved.qrY, size: saved.qrSize }, qrBg: saved.qrBg });
+    board.theme = boardThemeFrom(saved);
+    board.style = boardIsList() ? 'list' : 'glow';
+    boardQRFrom({ qr: saved.qrMode || (saved.qr ? 'each' : ''), qrOne: { content: saved.qrContent, link: saved.qrLink, x: saved.qrX, y: saved.qrY, size: saved.qrSize }, qrBg: saved.qrBg, showId: saved.showId });
     board.view = null;
     board.savedId = saved.id;
     board.name = saved.name || '';
@@ -1068,6 +1320,7 @@ async function openSavedBoard(id) {
     renderBoardSide();
     renderBoardList();
     drawBoardPreview();
+    boardRepairLinks();
   } catch (error) {
     toast(error.message);
   }
@@ -1136,7 +1389,7 @@ function boardPoint(event) {
 
 function boardHit(event) {
   const { x, y, W, H } = boardPoint(event);
-  if (board.style === 'list' && x > W) {
+  if (boardIsList() && x > W) {
     const { top, rowH } = boardPanelRows(boardPanelW(W, H), H);
     const i = Math.floor((y - top) / rowH);
     return i >= 0 && i < board.cards.length ? { kind: 'row', i } : null;
@@ -1152,7 +1405,7 @@ function boardHit(event) {
   }
   for (let i = board.cards.length - 1; i >= 0; i--) {
     const g = boardGeom(board.cards[i], W, H);
-    if (x >= g.x && x <= g.x + g.side && y >= g.y && y <= g.y + g.side) return { kind: 'card', i, dx: g.cx - x, dy: g.cy - y };
+    if (x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h) return { kind: 'card', i, dx: g.cx - x, dy: g.cy - y };
   }
   return null;
 }
@@ -1209,10 +1462,12 @@ function bindBoard() {
     const item = btn && board.results?.[Number(btn.dataset.boardAdd)];
     if (item) addBoardCard(item);
   });
-  $('boardStyles').addEventListener('click', (e) => {
-    const style = e.target.closest('[data-board-style]')?.dataset.boardStyle;
-    if (!style || style === board.style) return;
-    board.style = style;
+  $('boardThemes').addEventListener('click', (e) => {
+    const key = e.target.closest('[data-board-theme]')?.dataset.boardTheme;
+    if (!key || key === board.theme) return;
+    board.theme = key;
+    board.color = BOARD_THEMES[key].color; // 换风格时颜色也换成它的默认色，之后还能自己改
+    board.style = boardIsList() ? 'list' : 'glow';
     board.view = null;
     saveBoardDraft();
     renderBoardSide();
@@ -1238,6 +1493,26 @@ function bindBoard() {
     drawBoardPreview();
   });
   $('boardQRLink').addEventListener('input', (e) => { board.qrOne.link = e.target.value.trim(); saveBoardDraft(); drawBoardPreview(); });
+  $('boardQRContent').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-board-qrc]')?.dataset.boardQrc;
+    if (!c || c === board.qrOne.content) return;
+    board.qrOne.content = c;
+    saveBoardDraft();
+    renderBoardSide();
+    drawBoardPreview();
+    if (c === 'link' && !board.qrOne.link) $('boardQRLink').focus();
+  });
+  $('boardShowId').addEventListener('change', (e) => {
+    board.showId = e.target.checked;
+    saveBoardDraft();
+    drawBoardPreview();
+    if (board.showId) boardFillLinks(); // 商品号从链接里取，以前加的卡片先补链接
+  });
+  $('boardCopyList').addEventListener('click', async () => {
+    if (!board.cards.length) { toast('图上还没有素材'); return; }
+    await boardFillLinks();
+    copyText(boardListText(), '素材清单');
+  });
   $('boardQRSize').addEventListener('input', (e) => {
     board.qrOne.size = Number(e.target.value) / 100;
     const hx = board.qrOne.size / 2;
@@ -1269,6 +1544,7 @@ function bindBoard() {
     else if (t.dataset.boardLink !== undefined) board.cards[Number(t.dataset.boardLink)].link = t.value.trim();
     else return;
     saveBoardDraft();
+    renderBoardQRInfo();
     drawBoardPreview();
   });
   $('boardCards').addEventListener('click', (e) => {
@@ -1359,7 +1635,7 @@ function bindBoard() {
       card.px = Math.min(1, Math.max(0, x));
       card.py = Math.min(1, Math.max(0, y));
     } else {
-      const hx = board.size / 2, hy = hx * p.W / p.H;
+      const size = boardCardSize(p.W), hx = size.w / 2 / p.W, hy = size.h / 2 / p.H;
       card.x = Math.min(1 - hx, Math.max(hx, x));
       card.y = Math.min(1 - hy, Math.max(hy, y));
     }

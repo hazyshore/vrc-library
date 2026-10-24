@@ -1971,6 +1971,8 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .board-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); overflow: auto; }
 .board-sec { padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .board-sec-grow { flex: 1; display: flex; flex-direction: column; min-height: 260px; border-bottom: 0; }
+/* 「图上的素材」撑满右栏剩下的高度（原来最高 300 像素，下面空着一块） */
+.board-sec-grow .board-cards { flex: 1; min-height: 0; max-height: none; }
 .board-sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
 .board-sec-head span { color: var(--muted); font-weight: 400; }
 .board-colors { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1992,6 +1994,9 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .board-qr-one input[type="url"] { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; }
 .board-qr-one .board-size { margin-top: 0; }
 .board-qr-hint { margin: 0; color: var(--warn); font-size: 12px; line-height: 1.5; }
+.board-qr-info { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.board-qr-info.warn { color: var(--warn); }
+.board-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); cursor: pointer; }
 .board-anim .btn { flex: 1; }
 .board-row-fields input { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; }
 .board-row-fields input:first-child { font-weight: 600; }
@@ -2020,6 +2025,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
   .board-stage { order: -1; flex: none; height: 62dvh; }
   .board-finder { flex: none; height: 75dvh; border-right: 0; border-top: 1px solid var(--line); }
   .board-side { flex: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
+  .board-sec-grow .board-cards { max-height: 360px; } /* 手机上整页滚动，列表别太长 */
   .board-panel .settings-head { flex-wrap: wrap; }
 }
 .board-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -2041,3 +2047,20 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .board-save-del { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; }
 .board-save-del svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 @media (hover: hover) { .board-save-del { opacity: 0; } .board-save:hover .board-save-del, .board-save-del:focus-visible { opacity: 1; } }
+/* 风格预设：每个按钮前面一个小图示，画出那种卡片的样子 */
+.board-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.board-theme { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+.board-theme[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+@media (hover: hover) { .board-theme:hover { border-color: var(--accent); } }
+.board-theme-chip { position: relative; width: 44px; height: 30px; border-radius: 6px; background: linear-gradient(135deg, #dfe6ef, #c3cedb); overflow: hidden; }
+.board-theme-chip::before, .board-theme-chip::after { content: ""; position: absolute; }
+.board-theme-chip.glow::before { left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 2px var(--c), 0 0 6px var(--c); }
+.board-theme-chip.square::before { left: 4px; top: 6px; width: 9px; height: 9px; border: 1.5px solid #fff; background: var(--c); }
+.board-theme-chip.list::after { right: 0; top: 0; width: 15px; height: 100%; background: repeating-linear-gradient(#fff 0 4px, #e4e7ec 4px 5px); }
+.board-theme-chip.list.dark::after { background: repeating-linear-gradient(#1c1d23 0 4px, #33363f 4px 5px); }
+.board-theme-chip.polaroid::before { left: 7px; top: 4px; width: 14px; height: 17px; background: #fffdf8; border-bottom: 4px solid #fffdf8; box-shadow: inset 0 -5px 0 #fffdf8, 0 1px 3px rgba(0, 0, 0, .3); transform: rotate(-6deg); }
+.board-theme-chip.polaroid::after { left: 10px; top: 2px; width: 8px; height: 4px; background: var(--c); opacity: .7; transform: rotate(4deg); }
+.board-theme-chip.polaroid { box-shadow: inset 0 0 0 2px #fff; }
+.board-theme-chip.circle::before { left: 6px; top: 5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--c); }
+.board-theme-chip.tag::before { left: 4px; top: 9px; width: 28px; height: 11px; border-radius: 4px; background: rgba(255, 255, 255, .95); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.board-theme-chip.tag::after { left: 6px; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }

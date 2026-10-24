@@ -60,7 +60,7 @@ func TestBoards(t *testing.T) {
 		t.Fatalf("不是图片要拒绝：%d", w.Code)
 	}
 	// 新建：坐标越界、颜色不对、外部图片地址都被清理
-	meta := `{"name":"  第一套  ","size":0.2,"color":"red","style":"list","qr":true,"cards":[{"id":"a1","link":"javascript:alert(1)","caption":"Hair","label":"前髪","x":2,"y":-1,"px":0.5,"py":0.5,"image":"https://evil.example/x.png"},{"id":"booth:123456","image":"api/board-image?booth=123456","link":"https://booth.pm/ja/items/123456"}]}`
+	meta := `{"name":"  第一套  ","size":0.2,"color":"red","style":"list","theme":"night","qr":true,"cards":[{"id":"a1","link":"javascript:alert(1)","caption":"Hair","label":"前髪","x":2,"y":-1,"px":0.5,"py":0.5,"image":"https://evil.example/x.png"},{"id":"booth:123456","image":"api/board-image?booth=123456","link":"https://booth.pm/ja/items/123456"}]}`
 	w := boardRequest(t, lib, roleMember, "POST", "/api/boards", meta, photo)
 	if w.Code != 200 {
 		t.Fatalf("保存：%d %s", w.Code, w.Body)
@@ -71,7 +71,7 @@ func TestBoards(t *testing.T) {
 	w = boardRequest(t, lib, roleMember, "GET", "/api/boards?id="+saved.ID, "", nil)
 	var b savedBoard
 	json.Unmarshal(w.Body.Bytes(), &b)
-	if b.Style != "list" || b.QRMode != "each" || b.QRBg != "white" || b.Cards[0].Link != "" || b.Cards[1].Link == "" || b.Name != "第一套" || b.Color != "#ee8fab" || b.Cards[0].X != 1 || b.Cards[0].Y != 0 || b.Cards[0].Image != "" || b.Cards[1].Image == "" {
+	if b.Style != "list" || b.Theme != "night" || b.QRMode != "each" || b.QRBg != "white" || b.QRContent != "list" || b.Cards[0].Link != "" || b.Cards[1].Link == "" || b.Name != "第一套" || b.Color != "#ee8fab" || b.Cards[0].X != 1 || b.Cards[0].Y != 0 || b.Cards[0].Image != "" || b.Cards[1].Image == "" {
 		t.Fatalf("清理不对：%+v", b)
 	}
 	if w := boardRequest(t, lib, roleMember, "GET", "/api/boards?id="+saved.ID+"&f=photo", "", nil); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), photo) {

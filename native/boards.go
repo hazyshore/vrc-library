@@ -36,20 +36,23 @@ type boardCard struct {
 }
 
 type savedBoard struct {
-	ID      string      `json:"id"`
-	Name    string      `json:"name"`
-	Updated int64       `json:"updated"`
-	Size    float64     `json:"size"`
-	Color   string      `json:"color"`
-	Style   string      `json:"style"`        // glow 发光卡片 | list 编号清单
-	QR      bool        `json:"qr,omitempty"` // 0.85.2：每件素材旁边印二维码（之后改用 QRMode）
-	QRMode  string      `json:"qrMode"`       // "" 不印 | each 每件一个 | one 整张一个
-	QRLink  string      `json:"qrLink"`       // 整张一个时扫码打开的链接
-	QRX     float64     `json:"qrX"`
-	QRY     float64     `json:"qrY"`
-	QRSize  float64     `json:"qrSize"`
-	QRBg    string      `json:"qrBg"` // white | glass | none
-	Cards   []boardCard `json:"cards"`
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	Updated   int64       `json:"updated"`
+	Size      float64     `json:"size"`
+	Color     string      `json:"color"`
+	Theme     string      `json:"theme"`        // 风格预设（board.js BOARD_THEMES）
+	Style     string      `json:"style"`        // glow 发光卡片 | list 编号清单
+	QR        bool        `json:"qr,omitempty"` // 0.85.2：每件素材旁边印二维码（之后改用 QRMode）
+	QRMode    string      `json:"qrMode"`       // "" 不印 | each 每件一个 | one 整张一个
+	QRLink    string      `json:"qrLink"`       // 整张一个时扫码打开的链接
+	QRX       float64     `json:"qrX"`
+	QRY       float64     `json:"qrY"`
+	QRSize    float64     `json:"qrSize"`
+	QRBg      string      `json:"qrBg"`      // white | glass | none
+	QRContent string      `json:"qrContent"` // 整张一个：list 素材清单 | link 自填链接
+	ShowID    bool        `json:"showId"`    // 卡片上显示 BOOTH 商品号
+	Cards     []boardCard `json:"cards"`
 }
 
 const (
@@ -58,6 +61,8 @@ const (
 	boardMaxCards = 60
 	boardMaxCount = 300
 )
+
+var boardThemes = map[string]bool{"sweet": true, "magazine": true, "night": true, "journal": true, "bubble": true, "minimal": true}
 
 var (
 	boardsMu     sync.Mutex
@@ -109,8 +114,14 @@ func cleanBoard(b *savedBoard) {
 	if b.QRSize < 0.05 || b.QRSize > 0.4 || b.QRSize != b.QRSize {
 		b.QRSize = 0.16
 	}
+	if b.QRContent != "link" {
+		b.QRContent = "list"
+	}
 	if b.QRBg != "glass" && b.QRBg != "none" {
 		b.QRBg = "white"
+	}
+	if !boardThemes[b.Theme] {
+		b.Theme = ""
 	}
 	if b.Style != "list" {
 		b.Style = "glow"

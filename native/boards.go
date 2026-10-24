@@ -27,6 +27,8 @@ type boardCard struct {
 	Title   string  `json:"title"`
 	Caption string  `json:"caption"`
 	Label   string  `json:"label"`
+	Shop    string  `json:"shop"`
+	Link    string  `json:"link"` // 二维码里的商品链接（只收 https）
 	X       float64 `json:"x"`
 	Y       float64 `json:"y"`
 	PX      float64 `json:"px"`
@@ -39,6 +41,14 @@ type savedBoard struct {
 	Updated int64       `json:"updated"`
 	Size    float64     `json:"size"`
 	Color   string      `json:"color"`
+	Style   string      `json:"style"`        // glow 发光卡片 | list 编号清单
+	QR      bool        `json:"qr,omitempty"` // 0.85.2：每件素材旁边印二维码（之后改用 QRMode）
+	QRMode  string      `json:"qrMode"`       // "" 不印 | each 每件一个 | one 整张一个
+	QRLink  string      `json:"qrLink"`       // 整张一个时扫码打开的链接
+	QRX     float64     `json:"qrX"`
+	QRY     float64     `json:"qrY"`
+	QRSize  float64     `json:"qrSize"`
+	QRBg    string      `json:"qrBg"` // white | glass | none
 	Cards   []boardCard `json:"cards"`
 }
 
@@ -85,6 +95,26 @@ func cleanBoard(b *savedBoard) {
 	if b.Size < 0.08 || b.Size > 0.4 || b.Size != b.Size {
 		b.Size = 0.2
 	}
+	if b.QR && b.QRMode == "" {
+		b.QRMode = "each"
+	}
+	b.QR = false
+	if b.QRMode != "each" && b.QRMode != "one" {
+		b.QRMode = ""
+	}
+	if b.QRLink = boardClip(b.QRLink, 300); !strings.HasPrefix(b.QRLink, "https://") && !strings.HasPrefix(b.QRLink, "http://") {
+		b.QRLink = ""
+	}
+	b.QRX, b.QRY = clamp01(b.QRX), clamp01(b.QRY)
+	if b.QRSize < 0.05 || b.QRSize > 0.4 || b.QRSize != b.QRSize {
+		b.QRSize = 0.16
+	}
+	if b.QRBg != "glass" && b.QRBg != "none" {
+		b.QRBg = "white"
+	}
+	if b.Style != "list" {
+		b.Style = "glow"
+	}
 	if !boardColorRe.MatchString(b.Color) {
 		b.Color = "#ee8fab"
 	}
@@ -94,7 +124,10 @@ func cleanBoard(b *savedBoard) {
 	for i := range b.Cards {
 		c := &b.Cards[i]
 		c.ID, c.Cover = boardClip(c.ID, 80), boardClip(c.Cover, 300)
-		c.Title, c.Caption, c.Label = boardClip(c.Title, 200), boardClip(c.Caption, 120), boardClip(c.Label, 40)
+		c.Title, c.Caption, c.Label, c.Shop = boardClip(c.Title, 200), boardClip(c.Caption, 120), boardClip(c.Label, 40), boardClip(c.Shop, 80)
+		if c.Link = boardClip(c.Link, 300); !strings.HasPrefix(c.Link, "https://") {
+			c.Link = ""
+		}
 		if !boardImageRe.MatchString(c.Image) {
 			c.Image = ""
 		}

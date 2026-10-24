@@ -1289,9 +1289,28 @@
           <div class="board-saves" id="boardSaves"></div>
         </section>
         <section class="board-sec">
-          <div class="board-sec-head"><b>样式</b></div>
+          <div class="board-sec-head"><b>样式</b>
+            <span class="board-tabs" id="boardStyles" role="group" aria-label="版式"><button type="button" data-board-style="glow">发光卡片</button><button type="button" data-board-style="list">编号清单</button></span>
+          </div>
           <div class="board-colors" id="boardColors"></div>
           <label class="board-size">卡片大小<input type="range" id="boardSize" min="12" max="30" step="1"></label>
+          <div class="board-qr">
+            <div class="board-qr-row"><span>二维码</span>
+              <span class="board-tabs" id="boardQRMode" role="group" aria-label="二维码"><button type="button" data-board-qr="" title="不印二维码">不印</button><button type="button" data-board-qr="each" title="每件素材旁边一个，扫码打开它的商品页">每件一个</button><button type="button" data-board-qr="one" title="整张图一个，扫码打开你填的链接；可以拖到图上任意位置">整张一个</button></span>
+            </div>
+            <div class="board-qr-one" id="boardQROne" hidden>
+              <input type="url" id="boardQRLink" placeholder="扫码打开的链接，如发这张图的帖子" maxlength="300">
+              <label class="board-size">大小<input type="range" id="boardQRSize" min="8" max="30" step="1"></label>
+            </div>
+            <div class="board-qr-row" id="boardQRBgRow" hidden><span>背景</span>
+              <span class="board-tabs" id="boardQRBg" role="group" aria-label="二维码背景"><button type="button" data-board-qrbg="white">白底</button><button type="button" data-board-qrbg="glass">半透明</button><button type="button" data-board-qrbg="none">透明</button></span>
+            </div>
+            <p class="board-qr-hint" id="boardQRHint" hidden>透明背景压在花哨的地方可能扫不出来，最好放在颜色浅、干净的位置，导出后先用手机扫一下。</p>
+          </div>
+          <div class="board-anim">
+            <button class="btn" id="boardPlay" type="button" title="卡片依次弹出、连线画出来">▶ 播放动效</button>
+            <button class="btn" id="boardVideo" type="button" title="把动效录成视频下载（Chrome / Edge 录 MP4）">导出视频</button>
+          </div>
         </section>
         <section class="board-sec">
           <div class="board-sec-head"><b>图上的素材 <span id="boardCount"></span></b><button class="text-btn" id="boardClear" type="button">全部去掉</button></div>
@@ -1482,6 +1501,7 @@
 <script src="js/owned.js"></script>
 <script src="js/guest.js"></script>
 <script src="js/spell.js"></script>
+<script src="js/qr.js"></script>
 <script src="js/board.js"></script>
 <script src="js/main.js"></script>
 </body>

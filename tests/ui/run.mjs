@@ -438,7 +438,7 @@ try {
     expect(r.mascot && r.dots > 1 && r.firstGone && r.stillNew && r.copied && r.restored && r.eggStatic && r.eggCrack && r.eggHatch && r.eggOnce, JSON.stringify(r));
   });
 
-  await test('搭配图：默认列收藏、可切全部、按分类树筛、认 BOOTH 链接 / 商品号；滚轮缩放和平移；拖进照片（不触发上传）、点搜索结果加卡片、拖线头和卡片、导出原尺寸 PNG，草稿记在本机；保存、新建、从我的搭配打开、删除', async () => {
+  await test('搭配图：默认列收藏、可切全部、按分类树筛、认 BOOTH 链接 / 商品号；滚轮缩放和平移；编号清单样式、指着高亮、动效、二维码；拖进照片（不触发上传）、点搜索结果加卡片、拖线头和卡片、导出原尺寸 PNG，草稿记在本机；保存、新建、从我的搭配打开、删除', async () => {
     const r = await page.eval(`
       localStorage.removeItem('vrc-board');
       // 添加素材默认只列收藏；切到「全部」列所有素材
@@ -505,6 +505,48 @@ try {
       const png = await createImageBitmap(await boardBlob());
       res.size = png.width + 'x' + png.height;
       res.saved = JSON.parse(localStorage.getItem('vrc-board')).cards[0].label;
+      // 编号清单样式：导出图右边多出清单（宽 = 高 × 0.36）；鼠标指着右边的素材行，预览里高亮那一件；播放动效
+      document.querySelector('[data-board-style="list"]').click();
+      const listPng = await createImageBitmap(await boardBlob());
+      document.querySelector('[data-board-row="0"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      // 高亮是渐变过去的：刚指上时还没完全变暗，约 0.2 秒后到位
+      const easing = board.fx.dim < 1;
+      await __t.until(() => board.fx.dim === 1 && board.fx.focus[0] === 1 && !board.fx.raf, 3000, '高亮过渡到位');
+      const hovered = board.hover === 0 && easing;
+      $('boardCards').dispatchEvent(new MouseEvent('mouseleave'));
+      await __t.until(() => board.fx.dim === 0 && !board.fx.raf, 3000, '取消高亮过渡到位');
+      playBoardAnim();
+      const playing = !!board.anim;
+      await __t.until(() => !board.anim, 8000, '动效播完');
+      res.list = listPng.width === 600 + 288 && listPng.height === 800 && hovered && board.hover === -1 && playing;
+      // 二维码：打开开关、填链接，清单那行右边印出二维码（那块有黑有白）
+      document.querySelector('[data-board-qr="each"]').click();
+      const link = document.querySelector('[data-board-link="0"]');
+      link.value = 'https://booth.pm/ja/items/7914719'; link.dispatchEvent(new Event('input', { bubbles: true }));
+      const qrCanvas = document.createElement('canvas'); qrCanvas.width = 600 + 288; qrCanvas.height = 800;
+      const qctx = qrCanvas.getContext('2d');
+      drawBoard(qctx, 600, 800, false);
+      const P = 288, rows = boardPanelRows(P, 800), q = Math.min(rows.rowH * 0.8, P * 0.2);
+      const px = qctx.getImageData(600 + P - rows.pad - q, rows.top + (rows.rowH - q) / 2, q, q).data;
+      let darkPx = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 60) darkPx++;
+      const qr = qrMatrix('https://booth.pm/ja/items/7914719');
+      res.qr = board.qr === 'each' && board.cards[0].link.endsWith('7914719') && qr.version === 3 && darkPx > px.length / 4 * 0.25 && darkPx < px.length / 4 * 0.7;
+      // 整张一个：填链接、透明背景，印在照片右下角，能拖动；背景透明时那块不是整片白
+      document.querySelector('[data-board-qr="one"]').click();
+      document.querySelector('[data-board-qrbg="none"]').click();
+      $('boardQRLink').value = 'https://x.com/example/status/1'; $('boardQRLink').dispatchEvent(new Event('input', { bubbles: true }));
+      qctx.clearRect(0, 0, 888, 800);
+      drawBoard(qctx, 600, 800, false);
+      const one = boardOneQRRect(600, 800);
+      const op = qctx.getImageData(one.x, one.y, one.side, one.side).data;
+      let oDark = 0, oPhoto = 0;
+      for (let i = 0; i < op.length; i += 4) { if (op[i] < 60) oDark++; else if (op[i] === 0xab && op[i + 2] === 0xef) oPhoto++; }
+      const before1 = board.qrOne.x;
+      const [qx, qy] = at(board.qrOne.x, board.qrOne.y);
+      fire('pointerdown', qx, qy); fire('pointermove', qx - 60, qy); fire('pointerup', qx - 60, qy);
+      res.one = !$('boardQROne').hidden && !$('boardQRHint').hidden && oDark > 0 && oPhoto > 0 && board.qrOne.x < before1;
+      document.querySelector('[data-board-qr="each"]').click();
+      document.querySelector('[data-board-qrbg="white"]').click();
       // 保存到素材库 → 新建（清空）→ 从「我的搭配」打开，照片和卡片回来 → 删除
       const confirm0 = window.confirm; window.confirm = () => true;
       $('boardName').value = '测试搭配';
@@ -516,7 +558,7 @@ try {
       res.cleared = !board.photo && board.cards.length === 0 && !board.savedId;
       document.querySelector('[data-board-open="' + savedId + '"]').click();
       await __t.until(() => board.photo && board.cards.length === 1, 5000, '打开保存的搭配');
-      res.reopened = board.cards[0].label === '前髪' && board.photo.naturalWidth === 600 && $('boardName').value === '测试搭配' && !board.dirty;
+      res.reopened = board.cards[0].label === '前髪' && board.photo.naturalWidth === 600 && $('boardName').value === '测试搭配' && !board.dirty && board.style === 'list' && board.qr === 'each' && board.qrOne.link === 'https://x.com/example/status/1' && board.cards[0].link.endsWith('7914719');
       await deleteSavedBoard(savedId);
       await __t.until(() => !document.querySelector('[data-board-open]'), 5000, '删除后列表为空');
       window.confirm = confirm0;
@@ -524,7 +566,7 @@ try {
       res.closed = $('boardDialog').hidden;
       localStorage.removeItem('vrc-board');
       return res;`);
-    expect(r.upload && r.empty && r.fav && r.all && r.refs && r.badRef && r.cards === 1 && r.row === 1 && r.zoom && r.pin && r.pan && r.reset && r.tree && r.inside && r.size === '600x800' && r.saved === '前髪' && r.state === '已保存' && r.cleared && r.reopened && r.closed, JSON.stringify(r));
+    expect(r.upload && r.empty && r.fav && r.all && r.refs && r.badRef && r.cards === 1 && r.row === 1 && r.zoom && r.pin && r.pan && r.reset && r.tree && r.inside && r.size === '600x800' && r.saved === '前髪' && r.list && r.qr && r.one && r.state === '已保存' && r.cleared && r.reopened && r.closed, JSON.stringify(r));
   });
 
   await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {

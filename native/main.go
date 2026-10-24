@@ -618,6 +618,8 @@ type itemView struct {
 	AdultMark string        `json:"adultMark,omitempty"` // 手动标记：adult | safe（空 = 自动判断）
 	Unlocked  bool          `json:"unlocked,omitempty"`  // 没有下载权限、但念咒语解锁了这个素材
 	UnlockEnd int64         `json:"unlockEnd,omitempty"` // 解锁到期时间（卡片角标显示还剩几天）
+	Shop      string        `json:"shop,omitempty"`      // BOOTH 店铺名（搭配图的素材清单用）
+	BoothName string        `json:"boothName,omitempty"` // BOOTH 商品名
 }
 
 type strayView struct {
@@ -648,6 +650,9 @@ func (lib *library) view(item *Item) itemView {
 	view.Bound = lib.settings.BoothBinds[bindKey(item)] != ""
 	view.Adult = lib.isAdultLocked(item)
 	view.AdultMark = lib.settings.AdultMarks[bindKey(item)]
+	if info := lib.boothCache[item.Booth]; item.Booth != "" && info != nil {
+		view.Shop, view.BoothName = info.Shop, info.Name
+	}
 	if ref, ok := lib.strays[item.ID]; ok {
 		if host := lib.item(ref.Partner); host != nil {
 			view.Stray = &strayView{Title: host.Title, Path: treePath(host.Root, host.Dir)}

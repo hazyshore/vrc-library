@@ -19,8 +19,10 @@ import (
 //   「Kipfel_1.0.3」→「Kipfel」；「Cute Dress_Kikyo」→「Cute Dress」
 //   「Hoodie@ShopName」→「Hoodie ShopName」「Hoodie」；「ShopName_Hoodie」→「ShopName Hoodie」「Hoodie ShopName」
 //   「booth_1234567_xxx.zip」→ 商品号 1234567（取商品资料核对封面 / 名称）
+//   「RoomMe_Shinano」→「RoomMe」「Room Me」「Room Me Shinano」（驼峰词拆开、再带上模型名；后半只是模型名的不单独搜）
+//   「WishList_Cosmi」→ … 最后只搜「WishList」，在店铺的商品里按名字相近（Cosmi ≈ Comsi）和封面认
 
-const maxSearchQueries = 3
+const maxSearchQueries = 4
 
 var (
 	// 版本号：Ver1.06、v1.0.3、version 2、(V1.0)
@@ -71,19 +73,27 @@ func buildSearchQueries(title string, m *matcher) []string {
 		name = shopSuffix.ReplaceAllString(name, " ")
 	}
 	main := cleanQuery(name, m)
+	last := ""
 	if shop != "" {
 		add(main + " " + shop)
 		add(main)
 	} else {
 		add(main)
+		// 「RoomMe」在 BOOTH 上叫「Room Me」：文件名里连写的驼峰词拆开再搜一次
+		add(camelBoundary.ReplaceAllString(main, "$1 $2"))
+		// 「CatEye_Shinano」：光搜「Cat Eye」同名的太多，要找的排到一页以外；带上去掉的模型名能缩小范围
+		add(camelBoundary.ReplaceAllString(cleanQuery(name, nil), "$1 $2"))
 		// 「作者_商品名」：整串搜不到时，去掉前半的作者名只搜商品名（BOOTH 商品标题里常常不带作者名）。
-		// 前半带数字的（AK-105、No1）多半是型号，不当作者。
+		// 前半带数字的（AK-105、No1）多半是型号，不当作者；后半只是模型名（「_Shinano」）的不单独搜。
 		if p := authorPrefix.FindStringSubmatch(strings.TrimSpace(name)); p != nil {
 			author := p[1]
 			if !isAvatarWord(m, author) && !genericPrefix[strings.ToLower(author)] && !strings.ContainsAny(author, "0123456789") {
-				if rest := cleanQuery(p[2], m); len(titleKey(rest)) >= 4 {
+				if rest := cleanQuery(p[2], m); len(titleKey(rest)) >= 4 && !isAvatarWord(m, rest) {
 					add(rest)
 				}
+				// 最后只搜作者 / 店铺名：商品名拼得和 BOOTH 上不一样（「Cosmi」其实叫「Comsi」）时，
+				// 靠 matchScore 把店里名字相近的商品排到前面再比封面
+				last = author
 			}
 		}
 	}
@@ -91,6 +101,9 @@ func buildSearchQueries(title string, m *matcher) []string {
 		if q := materialPack.ReplaceAllString(out[0], ""); q != out[0] {
 			add(q)
 		}
+	}
+	if last != "" {
+		add(last)
 	}
 	return out
 }

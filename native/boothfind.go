@@ -39,7 +39,8 @@ type boothCandidate struct {
 
 const (
 	coverMatchMax   = 10 // 64 位哈希里不超过 10 位不同算同一张图
-	searchMaxCards  = 10
+	searchMaxCards  = 10 // 比封面 / 给用户看的候选数
+	searchPageCards = 60 // 一页搜索结果全读进来，按名字排序后再取前 searchMaxCards 个
 	searchMaxImages = 3
 )
 
@@ -82,7 +83,7 @@ func parseBoothSearch(page string) []boothCandidate {
 			c.Thumb = c.images[0]
 		}
 		out = append(out, c)
-		if len(out) >= searchMaxCards {
+		if len(out) >= searchPageCards {
 			break
 		}
 	}
@@ -148,6 +149,101 @@ func titleScore(local, remote string) float64 {
 	}
 	// 以本地标题为准：本地标题的字大多出现在商品名里就算像（商品名常带「〇〇アバター対応」等后缀）
 	return float64(hit) / float64(len(a)-1)
+}
+
+// wordScore：按词比。本地标题里每个 3 字以上的词，商品名里出现了、有拼写相近的词（错一个字、两个字对调；
+// 8 字以上允许错两个），或者就是店铺名，算对上；返回对上的比例。
+// 「WishList Cosmi」对 WishList 店的「♡~ Comsi Hair ~♡」得 1，对同店别的商品得 0.5。
+func wordScore(local string, c boothCandidate) float64 {
+	shop := string(titleKey(c.Shop))
+	whole := string(titleKey(c.Name))
+	var remote [][]rune
+	for _, w := range strings.Fields(plainQuery(c.Name)) {
+		if k := titleKey(w); len(k) >= 3 {
+			remote = append(remote, k)
+		}
+	}
+	total, hit := 0, 0
+	for _, w := range strings.Fields(plainQuery(local)) {
+		k := titleKey(w)
+		if len(k) < 3 {
+			continue
+		}
+		total++
+		if string(k) == shop || strings.Contains(whole, string(k)) {
+			hit++
+			continue
+		}
+		allow := 1
+		if len(k) >= 8 {
+			allow = 2
+		}
+		for _, r := range remote {
+			if len(k) >= 4 && editDistance(k, r) <= allow {
+				hit++
+				break
+			}
+		}
+	}
+	if total == 0 {
+		return 0
+	}
+	return float64(hit) / float64(total)
+}
+
+// editDistance：增、删、改一个字或相邻两字对调各算 1（OSA 距离）。
+func editDistance(a, b []rune) int {
+	if d := len(a) - len(b); d > 2 || d < -2 {
+		return 3
+	}
+	prev2 := make([]int, len(b)+1)
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
+		}
+		prev2, prev, cur = prev, cur, prev2
+	}
+	return prev[len(b)]
+}
+
+// matchScore：候选和本地标题有多像（0–1），取整段比较和按词比较里高的那个。
+func matchScore(local string, c boothCandidate) float64 {
+	return max(titleScore(local, c.Name), wordScore(local, c))
+}
+
+// rankCands：一页搜索结果里，名字像（≥ 0.5）的按像的程度排到前面，其余保持 BOOTH 的顺序；只留前 searchMaxCards 个。
+// 搜店铺名、搜得太宽时，要找的商品常常不在前十个里。
+func rankCands(local string, cands []boothCandidate) []boothCandidate {
+	for i := range cands {
+		cands[i].TitleScore = matchScore(local, cands[i])
+	}
+	var near, rest []boothCandidate
+	for _, c := range cands {
+		if c.TitleScore >= 0.5 {
+			near = append(near, c)
+		} else {
+			rest = append(rest, c)
+		}
+	}
+	sort.SliceStable(near, func(i, j int) bool { return near[i].TitleScore > near[j].TitleScore })
+	out := append(near, rest...)
+	if len(out) > searchMaxCards {
+		out = out[:searchMaxCards]
+	}
+	return out
 }
 
 // dHash：缩成 9×8 灰度（按块取平均），比较左右相邻的明暗，得到 64 位指纹。
@@ -335,6 +431,10 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	)
 	wg.Add(1)
 	go func() { defer wg.Done(); local = lib.localCoverHashes(item) }()
+	title := query
+	if len(queries) > 0 {
+		title = queries[0]
+	}
 	var cands []boothCandidate
 	var err error
 	for _, q := range tries {
@@ -350,6 +450,7 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 			cands, err = searchBooth(query)
 		}
 	}
+	cands = rankCands(title, cands)
 	// 文件名里带商品号的：对应的商品放在最前面（搜索结果里已有的不重复）
 	if err == nil {
 		var ids []boothCandidate
@@ -370,12 +471,8 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	compareCovers(local, cands)
-	title := query
-	if len(queries) > 0 {
-		title = queries[0]
-	}
 	for i := range cands {
-		cands[i].TitleScore = titleScore(title, cands[i].Name)
+		cands[i].TitleScore = matchScore(title, cands[i])
 		cands[i].Current = cands[i].ID == item.Booth
 	}
 	sort.SliceStable(cands, func(i, j int) bool {

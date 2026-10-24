@@ -31,9 +31,17 @@ func TestBuildSearchQueries(t *testing.T) {
 	if got := buildSearchQueries("Hoodie_v2@NekoShop_1.2", m); strings.Join(got, "|") != "Hoodie NekoShop|Hoodie" {
 		t.Errorf("@店铺：%q", got)
 	}
-	// 作者_商品名：第二个搜索词去掉前半的作者名
-	if got := buildSearchQueries("mochiyama_Winter Coat", m); len(got) != 2 || got[1] != "Winter Coat" {
+	// 作者_商品名：第二个搜索词去掉前半的作者名，最后只搜作者名
+	if got := buildSearchQueries("mochiyama_Winter Coat", m); strings.Join(got, "|") != "mochiyama Winter Coat|Winter Coat|mochiyama" {
 		t.Errorf("作者前缀：%q", got)
+	}
+	// 驼峰词拆开；后半只是模型名的不单独搜
+	sm := newMatcher([]string{"Shinano"}, "")
+	if got := buildSearchQueries("RoomMe_Shinano", sm); strings.Join(got, "|") != "RoomMe|Room Me|Room Me Shinano" {
+		t.Errorf("驼峰 + 模型名后缀：%q", got)
+	}
+	if got := buildSearchQueries("WishList_Cosmi_v1.0.0", m); got[len(got)-1] != "WishList" {
+		t.Errorf("最后只搜店铺名：%q", got)
 	}
 	// 带数字的前缀是型号，不拆成作者
 	if got := buildSearchQueries("AK-105_Prefab Rifle", m); len(got) != 1 {

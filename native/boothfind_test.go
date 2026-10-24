@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math/bits"
@@ -44,6 +45,35 @@ func TestTitleScore(t *testing.T) {
 	}
 	if s := titleScore(local, "Angelic_Lapin(101アバター対応)"); s >= 0.7 {
 		t.Errorf("different title scored %v", s)
+	}
+}
+
+func TestWordScoreAndRank(t *testing.T) {
+	comsi := boothCandidate{Name: "♡~ Comsi Hair ~♡", Shop: "WishList"}
+	other := boothCandidate{Name: "♡~ ConyBuny Hair ~♡", Shop: "WishList"}
+	if s := matchScore("WishList Cosmi", comsi); s != 1 {
+		t.Errorf("拼写对调 + 店铺名：%v", s)
+	}
+	if s := matchScore("WishList Cosmi", other); s != 0.5 {
+		t.Errorf("同店别的商品：%v", s)
+	}
+	if s := matchScore("RoomMe", boothCandidate{Name: "【VRC衣装】Room Me", Shop: "Pavillion"}); s != 1 {
+		t.Errorf("驼峰连写：%v", s)
+	}
+	if s := matchScore("Cosmi", boothCandidate{Name: "Cosmic Dress"}); s != 1 {
+		t.Errorf("包含：%v", s)
+	}
+	if s := matchScore("Kanako", boothCandidate{Name: "Lamby Hair"}); s != 0 {
+		t.Errorf("不相干：%v", s)
+	}
+	var cands []boothCandidate
+	for i := 0; i < 20; i++ {
+		cands = append(cands, boothCandidate{ID: fmt.Sprint(i), Name: fmt.Sprintf("Item %d", i)})
+	}
+	cands = append(cands, boothCandidate{ID: "comsi", Name: comsi.Name, Shop: comsi.Shop})
+	got := rankCands("WishList Cosmi", cands)
+	if len(got) != searchMaxCards || got[0].ID != "comsi" || got[1].ID != "0" {
+		t.Errorf("排序：%v %v %v", len(got), got[0].ID, got[1].ID)
 	}
 }
 

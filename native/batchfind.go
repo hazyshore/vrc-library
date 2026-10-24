@@ -119,7 +119,7 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 			return nil, false, err
 		}
 		found = found || len(cands) > 0
-		if hits = coverHits(local, cands, title); len(hits) > 0 {
+		if hits = coverHits(local, rankCands(title, cands), title); len(hits) > 0 {
 			return hits, false, nil
 		}
 	}
@@ -130,7 +130,7 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 			if err != nil {
 				return nil, false, err
 			}
-			hits = coverHits(local, cands, title)
+			hits = coverHits(local, rankCands(title, cands), title)
 		}
 	}
 	return hits, false, nil
@@ -147,7 +147,7 @@ func coverHits(local []uint64, cands []boothCandidate, title string) []boothCand
 	var hits []boothCandidate
 	for _, c := range cands {
 		if c.CoverMatch {
-			c.TitleScore = titleScore(title, c.Name)
+			c.TitleScore = matchScore(title, c)
 			hits = append(hits, c)
 		}
 	}

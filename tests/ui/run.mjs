@@ -983,6 +983,35 @@ try {
     await page.eval('closeCatalog();');
   });
 
+  await test('BOOTH 商城：「关注新品」带 feed=follow、没登录时引导去「BOOTH 已购」；看过的商品进「最近浏览」，点它能再打开详情',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,calls=[];
+      try{localStorage.removeItem('vrc-catalog-recent');}catch{}
+      window.fetch=async(input,options)=>{
+        if(!String(input).startsWith('api/store-catalog?'))return old(input,options);
+        const q=Object.fromEntries(new URL(String(input),location.href).searchParams);calls.push(q);
+        if(q.feed==='follow')return new Response(JSON.stringify({status:'need_login',notice:'先登录 BOOTH',url:'https://accounts.booth.pm/dashboard',cards:[]}));
+        if(q.url)return new Response(JSON.stringify({status:'ok',cards:[{id:q.url.split('/').pop(),name:'详情 '+q.url.split('/').pop(),url:q.url,desc:'介绍'}]}));
+        return new Response(JSON.stringify({status:'ok',cards:[1,2,3].map(i=>({id:'90000'+i,name:'商品 '+i,url:'https://booth.pm/ja/items/90000'+i,price:'¥ 100'}))}));
+      };
+      try{
+        await openStoreBrowser();await __t.until(()=>$('catalogBusy').hidden);
+        const hiddenAtFirst=$('catalogRecent').hidden;
+        await selectCatalogCard(1);await selectCatalogCard(2);
+        const ids=catalogRecent().map(x=>x.id).join(',');
+        const strip=!$('catalogRecent').hidden&&$('catalogRecentRow').children.length===2&&ids==='900003,900002';
+        document.querySelector('[data-catalog-feed=follow]').click();await __t.until(()=>calls.at(-1).feed==='follow'&&$('catalogBusy').hidden);
+        const follow=$('catalogResultTitle').textContent==='关注店铺新品'&&!!$('catalogResults').querySelector('[data-catalog-owned]')&&document.querySelector('[data-catalog-feed=follow]').getAttribute('aria-pressed')==='true'&&!calls.at(-1).q&&!calls.at(-1).vrchat;
+        $('catalogRecentRow').children[1].click();await __t.until(()=>$('catalogDetail').textContent.includes('详情 900002'));
+        const reopen=catalog.selected===-1&&catalogRecent()[0].id==='900002';
+        document.querySelector('[data-catalog-feed=""]').click();await __t.until(()=>!calls.at(-1).feed&&$('catalogBusy').hidden);
+        const back=calls.at(-1).vrchat==='1'&&$('catalogResults').children.length===3;
+        $('catalogRecentClear').click();const cleared=$('catalogRecent').hidden&&!catalogRecent().length;
+        return {hiddenAtFirst,strip,follow,reopen,back,cleared};
+      }finally{window.fetch=old;closeCatalog();}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('已删除 RipperStore / 闲鱼：素材详情只有「在 BOOTH 查找」，商店页只认 BOOTH',async()=>{
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');

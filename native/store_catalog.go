@@ -156,24 +156,31 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "搜索词或页码无效"})
 		return
 	}
-	detail := q.Get("url")
-	var raw string
-	if detail != "" {
-		if detail = catalogURL(detail); detail == "" {
-			writeJSON(w, 400, map[string]string{"error": "不是 BOOTH 商品链接"})
-			return
-		}
-		raw = detail
-	} else {
-		var bad error
-		if raw, bad = catalogBoothURL(query, page, q); bad != nil {
-			writeJSON(w, 400, map[string]string{"error": bad.Error()})
-			return
-		}
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
 	defer cancel()
-	out, err := catalogBooth(ctx, raw, detail, page)
+	var out catalogResult
+	var err error
+	if q.Get("feed") == "follow" {
+		// 关注店铺新品：带这个账号自己的 BOOTH 登录读（store_catalog_follow.go）
+		out, err = lib.catalogFollow(ctx, a.Name, page)
+	} else {
+		detail := q.Get("url")
+		var raw string
+		if detail != "" {
+			if detail = catalogURL(detail); detail == "" {
+				writeJSON(w, 400, map[string]string{"error": "不是 BOOTH 商品链接"})
+				return
+			}
+			raw = detail
+		} else {
+			var bad error
+			if raw, bad = catalogBoothURL(query, page, q); bad != nil {
+				writeJSON(w, 400, map[string]string{"error": bad.Error()})
+				return
+			}
+		}
+		out, err = catalogBooth(ctx, raw, detail, page)
+	}
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return

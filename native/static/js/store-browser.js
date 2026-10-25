@@ -2,21 +2,18 @@
 
 // 商店浏览器（store_browser.go / store_browser_fnos.go）：在素材库里操作原站页面。
 // 两种接法：worker（独立 Playwright 组件，画面是截图，点击 / 滚动 / 输入转发过去）和 fnos（嵌入飞牛 Chrome 应用的完整窗口）。
-// 现在默认入口是原生商店页（store-catalog.js 的 openStoreBrowser），这里的 openLegacyStoreBrowser 只用来连接配置和登录辅助。
+// 现在默认入口是原生商店页（store-catalog.js 的 openStoreBrowser）。0.94.0 删除 RipperStore、闲鱼后，界面上已经没有打开
+// openLegacyStoreBrowser 的入口（原来只在那两站搜索需要登录时出现），代码先保留、只放行 BOOTH。
 
 const shopView = { timer: null, seq: 0, tab: '', hash: '', width: 1280, height: 900, queue: Promise.resolve(), pending: 0, scroll: null, priorOverflow: '', mode: 'worker' };
 
-function shopSearchURL(platform, query) {
+function shopSearchURL(query) {
   const q = encodeURIComponent(query.trim());
-  if (platform === 'ripper') return 'https://forum.ripper.store/search?term=' + q + '&in=posts&showAs=topics';
-  if (platform === 'xianyu') return 'https://www.goofish.com/search?q=' + q;
   return query.trim() ? 'https://booth.pm/ja/search/' + q : 'https://booth.pm/ja';
 }
 
-// shopMaterialQuery：从素材详情打开商店时带进去的搜索词（RipperStore 优先商品号，其次已确认来源链接，最后名称）
-function shopMaterialQuery(item, platform) {
-  if (platform === 'ripper' && item.booth) return String(item.booth);
-  if (platform === 'ripper' && item.source?.url) return item.source.url;
+// shopMaterialQuery：从素材详情打开商店时带进去的搜索词（BOOTH 商品名，没有就用素材名）
+function shopMaterialQuery(item) {
   return item.boothName || shownTitle(item) || item.title || '';
 }
 
@@ -111,7 +108,7 @@ function shopCommand(body) {
   return shopView.queue;
 }
 
-async function openLegacyStoreBrowser(platform = 'booth', item = null) {
+async function openLegacyStoreBrowser(item = null) {
   if (!can('booth') || isGuestUser()) {
     toast('需要商品来源与 BOOTH 权限');
     return;
@@ -124,8 +121,7 @@ async function openLegacyStoreBrowser(platform = 'booth', item = null) {
   shopView.timer = null;
   $('storeBrowserDialog').hidden = false;
   document.body.style.overflow = 'hidden';
-  $('shopPlatform').value = platform;
-  $('shopQuery').value = item ? shopMaterialQuery(item, platform) : '';
+  $('shopQuery').value = item ? shopMaterialQuery(item) : '';
   $('shopMaterial').textContent = item ? '当前素材：' + shownTitle(item) : '完整原站浏览 · 登录状态按素材库账号保留';
   $('shopText').value = '';
   $('shopToken').value = '';
@@ -146,7 +142,7 @@ async function openLegacyStoreBrowser(platform = 'booth', item = null) {
       renderShopSetup();
       $('shopSetup').open = c.mode === 'fnos' ? !c.cdpURL : !c.hasToken;
     }
-    const url = platform === 'booth' && item?.booth ? boothURL(item.booth) : shopSearchURL(platform, $('shopQuery').value);
+    const url = item?.booth ? boothURL(item.booth) : shopSearchURL($('shopQuery').value);
     $('shopAddress').value = url;
     $('shopExternal').href = shopExternal(url);
     if (!ready.configured) {
@@ -182,7 +178,6 @@ function renderShopSetup() {
 }
 
 function bindStoreBrowser() {
-  bindMaterialMarket();
   $('storeBrowserBtn').hidden = !can('booth') || isGuestUser();
   $('storeBrowserBtn').addEventListener('click', () => openStoreBrowser());
   bindStoreCatalog();
@@ -190,7 +185,7 @@ function bindStoreBrowser() {
   $('shopMode').addEventListener('change', renderShopSetup);
   $('detailActions').addEventListener('click', (e) => {
     const b = e.target.closest('[data-shop-search]');
-    if (b) openStoreBrowser(b.dataset.shopSearch, state.detail);
+    if (b) openStoreBrowser(state.detail);
   });
   $('shopSave').addEventListener('click', async () => {
     const mode = $('shopMode').value;
@@ -208,7 +203,7 @@ function bindStoreBrowser() {
   });
   $('shopSearch').addEventListener('submit', (e) => {
     e.preventDefault();
-    shopCommand({ action: 'navigate', url: shopSearchURL($('shopPlatform').value, $('shopQuery').value) });
+    shopCommand({ action: 'navigate', url: shopSearchURL($('shopQuery').value) });
   });
   $('shopNavigate').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -1,7 +1,7 @@
 'use strict';
 const {URL}=require('node:url');
 const DEFAULT_LIBRARY='https://vrc-library.hazyshore.5ddd.com/';
-const PLATFORMS=['booth','ripper','xianyu'];
+const PLATFORMS=['booth']; // RipperStore、闲鱼 0.94.0 起删除
 function webURL(raw,{library=false}={}){
   if(typeof raw!=='string'||raw.length>4096)return '';
   try{
@@ -33,21 +33,18 @@ function searchURL(platform,query=''){
   if(!PLATFORMS.includes(platform))throw Error('商店无效');
   if(typeof query!=='string'||[...query].length>500)throw Error('搜索词最多 500 字');
   const q=query.trim();
-  if(platform==='booth')return q?'https://booth.pm/ja/search/'+encodeURIComponent(q):'https://booth.pm/ja/';
-  if(platform==='ripper')return q?'https://forum.ripper.store/search?'+new URLSearchParams({term:q,in:'posts',showAs:'topics'}):'https://forum.ripper.store/';
-  return q?'https://www.goofish.com/search?'+new URLSearchParams({q}):'https://www.goofish.com/';
+  return q?'https://booth.pm/ja/search/'+encodeURIComponent(q):'https://booth.pm/ja/';
 }
 function materialURL(platform,item={}){
   let q=item.title||'';
   const id=typeof item.booth==='string'&&/^\d{4,9}$/.test(item.booth)?item.booth:'';
   if(platform==='booth'&&id)return 'https://booth.pm/ja/items/'+id;
-  if(platform==='ripper')q=id||item.source||q;
   return searchURL(platform,q);
 }
 function shopFor(raw){
   const s=webURL(raw);if(!s)return '';
   const h=new URL(s).hostname;
-  for(const [name,domain]of [['booth','booth.pm'],['ripper','ripper.store'],['xianyu','goofish.com']])if(h===domain||h.endsWith('.'+domain))return name;
+  if(h==='booth.pm'||h.endsWith('.booth.pm'))return 'booth';
   return '';
 }
 function trustedLibrary(raw,configured){

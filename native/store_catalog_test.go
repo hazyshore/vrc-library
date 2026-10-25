@@ -1,41 +1,31 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/coder/websocket"
 )
 
 func TestCatalogValidationAndPermissions(t *testing.T) {
 	lib := extensionFixture(t)
-	for _, u := range []string{roleMember, roleGuest} {
-		w := extensionCall(t, lib, u, "/api/store-catalog?platform=ripper&q=Hair")
-		if w.Code != 403 {
-			t.Fatal(u, w.Code, w.Body.String())
-		}
+	if w := extensionCall(t, lib, roleGuest, "/api/store-catalog?platform=booth&q=Hair"); w.Code != 403 {
+		t.Fatal("访客不能用商店页", w.Code)
 	}
-	for _, q := range []string{"platform=else", "platform=booth&page=0", "platform=xianyu&page=2", "platform=booth&url=https://127.0.0.1/items/12345", "platform=ripper&url=https://forum.ripper.store.evil/topic/123/x", "platform=xianyu&url=https://www.goofish.com/item?id=x"} {
+	// RipperStore、闲鱼在 0.94.0 删除：只认 BOOTH
+	for _, q := range []string{"platform=else", "platform=ripper&q=Hair", "platform=xianyu&q=Hair", "platform=booth&page=0", "platform=booth&url=https://127.0.0.1/items/12345", "platform=booth&url=https://forum.ripper.store/topic/123/x"} {
 		if w := extensionCall(t, lib, "boss", "/api/store-catalog?"+q); w.Code != 400 {
 			t.Fatal(q, w.Code)
 		}
 	}
-	for _, raw := range []string{"http://booth.pximg.net/x", "https://booth.pximg.net.evil/x", "https://u:p@img.alicdn.com/x", "https://127.0.0.1/x", "data:text/html,xx"} {
+	for _, raw := range []string{"http://booth.pximg.net/x", "https://booth.pximg.net.evil/x", "https://img.alicdn.com/x", "https://127.0.0.1/x", "data:text/html,xx"} {
 		if catalogImage(raw) != "" {
 			t.Fatal(raw)
 		}
 	}
-	if catalogURL("xianyu", "https://www.goofish.com/item?id=123&token=private") != "https://www.goofish.com/item?id=123" {
-		t.Fatal("必须移除查询中的跟踪/私有字段")
-	}
-	if catalogURL("ripper", "https://forum.ripper.store/topic/123/hair?token=private") != "https://forum.ripper.store/topic/123/hair" {
-		t.Fatal("帖子链接应移除查询参数")
+	if catalogURL("https://booth.pm/en/items/1234567?token=private") != "https://booth.pm/ja/items/1234567" || catalogURL("https://www.goofish.com/item?id=123") != "" {
+		t.Fatal("只认 BOOTH 商品链接，并去掉查询参数")
 	}
 }
 
@@ -77,83 +67,4 @@ func TestCatalogBoothPublicCacheAndLocalLookup(t *testing.T) {
 	catalogPublicCache.Lock()
 	clear(catalogPublicCache.rows)
 	catalogPublicCache.Unlock()
-}
-
-func TestCatalogChromeFixedDOMReadAndCleanup(t *testing.T) {
-	var server *httptest.Server
-	closed := make(chan bool, 4)
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
-			t.Error("不能向 Chrome 发送素材库凭据")
-		}
-		if r.URL.Path == "/json/version" {
-			writeJSON(w, 200, map[string]string{"webSocketDebuggerUrl": strings.Replace(server.URL, "http:", "ws:", 1) + "/devtools/browser/test"})
-			return
-		}
-		conn, err := websocket.Accept(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer conn.CloseNow()
-		for {
-			_, data, err := conn.Read(r.Context())
-			if err != nil {
-				return
-			}
-			var input struct {
-				ID        int
-				Method    string
-				Params    map[string]any
-				SessionID string
-			}
-			json.Unmarshal(data, &input)
-			var result any = map[string]any{}
-			switch input.Method {
-			case "Target.createTarget":
-				if input.Params["background"] != true || input.Params["url"] != "about:blank" {
-					t.Error("应该只创建后台空白标签")
-				}
-				result = map[string]string{"targetId": "owned-reader"}
-			case "Target.attachToTarget":
-				if input.Params["targetId"] != "owned-reader" {
-					t.Error("不能读取别的标签")
-				}
-				result = map[string]string{"sessionId": "session"}
-			case "Page.navigate":
-				if input.SessionID != "session" {
-					t.Error("缺少会话")
-				}
-			case "Runtime.evaluate":
-				expr, _ := input.Params["expression"].(string)
-				if !strings.Contains(expr, catalogExtractor) || input.Params["returnByValue"] != true {
-					t.Error("只能执行固定 DOM 读取脚本")
-				}
-				result = map[string]any{"result": map[string]any{"value": catalogResult{Status: "login_required", Notice: "请登录", Cards: []catalogCard{}}}}
-			case "Target.closeTarget":
-				if input.Params["targetId"] != "owned-reader" {
-					t.Error("不能关闭其他标签")
-				}
-				closed <- true
-			default:
-				t.Error("不应访问任意 CDP 命令", input.Method)
-			}
-			reply, _ := json.Marshal(map[string]any{"id": input.ID, "result": result})
-			if conn.Write(r.Context(), websocket.MessageText, reply) != nil {
-				return
-			}
-		}
-	}))
-	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	c := storeBrowserSettings{Mode: "fnos", CDPURL: server.URL, ViewURL: "https://nas.example/app/fygo-browser/browser.html"}
-	result, err := catalogChrome(ctx, c, "ripper", catalogSearchURL("ripper", "Hair", 1), false, 1)
-	if err != nil || result.Status != "login_required" || result.URL == "" || result.Page != 1 {
-		t.Fatal(result, err)
-	}
-	select {
-	case <-closed:
-	case <-ctx.Done():
-		t.Fatal("临时标签未关闭")
-	}
 }

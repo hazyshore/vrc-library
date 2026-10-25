@@ -19,10 +19,10 @@ from uuid import uuid4
 
 from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
 
-TOP_HOSTS = ('booth.pm', 'pixiv.net', 'ripper.store', 'goofish.com', 'taobao.com',
-             'alipay.com', 'pay.jp', 'stripe.com', 'paypal.com', 'google.com')
+# 只放行 BOOTH 及其登录 / 付款相关站点（RipperStore、闲鱼 0.94.0 起删除）
+TOP_HOSTS = ('booth.pm', 'pixiv.net', 'pay.jp', 'stripe.com', 'paypal.com', 'google.com')
 RESOURCE_HOSTS = TOP_HOSTS + ('pximg.net', 'pixiv.org', 'gstatic.com', 'googleusercontent.com',
-    'recaptcha.net', 'alicdn.com', 'alipayobjects.com', 'mmstat.com', 'aliyuncs.com',
+    'recaptcha.net',
     'imgur.com', 'i.imgur.com', 'gravatar.com', 'cloudflare.com', 'challenges.cloudflare.com',
     'jsdelivr.net', 'cdnjs.com', 'unpkg.com', 'buyee.jp', 'zendesk.com', 'zdassets.com',
     'googletagmanager.com', 'google-analytics.com', 'youtube.com', 'ytimg.com', 'vimeo.com')
@@ -229,7 +229,7 @@ class BrowserService:
                     if action in ('navigate','new'):
                         url = body.get('url', 'https://booth.pm/ja')
                         if not isinstance(url, str) or len(url)>4096 or not allowed_url(url, True, self.test_origin):
-                            raise ValueError('仅支持 BOOTH、RipperStore、闲鱼及其登录页面的 HTTPS 地址。')
+                            raise ValueError('仅支持 BOOTH 及其登录页面的 HTTPS 地址。')
                         if action == 'new':
                             if len(s['pages']) >= 8:
                                 raise ValueError('最多八个标签页')

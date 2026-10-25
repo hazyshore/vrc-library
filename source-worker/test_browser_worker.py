@@ -13,10 +13,10 @@ from browser_worker import BrowserService, allowed_url, profile_name, number
 class BrowserBoundaryTests(unittest.TestCase):
     def test_urls(self):
         for url in ['http://booth.pm','https://127.0.0.1/','https://localhost/','https://booth.pm.evil.test/',
-                    'https://booth.pm@192.168.1.1','file:///etc/passwd','https://booth.pm:8443','https://evil.test/']:
-            self.assertFalse(allowed_url(url,True),url)
-        for url in ['https://booth.pm/ja','https://shop.booth.pm/items/1234567','https://accounts.pixiv.net/login',
+                    'https://booth.pm@192.168.1.1','file:///etc/passwd','https://booth.pm:8443','https://evil.test/',
                     'https://forum.ripper.store/search?term=123','https://www.goofish.com/search?q=test','https://login.taobao.com/']:
+            self.assertFalse(allowed_url(url,True),url)
+        for url in ['https://booth.pm/ja','https://shop.booth.pm/items/1234567','https://accounts.pixiv.net/login']:
             self.assertTrue(allowed_url(url,True),url)
         self.assertTrue(allowed_url('https://booth.pximg.net/file.jpg'))
         self.assertFalse(allowed_url('https://booth.pximg.net/file.jpg',True))

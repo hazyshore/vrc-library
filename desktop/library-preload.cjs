@@ -17,7 +17,7 @@ window.addEventListener('DOMContentLoaded',()=>{
       const source=document.querySelector('#detailActions a[href]')?.getAttribute('href')||'';
       payload={platform:target.dataset.shopSearch,title,booth,source};
     }else{
-      try{const u=new URL(target.href);if(u.protocol!=='https:')return;const h=u.hostname;const platform=h==='booth.pm'||h.endsWith('.booth.pm')?'booth':h==='forum.ripper.store'?'ripper':h==='www.goofish.com'?'xianyu':'';if(!platform)return;payload={platform,url:u.href};}catch{return;}
+      try{const u=new URL(target.href);if(u.protocol!=='https:')return;const h=u.hostname;const platform=h==='booth.pm'||h.endsWith('.booth.pm')?'booth':'';if(!platform)return;payload={platform,url:u.href};}catch{return;}
     }
     event.preventDefault();event.stopImmediatePropagation();
     ipcRenderer.invoke('library-open-shop',payload).catch(()=>{});

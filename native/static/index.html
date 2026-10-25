@@ -1244,7 +1244,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 <!-- 点详情预览图全屏看：点图在「适应屏幕」和「原始大小」之间切换，点空白处 / Esc 关闭，← → 换图 -->
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="查看大图">
-  <div class="viewer-scan-guide" id="viewerScanGuide" hidden><strong>闲鱼找相似</strong><span>手机打开闲鱼的识图功能，对准这张封面查找相似商品。</span></div>
   <img id="viewerImg" alt="">
   <button class="viewer-btn viewer-close" id="viewerClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <button class="viewer-btn viewer-prev" id="viewerPrev" type="button" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -1521,7 +1520,7 @@
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
     <section class="store-panel">
       <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn" id="shopClose" type="button">关闭</button></header>
-      <form id="shopSearch" class="store-tools"><select id="shopPlatform" aria-label="搜索网站"><option value="booth">BOOTH</option><option value="ripper">RipperStore</option><option value="xianyu">闲鱼</option></select><input id="shopQuery" maxlength="500" placeholder="商品名、作者或商品号" aria-label="商店搜索关键词"><button class="btn primary" type="submit">搜索</button><select id="shopViewport" aria-label="网页布局"><option value="desktop">电脑网页</option><option value="mobile">手机网页</option></select></form>
+      <form id="shopSearch" class="store-tools"><input id="shopQuery" maxlength="500" placeholder="商品名、作者或商品号" aria-label="商店搜索关键词"><button class="btn primary" type="submit">搜索</button><select id="shopViewport" aria-label="网页布局"><option value="desktop">电脑网页</option><option value="mobile">手机网页</option></select></form>
       <div class="store-tools" id="shopNavigation"><button class="btn" id="shop-back" title="后退" type="button">←</button><button class="btn" id="shop-forward" title="前进" type="button">→</button><button class="btn" id="shop-reload" type="button">重新加载</button><form id="shopNavigate"><input id="shopAddress" aria-label="网页地址" placeholder="https://booth.pm/ja" autocomplete="off"><button class="btn" type="submit">前往</button></form><button class="btn" id="shop-new" type="button">新标签</button><button class="btn" id="shop-close" type="button">关闭标签</button><a class="btn" id="shopExternal" href="https://booth.pm/ja" target="_blank" rel="noopener noreferrer">本机打开 ↗</a></div>
       <nav class="store-tabs" id="shopTabs" aria-label="浏览器标签页"></nav>
       <div class="store-state"><span id="shopStatus" role="status">正在连接浏览器…</span><span id="shopBusy" aria-live="polite"></span></div>
@@ -1534,10 +1533,10 @@
     </section>
   </div>
 
-<div class="detail store-browser catalog-dialog" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="商店搜索" hidden>
+<div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="商店搜索" hidden>
   <section class="store-panel catalog-panel">
     <header class="store-heading catalog-heading"><div><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div><button class="btn" id="catalogClose" type="button">关闭</button></header>
-    <form id="catalogSearch" class="store-tools catalog-search"><select id="catalogPlatform" aria-label="商店"><option value="booth">BOOTH</option><option value="ripper">RipperStore</option><option value="xianyu">闲鱼</option></select><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit">搜索商品</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer">原站搜索 ↗</a></form>
+    <form id="catalogSearch" class="store-tools catalog-search"><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit">搜索商品</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer">原站搜索 ↗</a></form>
     <div class="catalog-body"><button class="btn catalog-filter-toggle" id="catalogFilterToggle" type="button" aria-expanded="false" aria-controls="catalogFilters">展开商品筛选</button>
       <form id="catalogFilters" class="catalog-filters" aria-label="BOOTH 筛选">
         <div class="catalog-filter-heading"><strong>筛选商品</strong><button class="text-btn" id="catalogReset" type="button">清空</button></div>
@@ -1554,7 +1553,7 @@
       <div class="catalog-main">
         <div class="catalog-toolbar"><div><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div>
         <div id="catalogActiveFilters" class="catalog-active-filters"></div>
-        <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogLogin" type="button" hidden>打开登录 / 验证</button><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button></div>
+        <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button></div>
         <div class="catalog-workspace"><div class="catalog-list"><div id="catalogResults" class="catalog-grid"></div><nav class="catalog-pagination" aria-label="商品翻页"><button class="btn" id="catalogPrev" type="button" disabled>上一页</button><span id="catalogPage">第 1 页</span><button class="btn" id="catalogNext" type="button" disabled>下一页</button></nav></div><aside id="catalogDetail" class="catalog-detail" aria-label="商品详情"></aside></div>
       </div>
     </div>
@@ -1562,7 +1561,6 @@
 </div>
 <script src="js/store-browser.js"></script>
 <script src="js/store-catalog.js"></script>
-<script src="js/detail-market.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

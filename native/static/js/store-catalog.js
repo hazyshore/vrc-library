@@ -1,13 +1,13 @@
 'use strict';
 
-// 原生商店页（store_catalog.go）：BOOTH 仿商城（左边筛选、右边商品网格、选中看详情和库内对应），
-// RipperStore / 闲鱼只列搜索结果（经 NAS Chrome 后台标签读取，仅管理员）。
-// 每次搜索 / 看详情都带序号和 AbortController：新搜索、换站、关闭时取消旧请求，旧结果不会盖掉新的。
+// 原生商店页（store_catalog.go）：BOOTH 仿商城（左边筛选、右边商品网格、选中看详情和库内对应）。
+// 每次搜索 / 看详情都带序号和 AbortController：新搜索、关闭时取消旧请求，旧结果不会盖掉新的。
+// （RipperStore、闲鱼按用户要求在 0.94.0 完全删除。）
 
-const catalog = { seq: 0, detailSeq: 0, controller: null, detailController: null, platform: 'booth', query: '', page: 1, more: false, filters: {}, total: null, rows: [], selected: null, priorOverflow: '', focus: null };
+const catalog = { seq: 0, detailSeq: 0, controller: null, detailController: null, query: '', page: 1, more: false, filters: {}, total: null, rows: [], selected: null, priorOverflow: '', focus: null };
 
 function catalogLabel() {
-  return { booth: 'BOOTH', ripper: 'RipperStore', xianyu: '闲鱼' }[catalog.platform];
+  return 'BOOTH';
 }
 
 function closeCatalog() {
@@ -44,9 +44,8 @@ function catalogLibraryHTML(lib) {
   return `<span class="catalog-match${lib.status === 'confirmed_match' ? ' is-owned' : ''}">${esc(labels[lib.status] || '待核对')}</span>`;
 }
 
-// catalogReadFilters：BOOTH 筛选栏里填了的条件（空的不带）；其他商店没有筛选
+// catalogReadFilters：筛选栏里填了的条件（空的不带）
 function catalogReadFilters() {
-  if ($('catalogPlatform').value !== 'booth') return {};
   const out = { category: $('catalogCategory').value, tag: $('catalogTag').value.trim(), sort: $('catalogSort').value, min_price: $('catalogMin').value, max_price: $('catalogMax').value, type: $('catalogType').value };
   if ($('catalogVRChat').checked) out.vrchat = '1';
   if ($('catalogStock').checked) out.in_stock = 'true';
@@ -67,20 +66,11 @@ function catalogFilterSummary() {
   $('catalogActiveFilters').innerHTML = labels.map((v) => `<span>${esc(v)}</span>`).join('');
   $('catalogResultTitle').textContent = catalog.query
     ? catalog.query + ' · 搜索结果'
-    : catalog.platform === 'booth'
-      ? (f.category ? $('catalogCategory').selectedOptions[0].textContent + ' · 商品' : f.vrchat ? 'VRChat 商品' : '全部商品')
-      : '搜索结果';
+    : f.category ? $('catalogCategory').selectedOptions[0].textContent + ' · 商品' : f.vrchat ? 'VRChat 商品' : '全部商品';
 }
 
-// catalogShopLayout：BOOTH 显示筛选栏和排序，其他商店只有搜索框
+// catalogShopLayout：选中商品时右边留出详情栏
 function catalogShopLayout() {
-  const booth = catalog.platform === 'booth';
-  $('catalogFilterToggle').hidden = !booth;
-  $('catalogFilters').hidden = !booth;
-  $('catalogSortLabel').hidden = !booth;
-  $('storeCatalogDialog').classList.toggle('catalog-booth', booth);
-  $('catalogTitle').textContent = booth ? '商品浏览' : catalogLabel() + ' 搜索';
-  $('storeCatalogDialog').querySelector('.catalog-wordmark').textContent = booth ? 'BOOTH' : '商店';
   $('storeCatalogDialog').querySelector('.catalog-workspace').classList.toggle('has-detail', catalog.selected !== null);
 }
 
@@ -95,15 +85,6 @@ async function catalogRequest(params, signal) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '商店读取失败');
   return data;
-}
-
-// catalogLoginState：需要登录 / 验证 / 连接 Chrome 时给管理员显示入口；读不到时给重试
-function catalogLoginState(d) {
-  const need = ['login_required', 'verification_required', 'setup_required'].includes(d.status);
-  $('catalogLogin').hidden = !(need || (d.status === 'unavailable' && catalog.platform !== 'booth')) || !isAdminUser();
-  $('catalogLogin').textContent = d.status === 'setup_required' ? '连接 NAS Chrome' : '打开登录 / 验证';
-  $('catalogLogin').dataset.setup = d.status === 'setup_required' ? '1' : '';
-  $('catalogRetry').hidden = !need && d.status !== 'unavailable';
 }
 
 function renderCatalogRows() {
@@ -154,7 +135,7 @@ async function selectCatalogCard(index) {
     return;
   }
   try {
-    const d = await catalogRequest({ platform: catalog.platform, url: row.url }, signal);
+    const d = await catalogRequest({ platform: 'booth', url: row.url }, signal);
     if (seq !== catalog.detailSeq || parent !== catalog.seq) return;
     if (d.status === 'ok' && d.cards?.length) {
       const merged = { ...row, ...d.cards[0], detailLoaded: true };
@@ -163,7 +144,7 @@ async function selectCatalogCard(index) {
     } else {
       renderCatalogDetail(row);
       $('catalogDetail').querySelector('.catalog-detail-message').textContent = d.notice || '详情暂时无法读取，请在原站查看';
-      catalogLoginState(d);
+      $('catalogRetry').hidden = d.status !== 'unavailable';
     }
   } catch (e) {
     if (e.name !== 'AbortError' && seq === catalog.detailSeq && parent === catalog.seq) {
@@ -173,10 +154,10 @@ async function selectCatalogCard(index) {
   }
 }
 
-// searchCatalog：retain 为真时沿用上次的商店、搜索词和筛选（翻页、重试），否则从表单重新读
+// searchCatalog：retain 为真时沿用上次的搜索词和筛选（翻页、重试），否则从表单重新读
 async function searchCatalog(page = 1, retain = false) {
   $('catalogExternal').textContent = '原站搜索 ↗';
-  if (!retain && $('catalogPlatform').value === 'booth') {
+  if (!retain) {
     $('catalogMax').setCustomValidity('');
     if (!$('catalogFilters').reportValidity()) return;
     if ($('catalogMin').value !== '' && $('catalogMax').value !== '' && Number($('catalogMin').value) > Number($('catalogMax').value)) {
@@ -191,7 +172,6 @@ async function searchCatalog(page = 1, retain = false) {
   catalog.controller = new AbortController();
   const signal = catalog.controller.signal, seq = ++catalog.seq;
   if (!retain) {
-    catalog.platform = $('catalogPlatform').value;
     catalog.query = $('catalogQuery').value.trim();
     catalog.filters = catalogReadFilters();
   }
@@ -208,12 +188,11 @@ async function searchCatalog(page = 1, retain = false) {
   $('catalogResults').replaceChildren();
   $('catalogDetail').innerHTML = '<p class="catalog-placeholder">选择商品，查看图片、介绍和库里是否已有。</p>';
   $('catalogExternal').removeAttribute('href');
-  $('catalogLogin').hidden = true;
   $('catalogRetry').hidden = true;
   $('catalogPrev').disabled = true;
   $('catalogNext').disabled = true;
   try {
-    const d = await catalogRequest({ platform: catalog.platform, q: catalog.query, page, ...catalog.filters }, signal);
+    const d = await catalogRequest({ platform: 'booth', q: catalog.query, page, ...catalog.filters }, signal);
     if (seq !== catalog.seq || $('storeCatalogDialog').hidden) return;
     catalog.rows = d.cards || [];
     catalog.more = !!d.more;
@@ -221,7 +200,7 @@ async function searchCatalog(page = 1, retain = false) {
     if (d.url) $('catalogExternal').href = catalogLink(d.url);
     $('catalogCount').textContent = catalog.total !== null ? '共 ' + catalog.total.toLocaleString() + ' 件 · 本页 ' + catalog.rows.length + ' 件' : '本页 ' + catalog.rows.length + ' 件';
     renderCatalogRows();
-    catalogLoginState(d);
+    $('catalogRetry').hidden = d.status !== 'unavailable';
     $('catalogStatus').textContent = d.notice || (catalog.rows.length ? '点击商品查看详情与库内对应；价格以商品页各档位为准' : '没有找到匹配结果');
     if (!catalog.rows.length) $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice || '试试商品名、作者或商品号。')}</div>`;
   } catch (e) {
@@ -234,8 +213,8 @@ async function searchCatalog(page = 1, retain = false) {
   }
 }
 
-// openStoreBrowser：商店的默认入口。素材已确认 BOOTH 号时直接打开那件商品的详情，不先搜索
-async function openStoreBrowser(platform = 'booth', item = null) {
+// openStoreBrowser：商店的入口（侧栏「商店搜索」、素材详情「在 BOOTH 查找」）。素材已确认 BOOTH 号时直接打开那件商品的详情，不先搜索
+async function openStoreBrowser(item = null) {
   if (!can('booth') || isGuestUser()) {
     toast('需要商品来源与 BOOTH 权限');
     return;
@@ -247,15 +226,13 @@ async function openStoreBrowser(platform = 'booth', item = null) {
   }
   $('storeCatalogDialog').hidden = false;
   document.body.style.overflow = 'hidden';
-  catalogResetFilters(platform === 'booth');
-  $('catalogPlatform').value = platform;
-  $('catalogQuery').value = item ? shopMaterialQuery(item, platform) : '';
+  catalogResetFilters(true);
+  $('catalogQuery').value = item ? shopMaterialQuery(item) : '';
   $('catalogMaterial').textContent = item ? '当前素材：' + shownTitle(item) : '搜索商品，核对图片与素材库对应';
-  if (item?.booth && platform === 'booth') {
+  if (item?.booth) {
     catalog.controller?.abort();
     catalog.detailController?.abort();
     catalog.seq++;
-    catalog.platform = platform;
     catalog.query = $('catalogQuery').value;
     catalog.filters = catalogReadFilters();
     catalog.total = null;
@@ -267,7 +244,6 @@ async function openStoreBrowser(platform = 'booth', item = null) {
     $('catalogExternal').href = boothURL(item.booth);
     $('catalogStatus').textContent = '已确认的 BOOTH 商品';
     $('catalogBusy').hidden = true;
-    $('catalogLogin').hidden = true;
     $('catalogRetry').hidden = true;
     await selectCatalogCard(0);
   } else await searchCatalog();
@@ -297,7 +273,6 @@ function bindStoreCatalog() {
   });
   $('catalogMin').addEventListener('input', () => $('catalogMax').setCustomValidity(''));
   $('catalogMax').addEventListener('input', () => $('catalogMax').setCustomValidity(''));
-  $('catalogPlatform').addEventListener('change', () => searchCatalog());
   $('catalogSort').addEventListener('change', () => searchCatalog());
   $('catalogCategory').addEventListener('change', () => searchCatalog());
   $('catalogReset').addEventListener('click', () => {
@@ -330,24 +305,5 @@ function bindStoreCatalog() {
   $('catalogResults').addEventListener('click', (e) => {
     const card = e.target.closest('[data-catalog-card]');
     if (card) selectCatalogCard(Number(card.dataset.catalogCard));
-  });
-  $('catalogLogin').addEventListener('click', async () => {
-    if ($('catalogLogin').dataset.setup) {
-      const p = catalog.platform, q = catalog.query;
-      closeCatalog();
-      openLegacyStoreBrowser(p, { title: q });
-      return;
-    }
-    // 只有点了「登录 / 验证」才打开完整浏览器；平常的原生搜索不建 iframe、不截图、不轮询
-    const win = window.open('about:blank', '_blank');
-    if (win) win.opener = null;
-    try {
-      const d = await api('api/store-browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'navigate', url: shopSearchURL(catalog.platform, catalog.query) }) });
-      if (win) win.location.href = d.viewURL;
-      else toast('请允许弹窗打开 NAS Chrome');
-    } catch (e) {
-      win?.close();
-      $('catalogStatus').textContent = e.message;
-    }
   });
 }

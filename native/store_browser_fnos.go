@@ -51,7 +51,7 @@ func validFnosPage(raw string) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	for _, suffix := range []string{"booth.pm", "pixiv.net", "ripper.store", "goofish.com", "taobao.com", "alipay.com", "pay.jp", "stripe.com", "paypal.com", "google.com"} {
+	for _, suffix := range []string{"booth.pm", "pixiv.net", "pay.jp", "stripe.com", "paypal.com", "google.com"} {
 		if host == suffix || strings.HasSuffix(host, "."+suffix) {
 			return true
 		}
@@ -148,7 +148,7 @@ func (lib *library) fnosBrowserCommand(ctx context.Context, c storeBrowserSettin
 	}
 	wanted, _ := body["url"].(string)
 	if action != "snapshot" && !validFnosPage(wanted) {
-		return nil, errors.New("仅支持 BOOTH、RipperStore、闲鱼及配套登录站点")
+		return nil, errors.New("仅支持 BOOTH 及配套登录站点")
 	}
 	fnosSessions.Lock()
 	key := lib.dataDir + "\x00" + c.CDPURL

@@ -22,12 +22,13 @@ func TestFnosBrowserBoundaries(t *testing.T) {
 	if !validFnosCDP("http://127.0.0.1:16002") {
 		t.Fatal("应允许 NAS 本机接口")
 	}
-	for _, s := range []string{"https://booth.pm.evil.test/", "https://booth.pm@127.0.0.1/", "http://booth.pm/", "https://127.0.0.1/", "file:///etc/passwd", "https://booth.pm:8443/"} {
+	for _, s := range []string{"https://booth.pm.evil.test/", "https://booth.pm@127.0.0.1/", "http://booth.pm/", "https://127.0.0.1/", "file:///etc/passwd", "https://booth.pm:8443/",
+		"https://forum.ripper.store/search?term=1234567", "https://www.goofish.com/search?q=Hair", "https://login.taobao.com/"} { // RipperStore、闲鱼 0.94.0 起不再放行
 		if validFnosPage(s) {
 			t.Fatal("拒绝任意代理地址", s)
 		}
 	}
-	for _, s := range []string{"https://booth.pm/ja/items/1234567", "https://forum.ripper.store/search?term=1234567", "https://www.goofish.com/search?q=Hair"} {
+	for _, s := range []string{"https://booth.pm/ja/items/1234567", "https://booth.pm/ja/search/Hair", "https://accounts.pixiv.net/login"} {
 		if !validFnosPage(s) {
 			t.Fatal("应允许商店搜索", s)
 		}
@@ -124,7 +125,7 @@ func TestFnosBrowserRealCDPWireAndAdminIsolation(t *testing.T) {
 			t.Fatal("成员不能打开管理员浏览器", w.Code)
 		}
 	}
-	for _, url := range []string{"https://forum.ripper.store/search?term=1234567", "https://www.goofish.com/search?q=Hair"} {
+	for _, url := range []string{"https://booth.pm/ja/search/1234567", "https://booth.pm/ja/search/Hair"} {
 		payload, _ := json.Marshal(map[string]string{"action": "navigate", "url": url, "tab": "private-existing-tab", "method": "Network.getAllCookies"})
 		w = extensionPost(t, lib, "boss", "/api/store-browser", string(payload))
 		if w.Code != 200 || strings.Contains(w.Body.String(), "private") {
@@ -144,7 +145,7 @@ func TestFnosBrowserRealCDPWireAndAdminIsolation(t *testing.T) {
 	if count != len(calls) {
 		t.Fatal("拒绝的命令不能触发 CDP")
 	}
-	if currentURL != "https://www.goofish.com/search?q=Hair" || len(calls) < 6 {
+	if currentURL != "https://booth.pm/ja/search/Hair" || len(calls) < 6 {
 		t.Fatal("没有完成创建与复用标签导航", currentURL, len(calls))
 	}
 }

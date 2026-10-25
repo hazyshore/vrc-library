@@ -1,27 +1,20 @@
 package main
 
-// Native shop cards. Only structured text/links/images cross the API; third-party
-// HTML, browser cookies and arbitrary CDP commands never cross into the library.
+// 原生商店页（store-catalog.js）：只做 BOOTH。直接读 BOOTH 公开的搜索页和商品资料，
+// 只把结构化的文字、链接、图片交给前端；不经过浏览器、不带 Cookie。
+// （RipperStore、闲鱼按用户要求在 0.94.0 完全删除。）
 import (
 	"context"
-	_ "embed"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
-
-	"github.com/coder/websocket"
 )
-
-//go:embed store_catalog_extract.js
-var catalogExtractor string
 
 type catalogCard struct {
 	ID       string           `json:"id"`
@@ -48,27 +41,16 @@ type catalogResult struct {
 	Total   *int          `json:"total,omitempty"`
 }
 
-var catalogTopic = regexp.MustCompile(`^/topic/[0-9]+(?:/[^?#]*)?$`)
 var catalogDigits = regexp.MustCompile(`^[0-9]{1,20}$`)
 
-func catalogURL(platform, raw string) string {
+// catalogURL：BOOTH 商品链接统一成 https://booth.pm/ja/items/<号>；不是 BOOTH 商品链接返回空
+func catalogURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
 		return ""
 	}
-	switch platform {
-	case "booth":
-		if (u.Hostname() == "booth.pm" || strings.HasSuffix(u.Hostname(), ".booth.pm")) && parseBoothRef(raw) != "" {
-			return "https://booth.pm/ja/items/" + parseBoothRef(raw)
-		}
-	case "ripper":
-		if u.Hostname() == "forum.ripper.store" && catalogTopic.MatchString(u.Path) {
-			return "https://forum.ripper.store" + u.EscapedPath()
-		}
-	case "xianyu":
-		if u.Hostname() == "www.goofish.com" && u.Path == "/item" && catalogDigits.MatchString(u.Query().Get("id")) {
-			return "https://www.goofish.com/item?id=" + u.Query().Get("id")
-		}
+	if (u.Hostname() == "booth.pm" || strings.HasSuffix(u.Hostname(), ".booth.pm")) && parseBoothRef(raw) != "" {
+		return "https://booth.pm/ja/items/" + parseBoothRef(raw)
 	}
 	return ""
 }
@@ -78,30 +60,10 @@ func catalogImage(raw string) string {
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || len(raw) > 4096 {
 		return ""
 	}
-	for _, host := range []string{"booth.pximg.net", "alicdn.com", "ripper.store"} {
-		if u.Hostname() == host || strings.HasSuffix(u.Hostname(), "."+host) {
-			return u.String()
-		}
+	if u.Hostname() == "booth.pximg.net" || strings.HasSuffix(u.Hostname(), ".booth.pximg.net") {
+		return u.String()
 	}
 	return ""
-}
-
-func catalogSearchURL(platform, query string, page int) string {
-	q := url.Values{}
-	switch platform {
-	case "booth":
-		raw, _ := catalogBoothURL(query, page, url.Values{"adult": {"include"}})
-		return raw
-	case "ripper":
-		q.Set("term", query)
-		q.Set("in", "posts")
-		q.Set("showAs", "topics")
-		q.Set("page", strconv.Itoa(page))
-		return "https://forum.ripper.store/search?" + q.Encode()
-	default:
-		q.Set("q", query)
-		return "https://www.goofish.com/search?" + q.Encode()
-	}
 }
 
 var catalogPublicCache = struct {
@@ -172,97 +134,6 @@ func catalogBooth(ctx context.Context, raw, detail string, page int) (catalogRes
 	return out, nil
 }
 
-// Serialize shared-profile reads, but do not hold the old interactive session's
-// lock. Each read owns a temporary background tab and always closes only that tab.
-var catalogChromeGate = make(chan struct{}, 1)
-
-func catalogChrome(ctx context.Context, c storeBrowserSettings, platform, raw string, detail bool, page int) (catalogResult, error) {
-	out := catalogResult{Status: "unavailable", URL: raw, Page: page, Cards: []catalogCard{}, ViewURL: c.ViewURL}
-	select {
-	case catalogChromeGate <- struct{}{}:
-		defer func() { <-catalogChromeGate }()
-	default:
-		out.Notice = "另一个商店请求正在读取，请稍后重试"
-		return out, nil
-	}
-	endpoint, err := fnosDebuggerURL(ctx, c)
-	if err != nil {
-		return out, err
-	}
-	conn, _, err := websocket.Dial(ctx, endpoint, &websocket.DialOptions{HTTPClient: storeBrowserHTTP})
-	if err != nil {
-		return out, errors.New("无法连接 NAS Chrome")
-	}
-	defer conn.CloseNow()
-	conn.SetReadLimit(1 << 20)
-	client := fnosCDP{conn: conn}
-	var created struct {
-		ID string `json:"targetId"`
-	}
-	if err = client.call(ctx, "Target.createTarget", map[string]any{"url": "about:blank", "background": true}, "", &created); err != nil || created.ID == "" {
-		return out, errors.New("无法创建商店读取标签")
-	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		if client.call(cleanup, "Target.closeTarget", map[string]any{"targetId": created.ID}, "", nil) != nil {
-			// A canceled read invalidates its WebSocket. Cleanup gets a fresh
-			// connection, never enumerates or closes someone else's tabs.
-			fresh, _, dialErr := websocket.Dial(cleanup, endpoint, &websocket.DialOptions{HTTPClient: storeBrowserHTTP})
-			if dialErr == nil {
-				defer fresh.CloseNow()
-				fresh.SetReadLimit(1 << 20)
-				gc := fnosCDP{conn: fresh}
-				_ = gc.call(cleanup, "Target.closeTarget", map[string]any{"targetId": created.ID}, "", nil)
-			}
-		}
-	}()
-	var attached struct {
-		ID string `json:"sessionId"`
-	}
-	if client.call(ctx, "Target.attachToTarget", map[string]any{"targetId": created.ID, "flatten": true}, "", &attached) != nil {
-		return out, errors.New("商店读取会话连接失败")
-	}
-	var nav struct {
-		Error string `json:"errorText"`
-	}
-	if client.call(ctx, "Page.navigate", map[string]any{"url": raw}, attached.ID, &nav) != nil || nav.Error != "" {
-		return out, errors.New("商店页面打开失败，请检查 Chrome 代理")
-	}
-	args, _ := json.Marshal(map[string]any{"platform": platform, "detail": detail, "url": raw})
-	expression := "(" + catalogExtractor + ")(" + string(args) + ")"
-	timer := time.NewTimer(0)
-	defer timer.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			out.Status = "unavailable"
-			out.Cards = []catalogCard{}
-			out.URL, out.Page, out.ViewURL = raw, page, c.ViewURL
-			out.Notice = "页面读取超时，请检查登录或稍后重试"
-			return out, nil
-		case <-timer.C:
-		}
-		var result struct {
-			Result struct {
-				Value json.RawMessage `json:"value"`
-			} `json:"result"`
-			Exception json.RawMessage `json:"exceptionDetails"`
-		}
-		if client.call(ctx, "Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true}, attached.ID, &result) != nil {
-			return out, errors.New("商店页面读取中断，请重试")
-		}
-		if len(result.Exception) == 0 && json.Unmarshal(result.Result.Value, &out) == nil && out.Status != "loading" {
-			out.URL = raw
-			out.Page = page
-			out.ViewURL = c.ViewURL
-			out.More = platform == "ripper" && out.More
-			return out, nil
-		}
-		timer.Reset(600 * time.Millisecond)
-	}
-}
-
 func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	a := currentUser(r)
@@ -275,68 +146,42 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	platform := q.Get("platform")
-	if platform != "booth" && platform != "ripper" && platform != "xianyu" {
+	if q.Get("platform") != "booth" {
 		writeJSON(w, 400, map[string]string{"error": "不支持的商店"})
 		return
 	}
 	query := strings.TrimSpace(q.Get("q"))
 	page, valid := extensionPageInt(q, "page", 1, 100)
-	if !valid || page < 1 || !utf8.ValidString(query) || utf8.RuneCountInString(query) > 500 || (platform == "xianyu" && page != 1) {
+	if !valid || page < 1 || !utf8.ValidString(query) || utf8.RuneCountInString(query) > 500 {
 		writeJSON(w, 400, map[string]string{"error": "搜索词或页码无效"})
 		return
 	}
 	detail := q.Get("url")
+	var raw string
 	if detail != "" {
-		detail = catalogURL(platform, detail)
-		if detail == "" {
-			writeJSON(w, 400, map[string]string{"error": "不是所选商店的商品或帖子链接"})
+		if detail = catalogURL(detail); detail == "" {
+			writeJSON(w, 400, map[string]string{"error": "不是 BOOTH 商品链接"})
 			return
 		}
-	}
-	raw := catalogSearchURL(platform, query, page)
-	if platform == "booth" && detail == "" {
+		raw = detail
+	} else {
 		var bad error
-		raw, bad = catalogBoothURL(query, page, q)
-		if bad != nil {
+		if raw, bad = catalogBoothURL(query, page, q); bad != nil {
 			writeJSON(w, 400, map[string]string{"error": bad.Error()})
 			return
 		}
 	}
-	if detail != "" {
-		raw = detail
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
 	defer cancel()
-	var out catalogResult
-	var err error
-	if platform == "booth" {
-		out, err = catalogBooth(ctx, raw, detail, page)
-	} else {
-		if a.Role != roleAdmin {
-			writeJSON(w, 403, map[string]string{"error": "RipperStore、闲鱼使用 NAS Chrome 共享登录，仅管理员可读取"})
-			return
-		}
-		c := lib.storeBrowserConfig()
-		if c.Mode != "fnos" || !validFnosCDP(c.CDPURL) {
-			writeJSON(w, 200, catalogResult{Status: "setup_required", Notice: "请先连接飞牛 Chrome，登录后即可读取搜索结果", URL: raw, Cards: []catalogCard{}})
-			return
-		}
-		if query == "" && detail == "" {
-			writeJSON(w, 200, catalogResult{Status: "idle", Notice: "请输入商品名或商品号", URL: raw, Cards: []catalogCard{}})
-			return
-		}
-		out, err = catalogChrome(ctx, c, platform, raw, detail != "", page)
-	}
+	out, err := catalogBooth(ctx, raw, detail, page)
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
-	// Sanitize browser output again on the server. Match against the current
-	// account's visible index on every response, never cache library matches.
+	// 返回前再清理一遍（只留 BOOTH 商品链接和 booth.pximg.net 的图），库内对应每次按当前账号的可见范围重算，不缓存
 	cards := make([]catalogCard, 0, min(60, len(out.Cards)))
 	for _, card := range out.Cards {
-		card.URL = catalogURL(platform, card.URL)
+		card.URL = catalogURL(card.URL)
 		if card.URL == "" {
 			continue
 		}

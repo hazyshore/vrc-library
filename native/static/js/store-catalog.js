@@ -41,7 +41,8 @@ function catalogImageHTML(src, name = '') {
 function catalogLibraryHTML(lib) {
   if (!lib) return '<span class="catalog-match">尚未查库</span>';
   const labels = { confirmed_match: '库里已有 · 来源一致', candidate_match: '来源候选 · 待核对', name_match: '名称相似 · 待核对', no_visible_match: '库里未找到' };
-  return `<span class="catalog-match${lib.status === 'confirmed_match' ? ' is-owned' : ''}">${esc(labels[lib.status] || '待核对')}</span>`;
+  const tone = lib.status === 'confirmed_match' ? ' is-owned' : lib.status === 'no_visible_match' ? ' is-none' : '';
+  return `<span class="catalog-match${tone}">${esc(labels[lib.status] || '待核对')}</span>`;
 }
 
 // catalogReadFilters：筛选栏里填了的条件（空的不带）
@@ -90,8 +91,8 @@ async function catalogRequest(params, signal) {
 function renderCatalogRows() {
   $('catalogResults').innerHTML = catalog.rows.map((row, i) => [
     `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}">`,
-    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}</div>`,
-    `<div class="catalog-card-body">${catalogLibraryHTML(row.library)}<strong>${esc(row.name)}</strong><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${esc(row.price || '查看详情')}</span></div>`,
+    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}</div>`,
+    `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${esc(row.price || '详情')}</span></span></div>`,
     '</button>',
   ].join('')).join('');
   catalogShopLayout();

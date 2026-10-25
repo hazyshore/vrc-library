@@ -1535,8 +1535,9 @@
 
 <div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="商店搜索" hidden>
   <section class="store-panel catalog-panel">
-    <header class="store-heading catalog-heading"><div><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div><button class="btn" id="catalogClose" type="button">关闭</button></header>
-    <form id="catalogSearch" class="store-tools catalog-search"><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit">搜索商品</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer">原站搜索 ↗</a></form>
+    <header class="catalog-heading"><div class="catalog-brand"><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div>
+      <form id="catalogSearch" class="catalog-search"><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit">搜索</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer">原站搜索 ↗</a></form>
+      <button class="btn" id="catalogClose" type="button">关闭</button></header>
     <div class="catalog-body"><button class="btn catalog-filter-toggle" id="catalogFilterToggle" type="button" aria-expanded="false" aria-controls="catalogFilters">展开商品筛选</button>
       <form id="catalogFilters" class="catalog-filters" aria-label="BOOTH 筛选">
         <div class="catalog-filter-heading"><strong>筛选商品</strong><button class="text-btn" id="catalogReset" type="button">清空</button></div>
@@ -1551,8 +1552,7 @@
         <button class="btn primary" type="submit">应用筛选</button><p class="catalog-filter-note">筛选整个 BOOTH 搜索范围。库内标记按你可见的素材核对。</p>
       </form>
       <div class="catalog-main">
-        <div class="catalog-toolbar"><div><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div>
-        <div id="catalogActiveFilters" class="catalog-active-filters"></div>
+        <div class="catalog-toolbar"><div class="catalog-summary"><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p><div id="catalogActiveFilters" class="catalog-active-filters"></div></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div>
         <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button></div>
         <div class="catalog-workspace"><div class="catalog-list"><div id="catalogResults" class="catalog-grid"></div><nav class="catalog-pagination" aria-label="商品翻页"><button class="btn" id="catalogPrev" type="button" disabled>上一页</button><span id="catalogPage">第 1 页</span><button class="btn" id="catalogNext" type="button" disabled>下一页</button></nav></div><aside id="catalogDetail" class="catalog-detail" aria-label="商品详情"></aside></div>
       </div>

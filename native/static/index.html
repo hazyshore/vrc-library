@@ -112,7 +112,9 @@
     <button class="tag-page-btn no-guest" id="ownedBtn" type="button" title="你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS；也可以浏览、下载 BOOTH 上的免费鸡蛋（免费素材）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg>BOOTH 已购与免费鸡蛋
     </button>
-    <button class="tag-page-btn no-guest" id="storeBrowserBtn" type="button" hidden>商店搜索</button>
+    <button class="tag-page-btn no-guest" id="storeBrowserBtn" type="button" title="浏览、搜索 BOOTH 商品，看关注店铺的新品，核对库里有没有" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/></svg>BOOTH 商店
+    </button>
     <div class="sidebar-head">
       <span>分类</span>
       <span class="scan-state" id="scanState"></span>
@@ -1104,6 +1106,7 @@
       <div class="batch-status">
         <p id="batchStatus"></p>
         <button class="btn" id="batchStart" type="button">开始</button>
+        <button class="btn" id="batchRestart" type="button" hidden>全部重找</button>
         <button class="btn" id="batchStop" type="button" hidden>停止</button>
       </div>
       <ul class="batch-results" id="batchResults"></ul>
@@ -1533,7 +1536,7 @@
     </section>
   </div>
 
-<div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="商店搜索" hidden>
+<div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="BOOTH 商店" hidden>
   <section class="store-panel catalog-panel">
     <header class="catalog-heading"><div class="catalog-brand"><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div>
       <form id="catalogSearch" class="catalog-search"><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit">搜索</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer">原站搜索 ↗</a></form>

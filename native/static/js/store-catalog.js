@@ -276,7 +276,7 @@ async function searchCatalog(page = 1, retain = false) {
   }
 }
 
-// openStoreBrowser：商店的入口（侧栏「商店搜索」、素材详情「在 BOOTH 查找」）。素材已确认 BOOTH 号时直接打开那件商品的详情，不先搜索
+// openStoreBrowser：商店的入口（侧栏「BOOTH 商店」、素材详情「在 BOOTH 查找」）。素材已确认 BOOTH 号时直接打开那件商品的详情，不先搜索
 async function openStoreBrowser(item = null) {
   if (!can('booth') || isGuestUser()) {
     toast('需要商品来源与 BOOTH 权限');

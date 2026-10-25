@@ -120,3 +120,32 @@ func TestBrokenGalleryImageDoesNotPause(t *testing.T) {
 		t.Fatal("后面的图应照常下载")
 	}
 }
+
+// 以前找过的素材「开始」时跳过并报出个数；「全部重找」把找过没找到的也重新找，待确认的结果不重复找
+func TestBatchFindRestartSearchesPriorMisses(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "A/x.zip", "A/y.zip", "A/z.zip") // 没有预览图：找的时候直接跳过，不联网
+	lib := newTestLibrary(t, root)
+	x, y, z := findItem(t, lib, "x"), findItem(t, lib, "y"), findItem(t, lib, "z")
+	b := &lib.batch
+	b.hits = []batchHit{{ID: y.ID, Title: "y", Cand: boothCandidate{ID: "222"}}}
+	b.done = map[string]bool{x.ID: true, y.ID: true}
+	run := func(action string) map[string]any {
+		req := httptest.NewRequest(http.MethodPost, "/api/booth-batch", strings.NewReader(`{"action":"`+action+`"}`))
+		lib.handleBoothBatch(httptest.NewRecorder(), req)
+		for i := 0; i < 100 && b.snapshot()["running"] == true; i++ {
+			time.Sleep(20 * time.Millisecond)
+		}
+		return b.snapshot()
+	}
+	if snap := run("start"); snap["total"].(int) != 1 || snap["prior"].(int) != 2 {
+		t.Fatalf("开始只找没找过的 z，并报出以前找过的 2 个：%v", snap)
+	}
+	if !b.done[z.ID] {
+		t.Fatal("找过的 z 应记下")
+	}
+	snap := run("restart")
+	if snap["total"].(int) != 2 || snap["prior"].(int) != 1 || snap["skipped"].(int) != 2 {
+		t.Fatalf("全部重找应重新找 x、z（待确认的 y 不重复找）：%v", snap)
+	}
+}

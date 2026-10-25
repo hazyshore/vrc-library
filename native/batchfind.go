@@ -43,6 +43,7 @@ type batchFind struct {
 	hits     []batchHit
 	misses   int
 	skipped  int // 没有预览图
+	prior    int // 开始时因为以前找过（没找到或待确认）而跳过的素材数；「全部重找」会把它们也找一遍
 	errors   int
 	message  string // 停下的原因
 	started  time.Time
@@ -61,20 +62,21 @@ func (b *batchFind) snapshot() map[string]any {
 	}
 	return map[string]any{
 		"running": b.running, "total": len(b.queue), "done": b.pos, "current": b.current,
-		"hits": hits, "misses": b.misses, "skipped": b.skipped, "errors": b.errors, "message": b.message,
+		"hits": hits, "misses": b.misses, "skipped": b.skipped, "errors": b.errors, "message": b.message, "prior": b.prior,
 	}
 }
 
-// batchQueue：dir 下（空为全部）有压缩包、没有商品号、本次还没找过的素材，按最近入库排在前。
-func (lib *library) batchQueue(dir string, done map[string]bool) []string {
+// batchQueue：dir 下（空为全部）有压缩包、没有商品号、还没找过的素材，按最近入库排在前；
+// prior 是因为以前找过而跳过的个数（界面上说明，并可「全部重找」）。
+func (lib *library) batchQueue(dir string, done map[string]bool) (ids []string, prior int) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	if lib.index == nil {
-		return nil
+		return nil, 0
 	}
 	var items []*Item
 	for _, item := range lib.index.Items {
-		if !needsBooth(item) || done[item.ID] {
+		if !needsBooth(item) {
 			continue
 		}
 		if dir != "" {
@@ -82,14 +84,18 @@ func (lib *library) batchQueue(dir string, done map[string]bool) []string {
 				continue
 			}
 		}
+		if done[item.ID] {
+			prior++
+			continue
+		}
 		items = append(items, item)
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Added > items[j].Added })
-	ids := make([]string, len(items))
+	ids = make([]string, len(items))
 	for i, item := range items {
 		ids[i] = item.ID
 	}
-	return ids
+	return ids, prior
 }
 
 // batchSearch 找一个素材：返回封面一致的候选（最接近的排前）；没有预览图时 noCover 为真。
@@ -274,17 +280,19 @@ type batchSaved struct {
 	Pos     int             `json:"pos"`
 	Message string          `json:"message,omitempty"`
 	Rules   int             `json:"rules,omitempty"`
+	Prior   int             `json:"prior,omitempty"`
 }
 
 // batchRules：找法的版本。找法改进后（搜索词、文件名商品号等）加一，旧版「找过没找到」的素材下次会重新找。
 // 2：多个搜索词依次试、去版本号和模型名、文件名里的商品号、搜索包含成人商品（0.69.0）
-const batchRules = 2
+// 3：驼峰拆分、带模型名、最后按作者 / 店铺名搜；每次读满 60 个候选按名称相似度排序再比封面（0.83.3，当时漏了加一）
+const batchRules = 3
 
 func (lib *library) saveBatch() {
 	b := &lib.batch
 	b.mu.Lock()
 	data, err := json.Marshal(batchSaved{Hits: b.hits, Done: b.done, Misses: b.misses, Skipped: b.skipped, Errors: b.errors,
-		Total: len(b.queue), Pos: b.pos, Message: b.message, Rules: batchRules})
+		Total: len(b.queue), Pos: b.pos, Message: b.message, Rules: batchRules, Prior: b.prior})
 	b.mu.Unlock()
 	if err == nil {
 		err = writeBytesAtomic(lib.dataPath("batchfind.json"), data)
@@ -311,7 +319,7 @@ func (lib *library) loadBatch() {
 	if b.done == nil {
 		b.done = map[string]bool{}
 	}
-	b.misses, b.skipped, b.errors = saved.Misses, saved.Skipped, saved.Errors
+	b.misses, b.skipped, b.errors, b.prior = saved.Misses, saved.Skipped, saved.Errors, saved.Prior
 	// 进度条：上次的总数和找到的位置；没找完的提示接着找
 	b.queue, b.pos = make([]string, saved.Total), min(saved.Pos, saved.Total)
 	if saved.Rules < batchRules {
@@ -320,8 +328,8 @@ func (lib *library) loadBatch() {
 		for _, h := range b.hits { // 已经找到、等确认的不重复找
 			b.done[h.ID] = true
 		}
-		b.queue, b.pos, b.misses, b.skipped, b.errors = nil, 0, 0, 0, 0
-		b.message = "找法改进了（多个搜索词、文件名里的商品号、包含成人商品）：之前没找到的可以点「开始」重新找一遍"
+		b.queue, b.pos, b.misses, b.skipped, b.errors, b.prior = nil, 0, 0, 0, 0, 0
+		b.message = "找法改进了（拆分驼峰名、带模型名、按作者 / 店铺名搜，候选按名称相似度排序）：之前没找到的可以点「开始」重新找一遍"
 	} else if saved.Pos < saved.Total {
 		b.message = "应用重启过，上次没找完：点「继续」接着没找过的往下找"
 	} else {
@@ -332,7 +340,8 @@ func (lib *library) loadBatch() {
 // handleBoothBatch：
 //
 //	GET  /api/booth-batch                      进度与结果
-//	POST /api/booth-batch {action:"start", dir} 开始（dir 为空表示全部）；本次已找过的跳过
+//	POST /api/booth-batch {action:"start", dir} 开始（dir 为空表示全部）；以前找过的跳过
+//	POST /api/booth-batch {action:"restart", dir} 全部重找：忘掉以前「找过没找到」的记录（待确认的结果保留），从头找
 //	POST /api/booth-batch {action:"stop"}
 //	POST /api/booth-batch {action:"bind", ids}  绑定所选结果，随后在后台逐个补资料和商品图
 func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
@@ -356,21 +365,24 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch body.Action {
-	case "start":
+	case "start", "restart":
 		b.mu.Lock()
 		if b.running {
 			b.mu.Unlock()
 			writeJSON(w, 200, b.snapshot())
 			return
 		}
-		if b.done == nil {
+		if b.done == nil || body.Action == "restart" {
 			b.done = map[string]bool{}
+			for _, h := range b.hits { // 已经找到、等确认的不重复找
+				b.done[h.ID] = true
+			}
 		}
 		done := b.done
 		b.mu.Unlock()
-		queue := lib.batchQueue(strings.Trim(body.Dir, "/"), done)
+		queue, prior := lib.batchQueue(strings.Trim(body.Dir, "/"), done)
 		b.mu.Lock()
-		b.queue, b.pos, b.misses, b.skipped, b.errors, b.message = queue, 0, 0, 0, 0, ""
+		b.queue, b.pos, b.misses, b.skipped, b.errors, b.message, b.prior = queue, 0, 0, 0, 0, "", prior
 		b.running, b.started = true, time.Now()
 		b.stop = make(chan struct{})
 		stop := b.stop

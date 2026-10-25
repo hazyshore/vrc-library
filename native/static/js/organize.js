@@ -188,10 +188,14 @@ function renderBatch(b) {
     if (b.errors) parts.push(`搜索失败 ${b.errors} 个`);
     text += '。' + parts.join('，') + '。';
   }
+  // 以前找过的不会再找：说清楚跳过了多少，给「全部重找」
+  if (b.prior) text += ` 另有 ${b.prior.toLocaleString()} 个以前找过（没找到或等你确认），这次跳过了。`;
   $('batchStatus').textContent = text;
   $('batchStart').hidden = b.running;
-  $('batchStart').textContent = b.total && b.done < b.total ? '继续' : b.total ? '再找一遍' : '开始';
-  $('batchStart').title = state.dir ? '只找当前分类里的' : '找资源库里全部没有 Booth 号的';
+  $('batchStart').textContent = b.total && b.done < b.total ? '继续' : b.total ? '找新加入的' : '开始';
+  $('batchStart').title = (state.dir ? '只找当前分类里' : '找资源库里') + '没有 Booth 号、以前没找过的';
+  $('batchRestart').hidden = b.running || !b.prior;
+  $('batchRestart').title = '以前找过没找到的也重新找一遍（等你确认的结果不重复找）；每个约 3–12 秒，可以随时停止，关掉窗口也会继续';
   $('batchStop').hidden = !b.running;
 
   const key = b.hits.map((h) => h.id).join('|');
@@ -422,6 +426,7 @@ function bindSuggest() {
     updateBatchBind();
   });
   $('batchStart').addEventListener('click', () => batchAction({ action: 'start', dir: state.dir }));
+  $('batchRestart').addEventListener('click', () => batchAction({ action: 'restart', dir: state.dir }));
   // 「绑定后重命名」勾上时，每一行显示改名后的名字
   const syncRename = () => document.body.classList.toggle('batch-renaming', $('batchRename').checked && can('organize'));
   $('batchRename').addEventListener('change', syncRename);

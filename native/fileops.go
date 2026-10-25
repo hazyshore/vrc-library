@@ -779,9 +779,14 @@ func (lib *library) handleMkdir(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		rootDir = lib.roots[root]
 	}
+	blocked := lib.visibilityFor(r).blockedPath(treePath(root, rel))
 	lib.mu.RUnlock()
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if blocked {
+		writeJSON(w, 403, map[string]string{"error": "没有这个分类的权限"})
 		return
 	}
 	target := displayPath(rootDir, path.Join(rel, name))
@@ -797,5 +802,6 @@ func (lib *library) handleMkdir(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "新建文件夹失败：" + err.Error()})
 		return
 	}
+	lib.noteEmptyDir(treePath(root, path.Join(rel, name))) // 侧栏分类树马上就有，不等下次扫描
 	writeJSON(w, 200, map[string]string{"path": treePath(root, path.Join(rel, name))})
 }

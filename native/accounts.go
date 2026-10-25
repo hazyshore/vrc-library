@@ -506,7 +506,7 @@ func requiredRole(method, path string) string {
 			return roleMember
 		}
 		return roleAdmin
-	case "/api/move", "/api/undo", "/api/mkdir", "/api/fix-names", "/api/strays":
+	case "/api/move", "/api/undo", "/api/mkdir", "/api/rmdir", "/api/fix-names", "/api/strays":
 		return "perm:" + permOrganize
 	case "/api/merge":
 		if method == http.MethodGet || method == http.MethodHead {

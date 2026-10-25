@@ -12,7 +12,64 @@ const CTX_ICONS = {
   booth: ICON.open,
   image: ICON.image,
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  folderAdd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/></svg>',
+  trash: ICON.trash,
 };
+
+/* ---------- 分类文件夹：新建子分类、删除空分类（右键分类树 / 子分类标签，或「分类」旁的 ＋） ---------- */
+
+// categoryPath：「全部素材」只有一个授权目录时就是它；多个授权目录时不能直接在「全部素材」下建
+function categoryPath(path) {
+  return path || (state.singleRoot ? '0' : '');
+}
+
+function categoryLabel(path) {
+  return path === categoryPath('') ? '全部素材' : (findNode(path)?.name || path.split('/').pop());
+}
+
+async function createCategory(parent) {
+  parent = categoryPath(parent);
+  if (!parent) { toast('先在左边选一个分类，再在它下面新建'); return; }
+  const name = (prompt(`在「${categoryLabel(parent)}」下新建分类，名字：`) || '').trim();
+  if (!name) return;
+  try {
+    const data = await api('api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent, name }) });
+    state.expanded.add(parent);
+    store.set('expanded', [...state.expanded]);
+    await loadTree();
+    reload();
+    toast(`已新建分类「${name}」`);
+    return data.path;
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function deleteCategory(path) {
+  const name = categoryLabel(path);
+  if (!confirm(`删除空分类「${name}」？只有里面一个文件都没有时才能删（空的子文件夹会一起删掉）。`)) return;
+  try {
+    const data = await api('api/rmdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+    state.expanded.delete(path);
+    store.set('expanded', [...state.expanded]);
+    await loadTree();
+    // 正在看的就是删掉的分类（或它下面）：回到上一级
+    if (state.dir === path || state.dir.startsWith(path + '/')) go(data.parent === categoryPath('') && state.singleRoot ? '' : data.parent);
+    else reload();
+    toast(`已删除空分类「${name}」`);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function categoryMenu(path) {
+  if (!can('organize') || isGuestUser()) return [];
+  const node = path ? findNode(path) : null;
+  const rows = [{ label: '新建子分类…', icon: 'folderAdd', run: () => createCategory(path) }];
+  // 授权目录本身（树路径没有「/」）不能删；素材数为 0 才给删（里面还有别的文件时后端会拒绝并说明）
+  if (node && path.includes('/') && !node.count) rows.push('-', { label: '删除这个空分类', icon: 'trash', run: () => deleteCategory(path) });
+  return rows;
+}
 
 function nasPathOf(item) {
   const root = (lastState && lastState.roots && lastState.roots[item.root]) || '';
@@ -91,6 +148,7 @@ function wantsNativeMenu(target) {
 }
 
 function bindContextMenu() {
+  $('newCategoryBtn').addEventListener('click', () => createCategory(state.dir));
   document.addEventListener('contextmenu', (event) => {
     // 触屏长按卡片由 bindTouchDrag 处理（拖动或松手后弹菜单），这里不再弹一次
     if (drag.touching && event.target.closest('.card')) { event.preventDefault(); return; }
@@ -102,6 +160,11 @@ function bindContextMenu() {
       const item = state.items[index];
       if (item) showMenu(cardMenu(item, index), event.clientX, event.clientY);
       return;
+    }
+    const folder = event.target.closest('#tree [data-dir], #subdirs [data-dir]');
+    if (folder) {
+      const rows = categoryMenu(folder.dataset.dir);
+      if (rows.length) { showMenu(rows, event.clientX, event.clientY); return; }
     }
     if (event.target.closest('.stage') && state.detail && !$('detail').hidden) {
       showMenu(stageMenu(state.detail), event.clientX, event.clientY);

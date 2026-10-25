@@ -1012,6 +1012,30 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('分类文件夹：「分类」旁的 ＋ 新建子分类马上出现在树里，右键空分类能删，有素材的分类不给删',async()=>{
+    const r=await page.eval(`
+      const oldPrompt=window.prompt,oldConfirm=window.confirm;
+      try{
+        const parent=state.tree.children[0].children.find(n=>n.count>0);
+        go(parent.path);await __t.wait(300);
+        window.prompt=()=>'界面新建分类';window.confirm=()=>true;
+        $('newCategoryBtn').click();
+        const made=parent.path+'/界面新建分类';
+        await __t.until(()=>!!findNode(made));
+        const node=findNode(made);
+        const created=node.count===0&&!!document.querySelector('#tree [data-dir="'+CSS.escape(made)+'"]');
+        const emptyMenu=categoryMenu(made).some(r=>r.label==='删除这个空分类');
+        const fullMenu=!categoryMenu(parent.path).some(r=>r.label==='删除这个空分类')&&categoryMenu(parent.path).some(r=>r.label==='新建子分类…');
+        go(made);await __t.wait(300);
+        await deleteCategory(made);
+        await __t.until(()=>!findNode(made));
+        const deleted=state.dir===parent.path;
+        const refused=(await fetch('api/rmdir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:parent.path})})).status===409;
+        return {created,emptyMenu,fullMenu,deleted,refused};
+      }finally{window.prompt=oldPrompt;window.confirm=oldConfirm;go('');}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('已删除 RipperStore / 闲鱼：素材详情只有「在 BOOTH 查找」，商店页只认 BOOTH',async()=>{
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');

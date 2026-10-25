@@ -465,6 +465,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/moves", lib.handleMoves)
 	mux.HandleFunc("/api/dirs", lib.handleDirs)
 	mux.HandleFunc("/api/mkdir", lib.handleMkdir)
+	mux.HandleFunc("/api/rmdir", lib.handleRmdir)
 	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
 	mux.HandleFunc("/thumb", lib.handleThumb)
 	mux.HandleFunc("/raw", lib.handleRaw)

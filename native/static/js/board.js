@@ -18,6 +18,7 @@ const board = {
   showId: false,    // 卡片 / 清单上显示 BOOTH 商品号（#1234567），别人能照着搜
   qrBg: 'white',    // 二维码背景：white 白底 | glass 半透明 | none 透明
   hover: -1,        // 预览时鼠标指着的素材：其他变暗、这个放大
+  fold: { saves: false, themes: false }, // 右栏折起来的区块（本机记住）
   fx: { dim: 0, focus: [], raf: 0 }, // 高亮的过渡：dim 其他素材变暗的程度、focus[i] 第 i 件放大的程度（0–1，逐帧趋近目标）
   anim: 0,          // 正在播放动效（requestAnimationFrame 编号）
   sel: -1,
@@ -35,6 +36,7 @@ const board = {
 };
 const BOARD_COLORS = ['#ee8fab', '#8fb4ee', '#b49aea', '#7cc8a8', '#f0b062', '#9aa3ad'];
 const BOARD_KEY = 'vrc-board';
+const BOARD_FOLD_KEY = 'vrc-board-fold';
 const BOARD_MAX_EXPORT = 2400; // 导出最长边
 
 function openBoard() {
@@ -56,6 +58,18 @@ function closeBoard() {
   $('boardDialog').hidden = true;
   document.body.style.overflow = '';
   board.drag = null;
+}
+
+// renderBoardFold：「我的搭配」整块、「风格」的预设按钮按 board.fold 收起 / 展开；收起时标题旁写当前风格名
+function renderBoardFold() {
+  for (const btn of document.querySelectorAll('[data-board-fold]')) {
+    const key = btn.dataset.boardFold;
+    const folded = !!board.fold[key];
+    btn.setAttribute('aria-expanded', String(!folded));
+    $(btn.getAttribute('aria-controls')).hidden = folded;
+    btn.closest('.board-sec').classList.toggle('folded', folded);
+  }
+  $('boardThemeName').textContent = board.fold.themes ? `· ${boardTheme().name}` : '';
 }
 
 // ---------- 草稿 ----------
@@ -382,6 +396,7 @@ function renderBoardSide() {
   $('boardColors').innerHTML = BOARD_COLORS.map((c) => `<button type="button" class="board-swatch${c === board.color ? ' on' : ''}" data-board-color="${c}" style="background:${c}" aria-label="颜色 ${c}"></button>`).join('')
     + `<input type="color" id="boardColorPick" value="${board.color}" aria-label="自选颜色">`;
   $('boardSize').value = Math.round(board.size * 100);
+  renderBoardFold();
   $('boardThemes').innerHTML = Object.entries(BOARD_THEMES).map(([key, t]) => `<button type="button" class="board-theme" data-board-theme="${key}" aria-pressed="${key === board.theme}"><span class="board-theme-chip ${t.card}${t.panel === 'dark' ? ' dark' : ''}${t.layout === 'list' ? ' list' : ''}" style="--c:${t.color}"></span>${t.name}</button>`).join('');
   for (const b of $('boardQRMode').children) b.setAttribute('aria-pressed', String(b.dataset.boardQr === board.qr));
   for (const b of $('boardQRBg').children) b.setAttribute('aria-pressed', String(b.dataset.boardQrbg === board.qrBg));
@@ -467,8 +482,16 @@ const BOARD_THEMES = {
   journal: { name: '手账拍立得', layout: 'free', card: 'polaroid', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: 'white', color: '#f0b062' },
   bubble: { name: '圆圆泡泡', layout: 'free', card: 'circle', line: 'curve', lineColor: 'white', pin: 'dot', font: 'round', frame: '', color: '#8fb4ee' },
   minimal: { name: '极简标签', layout: 'free', card: 'tag', line: 'straight', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#1d2129' },
+  ticket: { name: '复古票根', layout: 'free', card: 'ticket', line: 'straight', lineColor: 'accent', pin: 'dot', font: 'serif', frame: '', color: '#c8553d' },
+  game: { name: '游戏道具栏', layout: 'free', card: 'game', line: 'straight', lineColor: 'accent', pin: 'ring', font: 'sans', frame: '', color: '#f0b062', glow: true },
+  notify: { name: '手机通知', layout: 'free', card: 'notify', line: 'curve', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#7cc8a8' },
+  sticky: { name: '便利贴', layout: 'free', card: 'sticky', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: '', color: '#f5d76e' },
+  film: { name: '底部胶片条', layout: 'film', card: 'none', line: 'straight', lineColor: 'accent', pin: 'num', font: 'sans', frame: '', color: '#ee8fab' },
+  neon: { name: '霓虹赛博', layout: 'free', card: 'neon', line: 'straight', lineColor: 'accent', pin: 'cross', font: 'mono', frame: '', color: '#3ee8ff', glow: true },
 };
-const BOARD_CARD_SCALE = { glow: 1, square: 0.5, circle: 0.62, polaroid: 0.72, tag: 1.15 }; // 卡片宽度相对「卡片大小」
+// 卡片宽度相对「卡片大小」；底部胶片条不在照片上放卡片
+const BOARD_CARD_SCALE = { glow: 1, square: 0.5, circle: 0.62, polaroid: 0.72, tag: 1.15, ticket: 1.3, game: 0.62, notify: 1.35, sticky: 0.7, neon: 0.62, none: 0.5 };
+const BOARD_STRIP = 0.34; // 底部胶片条高度 = 照片宽度 × 0.34
 
 function boardTheme() {
   return BOARD_THEMES[board.theme] || BOARD_THEMES.sweet;
@@ -482,6 +505,7 @@ function boardThemeFont(kind) {
   const base = boardFont();
   if (kind === 'serif') return `Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", serif`;
   if (kind === 'round') return `"Zen Maru Gothic", "M PLUS Rounded 1c", "Yu Gothic UI", ${base}`;
+  if (kind === 'mono') return `"JetBrains Mono", "Cascadia Mono", Consolas, "Noto Sans Mono CJK JP", ${base}`;
   return base;
 }
 
@@ -494,16 +518,29 @@ function boardPanelW(W, H) {
   return boardIsList() ? Math.round(H * BOARD_PANEL) : 0;
 }
 
+// boardStripH：底部胶片条的高度（只有胶片条风格有）
+function boardStripH(W) {
+  return boardTheme().layout === 'film' ? Math.round(W * BOARD_STRIP) : 0;
+}
+
+// boardCanvasSize：照片 W×H 时整张图的大小（加上右边清单 / 下面胶片条）
+function boardCanvasSize(W, H) {
+  return { w: W + boardPanelW(W, H), h: H + boardStripH(W) };
+}
+
 // boardCardSize：卡片在照片上占的宽高（拍立得下面多一截写字，标签是扁的）
 function boardCardSize(W) {
   const kind = boardTheme().card;
   const w = board.size * W * BOARD_CARD_SCALE[kind];
-  return { w, h: kind === 'polaroid' ? w * 1.2 : kind === 'tag' ? w * 0.34 : w };
+  const ratio = { polaroid: 1.2, tag: 0.34, ticket: 0.38, game: 1.25, notify: 0.26, sticky: 1.05 }[kind] || 1;
+  return { w, h: w * ratio };
 }
 
 function boardGeom(card, W, H) {
   const { w, h } = boardCardSize(W);
-  return { side: w, w, h, x: card.x * W - w / 2, y: card.y * H - h / 2, cx: card.x * W, cy: card.y * H, px: card.px * W, py: card.py * H };
+  // 卡片整个留在照片里：换成更宽的风格（票根、通知）时，原来贴边的卡片不会被切掉一半
+  const cx = Math.min(W - w / 2, Math.max(w / 2, card.x * W)), cy = Math.min(H - h / 2, Math.max(h / 2, card.y * H));
+  return { side: w, w, h, x: cx - w / 2, y: cy - h / 2, cx, cy, px: card.px * W, py: card.py * H };
 }
 
 // edgePoint：从卡片中心指向线头的方向，和卡片边框（圆形卡片是圆周）的交点，线从这里出发
@@ -585,13 +622,14 @@ function drawBoard(ctx, W, H, preview, t = null) {
   const theme = boardTheme();
   const font = boardThemeFont(theme.font);
   const color = board.color;
-  const list = theme.layout === 'list';
+  const list = theme.layout === 'list', film = theme.layout === 'film';
   // 高亮按过渡中的值画（不是一下子切换）；导出和动效里不高亮
   const fx = preview && t == null ? board.fx : null;
   const dim = fx ? fx.dim : 0;
   const focus = (i) => (fx ? fx.focus[i] || 0 : 0);
   const alphaOf = (i) => 1 - 0.75 * dim * (1 - focus(i));
-  ctx.clearRect(0, 0, W + boardPanelW(W, H), H);
+  const total = boardCanvasSize(W, H);
+  ctx.clearRect(0, 0, total.w, total.h);
   if (board.photo) ctx.drawImage(board.photo, 0, 0, W, H);
   else { ctx.fillStyle = '#eef1f5'; ctx.fillRect(0, 0, W, H); }
   if (dim > 0.005) { ctx.fillStyle = `rgba(0,0,0,${0.18 * dim})`; ctx.fillRect(0, 0, W, H); } // 指着某件素材时照片也压暗一点，突出它
@@ -601,8 +639,17 @@ function drawBoard(ctx, W, H, preview, t = null) {
   const lineW = white ? Math.max(1.2, W * 0.002) : Math.max(1.5, W * 0.0028);
   board.cards.forEach((card, i) => {
     const g = boardGeom(card, W, H);
-    const from = edgePoint(g);
     const a = boardAnimAt(t, i);
+    if (film) { // 胶片条：照片上只有编号圆点，没有线和卡片
+      if (a.pin > 0) {
+        ctx.save();
+        ctx.globalAlpha = alphaOf(i);
+        drawNumPin(ctx, g.px, g.py, i, Math.max(9, W * 0.02) * easeBack(a.pin) * (1 + 0.25 * focus(i)), color, font, lineW);
+        ctx.restore();
+      }
+      return;
+    }
+    const from = edgePoint(g);
     if (!from || a.line <= 0) return;
     ctx.save();
     ctx.globalAlpha = alphaOf(i);
@@ -616,6 +663,7 @@ function drawBoard(ctx, W, H, preview, t = null) {
       ctx.shadowColor = 'rgba(255,255,255,.9)';
     }
     ctx.shadowBlur = lineW * 2;
+    if (theme.glow) { ctx.shadowColor = color; ctx.shadowBlur = lineW * 6; } // 霓虹 / 道具栏：线也发光
     ctx.lineWidth = lineW * (1 + 0.8 * focus(i));
     if (theme.line === 'dashed') ctx.setLineDash([lineW * 3.5, lineW * 2.5]);
     strokePartial(ctx, pts, easeOut(a.line));
@@ -623,7 +671,9 @@ function drawBoard(ctx, W, H, preview, t = null) {
     if (a.pin > 0) {
       const p = easeBack(a.pin) * (1 + 0.25 * focus(i));
       ctx.beginPath();
-      if (theme.pin === 'ring') {
+      if (theme.pin === 'cross') {
+        drawCrossPin(ctx, g.px, g.py, Math.max(7, W * 0.016) * p, lineW);
+      } else if (theme.pin === 'ring') {
         ctx.arc(g.px, g.py, Math.max(5, W * 0.013) * p, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill();
         ctx.lineWidth = lineW * 1.3; ctx.stroke();
@@ -639,7 +689,7 @@ function drawBoard(ctx, W, H, preview, t = null) {
   board.cards.forEach((card, i) => {
     const g = boardGeom(card, W, H);
     const a = boardAnimAt(t, i);
-    if (a.card <= 0) return;
+    if (film || a.card <= 0) return;
     ctx.save();
     ctx.globalAlpha = alphaOf(i) * boardClamp(a.card * 1.6);
     // 弹出（动效）/ 放大（鼠标指着）：以卡片中心缩放
@@ -650,6 +700,11 @@ function drawBoard(ctx, W, H, preview, t = null) {
     else if (theme.card === 'circle') drawCircleCard(ctx, card, g, font, color, W, selected);
     else if (theme.card === 'polaroid') drawPolaroidCard(ctx, card, g, i, font, color, selected);
     else if (theme.card === 'tag') drawTagCard(ctx, card, g, font, color, selected);
+    else if (theme.card === 'ticket') drawTicketCard(ctx, card, g, font, color, selected);
+    else if (theme.card === 'game') drawGameCard(ctx, card, g, font, color, selected);
+    else if (theme.card === 'notify') drawNotifyCard(ctx, card, g, font, color, selected);
+    else if (theme.card === 'sticky') drawStickyCard(ctx, card, g, i, font, color, selected);
+    else if (theme.card === 'neon') drawNeonCard(ctx, card, g, font, color, W, selected);
     else drawGlowCard(ctx, card, g, font, color, W, selected);
     if (!list && board.qr === 'each' && /^https:\/\//.test(card.link || '')) drawCardQR(ctx, card, g, W);
     ctx.restore();
@@ -665,6 +720,7 @@ function drawBoard(ctx, W, H, preview, t = null) {
   }
   if (board.qr === 'one') drawOneQR(ctx, W, H, preview, t);
   if (list) drawAssetPanel(ctx, W, H, t, dim, focus);
+  if (film) drawFilmStrip(ctx, W, H, t, dim, focus);
 }
 
 function drawGlowCard(ctx, card, g, font, color, W, selected) {
@@ -687,7 +743,7 @@ function drawGlowCard(ctx, card, g, font, color, W, selected) {
   if (card.caption || boothId) {
     const fs = g.side * 0.075;
     ctx.font = `700 ${fs}px ${font}`;
-    const lines = card.caption ? wrapLines(ctx, card.caption, g.side * 0.84, boothId ? 2 : 3) : [];
+    const lines = cardName(card) ? wrapLines(ctx, cardName(card), g.side * 0.84, boothId ? 2 : 3) : [];
     if (boothId) lines.unshift('#' + boothId);
     const textH = lines.length * fs * 1.25;
     const grad = ctx.createLinearGradient(0, g.y + g.side - textH - g.side * 0.28, 0, g.y + g.side);
@@ -746,10 +802,297 @@ function selectBox(ctx, x, y, w, h, r) {
   ctx.restore();
 }
 
+// cardName：卡片上的素材名；打开「显示 BOOTH 号」时，名字开头本来就带着这个号（「8597663 【10アバター…」）的去掉，免得写两遍
+function cardName(card) {
+  const name = card.caption || card.title || '';
+  const id = board.showId ? boardBoothId(card) : '';
+  return id && name.startsWith(id) ? name.slice(id.length).replace(/^[\s_\-]+/, '') : name;
+}
+
 // cardTitle：卡片上写的名字，打开「显示 BOOTH 号」时前面加 #商品号
 function cardTitle(card) {
   const id = board.showId ? boardBoothId(card) : '';
-  return [id && '#' + id, card.caption || card.title || ''].filter(Boolean).join(' ');
+  return [id && '#' + id, cardName(card)].filter(Boolean).join(' ');
+}
+
+// 编号圆点（胶片条风格的线头）：主题色实心圆，白边，中间写编号
+function drawNumPin(ctx, x, y, i, r, color, font, lineW) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.35)';
+  ctx.shadowBlur = r * 0.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.lineWidth = Math.max(1.5, lineW * 1.2); ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = `800 ${r * 1.05}px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(i + 1), x, y + r * 0.05);
+  ctx.restore();
+}
+
+// 十字准星（霓虹风格的线头）：圆环 + 四条短线，颜色和发光沿用当前的线
+function drawCrossPin(ctx, x, y, r, lineW) {
+  ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
+  ctx.lineWidth = lineW * 1.2; ctx.stroke();
+  ctx.beginPath();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * r * 0.75, y + dy * r * 0.75); ctx.lineTo(x + dx * r * 1.3, y + dy * r * 1.3); }
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, r * 0.12), 0, Math.PI * 2);
+  ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+}
+
+// 复古票根：米色票面，左边封面，中间一条打孔虚线、上下两个半圆缺口，右边写部位（没有部位写「ADMIT ONE」）和名字
+function drawTicketCard(ctx, card, g, font, color, selected) {
+  const r = g.h * 0.12, stub = g.h, notch = g.h * 0.12;
+  ctx.save();
+  roundRectPath(ctx, g.x, g.y, g.w, g.h, r);
+  ctx.clip();
+  // 票面（缺口用奇偶填充挖掉；先裁到票的范围，半圆露在外面的部分不会被画出来）
+  ctx.beginPath();
+  ctx.rect(g.x, g.y, g.w, g.h);
+  ctx.moveTo(g.x + stub + notch, g.y); ctx.arc(g.x + stub, g.y, notch, 0, Math.PI * 2);
+  ctx.moveTo(g.x + stub + notch, g.y + g.h); ctx.arc(g.x + stub, g.y + g.h, notch, 0, Math.PI * 2);
+  ctx.fillStyle = '#fbf3e4';
+  ctx.fill('evenodd');
+  const pad = g.h * 0.12;
+  drawCover(ctx, card, g.x + pad, g.y + pad, stub - pad * 2);
+  ctx.restore();
+  // 打孔虚线
+  ctx.save();
+  ctx.setLineDash([g.h * 0.06, g.h * 0.06]);
+  ctx.strokeStyle = hexAlpha(color, 0.7);
+  ctx.lineWidth = Math.max(1, g.h * 0.025);
+  ctx.beginPath(); ctx.moveTo(g.x + stub, g.y + notch * 1.4); ctx.lineTo(g.x + stub, g.y + g.h - notch * 1.4); ctx.stroke();
+  ctx.restore();
+  // 右边的字
+  const tx = g.x + stub + g.h * 0.16, tw = g.x + g.w - g.h * 0.12 - tx;
+  ctx.save();
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${g.h * 0.15}px ${font}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${g.h * 0.02}px`;
+  ctx.fillStyle = color;
+  ctx.fillText(wrapLines(ctx, card.label || 'ADMIT ONE', tw, 1)[0] || '', tx, g.y + g.h * 0.13); // 有部位写部位，没有就写票面字样
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.font = `700 ${g.h * 0.19}px ${font}`;
+  ctx.fillStyle = '#3a2a22';
+  wrapLines(ctx, cardTitle(card), tw, 2).forEach((l, k) => ctx.fillText(l, tx, g.y + g.h * 0.38 + k * g.h * 0.24));
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, r);
+}
+
+// 游戏道具栏：深色装备格，边框按主题色发光（像稀有度），左上角部位标签，封面下面写名字
+function drawGameCard(ctx, card, g, font, color, selected) {
+  const r = g.w * 0.07, pad = g.w * 0.07, img = g.w - pad * 2;
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = g.w * 0.16;
+  roundRectPath(ctx, g.x, g.y, g.w, g.h, r);
+  ctx.fillStyle = '#171922'; ctx.fill();
+  ctx.restore();
+  ctx.save();
+  roundRectPath(ctx, g.x + pad, g.y + pad, img, img, r * 0.6);
+  ctx.clip();
+  drawCover(ctx, card, g.x + pad, g.y + pad, img);
+  const grad = ctx.createLinearGradient(0, g.y + pad + img * 0.55, 0, g.y + pad + img);
+  grad.addColorStop(0, hexAlpha(color, 0)); grad.addColorStop(1, hexAlpha(color, 0.55));
+  ctx.fillStyle = grad; ctx.fillRect(g.x + pad, g.y + pad, img, img);
+  ctx.restore();
+  ctx.save();
+  roundRectPath(ctx, g.x + 1, g.y + 1, g.w - 2, g.h - 2, r);
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.5, g.w * 0.025); ctx.stroke();
+  if (card.label) { // 部位标签
+    ctx.font = `800 ${g.w * 0.1}px ${font}`;
+    const lw = Math.min(img * 0.9, ctx.measureText(card.label).width + g.w * 0.08);
+    roundRectPath(ctx, g.x + pad * 0.6, g.y + pad * 0.6, lw, g.w * 0.15, g.w * 0.03);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.fillStyle = '#171922'; ctx.textBaseline = 'middle';
+    ctx.fillText(card.label, g.x + pad * 0.6 + g.w * 0.04, g.y + pad * 0.6 + g.w * 0.075, lw - g.w * 0.06);
+  }
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${g.w * 0.085}px ${font}`;
+  ctx.fillStyle = '#f2f3f7';
+  wrapLines(ctx, cardTitle(card), g.w - pad * 2, 2).forEach((l, k) => ctx.fillText(l, g.x + pad, g.y + pad * 1.4 + img + k * g.w * 0.105));
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, r);
+}
+
+// 手机通知：圆角半透明通知条，左边封面当 App 图标，第一行「部位 · 现在」，第二行素材名
+function drawNotifyCard(ctx, card, g, font, color, selected) {
+  const r = g.h * 0.28, pad = g.h * 0.17, icon = g.h - pad * 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.28)';
+  ctx.shadowBlur = g.h * 0.35;
+  ctx.shadowOffsetY = g.h * 0.06;
+  roundRectPath(ctx, g.x, g.y, g.w, g.h, r);
+  ctx.fillStyle = 'rgba(248,248,250,.86)'; ctx.fill();
+  ctx.restore();
+  ctx.save();
+  roundRectPath(ctx, g.x + pad, g.y + pad, icon, icon, icon * 0.24);
+  ctx.clip();
+  drawCover(ctx, card, g.x + pad, g.y + pad, icon);
+  ctx.restore();
+  const tx = g.x + pad * 2 + icon, tw = g.x + g.w - pad - tx;
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.font = `500 ${g.h * 0.17}px ${font}`;
+  ctx.fillStyle = '#8a8f98';
+  const now = '现在';
+  const nowW = ctx.measureText(now).width;
+  ctx.fillText(now, g.x + g.w - pad - nowW, g.y + g.h * 0.33);
+  ctx.font = `700 ${g.h * 0.19}px ${font}`;
+  ctx.fillStyle = darken(color, 0.35);
+  ctx.fillText(wrapLines(ctx, card.label || '使用素材', tw - nowW - pad * 0.5, 1)[0] || '', tx, g.y + g.h * 0.33);
+  ctx.font = `500 ${g.h * 0.19}px ${font}`;
+  ctx.fillStyle = '#1d2129';
+  ctx.fillText(wrapLines(ctx, cardTitle(card), tw, 1)[0] || '', tx, g.y + g.h * 0.67);
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, r);
+}
+
+// 便利贴：主题色便利贴，微微歪，顶上图钉，右下角折起，上面贴着小封面，下面写部位和名字
+function drawStickyCard(ctx, card, g, i, font, color, selected) {
+  const tilt = (i % 2 ? 1 : -1) * 0.04, fold = g.w * 0.14;
+  ctx.save();
+  ctx.translate(g.cx, g.cy); ctx.rotate(tilt); ctx.translate(-g.cx, -g.cy);
+  ctx.shadowColor = 'rgba(0,0,0,.28)';
+  ctx.shadowBlur = g.w * 0.08;
+  ctx.shadowOffsetY = g.w * 0.03;
+  ctx.beginPath();
+  ctx.moveTo(g.x, g.y); ctx.lineTo(g.x + g.w, g.y); ctx.lineTo(g.x + g.w, g.y + g.h - fold);
+  ctx.lineTo(g.x + g.w - fold, g.y + g.h); ctx.lineTo(g.x, g.y + g.h); ctx.closePath();
+  ctx.fillStyle = color; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.beginPath(); // 折角
+  ctx.moveTo(g.x + g.w, g.y + g.h - fold); ctx.lineTo(g.x + g.w - fold, g.y + g.h - fold); ctx.lineTo(g.x + g.w - fold, g.y + g.h); ctx.closePath();
+  ctx.fillStyle = darken(color, 0.18); ctx.fill();
+  const img = g.w * 0.56;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(g.cx - img / 2 - g.w * 0.025, g.y + g.w * 0.13 - g.w * 0.025, img + g.w * 0.05, img + g.w * 0.05);
+  drawCover(ctx, card, g.cx - img / 2, g.y + g.w * 0.13, img);
+  // 图钉
+  ctx.beginPath(); ctx.arc(g.cx, g.y + g.w * 0.07, g.w * 0.045, 0, Math.PI * 2);
+  ctx.fillStyle = darken(color, 0.5); ctx.fill();
+  ctx.beginPath(); ctx.arc(g.cx - g.w * 0.013, g.y + g.w * 0.06, g.w * 0.014, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fill();
+  const ty = g.y + g.w * 0.13 + img + g.w * 0.07, tw = g.w * 0.84;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  let y = ty;
+  if (card.label) {
+    ctx.font = `700 ${g.w * 0.095}px ${font}`;
+    ctx.fillStyle = darken(color, 0.6);
+    ctx.fillText(card.label, g.cx, y, tw);
+    y += g.w * 0.12;
+  }
+  ctx.font = `500 ${g.w * 0.075}px ${font}`;
+  ctx.fillStyle = '#3b3326';
+  wrapLines(ctx, cardTitle(card), tw, card.label ? 1 : 2).forEach((l, k) => ctx.fillText(l, g.cx, y + k * g.w * 0.095));
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, 2);
+}
+
+// 霓虹赛博：深色半透明框，霓虹发光边和四角的折角线，封面在里面；下面用等宽字写 [部位] 和名字
+function drawNeonCard(ctx, card, g, font, color, W, selected) {
+  const r = g.w * 0.06, pad = g.w * 0.06;
+  ctx.save();
+  roundRectPath(ctx, g.x, g.y, g.w, g.h, r);
+  ctx.fillStyle = 'rgba(8,10,22,.72)'; ctx.fill();
+  ctx.restore();
+  ctx.save();
+  roundRectPath(ctx, g.x + pad, g.y + pad, g.w - pad * 2, g.h - pad * 2, r * 0.5);
+  ctx.clip();
+  drawCover(ctx, card, g.x + pad, g.y + pad, g.w - pad * 2);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = g.w * 0.12;
+  ctx.lineWidth = Math.max(1.5, g.w * 0.02);
+  for (let k = 0; k < 2; k++) { roundRectPath(ctx, g.x, g.y, g.w, g.h, r); ctx.stroke(); } // 描两遍，光更亮
+  const c = g.w * 0.16, o = g.w * 0.06; // 四角折角线
+  ctx.beginPath();
+  for (const [x, y, sx, sy] of [[g.x, g.y, 1, 1], [g.x + g.w, g.y, -1, 1], [g.x, g.y + g.h, 1, -1], [g.x + g.w, g.y + g.h, -1, -1]]) {
+    ctx.moveTo(x - sx * o, y - sy * o + sy * c); ctx.lineTo(x - sx * o, y - sy * o); ctx.lineTo(x - sx * o + sx * c, y - sy * o);
+  }
+  ctx.stroke();
+  ctx.shadowBlur = g.w * 0.06;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  let y = g.y + g.h + g.w * 0.12;
+  if (card.label) {
+    ctx.font = `700 ${g.w * 0.11}px ${font}`;
+    ctx.fillStyle = color;
+    ctx.fillText(`[ ${card.label.toUpperCase()} ]`, g.cx, y, W);
+    y += g.w * 0.14;
+  }
+  ctx.font = `500 ${g.w * 0.08}px ${font}`;
+  ctx.fillStyle = '#e8fbff';
+  wrapLines(ctx, cardTitle(card), g.w * 1.6, 2).forEach((l, k) => ctx.fillText(l, g.cx, y + k * g.w * 0.1));
+  ctx.restore();
+  if (selected) selectBox(ctx, g.x, g.y, g.w, g.h, r);
+}
+
+// boardFilmCells：胶片条里每格的位置（整张图坐标）
+function boardFilmCells(W, H) {
+  const S = boardStripH(W), n = board.cards.length;
+  const pad = W * 0.04, cols = Math.max(n, 4);
+  const cw = (W - pad * 2) / cols;
+  const thumb = Math.min(cw * 0.84, S * 0.5);
+  const x0 = pad + (W - pad * 2 - cw * n) / 2; // 不满 4 格时居中
+  return board.cards.map((_, i) => ({ x: x0 + i * cw, y: H, w: cw, h: S, thumb, tx: x0 + i * cw + (cw - thumb) / 2, ty: H + S * 0.14 }));
+}
+
+// 底部胶片条：深色胶片，上下两排齿孔，一格一件素材：带编号的封面，下面部位和名字
+function drawFilmStrip(ctx, W, H, t, dim, focus) {
+  const S = boardStripH(W);
+  const font = boardThemeFont(boardTheme().font);
+  ctx.save();
+  ctx.fillStyle = '#121318';
+  ctx.fillRect(0, H, W, S);
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  const hole = S * 0.045;
+  for (let x = hole; x < W; x += hole * 3) {
+    roundRectPath(ctx, x, H + hole * 0.8, hole * 1.4, hole, hole * 0.25); ctx.fill();
+    roundRectPath(ctx, x, H + S - hole * 1.8, hole * 1.4, hole, hole * 0.25); ctx.fill();
+  }
+  boardFilmCells(W, H).forEach((c, i) => {
+    const a = boardAnimAt(t, i);
+    if (a.card <= 0) return;
+    const card = board.cards[i];
+    const f = focus(i);
+    ctx.save();
+    ctx.globalAlpha = boardClamp(a.card * 1.5) * (1 - 0.7 * dim * (1 - f));
+    const s = easeBack(a.card) * (1 + 0.08 * f);
+    const cx = c.tx + c.thumb / 2, cy = c.ty + c.thumb / 2;
+    ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy);
+    ctx.save();
+    roundRectPath(ctx, c.tx, c.ty, c.thumb, c.thumb, c.thumb * 0.06);
+    ctx.clip();
+    drawCover(ctx, card, c.tx, c.ty, c.thumb);
+    ctx.restore();
+    if (f > 0.01) {
+      ctx.save(); ctx.globalAlpha *= f;
+      roundRectPath(ctx, c.tx - 2, c.ty - 2, c.thumb + 4, c.thumb + 4, c.thumb * 0.07);
+      ctx.strokeStyle = board.color; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+    }
+    drawNumPin(ctx, c.tx + c.thumb * 0.08, c.ty + c.thumb * 0.08, i, c.thumb * 0.13, board.color, font, 1.5);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    let y = c.ty + c.thumb + S * 0.04;
+    if (card.label) {
+      ctx.font = `700 ${S * 0.065}px ${font}`;
+      ctx.fillStyle = board.color;
+      ctx.fillText(card.label, c.x + c.w / 2, y, c.w * 0.92);
+      y += S * 0.08;
+    }
+    ctx.font = `500 ${S * 0.055}px ${font}`;
+    ctx.fillStyle = '#e9eaee';
+    wrapLines(ctx, cardTitle(card), c.w * 0.92, card.label ? 1 : 2).forEach((l, k) => ctx.fillText(l, c.x + c.w / 2, y + k * S * 0.07));
+    ctx.restore();
+  });
+  ctx.restore();
 }
 
 // 圆圆泡泡：圆形封面，外面一圈主题色环 + 白环，下面写部位和名字
@@ -1019,7 +1362,7 @@ function drawAssetPanel(ctx, W, H, t, dim, focus) {
     const nameFs = Math.min(P * 0.045, rowH * 0.22);
     ctx.font = `700 ${nameFs}px ${font}`;
     ctx.fillStyle = ink;
-    wrapLines(ctx, card.caption || card.title || '', tw, 2).forEach((l, k) => ctx.fillText(l, tx, y + rowH * 0.14 + smallFs * 1.5 + k * nameFs * 1.25));
+    wrapLines(ctx, cardName(card), tw, 2).forEach((l, k) => ctx.fillText(l, tx, y + rowH * 0.14 + smallFs * 1.5 + k * nameFs * 1.25));
     if (i < board.cards.length - 1) {
       ctx.fillStyle = rule;
       ctx.fillRect(pad, y + rowH - 1, P - pad * 2, 1);
@@ -1050,8 +1393,9 @@ function boardFit() {
   const aspect = boardAspect();
   const pad = 16;
   const extra = boardIsList() ? BOARD_PANEL * aspect : 0; // 清单宽度相对照片宽度
-  const w = Math.max(80, Math.min((wrap.clientWidth - pad * 2) / (1 + extra), (wrap.clientHeight - pad * 2) / aspect));
-  return { x: (wrap.clientWidth - w * (1 + extra)) / 2, y: (wrap.clientHeight - w * aspect) / 2, w, h: w * aspect };
+  const below = boardTheme().layout === 'film' ? BOARD_STRIP : 0; // 胶片条高度相对照片宽度
+  const w = Math.max(80, Math.min((wrap.clientWidth - pad * 2) / (1 + extra), (wrap.clientHeight - pad * 2) / (aspect + below)));
+  return { x: (wrap.clientWidth - w * (1 + extra)) / 2, y: (wrap.clientHeight - w * (aspect + below)) / 2, w, h: w * aspect };
 }
 
 function boardView() {
@@ -1073,7 +1417,7 @@ function clampBoardView() {
   if (v.zoom <= 1.001) { board.view = null; return; }
   const wrap = $('boardStage');
   const fit = boardFit();
-  const h = fit.h * v.zoom, w = fit.w * v.zoom + boardPanelW(fit.w * v.zoom, h);
+  const size = boardCanvasSize(fit.w * v.zoom, fit.h * v.zoom), w = size.w, h = size.h;
   v.x = Math.min(wrap.clientWidth - 60, Math.max(60 - w, v.x));
   v.y = Math.min(wrap.clientHeight - 60, Math.max(60 - h, v.y));
 }
@@ -1116,7 +1460,8 @@ function drawBoardPreview(t = null) {
   ctx.shadowBlur = 24 * dpr;
   ctx.shadowOffsetY = 4 * dpr;
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, v.w + boardPanelW(v.w, v.h), v.h);
+  const size = boardCanvasSize(v.w, v.h);
+  ctx.fillRect(0, 0, size.w, size.h);
   ctx.restore();
   drawBoard(ctx, v.w, v.h, true, t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1158,10 +1503,12 @@ async function recordBoardVideo() {
   if (!mime) { toast('这个浏览器不支持录视频，换 Chrome / Edge 试试'); return; }
   await boardCoversReady();
   let W = board.photo.naturalWidth, H = board.photo.naturalHeight;
-  const scale = Math.min(1, 1600 / Math.max(W + boardPanelW(W, H), H));
+  const full = boardCanvasSize(W, H);
+  const scale = Math.min(1, 1600 / Math.max(full.w, full.h));
   W = Math.round(W * scale / 2) * 2; H = Math.round(H * scale / 2) * 2;
   const canvas = document.createElement('canvas');
-  canvas.width = W + boardPanelW(W, H) + (boardPanelW(W, H) % 2); canvas.height = H; // 视频编码要求宽高是偶数
+  const size = boardCanvasSize(W, H);
+  canvas.width = size.w + size.w % 2; canvas.height = size.h + size.h % 2; // 视频编码要求宽高是偶数
   const ctx = canvas.getContext('2d');
   drawBoard(ctx, W, H, false, 0);
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8e6 });
@@ -1207,7 +1554,8 @@ async function boardBlob() {
   W = Math.round(W * scale); H = Math.round(H * scale);
   await boardCoversReady();
   const canvas = document.createElement('canvas');
-  canvas.width = W + boardPanelW(W, H); canvas.height = H;
+  const size = boardCanvasSize(W, H);
+  canvas.width = size.w; canvas.height = size.h;
   drawBoard(canvas.getContext('2d'), W, H, false);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('导出失败'))), 'image/png'));
 }
@@ -1258,7 +1606,8 @@ function renderBoardList() {
 function boardThumb() {
   const W = 480, H = Math.round(480 * boardAspect());
   const canvas = document.createElement('canvas');
-  canvas.width = W + boardPanelW(W, H); canvas.height = H;
+  const size = boardCanvasSize(W, H);
+  canvas.width = size.w; canvas.height = size.h;
   drawBoard(canvas.getContext('2d'), W, H, false);
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
 }
@@ -1394,6 +1743,22 @@ function boardHit(event) {
     const i = Math.floor((y - top) / rowH);
     return i >= 0 && i < board.cards.length ? { kind: 'row', i } : null;
   }
+  if (boardTheme().layout === 'film') {
+    if (y > H) {
+      const i = boardFilmCells(W, H).findIndex((c) => x >= c.x && x <= c.x + c.w);
+      return i >= 0 ? { kind: 'row', i } : null;
+    }
+    const reach = Math.max(event.pointerType === 'touch' ? 22 : 12, W * 0.022);
+    for (let i = board.cards.length - 1; i >= 0; i--) {
+      const g = boardGeom(board.cards[i], W, H);
+      if (Math.hypot(x - g.px, y - g.py) <= reach) return { kind: 'pin', i, dx: g.px - x, dy: g.py - y };
+    }
+    if (board.qr === 'one') {
+      const r = boardOneQRRect(W, H);
+      if (x >= r.x && x <= r.x + r.side && y >= r.y && y <= r.y + r.side) return { kind: 'qr', i: -1, dx: r.x + r.side / 2 - x, dy: r.y + r.side / 2 - y };
+    }
+    return null;
+  }
   const reach = event.pointerType === 'touch' ? 22 : 12;
   for (let i = board.cards.length - 1; i >= 0; i--) {
     const g = boardGeom(board.cards[i], W, H);
@@ -1462,6 +1827,13 @@ function bindBoard() {
     const item = btn && board.results?.[Number(btn.dataset.boardAdd)];
     if (item) addBoardCard(item);
   });
+  try { Object.assign(board.fold, JSON.parse(localStorage.getItem(BOARD_FOLD_KEY) || '{}')); } catch { /* 读不到就都展开 */ }
+  document.querySelectorAll('[data-board-fold]').forEach((btn) => btn.addEventListener('click', () => {
+    const key = btn.dataset.boardFold;
+    board.fold[key] = !board.fold[key];
+    try { localStorage.setItem(BOARD_FOLD_KEY, JSON.stringify(board.fold)); } catch { /* 记不住也能用 */ }
+    renderBoardFold();
+  }));
   $('boardThemes').addEventListener('click', (e) => {
     const key = e.target.closest('[data-board-theme]')?.dataset.boardTheme;
     if (!key || key === board.theme) return;

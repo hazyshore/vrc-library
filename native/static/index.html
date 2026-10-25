@@ -100,15 +100,19 @@
     <button class="tag-page-btn" id="tagPageBtn" type="button" title="按标签、店铺浏览，或看每个模型各类素材有多少">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>浏览（标签 · 店铺 · 模型）
     </button>
-    <button class="tag-page-btn" id="sourceQueueBtn" type="button" title="用封面图搜出商品页，核对后记录来源">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg>以图搜源
-    </button>
+    <!-- 以图搜源、搭配图并排一行；访客看不到以图搜源时，搭配图占满一行 -->
+    <div class="tag-page-row">
+      <button class="tag-page-btn" id="sourceQueueBtn" type="button" title="用封面图搜出商品页，核对后记录来源">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg>以图搜源
+      </button>
+      <button class="tag-page-btn" id="boardBtn" type="button" title="上传一张模型的拍照图，选库里用到的素材，拉线指到图上对应的位置，导出成图片">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="11" r="3"/><path d="M6 8h3M6 16l5-5"/></svg>搭配图
+      </button>
+    </div>
     <button class="tag-page-btn no-guest" id="ownedBtn" type="button" title="你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS；也可以浏览、下载 BOOTH 上的免费鸡蛋（免费素材）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg>BOOTH 已购与免费鸡蛋
     </button>
-    <button class="tag-page-btn" id="boardBtn" type="button" title="上传一张模型的拍照图，选库里用到的素材，拉线指到图上对应的位置，导出成图片">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="11" r="3"/><path d="M6 8h3M6 16l5-5"/></svg>搭配图
-    </button>
+    <button class="tag-page-btn no-guest" id="storeBrowserBtn" type="button" hidden>商店搜索</button>
     <div class="sidebar-head">
       <span>分类</span>
       <span class="scan-state" id="scanState"></span>
@@ -1240,6 +1244,7 @@
 <div class="toast" id="toast" role="status" hidden></div>
 <!-- 点详情预览图全屏看：点图在「适应屏幕」和「原始大小」之间切换，点空白处 / Esc 关闭，← → 换图 -->
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="查看大图">
+  <div class="viewer-scan-guide" id="viewerScanGuide" hidden><strong>闲鱼找相似</strong><span>手机打开闲鱼的识图功能，对准这张封面查找相似商品。</span></div>
   <img id="viewerImg" alt="">
   <button class="viewer-btn viewer-close" id="viewerClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <button class="viewer-btn viewer-prev" id="viewerPrev" type="button" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -1283,13 +1288,13 @@
       </div>
       <aside class="board-side">
         <section class="board-sec no-guest">
-          <div class="board-sec-head"><b>我的搭配 <span id="boardSaveCount"></span></b>
+          <div class="board-sec-head"><button class="board-fold" type="button" data-board-fold="saves" aria-controls="boardSaves" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>我的搭配 <span id="boardSaveCount"></span></b></button>
             <span><button class="text-btn" id="boardSaveAs" type="button">另存为新的</button> · <button class="text-btn" id="boardNew" type="button">新建</button></span>
           </div>
           <div class="board-saves" id="boardSaves"></div>
         </section>
         <section class="board-sec">
-          <div class="board-sec-head"><b>风格</b><span>选一个换整套样式，颜色和大小还能再调</span></div>
+          <div class="board-sec-head"><button class="board-fold" type="button" data-board-fold="themes" aria-controls="boardThemes" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>风格 <span id="boardThemeName"></span></b></button><span class="board-fold-hint">颜色和大小还能再调</span></div>
           <div class="board-themes" id="boardThemes" role="group" aria-label="风格预设"></div>
           <div class="board-colors" id="boardColors"></div>
           <label class="board-size">卡片大小<input type="range" id="boardSize" min="12" max="30" step="1"></label>
@@ -1418,7 +1423,7 @@
     <details class="source-auto" id="sourceAutoPanel">
       <summary><b>自动搜图</b><span id="sourceJobStatus" role="status">正在读取搜索进度…</span></summary>
       <div class="source-actions" id="sourceAutoControls">
-        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="vision">Google 识图 API</option><option value="lens">Google Lens（浏览器）</option><option value="bing">Bing 图搜（浏览器）</option></select>
+        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="gpt">GPT 搜源（HeyRoute）</option><option value="vision">Google 识图 API</option><option value="lens">Google Lens（浏览器）</option><option value="bing">Bing 图搜（浏览器）</option></select>
         <!-- 批量搜图会被搜索引擎风控，入口去掉（后端仍支持）；只逐个搜，按钮在右侧候选栏顶上 -->
         <button class="btn" id="sourceAutoStart" type="button" hidden>批量搜索此范围</button>
         <button class="btn" id="sourceAutoStop" type="button" hidden>停止</button>
@@ -1427,6 +1432,12 @@
         <button class="btn" id="sourceAutoRefresh" type="button">刷新候选</button>
         <a class="btn" id="sourceVerifyOpen" href="source-verify" target="_blank" rel="noopener">打开验证窗口</a>
       </div>
+      <details id="sourceGPTSetup"><summary>GPT 搜源设置（HeyRoute）</summary>
+        <p class="set-help">读取封面与名称线索 → 联网查找商品 → 比较候选商品图，最后由你确认来源。服务地址：https://heyroute.ai/v1。点击「图搜这个素材」会将当前封面缩略图、素材名、文件名和相对分类线索发送至 HeyRoute；不发送压缩包或 BOOTH 登录 Cookie。每项最多两次模型请求。联网次数仅通过提示词要求最多三次，不保证三次上限；实际用量由服务商控制。标准模式保留输出长度限制，兼容模式取消该限制，输出费用可能更高。按 HeyRoute 实际用量计费。不需要 Docker 搜图组件；先用单个素材检查效果。</p>
+        <p class="set-help">已用真实 API 确认当前 Codex 分组拒绝 max_tool_calls，所有模式均已移除该字段。推荐「标准 Responses」；兼容模式另外省略输出长度限制。已完成公开商品封面的搜索与图片核对实测，模型名仍按服务商实际名称填写。</p>
+        <div class="source-actions"><select id="sourceGPTMode" aria-label="GPT 请求模式"><option value="standard">标准 Responses</option><option value="codex">Codex 兼容（无输出限制）</option></select><input id="sourceGPTModel" value="gpt-6.1-sol" maxlength="100" autocomplete="off" spellcheck="false" aria-label="GPT 模型名称" placeholder="gpt-6.1-sol"><input id="sourceGPTKey" type="password" autocomplete="off" placeholder="HeyRoute API Key（已保存时留空不改）" aria-label="HeyRoute API Key"><button class="btn" id="sourceGPTSave" type="button">保存设置</button><button class="btn" id="sourceGPTClear" type="button">清除密钥</button></div>
+        <p class="set-help">模型名按 HeyRoute 分组实际提供的填写，默认 gpt-6.1-sol。密钥只保存在 NAS 应用私有配置，不回显、不进入普通备份。找不到、图片核对未完成、接口失败会分别显示；AI 判断不等于来源已确认。</p>
+      </details>
       <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
         <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
         <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
@@ -1507,6 +1518,51 @@
 <script src="js/spell.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/board.js"></script>
+  <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
+    <section class="store-panel">
+      <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn" id="shopClose" type="button">关闭</button></header>
+      <form id="shopSearch" class="store-tools"><select id="shopPlatform" aria-label="搜索网站"><option value="booth">BOOTH</option><option value="ripper">RipperStore</option><option value="xianyu">闲鱼</option></select><input id="shopQuery" maxlength="500" placeholder="商品名、作者或商品号" aria-label="商店搜索关键词"><button class="btn primary" type="submit">搜索</button><select id="shopViewport" aria-label="网页布局"><option value="desktop">电脑网页</option><option value="mobile">手机网页</option></select></form>
+      <div class="store-tools" id="shopNavigation"><button class="btn" id="shop-back" title="后退" type="button">←</button><button class="btn" id="shop-forward" title="前进" type="button">→</button><button class="btn" id="shop-reload" type="button">重新加载</button><form id="shopNavigate"><input id="shopAddress" aria-label="网页地址" placeholder="https://booth.pm/ja" autocomplete="off"><button class="btn" type="submit">前往</button></form><button class="btn" id="shop-new" type="button">新标签</button><button class="btn" id="shop-close" type="button">关闭标签</button><a class="btn" id="shopExternal" href="https://booth.pm/ja" target="_blank" rel="noopener noreferrer">本机打开 ↗</a></div>
+      <nav class="store-tabs" id="shopTabs" aria-label="浏览器标签页"></nav>
+      <div class="store-state"><span id="shopStatus" role="status">正在连接浏览器…</span><span id="shopBusy" aria-live="polite"></span></div>
+      <div class="store-screen"><img id="shopImage" alt="NAS 浏览器当前网页，可点击和滚动" tabindex="0" draggable="false" hidden></div>
+      <div id="shopFnosView" hidden><iframe id="shopFnosFrame" title="NAS Chrome 完整浏览器" allow="fullscreen" allowfullscreen></iframe><p class="set-help">使用 NAS Chrome 的完整界面，登录资料由它管理；仅管理员可用。若嵌入画面被飞牛拦截，请<a id="shopFnosExternal" target="_blank" rel="noopener noreferrer">在新窗口打开 Chrome ↗</a>。下载目录在 Chrome 应用里设置。</p></div>
+      <form id="shopTextSend" class="store-tools"><input id="shopText" type="password" autocomplete="off" maxlength="4096" aria-label="发送到网页的文字" placeholder="先点击网页输入框，再在这里输入文字（可用于中文或密码）"><button class="btn" type="submit">发送文字</button><button class="btn" id="shop-selection" type="button">复制网页选中文字</button><button class="btn" id="shopRefresh" type="button">刷新画面</button><button class="btn" id="shopLookup" type="button" disabled>查此商品是否在库里</button></form>
+      <div id="shopLookupResult" class="store-lookup"></div>
+      <details id="shopDownloadBox" hidden><summary>浏览器下载</summary><p class="set-help">文件先保存在 NAS 浏览器组件的个人下载目录；可转存电脑。它们尚未自动归入素材库。</p><ul id="shopDownloads" class="store-downloads"></ul></details>
+      <details id="shopSetup" hidden><summary>浏览器连接设置</summary><p class="set-help">可复用飞牛 Chrome（仅管理员，共享该 Chrome 的登录资料），或使用按账号隔离的独立组件。CDP 地址仅由 NAS 后端访问，不开放到公网。</p><div class="store-tools"><select id="shopMode" aria-label="浏览器接入方式"><option value="worker">独立浏览器组件</option><option value="fnos">飞牛 Chrome 应用</option></select></div><div id="shopFnosFields" class="store-tools" hidden><input id="shopCDPURL" value="http://127.0.0.1:16002" aria-label="NAS Chrome CDP 地址"><input id="shopViewURL" aria-label="NAS Chrome 完整界面地址" placeholder="https://你的NAS地址/app/fygo-browser/browser.html"></div><div class="store-tools" id="shopWorkerFields"><input id="shopWorkerURL" aria-label="完整浏览器组件地址" value="http://127.0.0.1:18894"><input id="shopToken" type="password" autocomplete="off" aria-label="浏览器组件密钥" placeholder="组件专用密钥（已保存时留空不改）"></div><button id="shopSave" class="btn" type="button">连接并保存</button></details>
+    </section>
+  </div>
+
+<div class="detail store-browser catalog-dialog" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="商店搜索" hidden>
+  <section class="store-panel catalog-panel">
+    <header class="store-heading catalog-heading"><div><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div><button class="btn" id="catalogClose" type="button">关闭</button></header>
+    <form id="catalogSearch" class="store-tools catalog-search"><select id="catalogPlatform" aria-label="商店"><option value="booth">BOOTH</option><option value="ripper">RipperStore</option><option value="xianyu">闲鱼</option></select><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit">搜索商品</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer">原站搜索 ↗</a></form>
+    <div class="catalog-body"><button class="btn catalog-filter-toggle" id="catalogFilterToggle" type="button" aria-expanded="false" aria-controls="catalogFilters">展开商品筛选</button>
+      <form id="catalogFilters" class="catalog-filters" aria-label="BOOTH 筛选">
+        <div class="catalog-filter-heading"><strong>筛选商品</strong><button class="text-btn" id="catalogReset" type="button">清空</button></div>
+        <label>商品分类<select id="catalogCategory" aria-label="商品分类"><option value="">全部分类</option><option value="3Dモデル">3D 模型 · 全部</option><option value="3Dキャラクター">角色 / Avatar</option><option value="3D衣装">衣装</option><option value="3D装飾品">饰品</option><option value="3D髪型">发型</option><option value="3D靴">鞋子</option><option value="3Dテクスチャ">贴图</option><option value="3D小道具">小道具</option><option value="3Dツール・システム">工具 / 系统</option><option value="3Dモーション・アニメーション">动作 / 动画</option><option value="3D環境・ワールド">场景 / 世界</option><option value="3Dモデル（その他）">其他 3D 模型</option></select></label>
+        <label class="catalog-check"><input type="checkbox" id="catalogVRChat" checked>仅 VRChat 标签</label>
+        <label>标签 / 适配模型<input id="catalogTag" maxlength="80" placeholder="如 桔梗、マヌカ" aria-label="商品标签"></label>
+        <div class="catalog-tag-presets" aria-label="常用标签"><button type="button" data-catalog-tag="桔梗">桔梗</button><button type="button" data-catalog-tag="マヌカ">マヌカ</button><button type="button" data-catalog-tag="しなの">しなの</button><button type="button" data-catalog-tag="森羅">森羅</button></div>
+        <fieldset><legend>价格（日元）</legend><div class="catalog-price-range"><input id="catalogMin" type="number" min="0" max="10000000" step="1" placeholder="最低" aria-label="最低价格"><span>—</span><input id="catalogMax" type="number" min="0" max="10000000" step="1" placeholder="最高" aria-label="最高价格"></div><button class="text-btn" id="catalogFree" type="button">只看免费（¥ 0）</button></fieldset>
+        <label>商品形式<select id="catalogType" aria-label="商品形式"><option value="">所有形式</option><option value="digital">下载商品</option></select></label>
+        <label class="catalog-check"><input id="catalogStock" type="checkbox">仅有货商品</label>
+        <label class="catalog-check"><input id="catalogAdult" type="checkbox">包含 R18 商品</label>
+        <button class="btn primary" type="submit">应用筛选</button><p class="catalog-filter-note">筛选整个 BOOTH 搜索范围。库内标记按你可见的素材核对。</p>
+      </form>
+      <div class="catalog-main">
+        <div class="catalog-toolbar"><div><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div>
+        <div id="catalogActiveFilters" class="catalog-active-filters"></div>
+        <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogLogin" type="button" hidden>打开登录 / 验证</button><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button></div>
+        <div class="catalog-workspace"><div class="catalog-list"><div id="catalogResults" class="catalog-grid"></div><nav class="catalog-pagination" aria-label="商品翻页"><button class="btn" id="catalogPrev" type="button" disabled>上一页</button><span id="catalogPage">第 1 页</span><button class="btn" id="catalogNext" type="button" disabled>下一页</button></nav></div><aside id="catalogDetail" class="catalog-detail" aria-label="商品详情"></aside></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="js/store-browser.js"></script>
+<script src="js/store-catalog.js"></script>
+<script src="js/detail-market.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

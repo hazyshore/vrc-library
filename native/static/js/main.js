@@ -155,6 +155,8 @@ function bind() {
       else if (event.key === 'ArrowRight') stepImage(1);
       return;
     }
+    if (!$('storeBrowserDialog').hidden) { if (event.key === 'Escape' && event.target !== $('shopImage')) closeStoreBrowser(); return; }
+    if (!$('storeCatalogDialog').hidden) { if (event.key === 'Escape') closeCatalog(); return; }
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (!$('ownedDialog').hidden) { if (event.key === 'Escape' && $('detail').hidden) closeOwned(); return; }
     if (!$('boardDialog').hidden) { if (event.key === 'Escape') closeBoard(); return; }
@@ -232,6 +234,7 @@ async function init() {
   bindExtensionSettings();
   bindBotAdmin();
   bindOwned();
+  bindStoreBrowser();
   bindSpell();
   bindBoard();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);

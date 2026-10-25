@@ -1,0 +1,30 @@
+# Overlay on the existing source-worker Compose project to share its mihomo network.
+# docker compose -f compose.yaml -f compose.browser.yaml up -d --build --no-deps store-browser
+services:
+  store-browser:
+    build:
+      context: .
+      dockerfile: Dockerfile.browser.patch
+      args:
+        BROWSER_BASE_IMAGE: ${BROWSER_BASE_IMAGE:-vrc-source-worker:0.63.1}
+    image: vrc-store-browser:0.89.0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 35s
+    ports:
+      - "127.0.0.1:18894:18894"
+    env_file:
+      - .browser.env
+    volumes:
+      - store-browser-data:/data
+    shm_size: 512mb
+    mem_limit: 2g
+    pids_limit: 512
+    security_opt:
+      - seccomp=seccomp_profile.json
+    cap_drop:
+      - ALL
+    cap_add:
+      - SYS_CHROOT
+volumes:
+  store-browser-data:

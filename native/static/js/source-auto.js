@@ -6,18 +6,20 @@ const sourceAuto = {enabled:true, job:null, timer:null, seq:0, completed:-1, for
 function sourceAttemptLabel(s) {
   return ({pending:'等待搜索',running:'正在搜图',candidates:'已自动找到候选',empty:'已搜索，未找到支持的商店商品',failed:'自动搜索失败',skipped:'已跳过'})[s] || s;
 }
-const SOURCE_ENGINE_NAME = { vision: 'Google 识图 API', lens: 'Google Lens', bing: 'Bing' };
+const SOURCE_ENGINE_NAME = { gpt: 'GPT 搜源', vision: 'Google 识图 API', lens: 'Google Lens', bing: 'Bing' };
 function closeSourceAuto() { clearTimeout(sourceAuto.timer); sourceAuto.seq++; }
 // 选的引擎能不能用：识图 API 要有密钥，Lens / Bing 要连好浏览器组件
 function sourceEngineReady(j) {
-  return $('sourceEngine').value === 'vision' ? Boolean(j.visionKey) : Boolean(j.configured);
+  const engine = $('sourceEngine').value;
+  return engine === 'gpt' ? Boolean(j.gptKey) : engine === 'vision' ? Boolean(j.visionKey) : Boolean(j.configured);
 }
 // 识图 API 和浏览器组件各有各的设置，只显示当前引擎的；验证窗口只对浏览器组件有用
 function syncSourceEngineUI() {
-  const vision = $('sourceEngine').value === 'vision', admin = isAdminUser();
+  const vision = $('sourceEngine').value === 'vision', gpt = $('sourceEngine').value === 'gpt', admin = isAdminUser();
+  $('sourceGPTSetup').hidden = !admin || !gpt;
   $('sourceVisionSetup').hidden = !admin || !vision;
-  $('sourceWorkerSetup').hidden = !admin || vision;
-  $('sourceVerifyOpen').hidden = vision;
+  $('sourceWorkerSetup').hidden = !admin || vision || gpt;
+  $('sourceVerifyOpen').hidden = vision || gpt;
 }
 async function openSourceAuto() {
   closeSourceAuto(); sourceAuto.completed=-1; sourceAuto.formDirty=false;
@@ -37,6 +39,9 @@ async function openSourceAuto() {
       const v=await api('api/source-vision');
       if(seq!==sourceAuto.seq)return;
       $('sourceVisionKey').value=''; $('sourceVisionSetup').open=!v.hasKey;
+      const g=await api('api/source-gpt');
+      if(seq!==sourceAuto.seq)return;
+      $('sourceGPTKey').value=''; $('sourceGPTMode').value=g.mode || 'standard'; $('sourceGPTModel').value=g.model || 'gpt-6.1-sol'; $('sourceGPTSetup').open=!g.hasKey;
     } catch(e) { $('sourceJobStatus').textContent=e.message; }
   }
   syncSourceEngineUI();
@@ -56,10 +61,12 @@ function renderSourceAuto() {
   $('sourceEngine').disabled=busy||j.running;
   $('sourceWorkerSave').disabled=busy||j.running;
   $('sourceVisionSave').disabled=$('sourceVisionClear').disabled=busy||j.running;
+  for (const id of ['sourceGPTSave','sourceGPTClear','sourceGPTKey','sourceGPTModel','sourceGPTMode']) $(id).disabled=busy||j.running;
   const complete=(c.candidates||0)+(c.empty||0)+failed+(c.skipped||0);
+  const progress=j.engine==='gpt' ? `${j.running&&j.stage?' · 阶段：'+j.stage:''}${Number.isFinite(j.elapsedMs)?' · 用时 '+(Math.max(0,j.elapsedMs)/1000).toFixed(1)+' 秒':''}` : '';
   // 状态写在面板标题行上，折叠时也看得到
-  $('sourceJobStatus').textContent = !ready && !j.running ? ($('sourceEngine').value==='vision' ? '还没有填 Google 识图 API 密钥，展开填写。' : '尚未连接浏览器组件，展开填写。') :
-    `${SOURCE_ENGINE_NAME[j.engine||$('sourceEngine').value]||''} · ${j.running?'搜索中':'已停止'} · 已处理 ${complete}/${j.total} · 有候选 ${c.candidates||0} · 无结果 ${c.empty||0} · 失败 ${failed} · 跳过 ${c.skipped||0}${j.current?' · 当前：'+j.current:''}${j.message?'。'+j.message:''}`;
+  $('sourceJobStatus').textContent = !ready && !j.running ? ($('sourceEngine').value==='gpt' ? '还没有填 HeyRoute API Key，展开 GPT 搜源设置填写。' : $('sourceEngine').value==='vision' ? '还没有填 Google 识图 API 密钥，展开填写。' : '尚未连接浏览器组件，展开填写。') :
+    `${SOURCE_ENGINE_NAME[j.engine||$('sourceEngine').value]||''} · ${j.running?'搜索中':'已停止'} · 已处理 ${complete}/${j.total} · 有候选 ${c.candidates||0} · 无结果 ${c.empty||0} · 失败 ${failed} · 跳过 ${c.skipped||0}${j.current?' · 当前：'+j.current:''}${progress}${j.message?'。'+j.message:''}`;
 }
 async function pollSourceAuto(first=false) {
   clearTimeout(sourceAuto.timer);
@@ -106,6 +113,16 @@ function bindSourceAuto() {
   });
   $('sourceVisionSave').addEventListener('click',()=>{const key=$('sourceVisionKey').value.trim(); if(!key){$('sourceStatus').textContent='请先粘贴 API 密钥。';return;} saveVision(key);});
   $('sourceVisionClear').addEventListener('click',()=>{ if(confirm('清除 Google 识图 API 密钥？')) saveVision(''); });
+  const saveGPT=(clear=false)=>sourceTask(async()=>{
+    const body={model:$('sourceGPTModel').value.trim(),mode:$('sourceGPTMode').value,clear};
+    if(!clear && $('sourceGPTKey').value.trim()) body.key=$('sourceGPTKey').value.trim();
+    const g=await sourcePost('api/source-gpt',body);
+    $('sourceGPTKey').value=''; $('sourceGPTMode').value=g.mode || 'standard'; $('sourceGPTModel').value=g.model; $('sourceGPTSetup').open=!g.hasKey;
+    $('sourceStatus').textContent=clear?'已清除 HeyRoute 密钥。':g.hasKey?'GPT 搜源设置已保存。请选择一个素材检查效果。':'设置已保存，请填写 HeyRoute API Key。';
+    sourceAuto.job=await api('api/source-search');
+  });
+  $('sourceGPTSave').addEventListener('click',()=>saveGPT());
+  $('sourceGPTClear').addEventListener('click',()=>{if(confirm('清除 HeyRoute API Key？'))saveGPT(true);});
   $('sourceAddForm').addEventListener('input',()=>{sourceAuto.formDirty=true;});
   $('sourceItems').addEventListener('click',()=>{if(!sourceState.busy)sourceAuto.formDirty=false;});
   $('sourceAutoRefresh').addEventListener('click',()=>sourceTask(async()=>{sourceAuto.formDirty=false;await loadSources(sourceState.row?.item.id);}));

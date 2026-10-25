@@ -115,7 +115,8 @@ func guestAllowed(method, path string) bool {
 		"/thumb", "/raw", "/api/download-check", "/api/favorite", "/api/spell/cast":
 		return true
 	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan", "/api/tags", "/api/shops", "/api/gap", // 标签页（按可见范围统计）
-		"/api/contrib": // 贡献排行和趋势（只给分数，不给记录）
+		"/api/contrib",                         // 贡献排行和趋势（只给分数，不给记录）
+		"/api/board-booth", "/api/board-image": // 搭配图贴 BOOTH 链接：查商品名和商品图（库里的素材按可见范围过滤）；保存搭配 /api/boards 不开放
 		return method == http.MethodGet || method == http.MethodHead
 	}
 	return !strings.HasPrefix(path, "/api/") && path != "/diag"

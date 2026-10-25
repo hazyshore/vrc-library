@@ -62,7 +62,8 @@ const (
 	boardMaxCount = 300
 )
 
-var boardThemes = map[string]bool{"sweet": true, "magazine": true, "night": true, "journal": true, "bubble": true, "minimal": true}
+var boardThemes = map[string]bool{"sweet": true, "magazine": true, "night": true, "journal": true, "bubble": true, "minimal": true,
+	"ticket": true, "game": true, "notify": true, "sticky": true, "film": true, "neon": true}
 
 var (
 	boardsMu     sync.Mutex

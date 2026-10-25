@@ -1,0 +1,6 @@
+ARG BROWSER_BASE_IMAGE=vrc-source-worker:0.63.1
+FROM ${BROWSER_BASE_IMAGE}
+WORKDIR /app
+COPY --chown=pwuser:pwuser worker.py browser_worker.py /app/
+USER pwuser
+CMD ["python", "browser_worker.py", "--host", "0.0.0.0", "--data", "/data"]

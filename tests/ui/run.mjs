@@ -3,12 +3,13 @@
 //   node tests/ui/run.mjs [预览程序路径]
 // 只写临时目录，不碰真实资源库。失败时退出码为 1。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, statSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, openPage, sleep } from './cdp.mjs';
+import { verifyCatalogExtractor } from './catalog-extract.mjs';
 import { buildLibrary } from './fixture.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,8 +22,20 @@ const { FULL, STYLES } = buildLibrary(libRoot);
 // 自动搜图回归只调用本地组件替身，不把测试图片发到搜索引擎。
 const workerToken = 'ui-test-worker-token-32-characters-minimum';
 let workerSearches = 0;
+const browserToken='ui-browser-private-token-32-characters';
+let browserCalls=[],browserPage='https://booth.pm/ja',browserTabs=1;
 const mockWorker = createServer(async (req, res) => {
+  if(req.url==='/local-chrome-fixture'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Local NAS Chrome fixture</title><h1>Chrome browser fixture</h1>');return;}
   res.setHeader('Content-Type','application/json');
+  if(req.headers.authorization === 'Bearer '+browserToken) {
+    if(req.url==='/health'){res.end(JSON.stringify({service:'vrc-store-browser',protocol:1}));return;}
+    let raw='';for await(const chunk of req)raw+=chunk;
+    const input=JSON.parse(raw);browserCalls.push({action:input.action,url:input.url,text:input.text});
+    if(input.action==='navigate')browserPage=input.url;
+    if(input.action==='new'){browserTabs=2;browserPage=input.url;}
+    if(input.action==='close')browserTabs=1;
+    res.end(JSON.stringify({tab:'a'.repeat(32),tabs:Array.from({length:browserTabs},(_,i)=>({id:(i?'b':'a').repeat(32),title:i?'新标签':'BOOTH 测试页',url:browserPage})),url:browserPage,width:1280,height:720,hash:'fixture-frame',image:readFileSync(join(libRoot,'未整理/Loose Item 02.png')).toString('base64'),downloads:[]}));return;
+  }
   if(req.headers.authorization !== 'Bearer '+workerToken) {res.writeHead(401);res.end('{}');return;}
   if(req.url==='/health') {res.end(JSON.stringify({service:'vrc-source-worker',version:1}));return;}
   let text='';for await (const chunk of req) text+=chunk;
@@ -105,6 +118,7 @@ try {
     await sleep(100);
   }
   browser = await launchBrowser(cdpPort);
+  await test('原生商店读取器：真实 Chromium 内检查三站结构、登录状态与可见内容边界',()=>verifyCatalogExtractor(cdpPort));
   const page = await openPage(cdpPort);
 
   // 登录：在登录页里调用登录接口，浏览器记住会话 Cookie
@@ -511,10 +525,17 @@ try {
       for (const key of Object.keys(BOARD_THEMES)) {
         document.querySelector('[data-board-theme="' + key + '"]').click();
         const bmp = await createImageBitmap(await boardBlob());
-        themeSizes[key] = bmp.width + (board.color === BOARD_THEMES[key].color ? '' : '!color');
+        themeSizes[key] = bmp.width + 'x' + bmp.height + (board.color === BOARD_THEMES[key].color ? '' : '!color');
       }
-      res.themes = Object.entries(themeSizes).every(([k, v]) => v === String(BOARD_THEMES[k].layout === 'list' ? 888 : 600)) || JSON.stringify(themeSizes);
+      res.themes = Object.entries(themeSizes).every(([k, v]) => v === (BOARD_THEMES[k].layout === 'list' ? '888x800' : BOARD_THEMES[k].layout === 'film' ? '600x1004' : '600x800')) || JSON.stringify(themeSizes);
       document.querySelector('[data-board-theme="magazine"]').click();
+      // 「风格」「我的搭配」可以折叠，折叠时标题旁写当前风格名；再点展开
+      document.querySelector('[data-board-fold="themes"]').click();
+      document.querySelector('[data-board-fold="saves"]').click();
+      const folded = $('boardThemes').hidden && $('boardSaves').hidden && $('boardThemeName').textContent.includes('杂志清单') && JSON.parse(localStorage.getItem('vrc-board-fold')).themes === true;
+      document.querySelector('[data-board-fold="themes"]').click();
+      document.querySelector('[data-board-fold="saves"]').click();
+      res.fold = folded && !$('boardThemes').hidden && !$('boardSaves').hidden && $('boardThemeName').textContent === '';
       const listPng = await createImageBitmap(await boardBlob());
       document.querySelector('[data-board-row="0"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       // 高亮是渐变过去的：刚指上时还没完全变暗，约 0.2 秒后到位
@@ -561,7 +582,10 @@ try {
       document.querySelector('[data-board-qrbg="white"]').click();
       // 显示 BOOTH 号：商品号从链接里取
       $('boardShowId').click();
-      res.showId = board.showId && boardBoothId(board.cards[0]) === '7914719';
+      const cap0 = board.cards[0].caption;
+      board.cards[0].caption = '7914719 Lady Half twin'; // 名字开头已经带着商品号：不再写两遍
+      res.showId = board.showId && boardBoothId(board.cards[0]) === '7914719' && cardTitle(board.cards[0]) === '#7914719 Lady Half twin';
+      board.cards[0].caption = cap0;
       // 0.85.4 的错：补链接时把详情接口的整个返回当成素材，存成「items/[object Object]」。现在按 data.item 取，存坏的会重新补
       const goodLink = board.cards[0].link;
       board.cards[0].link = 'https://booth.pm/ja/items/%5Bobject%20Object%5D';
@@ -587,7 +611,7 @@ try {
       res.closed = $('boardDialog').hidden;
       localStorage.removeItem('vrc-board');
       return res;`);
-    expect(r.upload && r.empty && r.fav && r.all && r.refs && r.badRef && r.cards === 1 && r.row === 1 && r.zoom && r.pin && r.pan && r.reset && r.tree && r.inside && r.size === '600x800' && r.saved === '前髪' && r.themes === true && r.list && r.qr && r.listQR && r.one && r.showId && r.repair && r.state === '已保存' && r.cleared && r.reopened && r.closed, JSON.stringify(r));
+    expect(r.upload && r.empty && r.fav && r.all && r.refs && r.badRef && r.cards === 1 && r.row === 1 && r.zoom && r.pin && r.pan && r.reset && r.tree && r.inside && r.size === '600x800' && r.saved === '前髪' && r.themes === true && r.fold && r.list && r.qr && r.listQR && r.one && r.showId && r.repair && r.state === '已保存' && r.cleared && r.reopened && r.closed, JSON.stringify(r));
   });
 
   await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {
@@ -841,6 +865,182 @@ try {
     expect(result.pending && result.retained && !result.wrongBooth && result.rejected, JSON.stringify(result));
   });
 
+  await test('完整商店浏览器：独立连接、素材三站搜索、可编辑关键词、标签和文字输入', async()=>{
+    const r=await page.eval(`
+      const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
+      await openDetail(item);const buttons=document.querySelectorAll('#detailActions [data-shop-search]').length;
+      await openLegacyStoreBrowser('ripper',{...item,booth:'5070785'});
+      const first=$('shopSetup').open && $('shopQuery').value==='5070785';
+      $('shopWorkerURL').value=${JSON.stringify(mockWorkerURL)};$('shopToken').value=${JSON.stringify(browserToken)};$('shopSave').click();
+      await __t.until(()=>!shopView.pending && !$('shopImage').hidden && $('shopAddress').value.includes('term=5070785'),8000,'连接浏览器');
+      const cfg=await api('api/store-browser-config');const hidden=!$('shopToken').value && cfg.hasToken && !JSON.stringify(cfg).includes('ui-browser-private');
+      $('shopPlatform').value='xianyu';$('shopQuery').value='桔梗 Lace Garter';$('shopSearch').requestSubmit();
+      await __t.until(()=>!shopView.pending && $('shopAddress').value.includes('goofish.com/search'),5000,'闲鱼搜索');
+      const search=$('shopAddress').value===shopSearchURL('xianyu','桔梗 Lace Garter');
+      $('shopText').value='本地测试输入';$('shopTextSend').requestSubmit();await shopView.queue;
+      const cleared=!$('shopText').value;
+      $('shop-new').click();await shopView.queue;const tabs=$('shopTabs').children.length===2;
+      $('shop-close').click();await shopView.queue;
+      return {buttons,first,hidden,search,cleared,tabs};
+    `);
+    expect(r.buttons===1&&r.first&&r.hidden&&r.search&&r.cleared&&r.tabs,JSON.stringify(r));
+    expect(browserCalls.some(c=>c.action==='text'&&c.text==='本地测试输入'),'网页文字输入没有发给浏览器');
+    writeFileSync(join(here,'../../build/store-browser-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeStoreBrowser();closeDetail();');
+  });
+
+  await test('飞牛 Chrome 接入：完整界面、三站关键词、设置切换、关闭断开画面，不轮询截图',async()=>{
+    const result=await page.eval(`
+      const originalAPI=api;const calls=[];let saved=false;
+      const viewURL=${JSON.stringify(mockWorkerURL+'/local-chrome-fixture')};
+      api=async(path,options)=>{
+        if(path==='api/store-browser-config'){
+          if(options?.method==='POST'){const b=JSON.parse(options.body);saved=b.mode==='fnos'&&b.cdpURL==='http://127.0.0.1:16002';}
+          return {mode:'fnos',cdpURL:'http://127.0.0.1:16002',viewURL};
+        }
+        if(path==='api/store-browser'){
+          if(!options)return {mode:'fnos',configured:true,viewURL};
+          const b=JSON.parse(options.body);calls.push(b);return {mode:'fnos',viewURL,url:b.url,notice:'NAS Chrome fixture'};
+        }
+        return originalAPI(path,options);
+      };
+      try{
+        await openLegacyStoreBrowser('ripper',{title:'Material Hair',booth:'5070785'});
+        const full=shopView.mode==='fnos'&&!$('shopFnosView').hidden&&$('shopFnosFrame').getAttribute('src')===viewURL&&$('shopNavigation').hidden&&$('shopViewport').hidden;
+        $('shopMode').value='fnos';renderShopSetup();const fields=!$('shopFnosFields').hidden&&$('shopWorkerFields').hidden;
+        $('shopSave').click();await __t.until(()=>saved&&!shopView.pending,5000,'保存飞牛 Chrome 设置');
+        $('shopPlatform').value='xianyu';$('shopQuery').value='桔梗 Hair';$('shopSearch').requestSubmit();await shopView.queue;
+        const searches=calls.some(c=>c.url===shopSearchURL('ripper','5070785'))&&calls.some(c=>c.url===shopSearchURL('xianyu','桔梗 Hair'));
+        const noPoll=!shopView.timer;closeStoreBrowser();const disconnected=!$('shopFnosFrame').hasAttribute('src');
+        return {full,fields,searches,noPoll,disconnected,saved};
+      }finally{api=originalAPI;closeStoreBrowser();}
+    `);
+    expect(Object.values(result).every(Boolean),JSON.stringify(result));
+  });
+
+  await test('原生商店搜索：三站卡片、详情、查库标记、翻页与旧请求隔离，无画面连接',async()=>{
+    const r=await page.eval(`
+      const original=window.fetch;let pending=null;let calls=[];
+      const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
+      const pic=new URL(thumbURL(item,item.cover,480),location.href).href;
+      const card=(p,n)=>({id:'1234567',name:n||'Kikyo · Soft Knit / 桔梗针织服',shop:'Material Studio',price:'¥ 1,200',url:p==='ripper'?'https://forum.ripper.store/topic/123/hair':p==='xianyu'?'https://www.goofish.com/item?id=1234567':'https://booth.pm/ja/items/1234567',thumb:pic,images:[pic],desc:'适配桔梗的针织服。请核对作者、适配模型及版本。',variants:[{name:'Kikyo',price:1200}],library:{status:p==='booth'?'confirmed_match':'name_match',matches:[{name:'Loose Item 02',libraryUrl:'?id='+item.id}]}});
+      window.fetch=async(input,options)=>{
+        if(!String(input).startsWith('api/store-catalog?'))return original(input,options);
+        const q=new URL(String(input),location.href).searchParams;calls.push(Object.fromEntries(q));
+        if(q.get('q')==='slow')return new Promise(resolve=>{pending=resolve});
+        const p=q.get('platform');const body=q.get('q')==='login'?{status:'login_required',cards:[],notice:'请先登录 RipperStore'}:{status:'ok',cards:q.has('url')?[card(p)]:[card(p),card(p,'Moonlit Hair / 月光发型'),card(p,'Lace Garter / 蕾丝腿环'),card(p,'Soft Knit · 色彩扩展'),card(p,'Eye Texture / 眼睛贴图'),card(p,'Kikyo Accessories')],more:!q.has('url'),notice:''};
+        return new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}});
+      };
+      try{
+        await openStoreBrowser('booth',item);
+        const cards=$('catalogResults').querySelectorAll('[data-catalog-card]').length===6;
+        await selectCatalogCard(0);const detail=$('catalogDetail').textContent.includes('Kikyo')&&$('catalogDetail').textContent.includes('来源一致');
+        $('catalogNext').click();await __t.until(()=>catalog.page===2&&$('catalogBusy').hidden);
+        const paging=calls.some(c=>c.page==='2');
+        $('catalogPlatform').value='ripper';$('catalogQuery').value='login';await searchCatalog();
+        const login=!$('catalogLogin').hidden&&$('catalogResults').textContent.includes('登录');
+        $('catalogQuery').value='slow';const slow=searchCatalog();await __t.until(()=>pending);
+        $('catalogPlatform').value='xianyu';$('catalogQuery').value='Hair';await searchCatalog();
+        pending(new Response(JSON.stringify({status:'ok',cards:[card('ripper','过期结果')]})));await slow;
+        const stale=!$('catalogResults').textContent.includes('过期结果')&&catalog.platform==='xianyu';
+        const native=!$('shopFnosFrame').hasAttribute('src')&&!shopView.timer&&$('storeBrowserDialog').hidden;
+        await selectCatalogCard(0);
+        return {cards,detail,paging,login,stale,native};
+      }finally{window.fetch=original;}
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+    await page.eval('await __t.wait(350);return true;');
+    writeFileSync(join(here,'../../build/store-catalog-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeCatalog();');
+  });
+
+  await test('BOOTH 商城：组合筛选提交全站、价格校验、条件翻页和清空，不串到其他商店',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,calls=[];
+      const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
+      const pic=new URL(thumbURL(item,item.cover,480),location.href).href;
+      window.fetch=async(input,options)=>{
+        if(!String(input).startsWith('api/store-catalog?'))return old(input,options);
+        const q=Object.fromEntries(new URL(String(input),location.href).searchParams);calls.push(q);
+        return new Response(JSON.stringify({status:'ok',total:1234,more:true,url:'https://booth.pm/ja/search/Kikyo?sort=price_asc&max_price=1500',cards:Array.from({length:12},(_,i)=>({id:String(1234567+i),name:['桔梗 · Soft Knit','Moonlit Hair','Lace Garter','Kikyo Eye Texture'][i%4],shop:'Material Studio',price:'¥ '+(i*100),thumb:pic,url:'https://booth.pm/ja/items/'+(1234567+i),library:{status:i%3===0?'confirmed_match':'no_visible_match',matches:[]}}))}));
+      };
+      try{
+        await openStoreBrowser('booth');const defaultTag=calls.at(-1).vrchat==='1';
+        $('catalogQuery').value='Kikyo';$('catalogCategory').value='3D衣装';$('catalogTag').value='桔梗';$('catalogSort').value='price_asc';$('catalogMin').value='100';$('catalogMax').value='1500';$('catalogType').value='digital';$('catalogStock').checked=true;$('catalogAdult').checked=true;
+        $('catalogFilters').requestSubmit();await __t.until(()=>$('catalogBusy').hidden);
+        const f=calls.at(-1);const filters=f.category==='3D衣装'&&f.tag==='桔梗'&&f.min_price==='100'&&f.max_price==='1500'&&f.sort==='price_asc'&&f.type==='digital'&&f.in_stock==='true'&&f.adult==='include'&&f.page==='1';
+        const count=$('catalogCount').textContent.includes('1,234')&&$('catalogResults').children.length===12&&$('catalogActiveFilters').textContent.includes('桔梗');
+        $('catalogTag').value='未应用的标签';$('catalogNext').click();await __t.until(()=>catalog.page===2&&$('catalogBusy').hidden);
+        const paging=calls.at(-1).tag==='桔梗'&&calls.at(-1).page==='2'&&calls.at(-1).max_price==='1500';
+        $('catalogMin').value='2000';const before=calls.length;await searchCatalog();const invalid=calls.length===before;
+        $('catalogMin').value='100';$('catalogSort').value='new';$('catalogSort').dispatchEvent(new Event('change'));await __t.until(()=>catalog.page===1&&$('catalogBusy').hidden);
+        const sort=calls.at(-1).sort==='new'&&calls.at(-1).page==='1';
+        $('catalogFree').click();await __t.until(()=>$('catalogBusy').hidden);const free=calls.at(-1).max_price==='0'&&!calls.at(-1).min_price;
+        $('catalogReset').click();await __t.until(()=>$('catalogBusy').hidden);const reset=!calls.at(-1).category&&!calls.at(-1).vrchat&&!calls.at(-1).tag&&!calls.at(-1).max_price&&catalog.page===1;
+        $('catalogPlatform').value='ripper';$('catalogPlatform').dispatchEvent(new Event('change'));await __t.until(()=>$('catalogBusy').hidden);
+        const isolated=$('catalogFilters').hidden&&!calls.at(-1).sort&&!calls.at(-1).vrchat;
+        $('catalogPlatform').value='booth';$('catalogQuery').value='';await searchCatalog();
+        return {defaultTag,filters,count,paging,invalid,sort,free,reset,isolated};
+      }finally{window.fetch=old;}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+    await page.eval('await __t.wait(350);return true;');
+    writeFileSync(join(here,'../../build/booth-marketplace-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeCatalog();');
+  });
+
+  await test('闲鱼找相似：只展示封面大图，不查询论坛、不登录或传图',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,oldOpen=window.open;let externalCalls=0,opened=0;
+      const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');
+      window.open=()=>{opened++;return null;};
+      window.fetch=(input,options)=>{
+        if(['api/material-','api/store-browser','api/store-catalog'].some(p=>String(input).includes(p))){externalCalls++;throw new Error('不能自动查询外部商店');}
+        return old(input,options);
+      };
+      try{
+        await openDetail(item);await __t.wait(500);
+        const removed=!document.getElementById('detailRipper')&&!$('detailActions').querySelector('[data-shop-search="ripper"],[data-shop-search="xianyu"]');
+        $('detailActions').querySelector('[data-xianyu-similar]').click();
+        await __t.until(()=>$('viewerImg').complete&&$('viewerImg').naturalWidth>0);
+        const scan=$('viewerImg').getBoundingClientRect().width>innerWidth*.75&&$('viewerImg').getBoundingClientRect().height>innerHeight*.5&&!$('viewer').hidden&&$('viewer').classList.contains('scan-mode')&&!$('viewerScanGuide').hidden&&$('viewerImg').src.includes(encodeURIComponent(item.id));
+        return {removed,scan,local:externalCalls===0&&opened===0&&$('storeCatalogDialog').hidden};
+      }finally{window.fetch=old;window.open=oldOpen;}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+    await page.eval('await __t.wait(350);return true;');
+    writeFileSync(join(here,'../../build/xianyu-scan-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeDetail();');
+  });
+
+  await test('GPT 搜源设置：无需浏览器组件、模型可配、密钥不回显，清除后禁止开始', async () => {
+    const r=await page.eval(`
+      const data=await api('api/items?q=Loose%20Item%2002');
+      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      $('sourceEngine').value='gpt'; $('sourceEngine').dispatchEvent(new Event('change'));
+      const setup=!$('sourceGPTSetup').hidden && $('sourceWorkerSetup').hidden && $('sourceVisionSetup').hidden && $('sourceVerifyOpen').hidden && $('sourceAutoOne').disabled;
+      $('sourceGPTModel').value='gpt-6.1-sol'; $('sourceGPTKey').value='sk-local-ui-test-no-paid-calls';
+      $('sourceGPTSave').click();
+      await __t.until(()=>!sourceState.busy && sourceAuto.job?.gptKey,5000,'保存 GPT 设置');
+      const cfg=await api('api/source-gpt');
+      const oldJob=sourceAuto.job;
+      sourceAuto.job={...oldJob,engine:'gpt',running:true,stage:'核对 3 张候选图片',elapsedMs:12345};renderSourceAuto();
+      const phase=$('sourceJobStatus').textContent.includes('核对 3 张候选图片') && $('sourceJobStatus').textContent.includes('12.3 秒') && $('sourceAutoOne').disabled;
+      sourceAuto.job=oldJob;renderSourceAuto();
+      if(!phase) throw new Error('GPT 运行阶段、用时或运行中禁用未显示');
+      const saved=!$('sourceAutoOne').disabled && !$('sourceGPTKey').value && cfg.model==='gpt-6.1-sol' && cfg.hasKey && !JSON.stringify(cfg).includes('sk-local-ui');
+      $('sourceGPTMode').value='codex'; $('sourceGPTModel').value='gpt-6.1-sol-custom'; $('sourceGPTSave').click();
+      await __t.until(async()=>!sourceState.busy && (await api('api/source-gpt')).model==='gpt-6.1-sol-custom',5000,'保留密钥只改模型');
+      const compat=await api('api/source-gpt');
+      const retained=compat.hasKey && compat.mode==='codex';
+      await openSourceAuto();
+      if($('sourceGPTMode').value!=='codex') throw new Error('重新打开应保留请求模式');
+      await sourcePost('api/source-gpt',{clear:true,model:'gpt-6.1-sol'});
+      await pollSourceAuto();
+      const cleared=$('sourceAutoOne').disabled && !(await api('api/source-gpt')).hasKey;
+      closeSources(); return {setup,saved,retained,cleared};
+    `);
+    expect(r.setup&&r.saved&&r.retained&&r.cleared,JSON.stringify(r));
+  });
+
   await test('自动搜图：连接组件、自动取封面并保存候选，未经核对不绑定', async () => {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');
@@ -1069,6 +1269,51 @@ try {
 
   await test('手机上没有脚本错误', async () => {
     expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
+  });
+
+  await test('手机商店浏览器：工具栏与原站画面无横向溢出',async()=>{
+    const r=await page.eval(`await openLegacyStoreBrowser('booth');await shopView.queue;
+      const ok=$('storeBrowserDialog').scrollWidth<=innerWidth+1 && $('storeBrowserDialog').querySelector('.store-panel').scrollWidth<=innerWidth+1;
+      return ok;`);
+    expect(r,'浏览器面板横向溢出');
+    writeFileSync(join(here,'../../build/store-browser-mobile.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeStoreBrowser();');
+  });
+
+  await test('手机飞牛 Chrome 完整界面：宽度不溢出，保留新窗口入口',async()=>{
+    const r=await page.eval(`
+      await openLegacyStoreBrowser('booth');await shopView.queue;
+      renderShopFrame({mode:'fnos',viewURL:${JSON.stringify(mockWorkerURL+'/local-chrome-fixture')},url:'https://booth.pm/ja',notice:'Local test'});
+      const frame=$('shopFnosFrame').getBoundingClientRect();const ok=frame.width<=innerWidth&&frame.width>innerWidth-40&&!$('shopFnosView').hidden&&$('shopFnosExternal').target==='_blank';
+      closeStoreBrowser();return ok;
+    `);expect(r,'飞牛 Chrome 画面应适配手机');
+  });
+
+  await test('手机原生商店：双列卡片、详情和长名称无横向溢出，关闭取消读取',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch;const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
+      const pic=new URL(thumbURL(item,item.cover,480),location.href).href;
+      window.fetch=async(input,options)=>String(input).startsWith('api/store-catalog?')?new Response(JSON.stringify({status:'ok',cards:[{name:'很长的商品名称 Hair_for_Kikyo_Maya_Shinano_with_many_versions',url:'https://booth.pm/ja/items/1234567',thumb:pic,images:[pic],desc:'商品介绍',library:{status:'name_match',matches:[]}}]})):old(input,options);
+      try{await openStoreBrowser('booth');
+        const collapsed=$('catalogFilters').getBoundingClientRect().height===0;
+        $('catalogFilterToggle').click();const expanded=$('catalogFilterToggle').getAttribute('aria-expanded')==='true'&&$('catalogFilters').getBoundingClientRect().height>0&&$('storeCatalogDialog').scrollWidth<=innerWidth+1;
+        $('catalogFilterToggle').click();if(!collapsed||!expanded)throw new Error('手机筛选展开/收起或宽度异常');
+        await selectCatalogCard(0);return $('storeCatalogDialog').scrollWidth<=innerWidth+1&&$('catalogResults').scrollWidth<=innerWidth+1&&$('catalogDetail').scrollWidth<innerWidth+1&&!$('shopFnosFrame').hasAttribute('src');}finally{window.fetch=old;}
+    `);expect(r,'原生商店手机布局溢出或仍连接远程画面');
+    await page.eval('await __t.wait(350);return true;');
+    writeFileSync(join(here,'../../build/store-catalog-mobile.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    const closed=await page.eval('closeCatalog();return catalog.controller.signal.aborted&&$("storeCatalogDialog").hidden;');expect(closed,'关闭应取消请求');
+  });
+
+  await test('手机闲鱼找相似：封面适应屏幕、提示不盖图，关闭恢复普通看图',async()=>{
+    const r=await page.eval(`
+      const d=await api('api/items?q=Loose%20Item%2002');const item=d.items.find(i=>i.title==='Loose Item 02');
+      await openDetail(item);openXianyuSimilar(item);await __t.until(()=>$('viewerImg').complete&&$('viewerImg').naturalWidth>0);
+      const rect=$('viewerImg').getBoundingClientRect(),guide=$('viewerScanGuide').getBoundingClientRect();
+      const fit=rect.left>=0&&rect.right<=innerWidth+1&&rect.top>=guide.bottom&&rect.bottom<=innerHeight+1;
+      closeViewer();const reset=!$('viewer').classList.contains('scan-mode')&&$('viewerScanGuide').hidden;
+      closeDetail();return {fit,reset};
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
   await test('手机来源核对：封面并排、无横向溢出、可关闭', async () => {

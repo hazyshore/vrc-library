@@ -51,6 +51,9 @@ type sourceSearchJob struct {
 	running bool
 	cancel  context.CancelFunc
 	loadErr error
+	stage   string
+	started time.Time
+	elapsed int64
 }
 type sourceSearchResult struct {
 	Query      string                  `json:"query,omitempty"`
@@ -63,6 +66,7 @@ type sourceSearchResult struct {
 type sourceSearchCandidate struct {
 	sourceCandidate
 	Image string `json:"image,omitempty"`
+	AI    bool   `json:"-"` // 只由本机 GPT 流程设置；不接受浏览器组件伪造此标记
 }
 
 var errSourceSkip = errors.New("素材已不存在或已有来源，已跳过")
@@ -115,10 +119,14 @@ func (lib *library) sourceJobSnapshot() map[string]any {
 		}
 	}
 	message := j.data.Message
+	elapsed := j.elapsed
+	if j.running && !j.started.IsZero() {
+		elapsed = time.Since(j.started).Milliseconds()
+	}
 	if j.loadErr != nil {
 		message = "任务记录读取失败，请检查应用数据目录"
 	}
-	return map[string]any{"running": j.running, "configured": j.config.URL != "" && j.config.Token != "", "visionKey": lib.loadVisionKey() != "", "engine": j.data.Engine, "total": len(j.data.Queue), "counts": counts, "current": current, "message": message, "failures": failures, "updated": j.data.Updated}
+	return map[string]any{"running": j.running, "configured": j.config.URL != "" && j.config.Token != "", "visionKey": lib.loadVisionKey() != "", "gptKey": lib.loadSourceGPT().Key != "", "engine": j.data.Engine, "total": len(j.data.Queue), "counts": counts, "current": current, "stage": j.stage, "elapsedMs": elapsed, "message": message, "failures": failures, "updated": j.data.Updated}
 }
 func validWorkerConfig(c sourceWorkerConfig) error {
 	u, err := url.Parse(c.URL)
@@ -271,7 +279,11 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		if b.Action == "start" {
 			engine = b.Engine
 		}
-		if engine == "vision" {
+		if engine == "gpt" {
+			if lib.loadSourceGPT().Key == "" {
+				return errors.New("请先填写 HeyRoute API Key")
+			}
+		} else if engine == "vision" {
 			if lib.loadVisionKey() == "" {
 				return errors.New("请先填写 Google 识图 API 密钥")
 			}
@@ -292,8 +304,8 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 					return errors.New("当前任务还有未完成项，请先点击继续；不能覆盖断点队列")
 				}
 			}
-			if b.Engine != "lens" && b.Engine != "bing" && b.Engine != "vision" {
-				return errors.New("请选择 Google 识图 API、Google Lens 或 Bing")
+			if b.Engine != "lens" && b.Engine != "bing" && b.Engine != "vision" && b.Engine != "gpt" {
+				return errors.New("请选择 GPT 搜源、Google 识图 API、Google Lens 或 Bing")
 			}
 			next.Engine = b.Engine
 			next.Queue = nil
@@ -360,6 +372,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancel(context.Background())
 		j.running = true
 		j.cancel = cancel
+		j.stage, j.elapsed, j.started = "", 0, time.Now()
 		interval := 5 * time.Second // 浏览器组件：别太快
 		if next.Engine == "vision" {
 			interval = 2 * time.Second // 官方接口按次计费、没有验证码，限速只为不撞每分钟额度
@@ -383,6 +396,10 @@ func (lib *library) runSourceSearch(ctx context.Context, config sourceWorkerConf
 		j.mu.Lock()
 		j.running = false
 		j.cancel = nil
+		j.stage = ""
+		if !j.started.IsZero() {
+			j.elapsed = time.Since(j.started).Milliseconds()
+		}
 		if err := lib.saveSourceJobLocked(); err != nil {
 			j.data.Message = "任务进度保存失败，请检查磁盘空间"
 		}
@@ -484,9 +501,19 @@ func (lib *library) runSourceSearch(ctx context.Context, config sourceWorkerConf
 			j.data.Message = "任务进度保存失败，已停止"
 			stop = true
 		}
+		hasPending := false
+		for _, k := range j.data.Queue {
+			if j.data.Attempts[k].Status == "pending" {
+				hasPending = true
+				break
+			}
+		}
 		j.mu.Unlock()
 		if stop {
 			return
+		}
+		if !hasPending {
+			continue // 间隔只用于两项之间；最后一项直接生成完成状态。
 		}
 		select {
 		case <-ctx.Done():
@@ -552,6 +579,16 @@ func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, 
 		}
 		return searchVision(ctx, key, image)
 	}
+	if engine == "gpt" {
+		hint := item.Title + "\n分类线索：" + item.Dir
+		for i, f := range item.Files {
+			if i >= 5 {
+				break
+			}
+			hint += "\n文件名：" + filepath.Base(f.Name)
+		}
+		return lib.searchSourceGPT(ctx, hint, image)
+	}
 	var result sourceSearchResult
 	err = callSourceWorker(ctx, c, "/search", map[string]any{"engine": engine, "image": base64.StdEncoding.EncodeToString(image), "refresh": a.Refresh}, &result)
 	// Bing 有时把图片转成文字查询。明确记录这条较弱的证据，不伪称视觉一致。
@@ -602,6 +639,7 @@ func autoBoothThumb(ctx context.Context, ref string) string {
 func (lib *library) storeAutoCandidates(a sourceAttempt, candidates []sourceSearchCandidate) (int, error) {
 	clean := []sourceCandidate{}
 	seen := map[string]bool{}
+	aiRank := map[string]int{}
 	for _, raw := range candidates {
 		c, err := normalizeSource(raw.sourceCandidate)
 		if err != nil || seen[c.ID] {
@@ -611,6 +649,9 @@ func (lib *library) storeAutoCandidates(a sourceAttempt, candidates []sourceSear
 			continue
 		}
 		seen[c.ID] = true
+		if raw.AI {
+			aiRank[c.ID] = len(clean) + 1
+		}
 		if raw.Image != "" && len(raw.Image) < 110000 {
 			data, err := base64.StdEncoding.DecodeString(raw.Image)
 			if err == nil {
@@ -660,6 +701,12 @@ func (lib *library) storeAutoCandidates(a sourceAttempt, candidates []sourceSear
 				if old.Name == "" {
 					old.Name = c.Name
 				}
+				if aiRank[c.ID] > 0 {
+					old.Evidence = c.Evidence
+					if c.Preview != "" {
+						old.Preview = c.Preview
+					}
+				}
 				rev.Candidates[i] = old
 				rev.Updated = time.Now().UnixMilli()
 				rows[a.Key] = rev
@@ -679,6 +726,20 @@ func (lib *library) storeAutoCandidates(a sourceAttempt, candidates []sourceSear
 			if count >= 6 {
 				break
 			}
+		}
+		if len(aiRank) > 0 {
+			rev := rows[a.Key]
+			rank := func(c sourceCandidate) int {
+				if c.ID == rev.Confirmed {
+					return 0
+				}
+				if !c.Rejected && aiRank[c.ID] > 0 {
+					return aiRank[c.ID]
+				}
+				return 100
+			}
+			sort.SliceStable(rev.Candidates, func(i, j int) bool { return rank(rev.Candidates[i]) < rank(rev.Candidates[j]) })
+			rows[a.Key] = rev
 		}
 		return nil
 	})

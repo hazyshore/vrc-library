@@ -1,4 +1,6 @@
 .env
+.browser.env
+browser-data
 data
 __pycache__
 test_worker.py

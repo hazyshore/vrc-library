@@ -4,6 +4,10 @@ dist/
 .playwright-cli/
 output/playwright/
 source-worker/.env
+source-worker/.browser.env
+source-worker/browser-data/
 source-worker/data/
 source-worker/__pycache__/
 source-worker/.venv/
+
+desktop/node_modules/

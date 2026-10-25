@@ -189,6 +189,10 @@ function renderDetail(item, data) {
   if (item.source && item.source.platform !== 'booth') actions.push(`<a class="btn primary" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">${ICON.open}在 ${esc(sourcePlatform(item.source.platform))} 打开</a>`);
   if (!item.booth && !item.source) actions.push(`<button class="btn" type="button" data-source-find>以图搜源</button>`); // 已绑定商店的不用再找
   if (item.booth) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
+  if (can('booth') && !isGuestUser()) {
+    actions.push('<button class="btn" type="button" data-shop-search="booth">在 BOOTH 查找</button>');
+    actions.push(`<button class="btn" type="button" data-xianyu-similar ${item.cover?'':'disabled'} title="显示封面大图，用手机闲鱼识图查找相似商品">闲鱼找相似</button>`);
+  }
   actions.push(favDetailButton(item));
   if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
   if (!item.booth && !item.noSource) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
@@ -349,6 +353,7 @@ function slideStage(direction, apply) {
 }
 
 function stepImage(delta) {
+  if(!$('viewer').hidden&&$('viewer').classList.contains('scan-mode'))return;
   const images = state.detail?.images || [];
   if (images.length < 2) return;
   state.imageIndex = (state.imageIndex + delta + images.length) % images.length;
@@ -384,6 +389,7 @@ function openViewer() {
 function closeViewer() {
   if ($('viewer').hidden) return;
   $('viewer').hidden = true;
+  $('viewer').classList.remove('scan-mode');$('viewerScanGuide').hidden=true;
   $('viewerImg').removeAttribute('src');
 }
 function bindViewer() {

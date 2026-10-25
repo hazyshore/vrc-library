@@ -53,6 +53,10 @@ func TestBoards(t *testing.T) {
 	if w := boardRequest(t, lib, roleGuest, "POST", "/api/boards", `{"name":"x"}`, photo); w.Code != 403 {
 		t.Fatalf("访客不能保存：%d", w.Code)
 	}
+	// 访客能用搭配图贴 BOOTH 链接（链接不对给 400，不是被权限挡住的 403）
+	if w := extensionCall(t, lib, roleGuest, "/api/board-booth?ref=abc"); w.Code != 400 {
+		t.Fatalf("访客查 BOOTH 商品：%d", w.Code)
+	}
 	if w := boardRequest(t, lib, roleMember, "POST", "/api/boards", `{"name":"无照片"}`, nil); w.Code != 400 {
 		t.Fatalf("新建要带照片：%d %s", w.Code, w.Body)
 	}

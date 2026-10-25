@@ -138,6 +138,13 @@ function renderCatalogRows() {
   $('catalogPrev').disabled = catalog.page <= 1;
   $('catalogNext').disabled = !catalog.more || catalog.page >= 100;
   $('catalogPage').textContent = '第 ' + catalog.page + ' 页';
+  $('storeCatalogDialog').querySelector('.catalog-pagination').hidden = !catalog.rows.length;
+}
+
+// catalogSkeleton：读取中先摆一屏灰色占位卡片，不让页面看起来像空的
+function catalogSkeleton() {
+  $('catalogResults').innerHTML = '<div class="catalog-card is-skeleton" aria-hidden="true"><div class="catalog-cover"></div><div class="catalog-card-body"><i></i><i></i></div></div>'.repeat(14);
+  $('storeCatalogDialog').querySelector('.catalog-pagination').hidden = true;
 }
 
 function renderCatalogDetail(row, loading = false) {
@@ -234,7 +241,7 @@ async function searchCatalog(page = 1, retain = false) {
   $('catalogCount').textContent = '';
   $('catalogBusy').hidden = false;
   $('catalogStatus').textContent = follow ? '正在读取关注店铺的新品…' : '正在搜索 ' + catalogLabel() + '…';
-  $('catalogResults').replaceChildren();
+  catalogSkeleton();
   $('catalogDetail').innerHTML = '<p class="catalog-placeholder">选择商品，查看图片、介绍和库里是否已有。</p>';
   $('catalogExternal').removeAttribute('href');
   $('catalogRetry').hidden = true;
@@ -260,6 +267,7 @@ async function searchCatalog(page = 1, retain = false) {
     else if (!catalog.rows.length) $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice || (follow ? '关注的店铺最近没有新品。' : '试试商品名、作者或商品号。'))}</div>`;
   } catch (e) {
     if (e.name !== 'AbortError' && seq === catalog.seq) {
+      $('catalogResults').replaceChildren();
       $('catalogStatus').textContent = e.message;
       $('catalogRetry').hidden = false;
     }

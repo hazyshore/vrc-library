@@ -2170,13 +2170,14 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .catalog-feeds button[aria-pressed="true"] { background:var(--surface); color:var(--catalog-accent); font-weight:700; box-shadow:0 1px 3px rgba(0,0,0,.12); }
 .catalog-body.is-follow .catalog-filters { opacity:.5; }
 .catalog-body.is-follow #catalogSortLabel { display:none; }
-/* 最近浏览：一行小方图，横向滚动 */
-.catalog-recent { margin:0 0 12px; padding:8px 10px 10px; border-radius:8px; background:var(--sunken); }
-.catalog-recent-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-size:12px; }
-.catalog-recent-head strong { color:var(--catalog-accent); }
-.catalog-recent-head .text-btn { font-size:12px; color:var(--muted); }
-.catalog-recent-row { display:flex; gap:6px; overflow-x:auto; scrollbar-width:thin; padding-bottom:2px; }
-.catalog-recent-item { flex:0 0 56px; width:56px; height:56px; padding:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:var(--surface); cursor:pointer; display:grid; place-items:center; font-size:10px; line-height:1.2; color:var(--muted); }
+/* 最近浏览：和 BOOTH 一样只占一行小图，标题在左、清空在右 */
+.catalog-recent { display:flex; align-items:center; gap:10px; margin:0 0 10px; padding:6px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.catalog-recent[hidden] { display:none; }
+.catalog-recent>strong { flex-shrink:0; font-size:12px; color:var(--catalog-accent); }
+.catalog-recent>.text-btn { flex-shrink:0; font-size:12px; color:var(--muted); }
+.catalog-recent-row { display:flex; flex:1; gap:5px; min-width:0; overflow-x:auto; scrollbar-width:none; }
+.catalog-recent-row::-webkit-scrollbar { display:none; }
+.catalog-recent-item { flex:0 0 40px; width:40px; height:40px; padding:0; border:1px solid var(--line); border-radius:4px; overflow:hidden; background:var(--sunken); cursor:pointer; display:grid; place-items:center; font-size:9px; line-height:1.1; color:var(--muted); }
 .catalog-recent-item img { width:100%; height:100%; object-fit:cover; }
 .catalog-recent-item:focus-visible { outline:2px solid var(--catalog-accent); outline-offset:1px; }
 .catalog-active-filters { display:flex; flex-wrap:wrap; gap:5px; }
@@ -2209,6 +2210,14 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .catalog-shop,.catalog-noimage { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
 .catalog-price { margin-top:auto; font-variant-numeric:tabular-nums; font-size:14px; }
 .catalog-card .catalog-price { flex-shrink:0; margin:0; color:var(--catalog-accent); font-weight:700; font-size:12.5px; }
+/* 读取中的占位卡片 */
+.catalog-card.is-skeleton { cursor:default; pointer-events:none; }
+.catalog-card.is-skeleton .catalog-cover,.catalog-card.is-skeleton i { background:linear-gradient(90deg,var(--sunken) 30%,color-mix(in srgb,var(--sunken) 55%,var(--surface)) 50%,var(--sunken) 70%) 0 0/300% 100%; animation:catalog-shimmer 1.2s linear infinite; }
+.catalog-card.is-skeleton i { display:block; height:11px; border-radius:4px; }
+.catalog-card.is-skeleton i + i { width:55%; margin-top:6px; }
+@keyframes catalog-shimmer { from { background-position:100% 0; } to { background-position:0 0; } }
+@media (prefers-reduced-motion: reduce) { .catalog-card.is-skeleton .catalog-cover,.catalog-card.is-skeleton i { animation:none; } }
+.catalog-pagination[hidden] { display:none; }
 .catalog-pagination { display:flex; align-items:center; justify-content:center; gap:14px; padding:16px 0 10px; font-size:13px; }
 .catalog-detail { display:none; min-width:0; padding:0 0 18px 18px; border-left:1px solid var(--line); overflow-wrap:anywhere; }
 .has-detail .catalog-detail { display:block; }

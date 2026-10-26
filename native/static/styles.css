@@ -2224,25 +2224,45 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .catalog-card.is-skeleton .catalog-cover,.catalog-card.is-skeleton i { animation:none; } }
 .catalog-pagination[hidden] { display:none; }
 .catalog-pagination { display:flex; align-items:center; justify-content:center; gap:14px; padding:16px 0 10px; font-size:13px; }
-.catalog-detail { display:none; min-width:0; padding:0 0 18px 18px; border-left:1px solid var(--line); overflow-wrap:anywhere; }
+/* 商品详情：照 BOOTH 商品页——大图 + 缩略图，分类、商品名、店铺、价格，再是库内对应、购买选项、标签、介绍 */
+.catalog-detail { display:none; min-width:0; padding:0 12px 18px 18px; border-left:1px solid var(--line); overflow-wrap:anywhere; scrollbar-width:thin; scrollbar-gutter:stable; } /* 右边留出滚动条的位置，不压住文字 */
 .has-detail .catalog-detail { display:block; }
-.catalog-detail-close { display:block; margin:0 0 10px auto; }
-.catalog-detail-top { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
-.catalog-detail h3 { font-size:18px; line-height:1.45; margin:12px 0 4px; }
-.catalog-detail>.catalog-price { display:block; margin:10px 0; color:var(--catalog-accent); font-weight:700; }
-.catalog-gallery { display:flex; overflow-x:auto; gap:10px; scroll-snap-type:x mandatory; margin:14px 0; }
-.catalog-gallery img { flex:0 0 100%; width:100%; max-height:440px; object-fit:contain; background:var(--sunken); border-radius:6px; scroll-snap-align:start; }
-.catalog-description { white-space:pre-wrap; line-height:1.7; font-size:13px; }
-.catalog-variants p { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--line); font-size:13px; margin:0; }
-.catalog-variants strong { flex-shrink:0; }
-.catalog-library { border-top:1px solid var(--line); margin-top:18px; padding-top:6px; font-size:13px; }
-.catalog-library a { display:block; margin:8px 0; }
-.catalog-library small { display:block; color:var(--muted); line-height:1.7; margin-top:10px; }
+.cd-bar { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; background:var(--surface); border-bottom:1px solid var(--line); }
+.cd-bar .btn { min-height:30px; padding-top:0; padding-bottom:0; font-size:12px; }
+.catalog-detail-close { font-size:13px; }
+.cd-gallery { margin:12px 0 14px; }
+.cd-main { display:grid; place-items:center; aspect-ratio:1; max-height:460px; border-radius:8px; overflow:hidden; background:var(--sunken); }
+.cd-main img { width:100%; height:100%; object-fit:contain; }
+.cd-thumbs { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:6px; margin-top:8px; }
+.cd-thumbs button { aspect-ratio:1; padding:0; border:2px solid transparent; border-radius:6px; overflow:hidden; background:var(--sunken); cursor:pointer; }
+.cd-thumbs button.on { border-color:var(--catalog-accent); }
+.cd-thumbs img { width:100%; height:100%; object-fit:cover; display:block; }
+.cd-cat { margin:0 0 4px; font-size:12px; color:var(--muted); }
+.cd-title { margin:0; font-size:18px; line-height:1.45; }
+.cd-shop { display:flex; align-items:center; gap:8px; margin:10px 0 0; }
+.cd-shop .catalog-shop { font-size:13px; color:var(--ink); }
+.cd-shop-icon { display:grid; place-items:center; flex:0 0 26px; height:26px; border-radius:50%; background:color-mix(in srgb,var(--catalog-accent) 14%,transparent); color:var(--catalog-accent); font-size:12px; font-weight:700; }
+.cd-price { margin:12px 0 0; font-size:22px; font-weight:700; color:var(--catalog-accent); font-variant-numeric:tabular-nums; }
+.cd-loading { color:var(--muted); font-size:12px; }
+.cd-lib { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:14px 0 0; padding:10px 12px; border-radius:8px; background:var(--sunken); font-size:13px; }
+.cd-lib a, .cd-lib p { margin:0; }
+.cd-lib small { color:var(--muted); font-size:11.5px; line-height:1.6; }
+.cd-section { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+.cd-section h4 { margin:0 0 10px; font-size:13px; }
+.cd-section h4 small { color:var(--muted); font-weight:400; }
+.catalog-variants { display:flex; flex-direction:column; gap:8px; }
+.cd-var { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:13px; line-height:1.55; }
+.cd-var b { flex-shrink:0; font-variant-numeric:tabular-nums; }
+.cd-var .cd-free { color:#2fa66a; } /* 和免费鸡蛋详情里的「免费」同色 */
+.cd-var .cd-sold { color:var(--muted); }
+.catalog-detail-tags.is-collapsed button[data-catalog-tag]:nth-of-type(n+13) { display:none; }
+.catalog-detail-tags .cd-more { border-style:dashed; color:var(--catalog-accent); }
+.catalog-description { margin:0; white-space:pre-wrap; line-height:1.75; font-size:13px; }
 .catalog-empty { grid-column:1/-1; padding:40px 12px; color:var(--muted); line-height:1.8; }
 .catalog-placeholder { color:var(--muted); line-height:1.8; }
 .catalog-detail-message { color:var(--muted); font-size:13px; }
 @media(min-width:1101px) { .catalog-detail { position:sticky; top:calc(var(--catalog-head) + 12px); align-self:start; max-height:calc(100vh - var(--catalog-head) - 24px); overflow:auto; } }
-@media(max-width:1100px) { .catalog-workspace.has-detail { grid-template-columns:1fr; } .catalog-detail { border-left:0; border-top:1px solid var(--line); padding:20px 0; } }
+@media(max-width:1100px) { .catalog-workspace.has-detail { grid-template-columns:1fr; } .catalog-detail { border-left:0; border-top:1px solid var(--line); padding:0 0 20px; } .cd-bar { position:static; } }
 @media(max-width:900px) { .catalog-heading p { display:none; } }
 @media(max-width:700px) {
   .catalog-heading { position:static; flex-wrap:wrap; gap:10px; }
@@ -2256,7 +2276,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
   .catalog-filters .catalog-check + .catalog-check { margin-top:0; }
   .catalog-main { padding:12px 0 0; }
   .catalog-grid,.has-detail .catalog-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .catalog-detail h3 { font-size:17px; }
+  .cd-title { font-size:17px; }
   .catalog-wordmark { font-size:17px; padding:4px 9px; } .catalog-heading h2 { font-size:14px; gap:8px; }
   .catalog-toolbar { align-items:flex-start; flex-wrap:wrap; }
   .catalog-toolbar-end { width:100%; justify-content:space-between; }

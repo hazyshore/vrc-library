@@ -148,21 +148,29 @@ function catalogSkeleton() {
   $('storeCatalogDialog').querySelector('.catalog-pagination').hidden = true;
 }
 
+// renderCatalogDetail：照 BOOTH 商品页的顺序排——大图 + 缩略图、分类、商品名、店铺、价格，
+// 再是库内对应、购买选项、标签和商品介绍。标签多时先显示 12 个。
 function renderCatalogDetail(row, loading = false) {
   const imgs = row.images?.length ? row.images : row.thumb ? [row.thumb] : [];
+  const tags = row.tags || [];
+  const matches = row.library?.matches || [];
+  const shop = row.shop || '';
+  const price = (v) => (v.soldOut ? '<b class="cd-sold">售罄</b>' : v.price ? `<b>¥ ${esc(Number(v.price).toLocaleString())}</b>` : '<b class="cd-free">免费</b>');
   $('catalogDetail').innerHTML = [
-    '<button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>收起详情 ×</button>',
-    `<div class="catalog-detail-top"><span>${esc(catalogLabel())}</span><a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}">原站打开 ↗</a></div>`,
-    `<h3>${esc(row.name)}</h3>`,
-    `<p class="catalog-shop">${esc(row.shop || '')}</p>`,
-    catalogLibraryHTML(row.library),
-    `<strong class="catalog-price">${esc(row.price || '')}</strong>`,
-    `<div class="catalog-gallery">${imgs.map((src) => catalogImageHTML(src)).join('') || catalogImageHTML('')}</div>`,
-    loading ? '<p role="status">正在读取商品详情…</p>' : '',
-    `<div class="catalog-detail-tags">${(row.tags || []).map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}</div>`,
-    `<p class="catalog-description">${esc(row.desc || '')}</p>`,
-    (row.variants || []).length ? `<div class="catalog-variants">${row.variants.map((v) => `<p><span>${esc(v.name)}</span><strong>${v.soldOut ? '售罄' : v.price ? '¥ ' + v.price : '免费'}</strong></p>`).join('')}</div>` : '',
-    `<div class="catalog-library"><h4>素材库对应</h4>${(row.library?.matches || []).map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || '<p>当前可见素材中未找到对应项。</p>'}<small>名称相似不代表同一商品；版本与来源由你核对。</small></div>`,
+    '<div class="cd-bar"><button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>× 收起</button>',
+    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}">在 BOOTH 打开 ↗</a></div>`,
+    `<div class="cd-gallery"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name)}</div>`,
+    imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => `<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src)}</button>`).join('')}</div>` : '',
+    '</div>',
+    row.category ? `<p class="cd-cat">${esc(row.category)}</p>` : '',
+    `<h3 class="cd-title">${esc(row.name)}</h3>`,
+    shop ? `<p class="cd-shop"><span class="cd-shop-icon" aria-hidden="true">${esc([...shop][0])}</span><span class="catalog-shop">${esc(shop)}</span></p>` : '',
+    row.price ? `<p class="cd-price">${esc(row.price)}</p>` : '',
+    loading ? '<p class="cd-loading" role="status">正在读取商品详情…</p>' : '',
+    `<section class="cd-lib">${catalogLibraryHTML(row.library)}${matches.map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || (row.library ? '<p>当前可见素材中未找到对应项。</p>' : '')}<small>名称相似不代表同一商品；版本与来源由你核对。</small></section>`,
+    (row.variants || []).length ? `<section class="cd-section"><h4>购买选项 <small>${row.variants.length}</small></h4><div class="catalog-variants">${row.variants.map((v) => `<div class="cd-var"><span>${esc(v.name)}</span>${price(v)}</div>`).join('')}</div></section>` : '',
+    tags.length ? `<section class="cd-section"><h4>标签</h4><div class="catalog-detail-tags${tags.length > 12 ? ' is-collapsed' : ''}">${tags.map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}${tags.length > 12 ? `<button type="button" class="cd-more" data-catalog-moretags>+${tags.length - 12} 个</button>` : ''}</div></section>` : '',
+    row.desc ? `<section class="cd-section"><h4>商品介绍</h4><p class="catalog-description">${esc(row.desc)}</p></section>` : '',
     '<p class="catalog-detail-message" role="status"></p>',
   ].join('');
 }
@@ -356,6 +364,17 @@ function bindStoreCatalog() {
     if (tag) {
       $('catalogTag').value = tag.dataset.catalogTag;
       searchCatalog();
+    }
+    const shot = e.target.closest('[data-catalog-shot]');
+    if (shot) {
+      const img = shot.querySelector('img'), main = $('catalogDetail').querySelector('.cd-main');
+      if (img && main) main.innerHTML = catalogImageHTML(img.getAttribute('src'));
+      for (const b of shot.parentElement.children) b.classList.toggle('on', b === shot);
+    }
+    if (e.target.closest('[data-catalog-moretags]')) {
+      const box = e.target.closest('.catalog-detail-tags');
+      box.classList.remove('is-collapsed');
+      e.target.closest('[data-catalog-moretags]').remove();
     }
     const feed = e.target.closest('[data-catalog-feed]');
     if (feed && feed.dataset.catalogFeed !== catalog.feed) {

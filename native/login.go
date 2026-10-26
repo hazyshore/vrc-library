@@ -86,7 +86,7 @@ body { display: grid; place-items: center; padding: 16px; overflow: hidden; back
 #space { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
 .warp-flash { position: fixed; inset: 0; z-index: 20; background: #eef4ff; opacity: 0; pointer-events: none; }
 /* 面板：半透明深色、细线边框、四个角标 */
-main { position: relative; z-index: 2; width: min(380px, 100%); padding: 22px 22px 16px; border: 1px solid var(--line); border-radius: 4px; background: rgba(6, 12, 28, .58); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 24px 70px rgba(0, 0, 0, .55), inset 0 0 40px rgba(60, 120, 255, .07); transition: transform .55s cubic-bezier(.5, 0, .75, 0), opacity .45s; }
+main { position: relative; z-index: 2; width: min(380px, 100%); padding: 22px 22px 16px; border: 1px solid var(--line); border-radius: 4px; background: rgba(6, 12, 28, .34); backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); /* 半透明，看得到后面待机的飞船 */ box-shadow: 0 24px 70px rgba(0, 0, 0, .55), inset 0 0 40px rgba(60, 120, 255, .07); transition: transform .55s cubic-bezier(.5, 0, .75, 0), opacity .45s; }
 .corner { position: absolute; width: 14px; height: 14px; border: 2px solid var(--hud); pointer-events: none; opacity: .85; }
 .corner.tl { top: -2px; left: -2px; border-right: 0; border-bottom: 0; } .corner.tr { top: -2px; right: -2px; border-left: 0; border-bottom: 0; }
 .corner.bl { bottom: -2px; left: -2px; border-right: 0; border-top: 0; } .corner.br { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
@@ -98,7 +98,7 @@ main { position: relative; z-index: 2; width: min(380px, 100%); padding: 22px 22
 .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 2.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 label { display: block; margin: 14px 0 5px; font: 11.5px var(--mono); color: var(--muted); letter-spacing: .16em; }
-input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 255, 255, .04); color: var(--ink); font: inherit; transition: border-color .2s, box-shadow .2s; }
+input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 3px; background: rgba(4, 8, 20, .55); color: var(--ink); font: inherit; transition: border-color .2s, box-shadow .2s; }
 input:focus { outline: 0; border-color: var(--hud); box-shadow: 0 0 0 3px rgba(124, 196, 255, .15), 0 0 18px rgba(124, 196, 255, .18); }
 input.bad { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(255, 123, 123, .15); }
 button { font: inherit; cursor: pointer; }
@@ -117,7 +117,7 @@ button { font: inherit; cursor: pointer; }
 .sound { position: fixed; top: 14px; right: 14px; z-index: 5; padding: 6px 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(6, 12, 28, .5); color: var(--muted); font: 12px var(--mono); letter-spacing: .08em; }
 .sound[aria-pressed="true"] { color: var(--hud); border-color: var(--hud); }
 .flight-hud, .skip-hint { position: fixed; left: 50%; z-index: 6; margin: 0; transform: translateX(-50%); font-family: var(--mono); letter-spacing: .2em; white-space: nowrap; opacity: 0; transition: opacity .4s; pointer-events: none; }
-.flight-hud { bottom: 14%; font-size: 14px; color: var(--hud); text-shadow: 0 0 12px rgba(124, 196, 255, .8); }
+.flight-hud { top: 9%; font-size: 14px; color: var(--hud); text-shadow: 0 0 12px rgba(124, 196, 255, .8); }
 .skip-hint { bottom: 22px; font-size: 11.5px; color: var(--muted); }
 body.launching main { transform: scale(.88) translateY(14px); opacity: 0; pointer-events: none; }
 body.launching .flight-hud, body.launching .skip-hint { opacity: 1; transition-delay: .3s; }

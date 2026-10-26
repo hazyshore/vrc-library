@@ -134,10 +134,12 @@ try {
     await page.goto(base);
     const r = await page.eval(`return { url: location.pathname, form: !!document.getElementById('form'),
       items: (await fetch('api/items')).status, thumb: (await fetch('thumb?id=x&n=x')).status,
-      noHeader: (await fetch('api/login', { method: 'POST', body: '{}' })).status }`);
+      noHeader: (await fetch('api/login', { method: 'POST', body: '{}' })).status,
+      warp: Boolean(window.warpDrive) && (warpDrive.renderer !== 'webgl' || warpDrive.hasShip || warpDrive.software) }`);
     expect(r.url === '/login' && r.form, '应跳到登录页：' + JSON.stringify(r));
     expect(r.items === 401 && r.thumb === 401, '没登录不应拿到数据：' + JSON.stringify(r));
     expect(r.noHeader === 403, '没有防伪请求头的改动请求应被拒绝：' + r.noHeader);
+    expect(r.warp, '登录页的星空与待机飞船应加载出来（WebGL 时要有飞船）：' + JSON.stringify(r));
   });
   await test('密码错误不能登录，正确能登录', async () => {
     await page.goto(base + 'login');

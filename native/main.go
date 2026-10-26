@@ -498,6 +498,7 @@ func (lib *library) routes() http.Handler {
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("/login", lib.handleLoginPage)
+	mux.HandleFunc("/login-warp.js", handleLoginWarp)
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

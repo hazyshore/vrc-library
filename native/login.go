@@ -57,73 +57,107 @@ func (lib *library) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(loginPage))
 }
 
+// handleLoginWarp：登录页的星空与跃迁动画（static/js/login-warp.js）。登录前就要用，所以单独开一个不用登录的地址。
+func handleLoginWarp(w http.ResponseWriter, r *http.Request) {
+	data, err := staticFiles.ReadFile("static/js/login-warp.js")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(data)
+}
+
 const loginPage = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03040c">
 <title>登录 · VRC 素材库</title>
-<script>
-// 默认浅色；跟上次在素材库里选的主题一致（prefs.js 记在 vrclib.loginTheme：light / dark / system）
-try { var t = localStorage.getItem('vrclib.loginTheme'); if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'; } catch (e) {}
-</script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root { color-scheme: light; --bg: #f3f5f8; --card: #fff; --ink: #1d232a; --muted: #5d6874; --line: #dde2e8; --accent: #2f7de1; --accent-ink: #fff; --danger: #d64545; }
-:root[data-theme="dark"] { color-scheme: dark; } :root[data-theme="dark"] { --bg: #0f1215; --card: #181d23; --ink: #e8ecf0; --muted: #9aa5b1; --line: #2a3139; --accent: #5aa0ff; --accent-ink: #0b1220; --danger: #ff7b7b; }
+/* 登录页：星空背景（login-warp.js 画），飞船仪表风的登录面板；登录成功后起飞跃迁进素材库 */
+:root { color-scheme: dark; --ink: #dfe9ff; --muted: #8c9ab8; --line: rgba(130, 170, 255, .28); --hud: #7cc4ff; --accent: #4fa3ff; --danger: #ff7b7b; --ok: #59d39a; --mono: "Cascadia Mono", "Consolas", "SF Mono", ui-monospace, monospace; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-main { width: min(360px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px 24px 24px; box-shadow: 0 10px 40px rgba(0, 0, 0, .08); }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; margin-bottom: 18px; }
-label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
-input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; }
-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
-button { width: 100%; height: 44px; margin-top: 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-button:disabled { opacity: .6; cursor: default; }
-.msg { min-height: 1.6em; margin: 12px 0 0; font-size: 13.5px; color: var(--danger); }
-.setup { margin: 0; font-size: 14px; color: var(--muted); }
+body { display: grid; place-items: center; padding: 16px; overflow: hidden; background: #03040c; color: var(--ink); font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+#space { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+.warp-flash { position: fixed; inset: 0; z-index: 20; background: #eef4ff; opacity: 0; pointer-events: none; }
+/* 面板：半透明深色、细线边框、四个角标 */
+main { position: relative; z-index: 2; width: min(380px, 100%); padding: 22px 22px 16px; border: 1px solid var(--line); border-radius: 4px; background: rgba(6, 12, 28, .58); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 24px 70px rgba(0, 0, 0, .55), inset 0 0 40px rgba(60, 120, 255, .07); transition: transform .55s cubic-bezier(.5, 0, .75, 0), opacity .45s; }
+.corner { position: absolute; width: 14px; height: 14px; border: 2px solid var(--hud); pointer-events: none; opacity: .85; }
+.corner.tl { top: -2px; left: -2px; border-right: 0; border-bottom: 0; } .corner.tr { top: -2px; right: -2px; border-left: 0; border-bottom: 0; }
+.corner.bl { bottom: -2px; left: -2px; border-right: 0; border-top: 0; } .corner.br { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.brand-text { display: flex; flex-direction: column; min-width: 0; }
+.brand-text b { font-size: 17px; letter-spacing: .02em; }
+.brand-text small { font: 11.5px var(--mono); color: var(--hud); letter-spacing: .14em; }
+.status { margin-left: auto; display: flex; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--muted); letter-spacing: .1em; }
+.status i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+label { display: block; margin: 14px 0 5px; font: 11.5px var(--mono); color: var(--muted); letter-spacing: .16em; }
+input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 255, 255, .04); color: var(--ink); font: inherit; transition: border-color .2s, box-shadow .2s; }
+input:focus { outline: 0; border-color: var(--hud); box-shadow: 0 0 0 3px rgba(124, 196, 255, .15), 0 0 18px rgba(124, 196, 255, .18); }
+input.bad { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(255, 123, 123, .15); }
+button { font: inherit; cursor: pointer; }
+#submit { position: relative; width: 100%; height: 46px; margin-top: 22px; border: 1px solid rgba(140, 200, 255, .6); border-radius: 3px; background: linear-gradient(90deg, #1d5fd0, #3a8cff 55%, #57b8ff); color: #fff; font-weight: 700; letter-spacing: .12em; box-shadow: 0 0 22px rgba(79, 163, 255, .35); overflow: hidden; }
+#submit::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .35) 50%, transparent 65%); transform: translateX(-120%); }
+#submit:disabled { opacity: .7; cursor: default; }
+#submit.ok { background: linear-gradient(90deg, #1e8a5c, #39c486); border-color: rgba(120, 240, 180, .6); box-shadow: 0 0 26px rgba(89, 211, 154, .45); opacity: 1; }
+.reg { width: 100%; height: 38px; margin-top: 10px; border: 1px dashed var(--line); border-radius: 3px; background: transparent; color: var(--muted); font-weight: 600; letter-spacing: .08em; }
+.msg { min-height: 1.6em; margin: 10px 0 0; font-size: 13.5px; color: var(--danger); }
+.caps { margin: 6px 0 0; font-size: 12.5px; color: #f0b450; }
+.setup { margin: 14px 0 4px; font-size: 14px; color: var(--muted); }
 .setup b { color: var(--ink); }
-.reg { height: 40px; margin-top: 10px; background: transparent; color: var(--muted); border: 1px dashed var(--line); font-weight: 600; }
-.reg:hover { color: var(--accent); border-color: var(--accent); }
-.tease { position: fixed; left: 50%; top: 18%; z-index: 10; padding: 12px 20px; border-radius: 14px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0, 0, 0, .16); font-weight: 700; font-size: 16px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -12px) scale(.8); opacity: 0; transition: transform .35s cubic-bezier(.2, .9, .3, 1.4), opacity .25s; }
+.foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(130, 170, 255, .14); font: 11px var(--mono); color: var(--muted); letter-spacing: .08em; }
+.foot b { color: var(--hud); font-weight: 400; }
+/* 音效开关、飞行仪表文字、跳过提示 */
+.sound { position: fixed; top: 14px; right: 14px; z-index: 5; padding: 6px 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(6, 12, 28, .5); color: var(--muted); font: 12px var(--mono); letter-spacing: .08em; }
+.sound[aria-pressed="true"] { color: var(--hud); border-color: var(--hud); }
+.flight-hud, .skip-hint { position: fixed; left: 50%; z-index: 6; margin: 0; transform: translateX(-50%); font-family: var(--mono); letter-spacing: .2em; white-space: nowrap; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.flight-hud { bottom: 14%; font-size: 14px; color: var(--hud); text-shadow: 0 0 12px rgba(124, 196, 255, .8); }
+.skip-hint { bottom: 22px; font-size: 11.5px; color: var(--muted); }
+body.launching main { transform: scale(.88) translateY(14px); opacity: 0; pointer-events: none; }
+body.launching .flight-hud, body.launching .skip-hint { opacity: 1; transition-delay: .3s; }
+body.launching .sound { opacity: .4; }
+/* 注册：不开放，点了只是逗一下 */
+.tease { position: fixed; left: 50%; top: 16%; z-index: 10; padding: 12px 20px; border: 1px solid var(--line); border-radius: 4px; background: rgba(6, 12, 28, .85); color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, .4); font-weight: 700; font-size: 16px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -12px) scale(.8); opacity: 0; transition: transform .35s cubic-bezier(.2, .9, .3, 1.4), opacity .25s; }
 .tease.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
 main.wiggle { animation: wiggle .5s cubic-bezier(.36, .07, .19, .97); }
 @keyframes wiggle { 20% { transform: rotate(-2deg); } 40% { transform: rotate(2deg); } 60% { transform: rotate(-1.2deg); } 80% { transform: rotate(1deg); } }
 .drool { position: fixed; z-index: 9; pointer-events: none; font-size: 22px; animation: drool 1.4s ease-in forwards; }
 @keyframes drool { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(70vh) rotate(var(--r)); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { main.wiggle, .drool { animation: none; } .drool { display: none; } .tease { transition: none; } }
-/* 背景：几团很淡的色块慢慢漂 */
-:root { --blob1: rgba(47, 125, 225, .16); --blob2: rgba(252, 77, 80, .11); --blob3: rgba(255, 184, 77, .14); }
-:root[data-theme="dark"] { --blob1: rgba(90, 160, 255, .13); --blob2: rgba(252, 77, 80, .09); --blob3: rgba(160, 110, 255, .12); }
-body::before { content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
-  background: radial-gradient(38% 38% at 22% 30%, var(--blob1), transparent 70%), radial-gradient(34% 34% at 78% 72%, var(--blob2), transparent 70%), radial-gradient(30% 30% at 64% 22%, var(--blob3), transparent 70%);
-  animation: drift 26s ease-in-out infinite alternate; }
-@keyframes drift { from { transform: translate(-4%, 2%) rotate(0deg); } to { transform: translate(4%, -3%) rotate(10deg); } }
+/* 密码错：面板左右抖一下 */
+main.shake { animation: shake .45s cubic-bezier(.36, .07, .19, .97); }
+@keyframes shake { 15%, 75% { transform: translateX(-8px); } 30%, 90% { transform: translateX(8px); } 45% { transform: translateX(-5px); } 60% { transform: translateX(5px); } }
 /* 吉祥物：输用户名时眼睛跟着光标看，输密码时捂眼睛 */
-.mascot { width: 40px; height: 40px; flex: none; overflow: visible; }
+.mascot { width: 36px; height: 36px; flex: none; overflow: visible; filter: drop-shadow(0 0 10px rgba(252, 77, 80, .35)); }
 .mascot .eyes { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .25s ease-out; }
 .mascot .pupil { transform-box: fill-box; transform-origin: center; animation: blink 4.6s infinite; }
 @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
 .mascot .hands { transform: translateY(40px); transition: transform .38s cubic-bezier(.3, 1.4, .5, 1); }
 .mascot.cover .hands { transform: translateY(0); }
 .mascot.happy .pupil { animation: none; transform: scaleY(.45) translateY(-2px); }
-/* 大写锁定 */
-.caps { margin: 6px 0 0; font-size: 12.5px; color: #c27a00; }
-:root[data-theme="dark"] .caps { color: #f0b450; }
-/* 密码错：卡片左右摇头、密码框描红 */
-main.shake { animation: shake .45s cubic-bezier(.36, .07, .19, .97); }
-@keyframes shake { 15%, 75% { transform: translateX(-8px); } 30%, 90% { transform: translateX(8px); } 45% { transform: translateX(-5px); } 60% { transform: translateX(5px); } }
-input.bad { border-color: var(--danger); }
-/* 登录成功：按钮变 ✓，卡片缩小淡出 */
-button.ok { background: #2e9d5b; color: #fff; opacity: 1 !important; }
-main { transition: transform .4s cubic-bezier(.5, 0, .75, 0), opacity .4s; }
-main.leave { transform: scale(.92); opacity: 0; }
-@media (prefers-reduced-motion: reduce) { body::before, .mascot .pupil, main.shake { animation: none; } .mascot .hands, .mascot .eyes, main { transition: none; } }
+@media (hover: hover) {
+  #submit:hover:not(:disabled)::after { transform: translateX(120%); transition: transform .7s ease; }
+  #submit:hover:not(:disabled) { box-shadow: 0 0 32px rgba(79, 163, 255, .55); }
+  .reg:hover, .sound:hover { color: var(--hud); border-color: var(--hud); }
+}
+@media (max-width: 420px) { main { padding: 20px 16px 14px; } .status { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  main.wiggle, main.shake, .drool, .status i, .mascot .pupil { animation: none; } .drool { display: none; }
+  .tease, main, .mascot .hands, .mascot .eyes, input { transition: none; }
+}
 </style>
 </head>
 <body>
+<canvas id="space" aria-hidden="true"></canvas>
+<div class="warp-flash" id="warpFlash" aria-hidden="true"></div>
+<button class="sound" id="soundBtn" type="button" aria-pressed="false" title="起飞时的引擎和跃迁音效（只在这台设备上记住）">音效 关</button>
 <main>
+  <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
   <div class="brand"><svg class="mascot" id="mascot" viewBox="0 0 64 64" aria-hidden="true">
     <defs><clipPath id="mclip"><rect width="64" height="64" rx="15"/></clipPath></defs>
     <g clip-path="url(#mclip)">
@@ -134,19 +168,23 @@ main.leave { transform: scale(.92); opacity: 0; }
       <g class="eyes"><ellipse class="pupil" cx="26" cy="30" rx="2.6" ry="3" fill="#1d232a"/><ellipse class="pupil" cx="38" cy="30" rx="2.6" ry="3" fill="#1d232a"/></g>
       <g class="hands" fill="#ffd2a6" stroke="#e39a66" stroke-width="1.4"><ellipse cx="25" cy="31" rx="7.5" ry="6"/><ellipse cx="39" cy="31" rx="7.5" ry="6"/></g>
     </g>
-  </svg><span>VRC 素材库</span></div>
+  </svg><span class="brand-text"><b>VRC 素材库</b><small>曲率引擎 · 身份校验</small></span><span class="status"><i></i>待机</span></div>
   <form id="form">
     <label for="name">用户名</label>
     <input id="name" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
     <label for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <p class="caps" id="caps" hidden>⇪ 大写锁定已打开</p>
-    <button id="submit" type="submit">登录</button>
+    <button id="submit" type="submit">▶ 启动曲率引擎</button>
     <button id="register" class="reg" type="button">注册</button>
     <p class="msg" id="msg" role="alert"></p>
   </form>
   <p class="setup" id="setup" hidden>还没有管理员账号。请 NAS 管理员在飞牛 <b>应用中心 → VRC 素材库 → 应用设置</b> 里填写管理员用户名和密码，保存后应用会自动重启，再回来登录。</p>
+  <div class="foot"><span>目的地：<b>VRC 素材库</b></span><span>航线已锁定</span></div>
 </main>
+<p class="flight-hud" id="flightHud" aria-live="polite"></p>
+<p class="skip-hint">点击任意处跳过</p>
+<script src="login-warp.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 fetch('api/me').then((r) => r.json()).then((d) => {
@@ -161,6 +199,19 @@ function shakeCard() {
 }
 card.addEventListener('animationend', () => card.classList.remove('shake', 'wiggle'));
 $('password').addEventListener('input', () => $('password').classList.remove('bad'));
+
+// 音效开关：默认关，记在这台设备上
+function syncSound() {
+  const on = Boolean(window.warpDrive && warpDrive.soundOn());
+  $('soundBtn').setAttribute('aria-pressed', String(on));
+  $('soundBtn').textContent = on ? '音效 开' : '音效 关';
+}
+$('soundBtn').addEventListener('click', () => {
+  if (!window.warpDrive) return;
+  warpDrive.setSound(!warpDrive.soundOn());
+  syncSound();
+});
+syncSound();
 
 // 吉祥物：眼睛跟着用户名的光标左右看，输密码时双手捂眼
 const mascot = $('mascot');
@@ -188,20 +239,22 @@ $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (entering) return;
   $('submit').disabled = true;
+  $('submit').textContent = '身份校验中…';
   $('msg').textContent = '';
   try {
     const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
       body: JSON.stringify({ name: $('name').value, password: $('password').value }) });
     const d = await r.json().catch(() => ({}));
     if (r.ok) {
-      // 成功：按钮变 ✓，吉祥物放下手笑一下，卡片缩小淡出再进素材库
+      // 成功：按钮变 ✓，吉祥物放下手笑一下，面板收起，起飞跃迁进素材库（login-warp.js）
       entering = true;
       $('submit').classList.add('ok');
-      $('submit').textContent = '✓ 欢迎回来';
+      $('submit').textContent = '✓ 身份确认 · 起飞';
       mascot.classList.remove('cover');
       mascot.classList.add('happy');
-      setTimeout(() => card.classList.add('leave'), calm() ? 0 : 350);
-      setTimeout(() => location.replace('./'), calm() ? 150 : 750);
+      const go = () => location.replace('./');
+      if (window.warpDrive) setTimeout(() => warpDrive.launch(go), calm() ? 0 : 450);
+      else setTimeout(go, 150);
       return;
     }
     if (d.setup) { $('form').hidden = true; $('setup').hidden = false; return; }
@@ -211,10 +264,10 @@ $('form').addEventListener('submit', async (e) => {
   } catch {
     $('msg').textContent = '连不上素材库，请稍后再试';
   } finally {
-    if (!entering) $('submit').disabled = false;
+    if (!entering) { $('submit').disabled = false; $('submit').textContent = '▶ 启动曲率引擎'; }
   }
 });
-// 注册：不开放，点了只是逗一下——卡片摇头、顶上弹出一句话、往下掉几个馋嘴表情
+// 注册：不开放，点了只是逗一下——面板摇头、顶上弹出一句话、往下掉几个馋嘴表情
 let teaseTimer = 0, teaseCount = 0;
 // 前面按顺序越点越「升级」，点完一轮后从后半段随机挑
 const TEASES = [

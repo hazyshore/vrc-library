@@ -153,6 +153,13 @@ func TestAuthMiddleware(t *testing.T) {
 	if w := do("GET", "/login", "", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), "登录") {
 		t.Fatalf("登录页应能打开：%d", w.Code)
 	}
+	// 登录页的星空跃迁脚本登录前就要用；别的前端脚本仍要登录
+	if w := do("GET", "/login-warp.js", "", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), "warpDrive") || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+		t.Fatalf("登录前应能读到跃迁脚本：%d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := do("GET", "/js/main.js", "", "", false); w.Code == 200 {
+		t.Fatalf("其他前端脚本不应免登录：%d", w.Code)
+	}
 	if w := do("POST", "/api/login", `{"name":"boss","password":"boss-password"}`, "", false); w.Code != 403 {
 		t.Fatalf("没有 %s 头的改动请求应拒绝：%d", csrfHeader, w.Code)
 	}

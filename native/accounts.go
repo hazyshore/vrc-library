@@ -486,7 +486,7 @@ func requiredRole(method, path string) string {
 			return "perm:" + permBooth
 		}
 		return roleAdmin
-	case "/healthz", "/login", "/icon.svg", "/api/login", "/api/logout", "/api/me":
+	case "/healthz", "/login", "/login-warp.js", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":

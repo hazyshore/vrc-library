@@ -19,7 +19,6 @@ const prefs = {
 function applyPrefs() {
   if (prefs.theme) document.documentElement.dataset.theme = prefs.theme;
   else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem('vrclib.loginTheme', prefs.theme || 'system'); } catch { /* 登录页就用浅色 */ }
   $('app').classList.toggle('hide-dir', !prefs.showDir);
   $('app').classList.toggle('hide-fit', !prefs.showFit);
   $('app').classList.toggle('hide-tags', !prefs.showTags);

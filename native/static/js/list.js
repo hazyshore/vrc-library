@@ -357,13 +357,30 @@ function emptyHTML() {
 }
 
 function go(dir) {
-  state.dir = dir;
-  state.direct = false;
-  if (dir) expandTo(dir + '/x');
-  store.set('dir', dir);
-  closeSidebar();
-  renderTree();
-  return reload();
+  const from = state.dir;
+  const update = () => {
+    state.dir = dir;
+    state.direct = false;
+    if (dir) expandTo(dir + '/x');
+    store.set('dir', dir);
+    closeSidebar();
+    renderTree();
+    return reload();
+  };
+  // 往子分类走：内容区往左滑出、新的从右边进；回上一级（或回全部素材）反过来
+  const back = !dir || Boolean(from && from.startsWith(dir + '/'));
+  return navTransition(back ? 'back' : 'fwd', from !== dir, update);
+}
+
+// navTransition：用浏览器的 View Transitions 给内容区（#main）做一次左右滑动的切换。
+// 不支持、页面在后台、开了「减少动态效果」或列表还是空的时候直接切换。
+function navTransition(way, changed, update) {
+  if (!changed || !document.startViewTransition || document.hidden || !state.items.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return update();
+  document.documentElement.dataset.nav = way;
+  let result;
+  const t = document.startViewTransition(() => { result = update(); });
+  t.finished.catch(() => {}).finally(() => delete document.documentElement.dataset.nav);
+  return t.updateCallbackDone.then(() => result, () => result || update());
 }
 
 // 「0/多模型适配衣服 FullSet/连衣裙」→「多模型适配衣服 FullSet / 连衣裙」

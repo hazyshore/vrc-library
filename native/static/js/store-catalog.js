@@ -43,6 +43,7 @@ function renderCatalogRecent() {
 function setCatalogFeed(feed) {
   catalog.feed = feed;
   for (const b of document.querySelectorAll('[data-catalog-feed]')) b.setAttribute('aria-pressed', String(b.dataset.catalogFeed === feed));
+  document.querySelector('.catalog-feeds')?.classList.toggle('is-follow', feed === 'follow');
   $('storeCatalogDialog').querySelector('.catalog-body').classList.toggle('is-follow', feed === 'follow');
 }
 
@@ -57,6 +58,7 @@ function closeCatalog() {
   catalog.rows = [];
   catalog.selected = null;
   catalog.detailRow = null;
+  catalog.detailShown = null;
   document.body.style.overflow = catalog.priorOverflow;
   catalog.focus?.focus?.({ preventScroll: true });
 }
@@ -72,7 +74,7 @@ function catalogLink(raw) {
 }
 
 function catalogImageHTML(src, name = '') {
-  return src ? `<img src="${esc(catalogLink(src))}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="catalog-noimage">暂无商品图</span>';
+  return src ? `<img src="${esc(catalogLink(src))}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('loaded')">` : '<span class="catalog-noimage">暂无商品图</span>';
 }
 
 function catalogLibraryHTML(lib) {
@@ -111,7 +113,80 @@ function catalogFilterSummary() {
 
 // catalogShopLayout：选中商品时右边留出详情栏
 function catalogShopLayout() {
-  $('storeCatalogDialog').querySelector('.catalog-workspace').classList.toggle('has-detail', catalog.selected !== null);
+  const ws = $('storeCatalogDialog').querySelector('.catalog-workspace'), was = ws.classList.contains('has-detail');
+  ws.classList.toggle('has-detail', catalog.selected !== null);
+  if (!was && catalog.selected !== null) catalogReplay($('catalogDetail'), 'is-entering', 600);
+}
+
+/* ---------- 动效（系统开了「减少动态效果」时 CSS 不播放，飞图也跳过） ---------- */
+
+const catalogCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// catalogReplay：重新播放一次 cls 对应的入场动画，ms 后去掉
+function catalogReplay(el, cls, ms) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  clearTimeout(el[cls + 'Timer']);
+  el[cls + 'Timer'] = setTimeout(() => el.classList.remove(cls), ms);
+}
+
+// catalogFly：点开商品时，卡片封面「飞」到详情大图的位置（只在两边都在屏幕上时）
+function catalogFly(fromImg) {
+  const to = $('catalogDetail').querySelector('.cd-main');
+  if (!fromImg || !to || catalogCalm() || !fromImg.complete || !fromImg.naturalWidth) return;
+  const a = fromImg.getBoundingClientRect(), b = to.getBoundingClientRect();
+  if (!a.width || !b.width || b.bottom < 0 || b.top > innerHeight) return;
+  const side = Math.min(b.width, b.height);
+  const ghost = fromImg.cloneNode();
+  ghost.removeAttribute('onload');
+  ghost.className = 'catalog-fly';
+  Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+  document.body.append(ghost);
+  to.classList.add('is-landing');
+  const move = `translate(${b.left + (b.width - side) / 2 - a.left}px, ${b.top + (b.height - side) / 2 - a.top}px) scale(${side / a.width})`;
+  ghost.animate([{ transform: 'none' }, { transform: move }], { duration: 460, easing: 'cubic-bezier(.2,.8,.2,1)' })
+    .finished.catch(() => {}).finally(() => { ghost.remove(); $('catalogDetail').querySelector('.cd-main')?.classList.remove('is-landing'); });
+}
+
+// catalogTilt：鼠标在卡片上移动时轻微 3D 倾斜，封面上的高光跟着鼠标走
+function catalogTilt(e) {
+  const card = e.target.closest('.catalog-card:not(.is-skeleton)');
+  if (catalogTilt.card && catalogTilt.card !== card) catalogTilt.card.style.cssText = '';
+  catalogTilt.card = card;
+  if (!card || e.pointerType !== 'mouse' || catalogCalm()) return;
+  const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  card.style.setProperty('--rx', ((0.5 - y) * 8).toFixed(2) + 'deg');
+  card.style.setProperty('--ry', ((x - 0.5) * 10).toFixed(2) + 'deg');
+  card.style.setProperty('--gx', (x * 100).toFixed(1) + '%');
+  card.style.setProperty('--gy', (y * 100).toFixed(1) + '%');
+}
+
+// closeCatalogDetail：收起右边的详情
+function closeCatalogDetail() {
+  catalog.detailShown = null;
+  catalog.detailSeq++;
+  catalog.detailController?.abort();
+  catalog.detailRow = null;
+  catalog.selected = null;
+  renderCatalogRows();
+  $('catalogDetail').replaceChildren();
+}
+
+// catalogKey：商店打开时的键盘——Esc 先收起详情再关商店；看详情时 ← → 换上一件 / 下一件
+function catalogKey(event) {
+  if (event.key === 'Escape') {
+    if (catalog.selected !== null) closeCatalogDetail(); else closeCatalog();
+    return;
+  }
+  if (event.target.closest?.('input, textarea, select') || catalog.selected === null || catalog.selected < 0) return;
+  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  const next = catalog.selected + step;
+  if (!step || next < 0 || next >= catalog.rows.length) return;
+  event.preventDefault();
+  selectCatalogCard(next);
+  document.querySelector(`[data-catalog-card="${next}"]`)?.scrollIntoView({ block: 'nearest', behavior: catalogCalm() ? 'auto' : 'smooth' });
 }
 
 function catalogResetFilters(vrchat = false) {
@@ -128,8 +203,21 @@ async function catalogRequest(params, signal) {
 }
 
 function renderCatalogRows() {
+  const enter = catalog.animateRows;
+  catalog.animateRows = false;
+  // 同一批结果只是换了选中的：原地改选中状态，不重画（重画会让所有封面重新淡入）
+  const cards = $('catalogResults').querySelectorAll('[data-catalog-card]');
+  if (!enter && catalog.renderedRows === catalog.rows && cards.length === catalog.rows.length && cards.length) {
+    cards.forEach((card, i) => {
+      card.classList.toggle('selected', catalog.selected === i);
+      card.setAttribute('aria-pressed', String(catalog.selected === i));
+    });
+    catalogShopLayout();
+    return;
+  }
+  catalog.renderedRows = catalog.rows;
   $('catalogResults').innerHTML = catalog.rows.map((row, i) => [
-    `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}">`,
+    `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}${enter ? ' enter' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}"${enter ? ` style="--i:${Math.min(i, 24)}"` : ''}>`,
     `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}</div>`,
     `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${esc(row.price || '详情')}</span></span></div>`,
     '</button>',
@@ -155,11 +243,16 @@ function renderCatalogDetail(row, loading = false) {
   const tags = row.tags || [];
   const matches = row.library?.matches || [];
   const shop = row.shop || '';
+  const shown = $('catalogDetail').querySelector('.cd-main img.loaded')?.getAttribute('src'); // 读完资料重画时，同一张大图不再淡入一次
+  const again = catalog.detailShown === row.url; // 同一件商品重画（读完资料）：不重播入场、盖章和价格滚动
+  catalog.detailShown = row.url;
+  const owned = row.library?.status === 'confirmed_match';
   const price = (v) => (v.soldOut ? '<b class="cd-sold">售罄</b>' : v.price ? `<b>¥ ${esc(Number(v.price).toLocaleString())}</b>` : '<b class="cd-free">免费</b>');
   $('catalogDetail').innerHTML = [
     '<div class="cd-bar"><button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>× 收起</button>',
-    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}">在 BOOTH 打开 ↗</a></div>`,
-    `<div class="cd-gallery"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name)}</div>`,
+    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}" data-magnet>在 BOOTH 打开 ↗</a></div>`,
+    `<div class="cd-gallery${owned ? ' has-stamp' : ''}"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name)}</div>`,
+    owned ? `<span class="cd-stamp${again ? ' still' : ''}" aria-hidden="true">库里已有</span>` : '',
     imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => `<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src)}</button>`).join('')}</div>` : '',
     '</div>',
     row.category ? `<p class="cd-cat">${esc(row.category)}</p>` : '',
@@ -173,6 +266,36 @@ function renderCatalogDetail(row, loading = false) {
     row.desc ? `<section class="cd-section"><h4>商品介绍</h4><p class="catalog-description">${esc(row.desc)}</p></section>` : '',
     '<p class="catalog-detail-message" role="status"></p>',
   ].join('');
+  const main = $('catalogDetail').querySelector('.cd-main img');
+  if (shown && main?.getAttribute('src') === shown) main.classList.add('loaded');
+  if (again) $('catalogDetail').classList.remove('is-fresh');
+  else catalogCountUp($('catalogDetail').querySelector('.cd-price'));
+}
+
+// catalogCountUp：价格从 0 滚到实际金额（「¥ 1,200~」只滚数字部分）
+function catalogCountUp(el) {
+  const m = el?.textContent.match(/^(\D*)([\d,]+)(.*)$/);
+  if (!m || catalogCalm()) return;
+  const target = Number(m[2].replace(/,/g, ''));
+  if (!target) return;
+  const start = performance.now(), dur = Math.min(900, 380 + String(target).length * 80);
+  const tick = (now) => {
+    if (!el.isConnected) return;
+    const t = Math.min(1, (now - start) / dur), v = Math.round(target * (1 - Math.pow(1 - t, 3)));
+    el.textContent = m[1] + v.toLocaleString() + m[3];
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// catalogMagnet：鼠标靠近带 data-magnet 的按钮时，按钮被轻轻吸过去一点；离开弹回
+function catalogMagnet(e) {
+  const near = e.pointerType === 'mouse' && !catalogCalm();
+  for (const b of $('storeCatalogDialog').querySelectorAll('[data-magnet]')) {
+    const r = b.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const pull = near && Math.abs(dx) < r.width / 2 + 28 && Math.abs(dy) < r.height / 2 + 22;
+    b.style.transform = pull ? `translate(${(dx * 0.2).toFixed(1)}px, ${(dy * 0.3).toFixed(1)}px)` : '';
+  }
 }
 
 // selectCatalogCard：选中一个商品，先用卡片上已有的内容画详情，再读完整资料（读过的不再读）
@@ -185,16 +308,17 @@ async function selectCatalogRow(row, index) {
   catalog.detailController?.abort();
   catalog.detailController = new AbortController();
   const signal = catalog.detailController.signal, seq = ++catalog.detailSeq, parent = catalog.seq;
+  const from = index >= 0 && catalog.selected !== index ? document.querySelector(`[data-catalog-card="${index}"] .catalog-cover img`) : null;
   catalog.selected = index;
   catalog.detailRow = row;
   renderCatalogRows();
-  renderCatalogDetail(row, true);
+  catalog.detailShown = null; // 新选的商品：入场、盖章、价格滚动都重新播放
+  renderCatalogDetail(row, !row.detailLoaded);
+  catalogReplay($('catalogDetail'), 'is-fresh', 700);
+  catalogFly(from);
   rememberCatalogRecent(row);
   if (innerWidth <= 700) $('catalogDetail').scrollIntoView({ block: 'start' });
-  if (row.detailLoaded) {
-    renderCatalogDetail(row);
-    return;
-  }
+  if (row.detailLoaded) return;
   try {
     const d = await catalogRequest({ platform: 'booth', url: row.url }, signal);
     if (seq !== catalog.detailSeq || parent !== catalog.seq) return;
@@ -265,6 +389,7 @@ async function searchCatalog(page = 1, retain = false) {
     if (d.url) $('catalogExternal').href = catalogLink(d.url);
     if (follow) $('catalogExternal').textContent = '原站新品 ↗';
     $('catalogCount').textContent = catalog.total !== null ? '共 ' + catalog.total.toLocaleString() + ' 件 · 本页 ' + catalog.rows.length + ' 件' : '本页 ' + catalog.rows.length + ' 件';
+    catalog.animateRows = true;
     renderCatalogRows();
     $('catalogRetry').hidden = d.status !== 'unavailable';
     $('catalogStatus').textContent = d.notice || (catalog.rows.length ? '点击商品查看详情与库内对应；价格以商品页各档位为准' : '没有找到匹配结果');
@@ -297,6 +422,7 @@ async function openStoreBrowser(item = null) {
     catalog.focus = document.activeElement;
   }
   $('storeCatalogDialog').hidden = false;
+  catalogReplay($('storeCatalogDialog'), 'is-opening', 800);
   document.body.style.overflow = 'hidden';
   catalogResetFilters(true);
   setCatalogFeed('');
@@ -393,14 +519,7 @@ function bindStoreCatalog() {
       closeCatalog();
       openOwned();
     }
-    if (e.target.closest('[data-catalog-detail-close]')) {
-      catalog.detailSeq++;
-      catalog.detailController?.abort();
-      catalog.detailRow = null;
-      catalog.selected = null;
-      renderCatalogRows();
-      $('catalogDetail').replaceChildren();
-    }
+    if (e.target.closest('[data-catalog-detail-close]')) closeCatalogDetail();
   });
   $('catalogRecentClear').addEventListener('click', () => {
     try {
@@ -411,6 +530,10 @@ function bindStoreCatalog() {
   $('catalogPrev').addEventListener('click', () => searchCatalog(catalog.page - 1, true));
   $('catalogNext').addEventListener('click', () => searchCatalog(catalog.page + 1, true));
   $('catalogRetry').addEventListener('click', () => searchCatalog(catalog.page, true));
+  $('catalogResults').addEventListener('pointermove', catalogTilt);
+  $('storeCatalogDialog').addEventListener('pointermove', catalogMagnet);
+  $('storeCatalogDialog').addEventListener('pointerleave', (e) => catalogMagnet({ pointerType: 'none' }));
+  $('catalogResults').addEventListener('pointerleave', () => { if (catalogTilt.card) catalogTilt.card.style.cssText = ''; catalogTilt.card = null; });
   $('catalogResults').addEventListener('click', (e) => {
     const card = e.target.closest('[data-catalog-card]');
     if (card) selectCatalogCard(Number(card.dataset.catalogCard));

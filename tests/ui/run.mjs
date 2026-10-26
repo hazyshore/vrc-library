@@ -1012,6 +1012,54 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('聚光灯搜索：Ctrl+K 呼出、列出分类 / 素材 / 动作，↑↓ 选择、Enter 跳转，Esc 关闭；切换分类有滑动过渡但照样到位',async()=>{
+    const r=await page.eval(`
+      go('');await __t.until(()=>state.items.length>0);
+      const cat=state.tree.children[0].children.find(n=>n.count>0);
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));
+      const opened=!$('spotlight').hidden&&document.activeElement===$('spotInput')&&$('spotList').textContent.includes('全部素材');
+      $('spotInput').value=cat.name;$('spotInput').dispatchEvent(new Event('input'));
+      await __t.until(()=>!$('spotList').textContent.includes('正在找'));
+      const listed=$('spotList').textContent.includes('在素材库里搜')&&[...$('spotList').querySelectorAll('[data-spot]')].some(el=>el.textContent.includes(cat.name));
+      const idx=spot.rows.findIndex(x=>x.kind==='dir'&&x.label===cat.name);
+      moveSpot(idx-spot.active);
+      const picked=$('spotList').querySelector('.spot-row.on')?.textContent.includes(cat.name);
+      $('spotInput').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      await __t.until(()=>state.dir===cat.path&&!state.loading&&state.items.length>0);
+      const jumped=$('spotlight').hidden&&state.dir===cat.path;
+      openSpotlight();$('spotInput').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      const closed=$('spotlight').hidden;
+      await go('');await __t.until(()=>state.dir===''&&!state.loading);
+      return {opened,listed,picked,jumped,closed,back:state.dir===''};
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
+  await test('BOOTH 商店动效与键盘：打开有入场动画、新结果卡片依次进场；看详情时 ← → 换商品、Esc 先收起详情再关商店；换选中不重画网格',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch;
+      window.fetch=async(input,options)=>{
+        if(!String(input).startsWith('api/store-catalog?'))return old(input,options);
+        const q=Object.fromEntries(new URL(String(input),location.href).searchParams);
+        if(q.url)return new Response(JSON.stringify({status:'ok',cards:[{id:q.url.split('/').pop(),name:'详情 '+q.url.split('/').pop(),url:q.url}]}));
+        return new Response(JSON.stringify({status:'ok',cards:[1,2,3].map(i=>({id:'80000'+i,name:'商品 '+i,url:'https://booth.pm/ja/items/80000'+i}))}));
+      };
+      try{
+        const opening=(openStoreBrowser(),$('storeCatalogDialog').classList.contains('is-opening'));
+        await __t.until(()=>$('catalogBusy').hidden&&$('catalogResults').querySelectorAll('[data-catalog-card]').length===3);
+        const staggered=$('catalogResults').querySelectorAll('.catalog-card.enter').length===3;
+        await selectCatalogCard(0);
+        const first=$('catalogResults').querySelector('[data-catalog-card="0"]');
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+        await __t.until(()=>$('catalogDetail').textContent.includes('详情 800002'));
+        const moved=catalog.selected===1&&first.isConnected&&!first.classList.contains('selected');
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        const detailClosed=catalog.selected===null&&!$('storeCatalogDialog').hidden;
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        return {opening,staggered,moved,detailClosed,closed:$('storeCatalogDialog').hidden};
+      }finally{window.fetch=old;if(!$('storeCatalogDialog').hidden)closeCatalog();}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('分类文件夹：「分类」旁的 ＋ 新建子分类马上出现在树里，右键空分类能删，有素材的分类不给删',async()=>{
     const r=await page.eval(`
       const oldPrompt=window.prompt,oldConfirm=window.confirm;

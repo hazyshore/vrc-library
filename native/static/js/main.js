@@ -148,7 +148,16 @@ function bind() {
   $('copyPath').addEventListener('click', copyPath);
   bindViewer();
 
+  bindSpotlight();
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
+    // Ctrl+K / ⌘K：任何时候呼出（再按一次关闭）聚光灯搜索；它打开时键盘交给它自己
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 'k' || event.key === 'K')) {
+      event.preventDefault();
+      if ($('spotlight').hidden) openSpotlight(); else closeSpotlight();
+      return;
+    }
+    if (!$('spotlight').hidden) return;
     if (!$('viewer').hidden) { // 全屏看图：Esc 只关大图，← → 换图
       if (event.key === 'Escape') { event.preventDefault(); closeViewer(); }
       else if (event.key === 'ArrowLeft') stepImage(-1);
@@ -156,7 +165,7 @@ function bind() {
       return;
     }
     if (!$('storeBrowserDialog').hidden) { if (event.key === 'Escape' && event.target !== $('shopImage')) closeStoreBrowser(); return; }
-    if (!$('storeCatalogDialog').hidden) { if (event.key === 'Escape') closeCatalog(); return; }
+    if (!$('storeCatalogDialog').hidden) { catalogKey(event); return; }
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (!$('ownedDialog').hidden) { if (event.key === 'Escape' && $('detail').hidden) closeOwned(); return; }
     if (!$('boardDialog').hidden) { if (event.key === 'Escape') closeBoard(); return; }

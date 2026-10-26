@@ -92,25 +92,112 @@
     'float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}' +
     'float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}';
   const QUAD_VS = 'attribute vec2 aP;void main(){gl_Position=vec4(aP,0.,1.);}';
-  // 背景：深空渐变、星云、右上方的螺旋星系、跃迁时的放射状隧道
-  const BG_FS = 'precision mediump float;uniform vec2 uRes,uLook;uniform float uTime,uWarp,uGalaxy,uCharge;' + GLSL_NOISE +
-    'void main(){vec2 uv=(gl_FragCoord.xy-.5*uRes)/min(uRes.x,uRes.y);vec2 p=uv+uLook*.03;' +
-    'vec3 col=mix(vec3(.010,.014,.035),vec3(.028,.018,.065),smoothstep(-.9,.9,p.y));' +
-    'float n=fbm(p*1.5+vec2(uTime*.008,0.));float m=fbm(p*3.+vec2(0.,-uTime*.006)+n);' +
-    'col+=vec3(.22,.10,.45)*pow(n,3.)*.9+vec3(.04,.20,.40)*pow(m,4.)*.9;' +
-    'vec2 g=p-(.5*uRes/min(uRes.x,uRes.y)-vec2(.14,.2));float ca=cos(.5),sa=sin(.5);g=vec2(g.x*ca-g.y*sa,g.x*sa+g.y*ca);g.y/=.42;' +
-    'float r=length(g),a=atan(g.y,g.x);' +
-    'float arms=pow(.5+.5*cos(2.*a-log(r+.002)*4.5+uTime*.06),3.);' +
-    'float disc=exp(-r*6.5)*(.25+arms*1.3)*smoothstep(0.,.05,r)+exp(-r*34.)*1.8;' +
-    'float dust=.55+.45*fbm(g*10.+vec2(a*2.,0.));' +
-    'col+=uGalaxy*disc*dust*vec3(.78,.72,1.)*.6;' +
-    'if(uWarp>0.){float rr=length(uv),aa=atan(uv.y,uv.x);' +
-    'float s1=pow(noise(vec2(aa*26.,rr*1.5-uTime*7.)),7.);float s2=pow(noise(vec2(aa*61.+3.,rr*2.5-uTime*11.)),9.);' +
-    'float tun=(s1*1.4+s2)*smoothstep(.04,.8,rr)+exp(-rr*4.)*.55;' +
-    'col+=uWarp*tun*vec3(.45,.68,1.);col=mix(col,col*vec3(.8,.92,1.3),uWarp*.6);}' +
-    'if(uCharge>0.){float rc=length(uv);float ring=exp(-abs(rc-.2*(1.-.45*uCharge))*60.)*(.6+.4*sin(uTime*30.));' +
-    'col+=uCharge*(exp(-rc*7.)*.9+ring*.7)*vec3(.45,.7,1.);}' +
-    'col*=1.-.38*dot(uv,uv);gl_FragColor=vec4(col,1.);}';
+  // 星空分两层画（做法参考 wwwtyro/space-3d、yahiko00/Starfield 等程序化星空：多层噪声星云 + 网格散布的点星）：
+  //   1. NEB_FS：柔和的部分画到半分辨率的纹理里——深空底色、斜贯画面的银河带（漫射光 + 暗尘带）、
+  //      用「扭曲的噪声」叠出紫 / 蓝 / 品红三色星云，右上方的螺旋星系。半分辨率看不出来，省四分之三的计算。
+  //   2. BG_FS：全分辨率合成——放大星云纹理，再叠三层固定的点星（按色温分暖白蓝、会闪烁、银河带里更密、
+  //      随鼠标有视差）、十几颗带光晕和四芒衍射光的亮星；跃迁隧道、充能光环、暗角，最后加一点抖动噪声防止暗部色带。
+  const NEB_FS = [
+    'precision mediump float;',
+    'uniform vec2 uRes, uLook;',
+    'uniform float uTime, uGalaxy;',
+    GLSL_NOISE,
+    'void main() {',
+    '  vec2 uv = (gl_FragCoord.xy - .5 * uRes) / min(uRes.x, uRes.y);',
+    '  vec2 p = uv + uLook * .02;',
+    '  vec3 col = mix(vec3(.004, .006, .018), vec3(.018, .011, .045), smoothstep(-.9, .9, p.y));',
+    // 银河带：从左下斜到右上，边缘随噪声起伏
+    '  vec2 bd = normalize(vec2(1., .55));',
+    '  float across = dot(p, vec2(-bd.y, bd.x)) + .08 * sin(dot(p, bd) * 2.3) + .06;',
+    '  float band = exp(-across * across * 8.);',
+    // 扭曲的噪声：先用两次 fbm 把坐标推开，再取 fbm，星云就有卷曲的丝状结构
+    '  vec2 q = p * 1.25 + vec2(uTime * .004, 0.);',
+    '  vec2 w = vec2(fbm(q + vec2(0., 1.3)), fbm(q + vec2(5.2, 1.7)));',
+    '  float n = fbm(q * 1.2 + w * 1.9);',
+    '  float n2 = fbm(q * 2.4 - w * 1.2 + 3.1);',
+    '  float dust = smoothstep(.48, .78, fbm(q * 3.6 + w * 2.2 + 7.));',
+    '  vec3 neb = vec3(.30, .12, .55) * pow(n, 2.6) * 1.4 + vec3(.05, .28, .55) * pow(n2, 3.) * 1.2 + vec3(.55, .16, .42) * pow(n * n2, 2.) * .9;',
+    '  neb *= .3 + 1.15 * band;',
+    '  neb *= 1. - .75 * dust * band;',
+    '  col += neb;',
+    '  col += vec3(.17, .16, .24) * band * smoothstep(.3, .85, fbm(q * 7. + w)) * .55 * (1. - .6 * dust);',
+    // 螺旋星系：固定在右上角附近
+    '  vec2 g = p - (.5 * uRes / min(uRes.x, uRes.y) - vec2(.14, .2));',
+    '  float ca = cos(.5), sa = sin(.5);',
+    '  g = vec2(g.x * ca - g.y * sa, g.x * sa + g.y * ca); g.y /= .42;',
+    '  float r = length(g), a = atan(g.y, g.x);',
+    '  float arms = pow(.5 + .5 * cos(2. * a - log(r + .002) * 4.5 + uTime * .06), 3.);',
+    '  float disc = exp(-r * 6.5) * (.25 + arms * 1.3) * smoothstep(0., .05, r) + exp(-r * 34.) * 1.8;',
+    '  col += uGalaxy * disc * (.55 + .45 * fbm(g * 10. + vec2(a * 2., 0.))) * vec3(.78, .72, 1.) * .6;',
+    '  gl_FragColor = vec4(col, 1.);',
+    '}',
+  ].join('\n');
+  const BG_FS = [
+    'precision mediump float;',
+    'uniform vec2 uRes, uLook;',
+    'uniform float uTime, uWarp, uCharge;',
+    'uniform sampler2D uNeb;',
+    GLSL_NOISE,
+    'float px;',
+    'vec3 tint(float h) { return h < .18 ? vec3(1., .78, .58) : h > .78 ? vec3(.68, .8, 1.) : vec3(1., .97, .92); }',
+    // 一层点星：把画面切成格子，每格最多一颗，位置、亮度、颜色、闪烁节奏都由格子的随机数决定
+    'vec3 stars(vec2 p, float s, float th, float size, float seed) {',
+    '  vec2 g = p * s, c = floor(g), f = fract(g) - .5;',
+    '  float h = hash(c + seed);',
+    '  if (h < th) return vec3(0.);',
+    '  vec2 o = (vec2(hash(c + seed + 3.1), hash(c + seed + 7.7)) - .5) * .7;',
+    '  float d = length(f - o) / s;',
+    '  float k = (h - th) / (1. - th);',
+    '  float tw = .65 + .35 * sin(uTime * (1.3 + 4. * hash(c + seed + 9.)) + h * 60.);',
+    '  return tint(hash(c + seed + 5.)) * exp(-d * d / (px * px * size)) * (.05 + .95 * k * k * k) * tw;',
+    '}',
+    // 亮星：核心 + 光晕 + 四芒衍射光
+    'vec3 bright(vec2 p) {',
+    '  float s = 3.2;',
+    '  vec2 g = p * s, c = floor(g), f = fract(g) - .5;',
+    '  float h = hash(c + 11.);',
+    '  if (h < .74) return vec3(0.);',
+    '  vec2 o = (vec2(hash(c + 1.3), hash(c + 4.4)) - .5) * .4;',
+    '  vec2 l = (f - o) / s;',
+    '  float d = length(l), k = (h - .74) / .26;',
+    '  float tw = .8 + .2 * sin(uTime * (1. + 2. * hash(c + 2.2)) + h * 30.);',
+    '  float core = exp(-d * d / (px * px * 3.));',
+    '  float halo = exp(-d * 48.) * .3;',
+    '  float spike = exp(-abs(l.x) / (px * 1.1)) * exp(-abs(l.y) * 34.) + exp(-abs(l.y) / (px * 1.1)) * exp(-abs(l.x) * 34.);',
+    '  return tint(hash(c + 6.6)) * (core * 1.4 + halo + spike * .55) * (.45 + .8 * k) * tw;',
+    '}',
+    'void main() {',
+    '  vec2 uv = (gl_FragCoord.xy - .5 * uRes) / min(uRes.x, uRes.y);',
+    '  px = 2. / min(uRes.x, uRes.y);',
+    '  vec3 col = texture2D(uNeb, gl_FragCoord.xy / uRes).rgb;',
+    '  vec2 bd = normalize(vec2(1., .55));',
+    '  vec2 pb = uv + uLook * .02;',
+    '  float band = exp(-pow(dot(pb, vec2(-bd.y, bd.x)) + .08 * sin(dot(pb, bd) * 2.3) + .06, 2.) * 8.);',
+    '  float still = 1. - uWarp;',
+    // 三层点星：越远越小越密、视差越小；银河带里门槛降低，星更密
+    '  vec3 st = stars(uv + uLook * .006, 140., .955 - .06 * band, 1.1, 0.)',
+    '    + stars(uv + uLook * .012, 70., .968 - .04 * band, 1.6, 17.)',
+    '    + stars(uv + uLook * .022, 28., .975 - .02 * band, 2.6, 41.)',
+    '    + bright(uv + uLook * .03);',
+    '  col += st * still;',
+    '  if (uWarp > 0.) {',
+    '    float rr = length(uv), aa = atan(uv.y, uv.x);',
+    '    float s1 = pow(noise(vec2(aa * 26., rr * 1.5 - uTime * 7.)), 7.);',
+    '    float s2 = pow(noise(vec2(aa * 61. + 3., rr * 2.5 - uTime * 11.)), 9.);',
+    '    float tun = (s1 * 1.4 + s2) * smoothstep(.04, .8, rr) + exp(-rr * 4.) * .55;',
+    '    col += uWarp * tun * vec3(.45, .68, 1.);',
+    '    col = mix(col, col * vec3(.8, .92, 1.3), uWarp * .6);',
+    '  }',
+    '  if (uCharge > 0.) {',
+    '    float rc = length(uv);',
+    '    float ring = exp(-abs(rc - .2 * (1. - .45 * uCharge)) * 60.) * (.6 + .4 * sin(uTime * 30.));',
+    '    col += uCharge * (exp(-rc * 7.) * .9 + ring * .7) * vec3(.45, .7, 1.);',
+    '  }',
+    '  col *= 1. - .38 * dot(uv, uv);',
+    '  col += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) / 255.;',
+    '  gl_FragColor = vec4(col, 1.);',
+    '}',
+  ].join('\n');
   // 星星：每颗星一条带宽度的光线（静止时就是一个小点），头亮尾暗，加法混合
   const STAR_VS = 'attribute vec2 aPos;attribute vec2 aUV;attribute vec3 aCol;uniform vec2 uRes;varying vec2 vUV;varying vec3 vCol;' +
     'void main(){vUV=aUV;vCol=aCol;gl_Position=vec4(aPos/(uRes*.5),0.,1.);}';
@@ -265,7 +352,9 @@
     try {
       gl = canvas.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: true });
       if (!gl) return false;
+      prog.neb = compile(QUAD_VS, NEB_FS);
       prog.bg = compile(QUAD_VS, BG_FS);
+      makeNebTarget();
       prog.star = compile(STAR_VS, STAR_FS);
       prog.planet = compile(QUAD_VS, PLANET_FS);
       // 飞船要逐像素光线步进：没有显卡、用软件渲染（SwiftShader、llvmpipe 等）时太卡，只显示星空；不支持 highp 也不画
@@ -284,6 +373,26 @@
       return false;
     }
   }
+  // 星云纹理（半分辨率）：窗口大小变了就重建
+  let neb = null;
+  function makeNebTarget() {
+    if (!gl) return;
+    const w = Math.max(1, W >> 1), h = Math.max(1, H >> 1);
+    if (neb && neb.w === w && neb.h === h) return;
+    if (neb) { gl.deleteTexture(neb.tex); gl.deleteFramebuffer(neb.fb); }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    neb = { tex, fb, w, h };
+  }
   function u(p, name) { return gl.getUniformLocation(p, name); }
   function drawQuad(p) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf.quad);
@@ -294,14 +403,28 @@
     gl.disableVertexAttribArray(a);
   }
   function renderGL(time, st, list) {
-    gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
+    // 星云：画到半分辨率纹理
+    makeNebTarget();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, neb.fb);
+    gl.viewport(0, 0, neb.w, neb.h);
+    gl.useProgram(prog.neb);
+    gl.uniform2f(u(prog.neb, 'uRes'), neb.w, neb.h);
+    gl.uniform2f(u(prog.neb, 'uLook'), look.x, look.y);
+    gl.uniform1f(u(prog.neb, 'uTime'), time);
+    gl.uniform1f(u(prog.neb, 'uGalaxy'), st.galaxy);
+    drawQuad(prog.neb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // 合成：星云 + 点星 + 亮星 + 隧道 / 充能光环
+    gl.viewport(0, 0, W, H);
     gl.useProgram(prog.bg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, neb.tex);
+    gl.uniform1i(u(prog.bg, 'uNeb'), 0);
     gl.uniform2f(u(prog.bg, 'uRes'), W, H);
     gl.uniform2f(u(prog.bg, 'uLook'), look.x, look.y);
     gl.uniform1f(u(prog.bg, 'uTime'), time);
     gl.uniform1f(u(prog.bg, 'uWarp'), st.warp);
-    gl.uniform1f(u(prog.bg, 'uGalaxy'), st.galaxy);
     gl.uniform1f(u(prog.bg, 'uCharge'), st.charge);
     drawQuad(prog.bg);
     // 星星

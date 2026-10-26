@@ -141,9 +141,10 @@ function renderCatalogRows() {
   $('storeCatalogDialog').querySelector('.catalog-pagination').hidden = !catalog.rows.length;
 }
 
-// catalogSkeleton：读取中先摆一屏灰色占位卡片，不让页面看起来像空的
+// catalogSkeleton：读取中先摆满一屏灰色占位卡片（按窗口大小估算列数和行数），不让页面看起来像空的
 function catalogSkeleton() {
-  $('catalogResults').innerHTML = '<div class="catalog-card is-skeleton" aria-hidden="true"><div class="catalog-cover"></div><div class="catalog-card-body"><i></i><i></i></div></div>'.repeat(14);
+  const count = Math.max(12, Math.ceil(innerWidth / 170) * Math.ceil(innerHeight / 260));
+  $('catalogResults').innerHTML = '<div class="catalog-card is-skeleton" aria-hidden="true"><div class="catalog-cover"></div><div class="catalog-card-body"><i></i><i></i></div></div>'.repeat(count);
   $('storeCatalogDialog').querySelector('.catalog-pagination').hidden = true;
 }
 

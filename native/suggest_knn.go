@@ -311,6 +311,13 @@ func (lib *library) buildSuggestionsOnce() {
 		vecs[id] = out
 	}
 
+	// 下载前预选分类：同一套向量，记下每个素材所在的分类
+	cats := make(map[string]string, len(items))
+	for _, d := range items {
+		cats[d.item.ID] = itemCategory(d.item, products)
+	}
+	model := newDirModel(n, df, skip, vecs, cats)
+
 	result := map[string][]suggestion{}
 	var stats suggestStats
 	var top1 int
@@ -371,6 +378,7 @@ func (lib *library) buildSuggestionsOnce() {
 	lib.mu.Lock()
 	lib.suggestions = result
 	lib.suggestStats = stats
+	lib.dirModel = model
 	lib.mu.Unlock()
 }
 

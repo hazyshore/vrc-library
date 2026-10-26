@@ -102,6 +102,7 @@ type library struct {
 
 	suggestions      map[string][]suggestion // 整理建议：素材 ID → 推荐的子分类
 	suggestStats     suggestStats
+	dirModel         *dirModel // 下载前预选分类用的相似素材索引（downloaddir.go）
 	suggestDirty     bool
 	suggestScheduled bool
 	dups             map[string]*dupRef       // 可能重复：素材 ID → 所在组

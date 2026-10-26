@@ -1,14 +1,22 @@
 package main
 
 import (
+	"math"
+	"path"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 )
 
-// 下载前预选分类：按 BOOTH 商品名、标签、类别推荐放到哪个分类。
+// 下载前预选分类：照着「你自己已经怎么分的」来放。
 //   1. 商品名里只认出一个模型（「【クマリ専用】」「for Kumaly」），而且不是「N アバター対応」：
-//      去「单模型适配 / 这个模型」，再按资源种类挑子文件夹（テクスチャ / makeup → 贴图，髪型 → 发型…）。
-//   2. 否则在其他分类（不含单模型适配）里按分类名关键词挑最贴切的（水着 → 泳装，メイド → 女仆…），越深越具体。
+//      去「单模型适配 / 这个模型」，再在这个模型下面挑子分类。
+//   2. 否则在其他分类（不含单模型适配）里挑。
+//   挑法：先找库里和这个商品最像的已分类素材（商品名、BOOTH 标签、店铺、类别，和「整理建议」同一套
+//   词袋 + IDF + 余弦相似度），按它们所在的分类投票——用户把同类东西放在哪，新的就放哪。
+//   分类名里的关键词（ネイル → 美甲 Nail）只加一点分；完全没有相似素材时才退回只看分类名关键词。
+//   以前只看关键词、命中一样多时越深越优先，「テクスチャ」这种泛词会把美甲贴图选进很深的「…贴图和材质」文件夹。
 //   3. 都没有：不推荐，页面从上次的位置打开。
 // 只是预选，下载前照样可以改。
 
@@ -21,6 +29,97 @@ type dirSuggestion struct {
 // 「10アバター対応」「3 Avatars」「多アバター」：适配好几个模型的商品不进单模型
 var multiAvatar = regexp.MustCompile(`(?i)(\d+)\s*(?:アバター|体|avatars?)|複数アバター|多アバター|マルチアバター`)
 
+// 放着还没整理的素材的文件夹：里面的素材不能当「分在这里」的例子
+var inboxDir = regexp.MustCompile(`(?i)未整理|未分类|未分類|待整理|unsorted|inbox`)
+
+const (
+	dirNeighbors = 12   // 投票的相似素材个数
+	dirMinSim    = 0.05 // 相似度低于这个的不算
+	dirMinVote   = 0.12 // 最高票低于这个就当没有相似素材，退回关键词
+	dirTermBonus = 0.08 // 分类名关键词每命中一个加的分
+)
+
+// dirModel：已分类素材的向量和所在分类，由 buildSuggestionsOnce 顺便建好。
+type dirModel struct {
+	n        float64
+	df       map[string]int
+	skip     map[string]bool
+	vecs     map[string]sparseVec // 素材 ID → 向量（已乘 IDF、归一化）
+	cat      map[string]string    // 素材 ID → 它所在的分类（树路径）
+	postings map[string][]string  // 词 → 含有它的素材 ID
+}
+
+// itemCategory：素材「放在哪个分类里」。商品文件夹（整个文件夹算一个素材，或只装着一个商品的文件夹）算它的上一级。
+func itemCategory(item *Item, products map[string]bool) string {
+	p := treePath(item.Root, item.Dir)
+	if item.Dir != "" && (products[p] || (item.Base == item.Dir && (item.Kind == "folder" || item.Kind == "extracted" || item.Kind == "pack"))) {
+		p = path.Dir(p)
+	}
+	if strings.Contains(p, "/") && inboxDir.MatchString(p) {
+		return ""
+	}
+	return p
+}
+
+func newDirModel(n float64, df map[string]int, skip map[string]bool, vecs map[string]sparseVec, cats map[string]string) *dirModel {
+	m := &dirModel{n: n, df: df, skip: skip, vecs: map[string]sparseVec{}, cat: cats, postings: map[string][]string{}}
+	for id, c := range cats {
+		if c == "" || !strings.Contains(c, "/") {
+			continue
+		}
+		m.vecs[id] = vecs[id]
+		for w := range vecs[id] {
+			m.postings[w] = append(m.postings[w], id)
+		}
+	}
+	return m
+}
+
+type dirNeighbor struct {
+	id  string
+	sim float64
+}
+
+// neighbors：和这个商品最像的已分类素材；within 不为空时只看这个分类下面的，skip 下面的不看。
+func (m *dirModel) neighbors(title string, tags []string, category, within, skip string) []dirNeighbor {
+	raw := rawVector(&Item{Title: title}, &boothInfo{Status: "ok", Name: title, Tags: tags, Category: category}, "", "", m.skip)
+	q := sparseVec{}
+	var norm float64
+	for w, x := range raw {
+		idf := math.Log(m.n / float64(m.df[w]+1))
+		if idf <= 0 {
+			continue
+		}
+		q[w] = x * idf
+		norm += q[w] * q[w]
+	}
+	if norm == 0 {
+		return nil
+	}
+	norm = math.Sqrt(norm)
+	sims := map[string]float64{}
+	for w, x := range q {
+		for _, id := range m.postings[w] {
+			sims[id] += x / norm * m.vecs[id][w]
+		}
+	}
+	var out []dirNeighbor
+	for id, s := range sims {
+		c := m.cat[id]
+		if s < dirMinSim || (within != "" && !underPath(c, within)) || (skip != "" && underPath(c, skip)) {
+			continue
+		}
+		out = append(out, dirNeighbor{id, s})
+	}
+	sort.Slice(out, func(a, b int) bool {
+		return out[a].sim > out[b].sim || out[a].sim == out[b].sim && out[a].id < out[b].id
+	})
+	if len(out) > dirNeighbors {
+		out = out[:dirNeighbors]
+	}
+	return out
+}
+
 func (lib *library) suggestDownloadDir(title string, tags []string, category string) *dirSuggestion {
 	m := lib.queryMatcher()
 	lib.mu.RLock()
@@ -29,7 +128,16 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 		return nil
 	}
 	feat := suggestFeatures(&Item{Title: title}, &boothInfo{Status: "ok", Tags: tags, Category: category}, "")
-	// 节点下最贴切的文件夹：整棵子树都看（名字不含关键词的上级下面也可能有「泳装」这种），命中词多的优先，同样多时越深越具体
+	nameHits := func(name string) []string {
+		var words []string
+		for _, t := range dictTerms(name) {
+			if termHit(feat, t) {
+				words = append(words, t)
+			}
+		}
+		return words
+	}
+	// 关键词兜底：节点下名字命中词最多的文件夹，同样多时越深越具体
 	var best func(node *treeNode, depth int, skip string) (*treeNode, int, []string)
 	best = func(node *treeNode, depth int, skip string) (*treeNode, int, []string) {
 		var out *treeNode
@@ -39,13 +147,7 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 			if c.Path == skip {
 				continue
 			}
-			var words []string
-			for _, t := range dictTerms(c.Name) {
-				if termHit(feat, t) {
-					words = append(words, t)
-				}
-			}
-			if len(words) > 0 {
+			if words := nameHits(c.Name); len(words) > 0 {
 				if s := len(words)*10 + depth; s > score {
 					out, score, why = c, s, []string{strings.Join(words, "、") + " → " + c.Name}
 				}
@@ -57,6 +159,50 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 			}
 		}
 		return out, score, why
+	}
+	// 相似素材投票：within 下面（为空时是全部，除 skip 下面）挑票最多的分类
+	vote := func(within, skip string) *dirSuggestion {
+		model := lib.dirModel
+		if model == nil {
+			return nil
+		}
+		near := model.neighbors(title, tags, category, within, skip)
+		votes := map[string]float64{}
+		example := map[string]string{}
+		count := map[string]int{}
+		for _, nb := range near {
+			c := model.cat[nb.id]
+			votes[c] += nb.sim
+			count[c]++
+			if example[c] == "" {
+				if item := lib.byID[nb.id]; item != nil {
+					example[c] = shortTitle(item.Title)
+				}
+			}
+		}
+		var top string
+		var topScore float64
+		var topWords []string
+		for c, v := range votes {
+			node := findNode(lib.tree, c)
+			if node == nil {
+				continue
+			}
+			words := nameHits(node.Name)
+			s := v + dirTermBonus*float64(min(len(words), 2))
+			if s > topScore || s == topScore && c < top {
+				top, topScore, topWords = c, s, words
+			}
+		}
+		if top == "" || votes[top] < dirMinVote {
+			return nil
+		}
+		node := findNode(lib.tree, top)
+		why := []string{"库里相似的 " + strconv.Itoa(count[top]) + " 个素材放在这里（如「" + example[top] + "」）"}
+		if len(topWords) > 0 {
+			why = append(why, "分类名也对得上："+strings.Join(topWords, "、"))
+		}
+		return &dirSuggestion{Path: node.Path, Name: node.Name, Why: why}
 	}
 
 	singlePath := ""
@@ -81,6 +227,10 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 			}
 			if node := findNode(lib.tree, singlePath+"/"+avatar); node != nil {
 				why := []string{"商品名里是 " + avatar + " 专用"}
+				if s := vote(node.Path, ""); s != nil && s.Path != node.Path {
+					s.Why = append(why, s.Why...)
+					return s
+				}
 				if sub, _, w := best(node, 1, ""); sub != nil {
 					return &dirSuggestion{Path: sub.Path, Name: sub.Name, Why: append(why, w...)}
 				}
@@ -88,7 +238,10 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 			}
 		}
 	}
-	// 2. 其他分类按关键词
+	// 2. 其他分类：先看相似素材放在哪，没有再按分类名关键词
+	if s := vote("", singlePath); s != nil {
+		return s
+	}
 	if node, _, why := best(lib.tree, 0, singlePath); node != nil {
 		return &dirSuggestion{Path: node.Path, Name: node.Name, Why: why}
 	}

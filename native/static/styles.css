@@ -2123,7 +2123,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 
 /* BOOTH browsing: a filter rail and image-first storefront, with details on demand. */
 .catalog-dialog { display:block; padding-top:0; }
-.catalog-panel { width:min(1680px,100%); --catalog-accent:var(--accent); --catalog-head:60px; padding:0 16px 8px; border-top:0; border-top-left-radius:0; border-top-right-radius:0; }
+.catalog-panel { width:min(1680px,100%); min-height:calc(100vh - 12px); --catalog-accent:var(--accent); --catalog-head:60px; padding:0 16px 8px; border-top:0; border-top-left-radius:0; border-top-right-radius:0; } /* 内容少（读取中、结果少）时白色面板也铺满窗口，下面不露出灰底 */
 .catalog-booth .catalog-panel { --catalog-accent:#e94253; }
 /* 标题、搜索、关闭并成一行，滚动时吸顶 */
 .catalog-heading { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:16px; min-height:var(--catalog-head); padding:10px 0; box-sizing:border-box; background:var(--surface); border-bottom:1px solid var(--line); }

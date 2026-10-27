@@ -35,6 +35,7 @@ type unityProject struct {
 	Kind     string           `json:"kind,omitempty"` // avatars | worlds | 空：看不出来
 	Packages []projectPackage `json:"packages,omitempty"`
 	Error    string           `json:"error,omitempty"`
+	Open     bool             `json:"open,omitempty"` // Unity 正开着这个工程
 }
 
 // vccSettingsPath：VCC 和 ALCOM 共用的设置文件。
@@ -76,6 +77,7 @@ func listProjects(ctx context.Context) ([]unityProject, error) {
 			continue
 		}
 		out[i].Exists = true
+		out[i].Open = unityHasProjectOpen(path)
 		wg.Add(1)
 		go func(p *unityProject) {
 			defer wg.Done()

@@ -78,20 +78,6 @@ func readVccSettings() (vccSettings, []byte, error) {
 	return s, data, err
 }
 
-// installedUnity：Unity Hub 装了哪些版本（从 unityEditors 里的路径认版本号）。
-func installedUnity(s vccSettings) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, p := range s.UnityEditors {
-		if v := versionInDir.FindString(p); v != "" && !seen[v] {
-			seen[v] = true
-			out = append(out, v)
-		}
-	}
-	sort.Sort(sort.Reverse(sort.StringSlice(out)))
-	return out
-}
-
 // defaultProjectDir：ALCOM 的默认位置（设置里有就用设置里的，否则 用户目录\ALCOM\Projects）。
 func defaultProjectDir(s vccSettings) string {
 	if s.DefaultProjectPath != "" {
@@ -262,7 +248,7 @@ func (a *desktopApp) handleCreateAPI(w http.ResponseWriter, r *http.Request) boo
 			writeJSON(w, 500, map[string]string{"error": "读不了 VCC / ALCOM 的设置：" + err.Error()})
 			return true
 		}
-		writeJSON(w, 200, map[string]any{"templates": templates(), "installed": installedUnity(s), "location": defaultProjectDir(s), "alcomRunning": processRunning("ALCOM.exe")})
+		writeJSON(w, 200, map[string]any{"templates": templates(), "installed": sortedVersions(unityEditors()), "location": defaultProjectDir(s), "alcomRunning": processRunning("ALCOM.exe")})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/create/pick-folder":
 		var body struct{ From string }
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)

@@ -122,6 +122,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/api/project、/api/project/outdated、/api/packages、/api/project/op、/api/repos/update：管理包（packages.go）
 //	/api/create/options、/api/create/pick-folder、/api/create：新建工程（create.go）
 //	/api/backup、/api/backup/cancel、/api/backup/status、/api/backup/reveal：备份（backup.go）
+//	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove：打开 Unity、添加 / 移除工程（unity.go）
 //	所有 POST 都要带 X-VRC-Desktop: 1
 //	GET  /config      {mode, server, root, created, version}
 //	POST /server      {server}：检查、保存，返回 {url}（页面先试通不通再跳过去）
@@ -134,7 +135,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
-	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || a.handleCreateAPI(w, r) {
+	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {

@@ -33,11 +33,15 @@
   .list { display: grid; gap: 12px; }
   .proj { padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); animation: rise .35s cubic-bezier(.2, .9, .3, 1.1) backwards; animation-delay: calc(var(--n, 0) * 40ms); }
   .proj.gone { opacity: .62; }
+  .proj.still { animation: none; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   .name { font-size: 16px; font-weight: 700; }
   .tag { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
   .tag.plain { background: var(--line); color: var(--muted); }
   .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .btn.launching { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px var(--accent-soft); border-color: var(--accent); } }
   .path { margin: 2px 0 10px; color: var(--muted); font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; word-break: break-all; }
   .pkgs { display: flex; flex-wrap: wrap; gap: 6px; }
   .pkg { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-size: 12.5px; }
@@ -150,6 +154,7 @@
     <a class="btn" id="back" href="/?switch=1" title="回到刚才的页面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>返回</a>
     <h1>Unity 工程</h1><span class="count" id="count"></span>
     <span class="sp"></span>
+    <button class="btn" id="addBtn" type="button" title="把已经有的 Unity 工程文件夹加进列表（ALCOM 里也会出现）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>添加现有工程</button>
     <button class="btn primary" id="newBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建工程</button>
     <button class="btn" id="reload" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>刷新</button>
   </div>
@@ -168,6 +173,7 @@
       <div class="d-tools">
         <button class="btn sm" id="dCheck" type="button" title="联网刷新仓库，看看哪些包有新版本"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>检查更新</button>
         <button class="btn sm primary" id="dUpAll" type="button" hidden></button>
+        <button class="btn sm danger" id="dRemove" type="button" data-keep title="只从 ALCOM / VCC 的工程列表里拿掉，不删工程文件夹里的任何东西">从列表移除</button>
         <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
       </div>
       <div id="dBk"></div>
@@ -227,7 +233,9 @@ function toast(text, detail, bad) {
 
 /* ---------- 工程列表 ---------- */
 let projects = [];
-let freshPath = ''; // 刚新建的工程：列表里高亮一下
+let listShown = false;
+let freshPath = ''; // 刚新建 / 刚添加的工程：列表里高亮一下
+const launching = {}; // 正在启动 Unity 的工程（等 Unity 真正打开工程后按钮变成「Unity 已打开」）
 function pkgChip(p) {
   const shown = p.installed || p.locked || '?';
   const mismatch = p.installed && p.locked && p.installed !== p.locked;
@@ -241,16 +249,20 @@ function render() {
     $('list').innerHTML = '<div class="empty">ALCOM / VCC 里还没有工程。先在 ALCOM 里新建或添加一个 Unity 工程，再回来刷新。</div>';
     return;
   }
+  const still = listShown; // 第一次显示才播入场动画；之后重画（每 3 秒看 Unity 开没开）不再播，免得卡片一直闪
+  listShown = true;
   $('list').innerHTML = projects.map((p, n) => {
     const pkgs = (p.packages || []).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
     const key = pkgs.filter((x) => KNOWN[x.name]);
     const rest = pkgs.filter((x) => !KNOWN[x.name]);
-    return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}" style="--n:${n}">
+    return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}${still && p.path !== freshPath ? ' still' : ''}" style="--n:${n}">
       <div class="head"><span class="name">${esc(p.name)}</span>
         ${p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : ''}
         ${p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : ''}
         ${p.packages ? `<span class="tag plain">${p.packages.length} 个包</span>` : ''}
         <span class="sp"></span>
+        ${p.exists && !p.error ? (p.open ? '<span class="tag ok">Unity 已打开</span>'
+          : `<button class="btn sm${launching[p.path] ? ' launching' : ''}" type="button" data-open="${n}"${launching[p.path] ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>${launching[p.path] ? '正在启动…' : '在 Unity 中打开'}</button>`) : ''}
         ${p.exists && !p.error ? `<button class="btn sm" type="button" data-manage="${n}">管理</button>` : ''}</div>
       <div class="path">${esc(p.path)}</div>
       ${p.error ? `<div class="err">${esc(p.error)}</div>` : ''}
@@ -568,6 +580,68 @@ async function createProject() {
 }
 
 $('newBtn').addEventListener('click', openNew);
+
+/* ---------- 在 Unity 中打开、添加现有工程、从列表移除 ---------- */
+async function openInUnity(p) {
+  if (launching[p.path]) return;
+  try {
+    const r = await post('/api/project/open', { path: p.path });
+    launching[p.path] = Date.now();
+    render();
+    toast(`正在启动 Unity ${r.unity}…`);
+    watchLaunch();
+  } catch (error) { toast(error.message, '', true); load(); }
+}
+
+// Unity 启动要一会儿：每 3 秒看一次，打开了就把按钮换成「Unity 已打开」；1 分钟还没打开就恢复按钮
+let launchTimer = 0;
+function watchLaunch() {
+  clearTimeout(launchTimer);
+  launchTimer = setTimeout(async () => {
+    await load();
+    for (const p of projects) if (p.open || Date.now() - (launching[p.path] || 0) > 60000) delete launching[p.path];
+    render();
+    if (Object.keys(launching).length) watchLaunch();
+  }, 3000);
+}
+
+async function addExisting() {
+  try {
+    const picked = await post('/api/project/pick-existing');
+    if (!picked.path) return;
+    const r = await post('/api/project/add', { path: picked.path });
+    freshPath = r.path;
+    await load();
+    toast(r.vpm ? '已添加到列表' : '已添加。这是旧式工程（没有 VPM 清单），装包前要先在 ALCOM 里迁移');
+  } catch (error) { toast(error.message, '', true); }
+}
+
+let removeArmed = false;
+async function removeFromList() {
+  // 点两下：第一下变成「确认移除？」，3 秒内再点才移除
+  if (!removeArmed) {
+    removeArmed = true;
+    $('dRemove').textContent = '确认移除？（不删文件）';
+    $('dRemove').classList.add('confirm');
+    setTimeout(() => { removeArmed = false; $('dRemove').textContent = '从列表移除'; $('dRemove').classList.remove('confirm'); }, 3000);
+    return;
+  }
+  removeArmed = false;
+  try {
+    await post('/api/project/remove', { path: mgr.path });
+    const name = mgr.project && mgr.project.name;
+    mgr.busy = false;
+    closeManager();
+    toast(`已从列表移除「${name}」，工程文件夹还在原处`);
+  } catch (error) { toast(error.message, '', true); }
+}
+
+$('addBtn').addEventListener('click', addExisting);
+$('dRemove').addEventListener('click', removeFromList);
+$('list').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-open]');
+  if (b) openInUnity(projects[Number(b.dataset.open)]);
+});
 $('newDlg').addEventListener('click', async (event) => {
   if (event.target === $('newDlg') || event.target.closest('[data-new-close]')) { closeNew(); return; }
   if (nw.busy) return;

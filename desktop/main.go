@@ -3,7 +3,7 @@ package main
 // VRC 素材库桌面版（Wails v2 + 系统自带的 WebView2）。打开时先显示起始页（home.html），两种用法：
 //   - 连接服务器：填 NAS 上素材库的地址，窗口直接打开那边的页面；
 //   - 本地素材库：选电脑上放素材的文件夹，桌面程序在后台起一个只给本机用的素材库（local.go），窗口打开它。
-// 记住上次用的方式，下次直接进去；菜单「素材库 → 切换素材库」（Ctrl+L）回到起始页。
+// 记住上次用的方式，下次直接进去；素材库顶栏的「切换」、工具轮盘（按住 Alt+Q，hotkey.go）或 Ctrl+L 回到起始页。
 // 两种方式都是窗口直接打开素材库的页面，不经过 Wails 转发（Wails v2 在 Windows 上会把转发的响应整个读进内存）。
 // 编译：在仓库根目录运行 build-desktop.ps1，输出 build/desktop/。
 
@@ -21,8 +21,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/menu"
-	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
@@ -33,6 +31,9 @@ var version = "dev"
 
 //go:embed home.html
 var homePage []byte
+
+//go:embed projects.html
+var projectsPage []byte
 
 // 起始页所在的地址（Wails 在 Windows 上的固定起始地址）
 const homeURL = "http://wails.localhost/"
@@ -78,8 +79,7 @@ func main() {
 		MinHeight:        600,
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 0}, // 透明：露出 Mica
 		AssetServer:      &assetserver.Options{Handler: app},
-		Menu:             app.menu(),
-		OnStartup:        func(ctx context.Context) { app.ctx = ctx },
+		OnStartup:        func(ctx context.Context) { app.ctx = ctx; app.startHotkeys() },
 		OnShutdown:       func(context.Context) { app.stopLocal() },
 		// 再双击图标时不开第二个（两个进程会同时写本地素材库的数据），把已开的窗口提到前面
 		SingleInstanceLock: &options.SingleInstanceLock{
@@ -114,41 +114,46 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 	return os.WriteFile(a.cfgPath(), data, 0o600)
 }
 
-// menu：窗口菜单。页面跳到素材库之后，切换素材库只能靠这里。
-func (a *desktopApp) menu() *menu.Menu {
-	m := menu.NewMenu()
-	lib := m.AddSubmenu("素材库")
-	lib.AddText("切换素材库…", keys.CmdOrCtrl("l"), func(*menu.CallbackData) {
-		runtime.WindowExecJS(a.ctx, "location.href = "+jsString(homeURL+"?switch=1"))
-	})
-	lib.AddText("刷新", keys.Key("f5"), func(*menu.CallbackData) {
-		runtime.WindowExecJS(a.ctx, "location.reload()")
-	})
-	lib.AddText("在浏览器中打开", nil, func(*menu.CallbackData) {
-		a.mu.Lock()
-		current := a.current
-		a.mu.Unlock()
-		if current != "" {
-			runtime.BrowserOpenURL(a.ctx, current)
-		}
-	})
-	return m
-}
-
 // ServeHTTP：起始页和它用的接口（只在 wails.localhost 上；页面跳到素材库后就不经过这里了）。
 //
 //	GET  /            起始页
+//	GET  /projects    Unity 工程页（projects.go，只读）
+//	GET  /api/projects {projects:[{name, path, exists, unity, kind, packages, error}]}
+//	/api/project、/api/project/outdated、/api/packages、/api/project/op、/api/repos/update：管理包（packages.go）
+//	/api/create/options、/api/create/pick-folder、/api/create：新建工程（create.go）
+//	/api/backup、/api/backup/cancel、/api/backup/status、/api/backup/reveal：备份（backup.go）
+//	所有 POST 都要带 X-VRC-Desktop: 1
 //	GET  /config      {mode, server, root, created, version}
 //	POST /server      {server}：检查、保存，返回 {url}（页面先试通不通再跳过去）
 //	POST /local/pick  弹系统的选文件夹窗口，返回 {root}（取消时为空）
 //	POST /local       {root, admin, password}：保存并启动本地素材库，返回 {url}；第一次建库要填管理员用户名和密码
 func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// 改动类请求必须带 X-VRC-Desktop 头：窗口里打开的素材库页面（别的来源）想跨站提交表单过来时带不上它
+	// （带自定义头要先过 CORS 预检，这里从不放行）
+	if r.Method != http.MethodGet && r.Header.Get("X-VRC-Desktop") != "1" {
+		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
+		return
+	}
+	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || a.handleCreateAPI(w, r) {
+		return
+	}
 	if r.Method == http.MethodGet {
 		switch r.URL.Path {
-		case "/":
+		case "/", "/projects":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write(homePage)
+			if r.URL.Path == "/projects" {
+				_, _ = w.Write(projectsPage)
+			} else {
+				_, _ = w.Write(homePage)
+			}
+		case "/api/projects":
+			projects, err := listProjects(r.Context())
+			if err != nil {
+				writeJSON(w, 500, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, 200, map[string]any{"projects": projects})
 		case "/config":
 			a.mu.Lock()
 			cfg := a.cfg

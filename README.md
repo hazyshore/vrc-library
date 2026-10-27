@@ -327,12 +327,24 @@ python scripts\make_fixture.py build\fixture-library
 .\build-desktop.ps1
 ```
 
-输出到 `build\desktop\`：`vrc-library-desktop.exe`（桌面程序，代码在 `desktop/`，Wails v2 + 系统自带的 WebView2）和 `vrc-library-server.exe`（就是素材库本身的 Windows 版），两个文件要放在同一个文件夹。打开时先显示起始页，两种用法：
+输出到 `build\desktop\`：`vrc-library-desktop.exe`（桌面程序，双击它启动；代码在 `desktop/`，Wails v2 + 系统自带的 WebView2）、`vrc-library-server.exe`（素材库本身的 Windows 版）、`vrc-get.exe`（第三方，见下）和 `THIRD-PARTY-NOTICES.txt`，这几个文件要放在同一个文件夹。打开时先显示起始页，两种用法：
 
 - **连接服务器**：填 NAS 上素材库的地址。局域网填 NAS 的 IP 加端口（如 `http://192.168.1.10:18891`），外网填飞牛反向代理或自己域名的 https 地址。连之前先试一下通不通，连不上会提示，也可以「仍然打开」。窗口直接打开那边的页面，登录、下载和在浏览器里一样。
 - **本地素材库**：选电脑上放素材的文件夹（素材不会被复制），第一次还要设管理员用户名和密码。桌面程序在后台启动 `vrc-library-server.exe`，只监听 `127.0.0.1:18893`（被占用时换一个空端口），窗口打开它的页面，用设好的账号登录。索引、设置、账号存在数据目录的 `local\`，运行日志在 `local-server.log`。关掉窗口时后台的素材库一起关掉（桌面程序被强制结束也会，用的是 Windows 作业对象）。
-- 记住上次用的方式和地址，下次直接进入；登录状态也记在本机。素材库顶栏「设置」旁边的 **「切换」**（登录页左上角的「切换素材库」）或 **Ctrl+L** 回到起始页切换；F5 刷新。「切换」按钮要素材库是 0.106.0 及以后的版本才有（本地素材库用的就是同版本；连 NAS 时要 NAS 也升级）。
+- 记住上次用的方式和地址，下次直接进入；登录状态也记在本机。素材库顶栏「设置」旁边的 **「切换」**（登录页左上角的「切换素材库」）、工具轮盘的「切换素材库」或 **Ctrl+L** 回到起始页切换；F5 刷新。「切换」按钮要素材库是 0.106.0 及以后的版本才有（本地素材库用的就是同版本；连 NAS 时要 NAS 也升级）。
 - 设置和数据在 `%APPDATA%\VRC素材库`；设环境变量 `VRC_DESKTOP_DATA` 可以换目录。只允许开一个，再打开时把已开的窗口提到前面。
 - 窗口用 Windows 11 的 Mica 背景；素材库是 0.104.0 及以后的版本时，底色和侧栏半透明，透出桌面的模糊底色（桌面版打开素材库时地址带 `#vrc-desktop`，页面记在这个窗口的 sessionStorage 里，靠它认出桌面窗口）。
+- **工具轮盘**（0.108.0）：在桌面版窗口里按住 **Alt+Q**，光标处弹出轮盘；鼠标移到某一格（高亮、外圈指示弧转过去），松开按键就打开那一格；松开时停在中间圆里或按 Esc 是取消，开着时也可以直接点。第一版有「Unity 工程」「切换素材库」，「依赖检查」「3D 预览」「贴图改色」「性能检查」先占位（显示「即将推出」）。不管窗口里是起始页、NAS 上的素材库（旧版本也行）还是本地素材库都能用：桌面程序用 Windows 低级键盘钩子（`desktop/hotkey.go`）在按键到达页面前截住 Alt+Q，再把轮盘（`desktop/wheel.js`，Shadow DOM，颜色跟着页面深浅色）注入当前页面。只在桌面版窗口在前台时生效，别的程序照常收到 Alt+Q。
+- **Unity 工程**（0.107.0，起始页左下角「Unity 工程 →」，或工具轮盘）：列出 ALCOM / VCC 里的 Unity 工程，每个工程的 Unity 版本、是 Avatar 还是 World 工程、装了哪些包和版本（VRChat SDK、lilToon、Poiyomi、Modular Avatar、NDMF、AAO 等常用的排在前面，其余收在「其他 N 个」里；锁定版本和实际装的不一样时标 ⚠）。工程清单读 `%LOCALAPPDATA%\VRChatCreatorCompanion\settings.json` 的 `userProjects`（VCC 和 ALCOM 共用），每个工程的包用附带的 vrc-get 读（`vrc-get info project --json-format 1`）。
+- **新建工程**（0.110.0，「Unity 工程」页右上角）：选类型（Avatar / World / 空白）、Unity 版本（Unity Hub 里装了的标绿点，默认选装了的最新版）、工程名和位置（默认是 ALCOM 设置的默认位置），点「创建」。和 ALCOM 的做法一样：复制 ALCOM 的工程模板（`desktop/third_party/alcom-templates`，ALCOM 仓库 gui-v1.1.9 的 `vrc-get-gui/project-templates`，MIT，Avatars / Worlds × 2022.3.22f1、2022.3.6f1、2019.4.31f1），给 `ProjectSettings.asset` 换新的 productGUID 和 productName，把工程加进 `settings.json` 的 `userProjects`（ALCOM 启动时以它为准，所以 ALCOM 里也看得到；ALCOM 开着时要重开），再用 vrc-get `resolve` 装 VRChat SDK。改 `settings.json` 只插入这一个路径，其余内容原样不动，先备份成 `settings.json.vrclib-bak`、写临时文件再改名。SDK 没装上时工程照样建好，「管理」里能「补装」。
+- **备份**（0.111.0，「管理」面板里的「备份」）：和 ALCOM 的备份一样——打成 zip（快速压缩），放在 ALCOM 设置的备份文件夹（`settings.json` 的 `projectBackupPath`，没设时是 `用户目录\ALCOM\Backups`），文件名「工程名-2026-10-27T20-15-03.zip」，ALCOM 里也认。不打包的东西也和 ALCOM 一致：顶层的 Logs、obj、Temp，名字以 Library 开头的文件夹里的东西（只留 `LastSceneManagerSetup.txt`，恢复后 Unity 打开上次的场景），所有 `.git` 文件夹和符号链接。在后台跑，面板上显示「已打包 / 总数」、正在打包的文件，可以取消（写了一半的 zip 会删掉）；关掉面板也不停。备份时不能改包（免得打包到一半的 Packages）。面板底部列出这个工程的备份（时间、大小、「在文件夹中显示」）。Unity 正开着这个工程时会提示：没保存的改动不会进备份。
+- **管理软件包**（0.109.0，工程上的「管理」）：右边滑出管理面板，和 ALCOM 的管理页做同样的事，都交给附带的 vrc-get，ALCOM 里看到的是同一份结果：
+  - 已安装的包：版本、能升级到哪个版本（「升级」），「卸载」要点两下确认；被别的包依赖的显示「被依赖」、不能单独卸（vrc-get 带 `-y` 时会照删，工程就坏了，服务端也会拒绝）。
+  - 「检查更新」联网刷新仓库后再看能升级的；有能升级的时出现「全部升级（N）」。
+  - 缺了的依赖（比如以前把 VRChat SDK Base 单独删了，或新建工程时 SDK 没下载成功）排在最前、标红，点「补装」。
+  - 「添加软件包」：搜索已添加仓库里的包（直接读 `Repos\*.json` 缓存，不联网），点「添加」装最新的正式版；「刷新仓库」重新下载包列表。
+  - Unity 正在打开这个工程时上方提示（改了 Unity 会自动重新导入）。只认 ALCOM / VCC 工程清单里的工程；同一时间只跑一个改动；所有改动请求要带 `X-VRC-Desktop` 头（窗口里打开的素材库页面跨站提交带不上）。
+- `build-desktop.ps1` 会先跑桌面程序自己的测试（`desktop/create_test.go`：改 settings.json 的插入、模板复制、工程名检查；`desktop/backup_test.go`：备份排除规则、取消、备份文件名）。
+- 附带的 vrc-get 是 ALCOM 的命令行版（https://github.com/vrc-get/vrc-get ，v1.9.2 是 MIT 许可），用的是未修改的官方发布程序：`build-desktop.ps1` 按固定版本下载并核对 SHA-256，缓存在 `build\tools\`；许可证原文在 `desktop/third_party/`，编译时写进 `THIRD-PARTY-NOTICES.txt`。官方发布的程序没有「列出工程」（实验功能），所以工程清单自己读。
 - 程序图标和飞牛应用图标是同一张：`scripts/desktop_icon.py` 用打包 fpk 时画图标的同一个函数生成 `desktop/rsrc_windows_amd64.syso`（不入库，编译时生成），go build 自动链接进 exe。
-- Mica 半透明窗口里，窗口菜单栏显示不出来（菜单还在，快捷键能用），所以切换用页面里的按钮。
+- 窗口没有菜单栏（0.108.0 去掉：Mica 半透明窗口里本来就显示不出来，单按 Alt 还会把键盘焦点交给看不见的菜单）。

@@ -2,6 +2,7 @@
 # 桌面版（Wails v2 + WebView2）：代码在 desktop/（独立的 Go 模块）。输出到 build/desktop/，两个文件要放在一起：
 #   vrc-library-desktop.exe  桌面程序（起始页：连接服务器 / 本地素材库）
 #   vrc-library-server.exe   本地素材库用的素材库程序（就是 native/ 的 Windows 版，桌面程序在后台启动它）
+#   vrc-get.exe              读 Unity 工程装了哪些包（第三方，见 THIRD-PARTY-NOTICES.txt）
 # 设置、登录状态、本地素材库的数据在 %APPDATA%\VRC素材库，设环境变量 VRC_DESKTOP_DATA 可以换目录。
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -26,6 +27,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '生成程序图标失败' }
     Push-Location (Join-Path $root 'desktop')
     try {
+        & $go test -tags production .
+        if ($LASTEXITCODE -ne 0) { throw '桌面版测试失败' }
         & $go vet -tags production .
         if ($LASTEXITCODE -ne 0) { throw 'go vet（桌面版）失败' }
         # production：Wails 要求的构建标签；-H windowsgui：不弹黑色命令行窗口
@@ -35,4 +38,25 @@ try {
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
 }
-Write-Output "已编译：$out（vrc-library-desktop.exe + vrc-library-server.exe，两个放在一起）"
+
+# vrc-get（ALCOM 的命令行版，MIT 许可，https://github.com/vrc-get/vrc-get）：桌面版用它读 Unity 工程装了哪些包。
+# 固定版本、按官方发布页给的 SHA-256 核对；下载一次后缓存在 build/tools/。升级时改这三行，并重新取那个版本的 LICENSE。
+# 注意：vrc-get 后来的版本改成了 MPL 2.0，升级到那些版本时随附说明里要写明源码地址。
+$vrcGetVersion = '1.9.2'
+$vrcGetSha256 = '7fe9c87d0bb8a7264b63f6ddf922c93c444271561131eb5445fa6f0139755da6'
+$vrcGetUrl = "https://github.com/vrc-get/vrc-get/releases/download/v$vrcGetVersion/x86_64-pc-windows-msvc-vrc-get.exe"
+$vrcGetCache = Join-Path $root "build\tools\vrc-get-$vrcGetVersion\vrc-get.exe"
+if (-not (Test-Path -LiteralPath $vrcGetCache)) {
+    New-Item -ItemType Directory -Force (Split-Path $vrcGetCache) | Out-Null
+    Write-Output "下载 vrc-get $vrcGetVersion …"
+    Invoke-WebRequest -Uri $vrcGetUrl -OutFile $vrcGetCache -UseBasicParsing
+}
+if ((Get-FileHash -LiteralPath $vrcGetCache -Algorithm SHA256).Hash.ToLower() -ne $vrcGetSha256) {
+    Remove-Item -LiteralPath $vrcGetCache
+    throw 'vrc-get 的校验值对不上，已删除下载的文件'
+}
+Copy-Item -LiteralPath $vrcGetCache (Join-Path $out 'vrc-get.exe') -Force
+$license = Get-Content -LiteralPath (Join-Path $root 'desktop\third_party\vrc-get-LICENSE.txt') -Raw
+$notice = "VRC 素材库桌面版附带的第三方程序`r`n`r`nvrc-get.exe $vrcGetVersion`r`n来源：https://github.com/vrc-get/vrc-get （未修改的官方发布程序）`r`n许可：MIT`r`n`r`n" + ($license -replace "(?<!`r)`n", "`r`n")
+[IO.File]::WriteAllText((Join-Path $out 'THIRD-PARTY-NOTICES.txt'), $notice, [Text.UTF8Encoding]::new($true))
+Write-Output "已编译：$out（vrc-library-desktop.exe、vrc-library-server.exe、vrc-get.exe 放在一起）"

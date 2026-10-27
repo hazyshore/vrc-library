@@ -99,6 +99,35 @@
   .bk-cur { overflow: hidden; color: var(--muted); font: 11.5px Consolas, monospace; white-space: nowrap; text-overflow: ellipsis; }
   .bk.ok { border-color: var(--ok); background: var(--ok-soft); }
   .bk.bad { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+  /* ---------- 版本选择、预览版开关、迁移、仓库 ---------- */
+  .pre { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 12.5px; cursor: pointer; user-select: none; }
+  .pre input { accent-color: var(--accent); }
+  .ver-btn { padding: 2px 6px; border: 1px dashed transparent; border-radius: 6px; background: none; color: var(--muted); font: 12px Consolas, monospace; cursor: pointer; transition: border-color .15s, color .15s; }
+  .ver-btn:hover { border-color: var(--line); color: var(--accent); }
+  .ver-btn::after { content: " ▾"; font-size: 10px; }
+  .pop { position: fixed; z-index: 40; min-width: 170px; max-height: 300px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 40px rgba(0, 0, 0, .2); transform-origin: top right; animation: popdown .18s cubic-bezier(.2, 1.2, .4, 1); }
+  .pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 12.5px Consolas, monospace; text-align: left; cursor: pointer; }
+  .pop button:hover { background: var(--accent-soft); color: var(--accent); }
+  .pop button.cur { color: var(--accent); font-weight: 700; }
+  .pop button small { margin-left: auto; padding: 0 6px; border-radius: 6px; font: 11px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  .pop small.up { background: var(--ok-soft); color: var(--ok); }
+  .pop small.down { background: var(--warn-soft); color: var(--warn); }
+  .pop small.beta { background: var(--line); color: var(--muted); }
+  .pop .hint { padding: 6px 10px; }
+  @keyframes popdown { from { opacity: 0; transform: scale(.92) translateY(-4px); } }
+  .mig { margin-top: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 12px; background: var(--warn-soft); font-size: 13px; animation: rise .25s ease-out; }
+  .mig b { display: block; margin-bottom: 2px; }
+  .mig p { margin: 2px 0 8px; color: var(--muted); font-size: 12.5px; }
+  .mig.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .mig.bad { border-color: var(--danger); background: var(--danger-soft); }
+  .steps { display: flex; gap: 8px; margin: 6px 0 8px; font-size: 12.5px; }
+  .steps span { padding: 2px 9px; border-radius: 999px; background: var(--line); color: var(--muted); }
+  .steps span.now { background: var(--accent); color: var(--accent-ink); animation: pulse 1.2s ease-in-out infinite; }
+  .steps span.ok { background: var(--ok-soft); color: var(--ok); }
+  .mig pre { max-height: 160px; overflow: auto; margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .06); font: 11.5px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .repo-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+  .repo-head { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .more-link { margin-top: 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0; }
   /* ---------- 新建工程对话框 ---------- */
   .dlg { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(15, 18, 24, .28); opacity: 0; pointer-events: none; transition: opacity .2s; }
   .dlg.open { opacity: 1; pointer-events: auto; }
@@ -154,6 +183,7 @@
     <a class="btn" id="back" href="/?switch=1" title="回到刚才的页面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>返回</a>
     <h1>Unity 工程</h1><span class="count" id="count"></span>
     <span class="sp"></span>
+    <button class="btn" id="repoBtn" type="button" title="添加、删除 VPM 仓库（和 ALCOM 共用）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>仓库</button>
     <button class="btn" id="addBtn" type="button" title="把已经有的 Unity 工程文件夹加进列表（ALCOM 里也会出现）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>添加现有工程</button>
     <button class="btn primary" id="newBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建工程</button>
     <button class="btn" id="reload" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>刷新</button>
@@ -175,7 +205,9 @@
         <button class="btn sm primary" id="dUpAll" type="button" hidden></button>
         <button class="btn sm danger" id="dRemove" type="button" data-keep title="只从 ALCOM / VCC 的工程列表里拿掉，不删工程文件夹里的任何东西">从列表移除</button>
         <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
+        <label class="pre" title="版本列表、检查更新、添加时也算预览版（beta / rc）"><input type="checkbox" id="dPre">显示预览版</label>
       </div>
+      <div id="dMig"></div>
       <div id="dBk"></div>
     </div>
     <div class="d-body">
@@ -191,6 +223,8 @@
     </div>
   </aside>
 </div>
+<div class="pop" id="verPop" hidden></div>
+<div class="dlg" id="repoDlg" role="dialog" aria-modal="true" aria-label="VPM 仓库"><div class="dlg-card" id="repoCard"></div></div>
 <div class="dlg" id="newDlg" role="dialog" aria-modal="true" aria-labelledby="newTitle"><div class="dlg-card" id="newCard"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -286,7 +320,9 @@ async function load() {
 }
 
 /* ---------- 管理抽屉 ---------- */
-const mgr = { path: '', project: null, outdated: [], requiredBy: {}, missing: {}, available: null, busy: false, confirm: '' };
+const mgr = { path: '', project: null, outdated: [], requiredBy: {}, missing: {}, available: null, busy: false, confirm: '', pre: false };
+try { mgr.pre = localStorage.getItem('vrclib.desktop.prerelease') === '1'; } catch { /* 存储不可用时默认不显示预览版 */ }
+const preQ = () => (mgr.pre ? '&pre=1' : '');
 const bk = { path: '', job: null, list: [], dir: '', timer: 0, fresh: '' }; // 备份：在后台跑，关掉面板也不停
 
 function displayName(name) {
@@ -307,9 +343,12 @@ async function openManager(p) {
   document.body.classList.add('locked');
   $('mgr').className = 'open';
   if (!mgr.available) {
-    get('/api/packages').then((d) => { mgr.available = d.packages || []; renderManager(); }).catch((e) => { mgr.available = []; toast('读不了仓库缓存：' + e.message, '', true); });
+    get('/api/packages?x=1' + preQ()).then((d) => { mgr.available = d.packages || []; renderManager(); }).catch((e) => { mgr.available = []; toast('读不了仓库缓存：' + e.message, '', true); });
   }
-  await Promise.all([refreshProject(false), refreshBackups()]);
+  $('dPre').checked = mgr.pre;
+  $('dMig').innerHTML = '';
+  mig.path = p.path; mig.armed = false; clearTimeout(mig.timer);
+  await Promise.all([refreshProject(false), refreshBackups(), refreshMigration()]);
 }
 
 function closeManager() {
@@ -325,7 +364,7 @@ async function refreshProject(online) {
   try {
     const [detail, out] = await Promise.all([
       get('/api/project?path=' + encodeURIComponent(mgr.path)),
-      get('/api/project/outdated?path=' + encodeURIComponent(mgr.path) + (online ? '&online=1' : '')),
+      get('/api/project/outdated?path=' + encodeURIComponent(mgr.path) + (online ? '&online=1' : '') + preQ()),
     ]);
     mgr.project = detail.project;
     mgr.outdated = out.outdated || [];
@@ -359,7 +398,7 @@ function renderManager(flash) {
       const deps = mgr.requiredBy[x.name] || []; // 被别的包依赖的不能单独卸（vrc-get -y 会照删，工程就坏了）
       return `<div class="row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
         <div class="t"><b>${esc(displayName(x.name))}</b><small><code>${esc(x.name)}</code></small></div>
-        <div class="a"><span class="ver">${esc(x.installed || x.locked || '?')}</span>
+        <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(x.name)}" data-cur="${esc(x.installed || x.locked || '')}" title="选择别的版本（升级或降级）">${esc(x.installed || x.locked || '?')}</button>
           ${newer[x.name] ? `<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
           ${deps.length ? `<button class="btn sm" type="button" disabled data-keep title="${esc('被 ' + deps.map(displayName).join('、') + ' 依赖，要先卸载它们')}">被依赖</button>`
             : `<button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}">${confirming ? '确认卸载？' : '卸载'}</button>`}</div>
@@ -387,7 +426,7 @@ function renderResults(flash) {
   if (!mgr.available.length) { $('dResults').innerHTML = '<div class="hint">没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。</div>'; return; }
   $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => `<div class="row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${n}">
       <div class="t"><b>${esc(p.displayName || p.name)}</b><small title="${esc(p.description || '')}"><code>${esc(p.name)}</code>${p.repo ? ' · ' + esc(p.repo) : ''}${p.description ? ' · ' + esc(p.description) : ''}</small></div>
-      <div class="a"><span class="ver">${esc(p.version)}</span><button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button></div>
+      <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button><button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button></div>
     </div>`).join('') + (hits.length > 60 ? `<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '') + (!hits.length ? '<div class="hint">没有找到。可能不在你添加的仓库里，或者已经装了。</div>' : '');
 }
 
@@ -455,8 +494,8 @@ async function startBackup() {
   } catch (error) { toast(error.message, '', true); }
 }
 
-const OP_TEXT = { install: '添加', remove: '卸载', upgrade: '升级', 'upgrade-all': '全部升级' };
-async function runOp(op, name) {
+const OP_TEXT = { install: '添加', remove: '卸载', upgrade: '升级', downgrade: '降级', 'upgrade-all': '全部升级' };
+async function runOp(op, name, version) {
   if (mgr.busy) return;
   // 卸载要点两下：第一下变成「确认卸载？」，3 秒内再点才卸
   if (op === 'remove' && mgr.confirm !== name) {
@@ -471,11 +510,11 @@ async function runOp(op, name) {
   const row = name && document.querySelector(`[data-row="${CSS.escape(name)}"]`);
   if (row) row.classList.add('busy');
   try {
-    await post('/api/project/op', { path: mgr.path, op, name });
+    await post('/api/project/op', { path: mgr.path, op, name, version: version || '', pre: mgr.pre });
     mgr.busy = false;
     await refreshProject(false);
     renderManager(op === 'remove' ? '' : name);
-    toast(`${OP_TEXT[op]}完成${name ? '：' + displayName(name) : ''}`);
+    toast(`${OP_TEXT[op]}完成${name ? '：' + displayName(name) : ''}${version ? ' ' + version : ''}`);
   } catch (error) {
     mgr.busy = false;
     renderManager();
@@ -484,6 +523,194 @@ async function runOp(op, name) {
     toast(`${OP_TEXT[op]}失败`, error.message, true);
   }
 }
+
+/* ---------- 版本选择：点版本号弹出这个包的所有版本，选新的升级、旧的降级 ---------- */
+function verParts(v) {
+  const [core, pre = ''] = String(v).split('+')[0].split(/-(.*)/s);
+  return { n: core.split('.').map((x) => parseInt(x, 10) || 0), pre };
+}
+// 和 Go 里的 newerVersion 一样：先比号码，同号时正式版比预览版新
+function newer(a, b) {
+  const A = verParts(a), B = verParts(b);
+  for (let i = 0; i < 3; i++) if ((A.n[i] || 0) !== (B.n[i] || 0)) return (A.n[i] || 0) > (B.n[i] || 0);
+  if (!A.pre !== !B.pre) return !A.pre;
+  return A.pre > B.pre;
+}
+
+async function openVersions(btn) {
+  const pop = $('verPop');
+  if (!pop.hidden && pop.dataset.for === btn.dataset.verPick) { pop.hidden = true; return; }
+  const name = btn.dataset.verPick, cur = btn.dataset.cur || '', isNew = Boolean(btn.dataset.new);
+  pop.dataset.for = name;
+  pop.innerHTML = '<div class="hint">读取版本…</div>';
+  const r = btn.getBoundingClientRect();
+  pop.style.top = Math.min(r.bottom + 6, innerHeight - 320) + 'px';
+  pop.style.right = Math.max(8, innerWidth - r.right) + 'px';
+  pop.hidden = false;
+  try {
+    let list = (await get('/api/packages/versions?name=' + encodeURIComponent(name))).versions || [];
+    if (!mgr.pre) list = list.filter((v) => !v.includes('-') || v === cur);
+    pop.innerHTML = list.map((v) => {
+      const tag = v === cur ? '<small class="beta">当前</small>' : isNew ? '' : newer(v, cur) ? '<small class="up">升级</small>' : '<small class="down">降级</small>';
+      return `<button type="button" class="${v === cur ? 'cur' : ''}" data-ver="${esc(v)}">${esc(v)}${v.includes('-') ? '<small class="beta">预览</small>' : ''}${tag}</button>`;
+    }).join('') || '<div class="hint">仓库缓存里没有这个包的版本。</div>';
+  } catch (error) { pop.innerHTML = `<div class="hint">${esc(error.message)}</div>`; }
+}
+
+$('verPop').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-ver]');
+  if (!b) return;
+  const pop = $('verPop');
+  const name = pop.dataset.for, v = b.dataset.ver;
+  pop.hidden = true;
+  const installed = (mgr.project && mgr.project.packages || []).find((x) => x.name === name);
+  const cur = installed && (installed.installed || installed.locked);
+  if (!installed) runOp('install', name, v);
+  else if (v !== cur) runOp(newer(v, cur) ? 'upgrade' : 'downgrade', name, v);
+});
+document.addEventListener('click', (event) => {
+  const pick = event.target.closest('[data-ver-pick]');
+  if (pick) { if (!mgr.busy) openVersions(pick); return; }
+  if (!event.target.closest('#verPop')) $('verPop').hidden = true;
+});
+$('dPre').addEventListener('change', () => {
+  mgr.pre = $('dPre').checked;
+  try { localStorage.setItem('vrclib.desktop.prerelease', mgr.pre ? '1' : '0'); } catch { /* 忽略 */ }
+  mgr.available = null;
+  renderManager();
+  get('/api/packages?x=1' + preQ()).then((d) => { mgr.available = d.packages || []; renderManager(); }).catch(() => {});
+  refreshProject(false);
+});
+
+/* ---------- 迁移：旧式工程 → VPM、Unity 2019 → 2022（先自动备份，后台跑，显示日志） ---------- */
+const mig = { path: '', data: null, armed: false, timer: 0 };
+const MIG_INFO = {
+  vpm: { title: '这是旧式工程', desc: '用 unitypackage 装的 VRChat SDK。迁移到 VPM 后才能在这里管理软件包。', btn: '迁移到 VPM' },
+  unity2022: { title: '这是 Unity 2019 的工程', desc: 'VRChat 现在要求 Unity 2022。迁移会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。', btn: '迁移到 Unity 2022' },
+};
+
+async function refreshMigration() {
+  const path = mgr.path;
+  clearTimeout(mig.timer);
+  try {
+    const d = await get('/api/project/migrate/status?path=' + encodeURIComponent(path));
+    if (path !== mgr.path) return;
+    const was = mig.data && mig.data.job && mig.data.job.running;
+    mig.data = d;
+    renderMigration();
+    const job = d.job;
+    if (job && job.running) {
+      mig.timer = setTimeout(refreshMigration, 1000);
+    } else if (was && job) {
+      if (job.error) toast('迁移没成功', job.error, true);
+      else { toast('迁移完成'); refreshProject(false); load(); }
+    }
+  } catch { /* 读不到迁移状态时不显示这一块 */ }
+}
+
+function renderMigration() {
+  const d = mig.data;
+  if (!d) { $('dMig').innerHTML = ''; return; }
+  const job = d.job;
+  if (job && (job.running || Date.now() / 1000 - job.finished < 120)) {
+    const st = job.running ? job.step : (job.error ? 'fail' : 'done');
+    const pill = (key, text) => {
+      const order = ['backup', 'migrate', 'done'];
+      const cls = st === key ? 'now' : (order.indexOf(st) > order.indexOf(key) || st === 'done') ? 'ok' : '';
+      return `<span class="${cls}">${text}</span>`;
+    };
+    $('dMig').innerHTML = `<div class="mig${job.error ? ' bad' : st === 'done' ? ' ok' : ''}">
+      <b>${job.running ? '正在' + MIG_INFO[job.kind].btn : job.error ? '迁移没成功' : '迁移完成'}</b>
+      <div class="steps">${pill('backup', '① 备份')}${pill('migrate', '② 迁移')}</div>
+      ${job.error ? `<p>${esc(job.error)}</p>` : ''}${job.backup ? `<p>备份：${esc(job.backup)}</p>` : ''}
+      <pre id="migLog">${esc((job.log || []).join('\n'))}</pre></div>`;
+    const log = $('migLog');
+    log.scrollTop = log.scrollHeight;
+    return;
+  }
+  if (!d.needs) { $('dMig').innerHTML = ''; return; }
+  const info = MIG_INFO[d.needs];
+  const noUnity = d.needs === 'unity2022' && !d.unity2022;
+  $('dMig').innerHTML = `<div class="mig"><b>${info.title}</b><p>${info.desc}${noUnity ? '<br>这台电脑上还没有 Unity 2022.3，先在 Unity Hub 里装 2022.3.22f1。' : ''}</p>
+    ${mig.armed ? '<p>会先自动备份整个工程，再原地迁移。确定吗？</p>' : ''}
+    <button class="btn sm ${mig.armed ? 'confirm' : 'primary'}" type="button" id="migGo" data-keep${noUnity ? ' disabled' : ''}>${mig.armed ? '确认迁移' : info.btn}</button></div>`;
+}
+
+$('dMig').addEventListener('click', async (event) => {
+  if (!event.target.closest('#migGo') || !mig.data) return;
+  if (!mig.armed) { mig.armed = true; renderMigration(); setTimeout(() => { if (mig.armed) { mig.armed = false; renderMigration(); } }, 6000); return; }
+  mig.armed = false;
+  try {
+    await post('/api/project/migrate', { path: mgr.path, kind: mig.data.needs });
+    refreshMigration();
+  } catch (error) { toast(error.message, '', true); renderMigration(); }
+});
+
+/* ---------- VPM 仓库 ---------- */
+const rp = { list: [], armed: '', busy: false, showHeader: false };
+
+async function openRepos() {
+  $('repoDlg').classList.add('open');
+  document.body.classList.add('locked');
+  $('repoCard').innerHTML = '<div class="state"><div class="ring"></div></div>';
+  await loadRepos();
+}
+function closeRepos() {
+  if (rp.busy) return;
+  $('repoDlg').classList.remove('open');
+  if ($('mgr').className !== 'open' && !$('newDlg').classList.contains('open')) document.body.classList.remove('locked');
+}
+async function loadRepos() {
+  try { rp.list = (await get('/api/repos')).repos || []; } catch (error) { toast(error.message, '', true); }
+  renderRepos();
+}
+function renderRepos() {
+  $('repoCard').innerHTML = `<h2>VPM 仓库<button class="x" type="button" data-repo-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+    <div class="hint">和 ALCOM / VCC 共用。VRChat 官方和精选仓库是内置的，不在这里列出。</div>
+    <div style="margin-top:10px">${rp.list.map((r, n) => `<div class="row" style="--n:${n}">
+      <div class="t"><b>${esc(r.name || r.id)}</b><small><code>${esc(r.url)}</code>${r.packages ? ` · ${r.packages} 个包` : ' · 还没下载包列表'}</small></div>
+      <div class="a"><button class="btn sm ${rp.armed === r.id ? 'confirm' : 'danger'}" type="button" data-repo-del="${esc(r.id)}"${rp.busy ? ' disabled' : ''}>${rp.armed === r.id ? '确认删除？' : '删除'}</button></div>
+    </div>`).join('') || '<div class="hint">还没有添加任何仓库。</div>'}</div>
+    <label class="l" for="repoUrl">添加仓库</label>
+    <div class="repo-add"><input class="f" id="repoUrl" placeholder="https://vpm.example.com/vpm.json" spellcheck="false"${rp.busy ? ' disabled' : ''}>
+      <button class="btn primary" type="button" id="repoAdd"${rp.busy ? ' disabled' : ''}>${rp.busy ? '处理中…' : '添加'}</button></div>
+    ${rp.showHeader ? `<div class="repo-head"><input class="f" id="repoHk" placeholder="请求头名称，如 Authorization" spellcheck="false"><input class="f" id="repoHv" placeholder="值" spellcheck="false"></div>`
+      : '<button class="more-link" type="button" id="repoHdr">仓库需要鉴权？添加请求头</button>'}
+    <div class="fieldErr" id="repoErr"></div>`;
+}
+$('repoBtn').addEventListener('click', openRepos);
+$('repoDlg').addEventListener('click', async (event) => {
+  if (event.target === $('repoDlg') || event.target.closest('[data-repo-close]')) { closeRepos(); return; }
+  if (rp.busy) return;
+  if (event.target.closest('#repoHdr')) { const url = $('repoUrl').value; rp.showHeader = true; renderRepos(); $('repoUrl').value = url; $('repoHk').focus(); return; }
+  const del = event.target.closest('[data-repo-del]');
+  if (del) {
+    const id = del.dataset.repoDel;
+    if (rp.armed !== id) { rp.armed = id; renderRepos(); setTimeout(() => { if (rp.armed === id) { rp.armed = ''; renderRepos(); } }, 3000); return; }
+    rp.armed = ''; rp.busy = true; renderRepos();
+    try { await post('/api/repos/remove', { id }); toast('仓库已删除'); mgr.available = null; } catch (error) { toast('删除失败', error.message, true); }
+    rp.busy = false; await loadRepos();
+    return;
+  }
+  if (event.target.closest('#repoAdd')) {
+    const url = $('repoUrl').value.trim();
+    const headers = rp.showHeader && $('repoHk').value.trim() ? { [$('repoHk').value.trim()]: $('repoHv').value } : {};
+    if (!url) { $('repoErr').textContent = '请填仓库的网址'; return; }
+    rp.busy = true; renderRepos();
+    try {
+      await post('/api/repos/add', { url, headers });
+      toast('仓库已添加，包列表也下载好了');
+      mgr.available = null;
+      rp.showHeader = false;
+      rp.busy = false; await loadRepos();
+    } catch (error) {
+      rp.busy = false; renderRepos();
+      $('repoUrl').value = url;
+      $('repoErr').textContent = error.message;
+    }
+  }
+});
+$('repoDlg').addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.id === 'repoUrl') $('repoAdd').click(); });
 
 /* ---------- 新建工程 ---------- */
 const KIND_INFO = {
@@ -707,7 +934,7 @@ $('dRepos').addEventListener('click', async () => {
   mgr.busy = true; renderManager();
   try {
     await post('/api/repos/update');
-    mgr.available = (await get('/api/packages')).packages || [];
+    mgr.available = (await get('/api/packages?x=1' + preQ())).packages || [];
     toast('仓库已刷新');
   } catch (error) { toast('刷新仓库失败', error.message, true); }
   mgr.busy = false; renderManager();
@@ -717,7 +944,9 @@ $('veil').addEventListener('click', closeManager);
 $('dClose').addEventListener('click', closeManager);
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if ($('newDlg').classList.contains('open')) closeNew();
+  if (!$('verPop').hidden) { $('verPop').hidden = true; return; }
+  if ($('repoDlg').classList.contains('open')) closeRepos();
+  else if ($('newDlg').classList.contains('open')) closeNew();
   else if ($('mgr').className === 'open') closeManager();
 });
 load();

@@ -151,8 +151,8 @@ type availablePackage struct {
 	Repo        string `json:"repo,omitempty"`
 }
 
-// availablePackages：读仓库缓存，每个包取最新的正式版。同一个包出现在几个仓库里时取版本高的。
-func availablePackages() ([]availablePackage, error) {
+// availablePackages：读仓库缓存，每个包取最新的正式版（pre：预览版也算）。同一个包出现在几个仓库里时取版本高的。
+func availablePackages(pre bool) ([]availablePackage, error) {
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "VRChatCreatorCompanion", "Repos")
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -182,8 +182,18 @@ func availablePackages() ([]availablePackage, error) {
 		for name, pkg := range cache.Repo.Packages {
 			latest := ""
 			for v := range pkg.Versions {
+				if !pre && isPrerelease(v) {
+					continue
+				}
 				if latest == "" || newerVersion(v, latest) {
 					latest = v
+				}
+			}
+			if latest == "" { // 只有预览版
+				for v := range pkg.Versions {
+					if latest == "" || newerVersion(v, latest) {
+						latest = v
+					}
 				}
 			}
 			if latest == "" {
@@ -224,19 +234,56 @@ func authorName(raw json.RawMessage) string {
 	return ""
 }
 
-// newerVersion：a 比 b 新吗（语义化版本：正式版比同号的预览版新；预览版只在没有正式版时才会被选上）。
+// newerVersion：a 比 b 新吗（语义化版本：先比主.次.修订，同号时正式版比预览版新）。
 func newerVersion(a, b string) bool {
 	pa, preA := splitVersion(a)
 	pb, preB := splitVersion(b)
-	if (preA == "") != (preB == "") {
-		return preA == "" // 正式版优先，不管号码
-	}
 	for i := 0; i < 3; i++ {
 		if pa[i] != pb[i] {
 			return pa[i] > pb[i]
 		}
 	}
+	if (preA == "") != (preB == "") {
+		return preA == ""
+	}
 	return preA > preB
+}
+
+func isPrerelease(v string) bool {
+	_, pre := splitVersion(v)
+	return pre != ""
+}
+
+// packageVersions：某个包在仓库缓存里的所有版本，新的在前。
+func packageVersions(name string) []string {
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "VRChatCreatorCompanion", "Repos")
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	seen := map[string]bool{}
+	var out []string
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		var cache struct {
+			Repo struct {
+				Packages map[string]struct {
+					Versions map[string]json.RawMessage `json:"versions"`
+				} `json:"packages"`
+			} `json:"repo"`
+		}
+		if json.Unmarshal(data, &cache) != nil {
+			continue
+		}
+		for v := range cache.Repo.Packages[name].Versions {
+			if !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return newerVersion(out[i], out[j]) })
+	return out
 }
 
 func splitVersion(v string) ([3]int, string) {
@@ -276,6 +323,9 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		args := []string{"outdated", "-p", path, "--json-format", "1"}
+		if r.URL.Query().Get("pre") == "1" {
+			args = append(args, "--prerelease")
+		}
 		if r.URL.Query().Get("online") != "1" {
 			args = append(args, "--no-update") // 默认用本地缓存，快；「检查更新」时才联网刷新
 		}
@@ -291,12 +341,19 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		writeJSON(w, 200, map[string]any{"outdated": list})
 	case r.Method == http.MethodGet && r.URL.Path == "/api/packages":
-		list, err := availablePackages()
+		list, err := availablePackages(r.URL.Query().Get("pre") == "1")
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return true
 		}
 		writeJSON(w, 200, map[string]any{"packages": list})
+	case r.Method == http.MethodGet && r.URL.Path == "/api/packages/versions":
+		name := r.URL.Query().Get("name")
+		if !packageName.MatchString(name) {
+			writeJSON(w, 400, map[string]string{"error": "包名格式不对"})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"versions": packageVersions(name)})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/repos/update":
 		vrcGetBusy.Lock()
 		defer vrcGetBusy.Unlock()
@@ -306,7 +363,10 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/project/op":
-		var body struct{ Path, Op, Name, Version string }
+		var body struct {
+			Path, Op, Name, Version string
+			Pre                     bool // 「显示预览版」开着：升级、检查更新也算预览版
+		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
 			return true
@@ -341,11 +401,20 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 			if body.Version != "" {
 				args = append(args, body.Version)
 			}
+		case "downgrade":
+			if body.Version == "" {
+				writeJSON(w, 400, map[string]string{"error": "降级要指定版本"})
+				return true
+			}
+			args = []string{"downgrade", "-p", body.Path, "-y", body.Name, body.Version}
 		case "upgrade-all":
 			args = []string{"upgrade", "-p", body.Path, "-y"}
 		default:
 			writeJSON(w, 400, map[string]string{"error": "不支持的操作"})
 			return true
+		}
+		if body.Pre || isPrerelease(body.Version) {
+			args = append(args, "--prerelease")
 		}
 		vrcGetBusy.Lock()
 		defer vrcGetBusy.Unlock()

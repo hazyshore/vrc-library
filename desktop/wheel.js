@@ -9,8 +9,9 @@
   // 顺时针，第一格在正上方。soon：还没做的功能先占位
   const ITEMS = [
     { id: 'projects', label: 'Unity 工程', icon: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9', go: HOME + 'projects' },
+    // 起始页不带 ?switch 时会直接打开上次用的素材库（本地的还开着就直接用，登录状态也还在），不停在选择页
+    { id: 'library', label: '回到素材库', icon: 'M4 11.5 12 5l8 6.5M6 10v9h12v-9M10 19v-5h4v5', go: HOME },
     { id: 'switch', label: '切换素材库', icon: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5', go: HOME + '?switch=1' },
-    { id: 'deps', label: '依赖检查', icon: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2', soon: true },
     { id: 'preview', label: '3D 预览', icon: 'M12 3a9 9 0 1 0 9 9M12 3c2.5 2.4 3.8 5.6 3.8 9M12 3C9.5 5.4 8.2 8.6 8.2 12s1.3 6.6 3.8 9M3 12h13M18 3v6M15 6h6', soon: true },
     { id: 'recolor', label: '贴图改色', icon: 'M12 3a9 9 0 0 0 0 18c1 0 1.6-.7 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01M16.5 12.5h.01', soon: true },
     { id: 'perf', label: '性能检查', icon: 'M4 18a8 8 0 1 1 16 0M12 18l4-6M8 18h.01M16 18h.01', soon: true },

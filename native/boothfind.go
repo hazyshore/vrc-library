@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -380,6 +381,63 @@ func compareCovers(local []uint64, cands []boothCandidate) {
 
 var thumbMu sync.Mutex
 
+const (
+	deepCoverCands  = 2  // 每次最多给几个名字很像的候选翻商品页
+	deepCoverImages = 16 // 商品页最多比前几张图
+)
+
+// deepCovers：名字很像（≥ 0.8）、比过的几张图却都对不上封面的候选，取商品页的图片（最多 deepCoverImages 张）再比一次。
+// 本地封面常常是某个模型的版本图（商品页的第 2、第 5 张），不是商品首图，搜索结果卡片只带前三张。
+// 每次最多翻 deepCoverCands 个候选；商品页走 boothGet（和其他 BOOTH 访问共用节奏），图片取 300px 缩略图。
+func deepCovers(local []uint64, cands []boothCandidate, title string) error {
+	if len(local) == 0 {
+		return nil
+	}
+	checked := 0
+	for i := range cands {
+		c := &cands[i]
+		if c.CoverMatch || checked >= deepCoverCands || matchScore(title, *c) < 0.8 {
+			continue
+		}
+		checked++
+		card, err := boothCardByID(c.ID, deepCoverImages)
+		if err != nil {
+			return err
+		}
+		if card == nil {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, src := range c.images {
+			seen[path.Base(src)] = true
+		}
+		var more []string
+		for _, src := range card.images {
+			if !seen[path.Base(src)] {
+				more = append(more, smallBoothImage(src))
+			}
+		}
+		if len(more) == 0 {
+			continue
+		}
+		one := []boothCandidate{*c}
+		one[0].images = more
+		compareCovers(local, one)
+		c.images = append(c.images, more...)
+		c.CoverDist, c.CoverMatch = one[0].CoverDist, one[0].CoverMatch
+	}
+	return nil
+}
+
+// smallBoothImage：商品图换成图片服务器上的 300px 缩略图（和搜索结果卡片里的一样），比封面用不着原图。
+func smallBoothImage(src string) string {
+	const host = "https://booth.pximg.net/"
+	if rest, ok := strings.CutPrefix(src, host); ok && !strings.HasPrefix(rest, "c/") {
+		return host + "c/300x300_a2_g5/" + rest
+	}
+	return src
+}
+
 func searchBooth(query string) ([]boothCandidate, error) {
 	// adult=include：BOOTH 搜索默认隐藏成人商品（光有 adult=t 的 Cookie 不够），不加就永远搜不到 R18 素材
 	response, err := boothGet("https://booth.pm/ja/search/" + url.PathEscape(query) + "?adult=include")
@@ -471,6 +529,10 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	compareCovers(local, cands)
+	if err := deepCovers(local, cands, title); err != nil {
+		writeJSON(w, 502, map[string]string{"error": err.Error()})
+		return
+	}
 	for i := range cands {
 		cands[i].TitleScore = matchScore(title, cands[i])
 		cands[i].Current = cands[i].ID == item.Booth

@@ -114,8 +114,8 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 	if err != nil {
 		return nil, false, err
 	}
-	if hits = coverHits(local, cands, title); len(hits) > 0 {
-		return hits, false, nil
+	if hits, err = coverHits(local, cands, title); err != nil || len(hits) > 0 {
+		return hits, false, err
 	}
 	// 再依次试各个搜索词，哪个搜出封面一致的就停
 	found := false
@@ -125,8 +125,8 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 			return nil, false, err
 		}
 		found = found || len(cands) > 0
-		if hits = coverHits(local, rankCands(title, cands), title); len(hits) > 0 {
-			return hits, false, nil
+		if hits, err = coverHits(local, rankCands(title, cands), title); err != nil || len(hits) > 0 {
+			return hits, false, err
 		}
 	}
 	// 都没搜到东西：标题太长时用前三个词再搜一次
@@ -136,20 +136,42 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 			if err != nil {
 				return nil, false, err
 			}
-			hits = coverHits(local, rankCands(title, cands), title)
+			if hits, err = coverHits(local, rankCands(title, cands), title); err != nil {
+				return nil, false, err
+			}
 		}
 	}
 	return hits, false, nil
 }
 
-// coverHits：封面一致的候选（最接近的排前）。批量时每个候选只比第一张商品图，减轻图片服务器的负担。
-func coverHits(local []uint64, cands []boothCandidate, title string) []boothCandidate {
+// coverHits：封面一致的候选（最接近的排前）。批量时先只比每个候选的第一张商品图，减轻图片服务器的负担；
+// 名字像（≥ 0.5）却没对上的，再比卡片上其余几张，名字很像的还翻商品页比更多图（deepCovers）——
+// 本地封面常常是某个模型的版本图，不是商品首图。
+func coverHits(local []uint64, cands []boothCandidate, title string) ([]boothCandidate, error) {
+	full := make([][]string, len(cands))
 	for i := range cands {
+		full[i] = cands[i].images
 		if len(cands[i].images) > 1 {
 			cands[i].images = cands[i].images[:1]
 		}
 	}
 	compareCovers(local, cands)
+	again := false
+	for i := range cands {
+		cands[i].images = nil
+		if !cands[i].CoverMatch && len(full[i]) > 1 && matchScore(title, cands[i]) >= 0.5 {
+			cands[i].images, again = full[i][1:], true
+		}
+	}
+	if again {
+		compareCovers(local, cands)
+	}
+	for i := range cands {
+		cands[i].images = full[i]
+	}
+	if err := deepCovers(local, cands, title); err != nil {
+		return nil, err
+	}
 	var hits []boothCandidate
 	for _, c := range cands {
 		if c.CoverMatch {
@@ -163,7 +185,7 @@ func coverHits(local []uint64, cands []boothCandidate, title string) []boothCand
 		}
 		return hits[i].TitleScore > hits[j].TitleScore
 	})
-	return hits
+	return hits, nil
 }
 
 func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {

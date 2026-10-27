@@ -86,3 +86,16 @@ func TestFilenameBoothIDs(t *testing.T) {
 		}
 	}
 }
+
+// 翻商品页比封面时用 300px 缩略图；已经是缩略图的、别的站的不动
+func TestSmallBoothImage(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://booth.pximg.net/a/i/1/x_base_resized.jpg":                 "https://booth.pximg.net/c/300x300_a2_g5/a/i/1/x_base_resized.jpg",
+		"https://booth.pximg.net/c/300x300_a2_g5/a/i/1/x_base_resized.jpg": "https://booth.pximg.net/c/300x300_a2_g5/a/i/1/x_base_resized.jpg",
+		"https://example.com/x.jpg":                                        "https://example.com/x.jpg",
+	} {
+		if got := smallBoothImage(in); got != want {
+			t.Errorf("%s → %s，期望 %s", in, got, want)
+		}
+	}
+}

@@ -241,8 +241,8 @@ func dateLike(s string) bool {
 	return d >= 1 && d <= 31
 }
 
-// boothCardByID：按商品号取一张候选卡片（商品名、店铺、价格、前几张商品图）。商品不存在时返回 nil。
-func boothCardByID(id string) (*boothCandidate, error) {
+// boothCardByID：按商品号取一张候选卡片（商品名、店铺、价格、前 maxImages 张商品图）。商品不存在时返回 nil。
+func boothCardByID(id string, maxImages int) (*boothCandidate, error) {
 	response, err := boothGet("https://booth.pm/ja/items/" + id + ".json")
 	if err != nil {
 		return nil, err
@@ -269,7 +269,7 @@ func boothCardByID(id string) (*boothCandidate, error) {
 	}
 	c := &boothCandidate{ID: id, URL: "https://booth.pm/ja/items/" + id, Name: raw.Name, Shop: raw.Shop.Name, Price: raw.Price, CoverDist: -1}
 	for _, img := range raw.Images {
-		if strings.HasPrefix(img.Original, "https://booth.pximg.net/") && len(c.images) < searchMaxImages {
+		if strings.HasPrefix(img.Original, "https://booth.pximg.net/") && len(c.images) < maxImages {
 			c.images = append(c.images, img.Original)
 		}
 	}
@@ -283,7 +283,7 @@ func boothCardByID(id string) (*boothCandidate, error) {
 func idCandidates(item *Item) ([]boothCandidate, error) {
 	var out []boothCandidate
 	for _, id := range filenameBoothIDs(item) {
-		c, err := boothCardByID(id)
+		c, err := boothCardByID(id, searchMaxImages)
 		if err != nil {
 			return out, err
 		}

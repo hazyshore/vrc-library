@@ -22,11 +22,13 @@ const STORE_PREFIX = (() => {
   const m = document.cookie.match(/(?:^|;\s*)vrc_user=([^;]*)/);
   return 'vrclib.' + (m && m[1] ? decodeURIComponent(m[1]) + '.' : '');
 })();
+// 排序不沿用设备上的旧值：别人在这台设备上选过「随机」时，新账号也该从「最近入库」开始
+const NO_DEVICE_FALLBACK = new Set(['sort']);
 const store = {
   get(key, fallback) {
     try {
       let v = localStorage.getItem(STORE_PREFIX + key);
-      if (v === null && STORE_PREFIX !== 'vrclib.') v = localStorage.getItem('vrclib.' + key);
+      if (v === null && STORE_PREFIX !== 'vrclib.' && !NO_DEVICE_FALLBACK.has(key)) v = localStorage.getItem('vrclib.' + key);
       return v === null ? fallback : JSON.parse(v);
     } catch { return fallback; }
   },

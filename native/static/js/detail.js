@@ -189,7 +189,8 @@ function renderDetail(item, data) {
   if (item.source && item.source.platform !== 'booth') actions.push(`<a class="btn primary" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">${ICON.open}在 ${esc(sourcePlatform(item.source.platform))} 打开</a>`);
   if (!item.booth && !item.source) actions.push(`<button class="btn" type="button" data-source-find>以图搜源</button>`); // 已绑定商店的不用再找
   if (item.booth) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
-  if (can('booth') && !isGuestUser()) {
+  // 没绑 BOOTH 号的素材已有「在 BOOTH 上找」，不再放这个重复的入口；绑了的用它在商店里直接看那件商品
+  if (item.booth && can('booth') && !isGuestUser()) {
     actions.push('<button class="btn" type="button" data-shop-search="booth">在 BOOTH 查找</button>');
   }
   actions.push(favDetailButton(item));

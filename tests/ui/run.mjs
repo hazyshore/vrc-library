@@ -883,7 +883,7 @@ try {
       $('shop-close').click();await shopView.queue;
       return {buttons,first,hidden,search,cleared,tabs};
     `);
-    expect(r.buttons===1&&r.first&&r.hidden&&r.search&&r.cleared&&r.tabs,JSON.stringify(r));
+    expect(r.buttons===0&&r.first&&r.hidden&&r.search&&r.cleared&&r.tabs,JSON.stringify(r));
     expect(browserCalls.some(c=>c.action==='text'&&c.text==='本地测试输入'),'网页文字输入没有发给浏览器');
     writeFileSync(join(here,'../../build/store-browser-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
     await page.eval('closeStoreBrowser();closeDetail();');
@@ -1086,12 +1086,12 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
-  await test('已删除 RipperStore / 闲鱼：素材详情只有「在 BOOTH 查找」，商店页只认 BOOTH',async()=>{
+  await test('已删除 RipperStore / 闲鱼：未绑定素材详情只有「在 BOOTH 上找」，商店页只认 BOOTH',async()=>{
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');
       await openDetail(item);await __t.wait(300);
       const actions=$('detailActions');
-      const detail=actions.querySelectorAll('[data-shop-search]').length===1&&!actions.querySelector('[data-xianyu-similar]')&&!document.getElementById('viewerScanGuide');
+      const detail=!actions.querySelector('[data-shop-search]')&&actions.querySelectorAll('[data-booth-find]').length===1&&!actions.querySelector('[data-xianyu-similar]')&&!document.getElementById('viewerScanGuide');
       const dialog=!document.getElementById('catalogPlatform')&&!document.getElementById('shopPlatform')&&!document.getElementById('catalogLogin');
       const codes=[];
       for(const q of ['platform=xianyu&q=Hair','platform=ripper&q=Hair'])codes.push((await fetch('api/store-catalog?'+q)).status);

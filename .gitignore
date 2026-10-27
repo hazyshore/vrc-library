@@ -10,4 +10,4 @@ source-worker/data/
 source-worker/__pycache__/
 source-worker/.venv/
 
-desktop/node_modules/
+desktop/*.syso

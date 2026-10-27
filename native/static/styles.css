@@ -2371,6 +2371,11 @@ html[data-nav="back"]::view-transition-new(main-area) { animation-name: nav-in-b
 @keyframes nav-in-back { from { opacity: 0; transform: translateX(-48px); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
+/* ---------- 桌面版：窗口是 Win11 的 Mica 背景（entry_desktop.go），底色和侧栏半透明，透出桌面的模糊底色 ---------- */
+html.desktop, html.desktop body { background: transparent; }
+html.desktop .app { background: color-mix(in srgb, var(--bg) 72%, transparent); }
+html.desktop .sidebar { background: color-mix(in srgb, var(--surface) 58%, transparent); }
+
 /* ---------- BOOTH 商店：库里已有盖章、价格滚动、免费弹一下、磁吸按钮 ---------- */
 .cd-gallery { position: relative; }
 .cd-stamp { position: absolute; top: 14px; right: 14px; z-index: 1; padding: 6px 12px; border: 3px double var(--accent); border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--surface) 82%, transparent); font-size: 15px; font-weight: 800; letter-spacing: .12em; transform: rotate(-12deg); box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .35); pointer-events: none; }

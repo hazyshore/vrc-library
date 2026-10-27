@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRC 素材库</title>
+<style>
+  /* 窗口是 Mica 背景（main.go），页面底色透明，卡片半透明 */
+  :root { --ink: #1d2128; --muted: #6b7280; --line: rgba(29, 33, 40, .12); --card: rgba(255, 255, 255, .62); --field: rgba(255, 255, 255, .82); --accent: #2f7fe0; --accent-ink: #fff; --accent-soft: rgba(47, 127, 224, .12); --danger: #d14343; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --card: rgba(30, 31, 36, .6); --field: rgba(20, 21, 24, .7); --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --danger: #f07272; }
+  }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .card { box-sizing: border-box; width: min(620px, calc(100vw - 32px)); padding: 30px 32px 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 20px 60px rgba(0, 0, 0, .12); animation: rise .45s cubic-bezier(.2, .9, .3, 1.1) both; }
+  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  .logo { flex: none; width: 48px; height: 48px; filter: drop-shadow(0 8px 14px rgba(252, 77, 80, .35)); }
+  .choice svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  h1 { margin: 0; font-size: 21px; line-height: 1.3; }
+  .head p { margin: 0; color: var(--muted); }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+  .choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .12s; }
+  .choice svg { grid-row: span 2; margin-top: 2px; color: var(--muted); transition: color .15s; }
+  .choice b { font-size: 15px; }
+  .choice span { grid-column: 2; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .choice:active { transform: scale(.985); }
+  .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .choice[aria-pressed="true"] svg { color: var(--accent); }
+  .panel { animation: fade .25s ease-out both; }
+  label { display: block; margin: 0 0 6px; font-weight: 600; }
+  input { box-sizing: border-box; width: 100%; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .hint { margin: 7px 0 16px; color: var(--muted); font-size: 12.5px; }
+  .hint code { padding: 1px 5px; border-radius: 5px; background: var(--line); font-family: Consolas, monospace; }
+  .folder { display: flex; gap: 8px; }
+  .folder input { flex: 1; min-width: 0; font-family: Consolas, "Microsoft YaHei UI", monospace; font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row { display: flex; gap: 10px; }
+  button.btn { flex: 1; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform .12s, filter .15s; }
+  .folder button.btn { flex: none; }
+  button.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+  button.btn:hover { filter: brightness(1.06); }
+  button.btn:active { transform: scale(.98); }
+  button:disabled { opacity: .55; cursor: default; transform: none; }
+  .status { min-height: 1.6em; margin-top: 12px; color: var(--muted); }
+  .status.bad { color: var(--danger); }
+  .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin .8s linear infinite; }
+  .shake { animation: shake .36s; }
+  .ver { margin-top: 10px; color: var(--muted); font-size: 12px; text-align: right; }
+  [hidden] { display: none !important; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+  @media (max-width: 560px) { .choices, .pair { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .card, .panel, .shake, .spin { animation: none; } }
+</style>
+</head>
+<body>
+<main class="card" id="card">
+  <div class="head">
+    <!-- 和飞牛应用图标同一张（native/static/icon.svg） -->
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#fc4d50"/><path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/><rect x="14" y="22" width="36" height="30" rx="5" fill="#ffffff"/><path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/><circle cx="41" cy="30" r="3.2" fill="#ffb84d"/></svg>
+    <div><h1>VRC 素材库</h1><p>选择打开哪个素材库，下次会直接进入；菜单「素材库 → 切换素材库」（Ctrl+L）可以随时换。</p></div>
+  </div>
+
+  <div class="choices" role="group" aria-label="打开方式">
+    <button class="choice" type="button" data-mode="server" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>
+      <b>连接服务器</b><span>打开 NAS 上的素材库，素材留在 NAS，多台设备共用</span>
+    </button>
+    <button class="choice" type="button" data-mode="local" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>
+      <b>本地素材库</b><span>用这台电脑上的文件夹，本机自己跑一个素材库，只有本机能用</span>
+    </button>
+  </div>
+
+  <form class="panel" id="serverPanel" hidden>
+    <label for="server">素材库地址</label>
+    <input id="server" autocomplete="url" spellcheck="false" placeholder="http://192.168.1.10:18891">
+    <div class="hint">局域网填 NAS 的 IP 加端口（默认 <code>18891</code>）；外网填飞牛反向代理或自己域名的 https 地址。登录状态会记住。</div>
+    <div class="row">
+      <button class="btn primary" id="serverGo" type="submit">连接</button>
+      <button class="btn" id="serverAnyway" type="button" hidden>仍然打开</button>
+    </div>
+  </form>
+
+  <form class="panel" id="localPanel" hidden>
+    <label for="root">素材所在的文件夹</label>
+    <div class="folder">
+      <input id="root" spellcheck="false" placeholder="例如 D:\VRChat 素材">
+      <button class="btn" id="pick" type="button">选择…</button>
+    </div>
+    <div class="hint">素材文件留在这个文件夹里，不会被复制。素材库自己的索引和设置存在本机的应用数据目录。</div>
+    <div id="adminBox" hidden>
+      <div class="pair">
+        <div><label for="admin">管理员用户名</label><input id="admin" autocomplete="username" maxlength="32"></div>
+        <div><label for="password">密码</label><input id="password" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="hint">第一次创建本地素材库：设一个管理员账号，进素材库时用它登录（至少 6 个字）。</div>
+    </div>
+    <div class="row"><button class="btn primary" id="localGo" type="submit">打开本地素材库</button></div>
+  </form>
+
+  <div class="status" id="status" role="status"></div>
+  <div class="ver" id="ver"></div>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const switching = new URLSearchParams(location.search).has('switch');
+let cfg = {};
+let pending = '';
+
+function status(text, bad, busy) {
+  $('status').className = 'status' + (bad ? ' bad' : '');
+  $('status').innerHTML = (busy ? '<span class="spin"></span>' : '') + text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+}
+function shake() { $('card').classList.remove('shake'); void $('card').offsetWidth; $('card').classList.add('shake'); }
+function busy(on) { document.querySelectorAll('button').forEach((b) => { b.disabled = on; }); }
+
+async function post(path, body) {
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '出错了');
+  return data;
+}
+
+function choose(mode) {
+  document.querySelectorAll('.choice').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  $('serverPanel').hidden = mode !== 'server';
+  $('localPanel').hidden = mode !== 'local';
+  $('adminBox').hidden = mode !== 'local' || cfg.created;
+  $('localGo').textContent = cfg.created ? '打开本地素材库' : '创建并打开';
+  $('serverAnyway').hidden = true;
+  status('');
+  const first = mode === 'server' ? $('server') : (!$('root').value ? $('pick') : !cfg.created ? $('admin') : $('localGo'));
+  first.focus();
+}
+
+// 连得上吗：跨域读不到内容（no-cors），但网络不通、地址不存在时会直接报错
+async function reachable(server) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    await fetch(server + 'healthz', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function openServer(server) {
+  pending = server;
+  busy(true);
+  $('serverAnyway').hidden = true;
+  status('正在连接 ' + server + ' …', false, true);
+  if (await reachable(server)) { location.replace(server); return; }
+  busy(false);
+  $('serverAnyway').hidden = false;
+  status('连不上 ' + server + '。请确认地址、NAS 是否开机、电脑和 NAS 是否在同一网络（外网要用 https 地址）。', true);
+  shake();
+}
+
+async function openLocal() {
+  busy(true);
+  status(cfg.created ? '正在启动本地素材库…' : '正在创建本地素材库…', false, true);
+  try {
+    const data = await post('/local', { root: $('root').value, admin: $('admin').value, password: $('password').value });
+    location.replace(data.url);
+  } catch (error) {
+    busy(false);
+    status(error.message, true);
+    shake();
+  }
+}
+
+document.querySelectorAll('.choice').forEach((b) => b.addEventListener('click', () => choose(b.dataset.mode)));
+$('serverPanel').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const data = await post('/server', { server: $('server').value });
+    $('server').value = data.url;
+    openServer(data.url);
+  } catch (error) { status(error.message, true); shake(); }
+});
+$('serverAnyway').addEventListener('click', () => { if (pending) location.replace(pending); });
+$('pick').addEventListener('click', async () => {
+  try {
+    const data = await post('/local/pick');
+    if (data.root) { $('root').value = data.root; (cfg.created ? $('localGo') : $('admin')).focus(); }
+  } catch (error) { status(error.message, true); }
+});
+$('localPanel').addEventListener('submit', (event) => { event.preventDefault(); openLocal(); });
+
+(async () => {
+  cfg = await (await fetch('/config')).json();
+  $('ver').textContent = '桌面版 ' + cfg.version;
+  $('server').value = cfg.server || '';
+  $('root').value = cfg.root || '';
+  choose(cfg.mode || 'server');
+  // 记过用哪种方式：直接进去（从菜单「切换素材库」进来时不自动）
+  if (!switching && cfg.mode === 'server' && cfg.server) openServer(cfg.server);
+  else if (!switching && cfg.mode === 'local' && cfg.root && cfg.created) openLocal();
+})();
+</script>
+</body>
+</html>

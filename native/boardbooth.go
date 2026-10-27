@@ -42,7 +42,7 @@ func (lib *library) boardBoothInfo(id string) (*boardBoothRef, error) {
 	if cached != nil && time.Since(cached.at) < boardBoothTTL {
 		return cached, nil
 	}
-	card, err := boothCardByID(id)
+	card, err := boothCardByID(id, searchMaxImages)
 	if err != nil || card == nil {
 		return nil, err
 	}

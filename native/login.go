@@ -116,6 +116,7 @@ button { font: inherit; cursor: pointer; }
 /* 音效开关、飞行仪表文字、跳过提示 */
 .sound { position: fixed; top: 14px; right: 14px; z-index: 5; padding: 6px 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(6, 12, 28, .5); color: var(--muted); font: 12px var(--mono); letter-spacing: .08em; }
 .sound[aria-pressed="true"] { color: var(--hud); border-color: var(--hud); }
+.desk-switch { right: auto; left: 14px; text-decoration: none; }
 .flight-hud, .skip-hint { position: fixed; left: 50%; z-index: 6; margin: 0; transform: translateX(-50%); font-family: var(--mono); letter-spacing: .2em; white-space: nowrap; opacity: 0; transition: opacity .4s; pointer-events: none; }
 .flight-hud { top: 9%; font-size: 14px; color: var(--hud); text-shadow: 0 0 12px rgba(124, 196, 255, .8); }
 .skip-hint { bottom: 22px; font-size: 11.5px; color: var(--muted); }
@@ -143,7 +144,7 @@ main.shake { animation: shake .45s cubic-bezier(.36, .07, .19, .97); }
 @media (hover: hover) {
   #submit:hover:not(:disabled)::after { transform: translateX(120%); transition: transform .7s ease; }
   #submit:hover:not(:disabled) { box-shadow: 0 0 32px rgba(79, 163, 255, .55); }
-  .reg:hover, .sound:hover { color: var(--hud); border-color: var(--hud); }
+  .reg:hover, .sound:hover, .desk-switch:hover { color: var(--hud); border-color: var(--hud); }
 }
 @media (max-width: 420px) { main { padding: 20px 16px 14px; } .status { display: none; } }
 @media (prefers-reduced-motion: reduce) {
@@ -155,6 +156,7 @@ main.shake { animation: shake .45s cubic-bezier(.36, .07, .19, .97); }
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
 <div class="warp-flash" id="warpFlash" aria-hidden="true"></div>
+<a class="sound desk-switch" id="deskSwitch" href="http://wails.localhost/?switch=1" title="回到桌面版的起始页，换一个素材库（Ctrl+L）" hidden>切换素材库</a>
 <button class="sound" id="soundBtn" type="button" aria-pressed="false" title="起飞时的引擎和跃迁音效（只在这台设备上记住）">音效 关</button>
 <main>
   <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
@@ -199,6 +201,16 @@ function shakeCard() {
 }
 card.addEventListener('animationend', () => card.classList.remove('shake', 'wiggle'));
 $('password').addEventListener('input', () => $('password').classList.remove('bad'));
+
+// 在桌面版窗口里：左上角显示「切换素材库」，回到桌面版的起始页。桌面版打开素材库时地址带 #vrc-desktop
+// （从首页 302 跳到登录页时也带着），记在这个窗口的 sessionStorage 里，登录后进首页（js/desktop.js）也认得
+try {
+  if (location.hash === '#vrc-desktop') {
+    sessionStorage.setItem('vrc-desktop', '1');
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (sessionStorage.getItem('vrc-desktop') === '1') $('deskSwitch').hidden = false;
+} catch { /* 存储被禁用时当作浏览器 */ }
 
 // 音效开关：默认关，记在这台设备上
 function syncSound() {

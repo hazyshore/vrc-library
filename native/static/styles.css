@@ -2375,6 +2375,7 @@ html[data-nav="back"]::view-transition-new(main-area) { animation-name: nav-in-b
 html.desktop, html.desktop body { background: transparent; }
 html.desktop .app { background: color-mix(in srgb, var(--bg) 72%, transparent); }
 html.desktop .sidebar { background: color-mix(in srgb, var(--surface) 58%, transparent); }
+#desktopSwitchBtn { text-decoration: none; }
 
 /* ---------- BOOTH 商店：库里已有盖章、价格滚动、免费弹一下、磁吸按钮 ---------- */
 .cd-gallery { position: relative; }

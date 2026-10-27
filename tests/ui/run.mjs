@@ -155,6 +155,22 @@ try {
       for (let i = 0; i < 50 && !me.name; i++) await new Promise((r) => setTimeout(r, 100)); return { path: location.pathname, name: me.name, role: me.role }`);
     expect(ok.path === '/' && ok.name === ADMIN.name && ok.role === 'admin', '登录后应进入素材库：' + JSON.stringify(ok));
   });
+  await test('桌面版：地址带 #vrc-desktop 才显示「切换素材库」和半透明底色，浏览器里不显示', async () => {
+    const plain = await page.eval(`return { btn: document.getElementById('desktopSwitchBtn').hidden, cls: document.documentElement.classList.contains('desktop') }`);
+    await logout(); // 登录页对已登录的账号会直接跳回首页
+    await page.goto(base + 'login#vrc-desktop');
+    const lp = await page.eval(`return { btn: !document.getElementById('deskSwitch').hidden, hash: location.hash, href: document.getElementById('deskSwitch').getAttribute('href') }`);
+    await login(ADMIN);
+    await page.goto(base);
+    const main = await page.eval(`return { btn: !document.getElementById('desktopSwitchBtn').hidden, cls: document.documentElement.classList.contains('desktop') }`);
+    await page.eval(`sessionStorage.removeItem('vrc-desktop'); return true`);
+    await page.goto(base);
+    const after = await page.eval(`return document.getElementById('desktopSwitchBtn').hidden`);
+    expect(plain.btn && !plain.cls, '浏览器里不应显示：' + JSON.stringify(plain));
+    expect(lp.btn && lp.hash === '' && lp.href === 'http://wails.localhost/?switch=1', '登录页应显示「切换素材库」并去掉地址里的标记：' + JSON.stringify(lp));
+    expect(main.btn && main.cls, '登录后的首页也应认出桌面窗口：' + JSON.stringify(main));
+    expect(after, '清掉标记后应恢复成浏览器的样子');
+  });
   // 新建一个成员账号，后面用
   await page.eval(`const r = await fetch('api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
     body: JSON.stringify({ action: 'create', name: ${JSON.stringify(MEMBER.name)}, password: ${JSON.stringify(MEMBER.password)}, role: 'member' }) });

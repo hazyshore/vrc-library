@@ -1,7 +1,7 @@
 {
   "name": "com.hazyshore.vrclib",
   "displayName": "VRC 素材库工具",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "unity": "2022.3",
   "description": "改模小工具：性能检查（按 VRChat 性能等级逐项统计）、改模信息（写给桌面版看）。由 VRC 素材库桌面版装进工程。",
   "author": {

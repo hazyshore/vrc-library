@@ -66,6 +66,16 @@
   .sub { padding: 10px 12px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
   .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } /* minmax(0, …)：两栏一样宽，内容长了换行而不是把栏撑宽 */
   .cols h3, .panel h3 { margin: 0; padding: 10px 12px 4px; font-size: 13px; color: var(--muted); }
+  .note.upd { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
+  .note.upd button { padding: 3px 12px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .note.upd button:disabled { opacity: .6; cursor: default; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 16px; padding: 0 4px 8px; }
+  .group b { display: block; padding: 8px 8px 2px; color: var(--accent); font-size: 12.5px; }
+  .group td { padding: 4px 8px; }
+  .was { color: var(--muted); font-size: 12px; }
+  td small.down, td small.up { display: inline; margin-left: 6px; font-weight: 700; }
+  td small.down { color: var(--ok); }
+  td small.up { color: var(--danger); }
   .views { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
   .seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
   .seg button { display: grid; padding: 5px 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-weight: 600; text-align: left; cursor: pointer; transition: background .15s, color .15s; }
@@ -184,10 +194,10 @@ function render() {
   }
   const rep = shown(d);
   const avs = rep.avatars || [];
-  const scenes = viewBar(d) + sceneBar(d);
+  const scenes = pluginBar(d) + viewBar(d) + sceneBar(d);
   $('avatar').hidden = avs.length < 2;
   $('avatar').innerHTML = avs.map((a, i) => `<option value="${i}"${i === st.avatar ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
-  if (!avs.length) { main.innerHTML = scenes + `<div class="empty"><b>Unity 现在打开的场景里没有模型</b><p>${(rep.scenes || []).some((x) => !x.loaded) ? '在上面点「在 Unity 里打开」换到有模型的场景，' : '在 Unity 里打开有模型的场景，'}或把模型拖进当前场景。</p></div>`; bindScenes(); bindView(); return; }
+  if (!avs.length) { main.innerHTML = scenes + `<div class="empty"><b>Unity 现在打开的场景里没有模型</b><p>${(rep.scenes || []).some((x) => !x.loaded) ? '在上面点「在 Unity 里打开」换到有模型的场景，' : '在 Unity 里打开有模型的场景，'}或把模型拖进当前场景。</p></div>`; bindScenes(); bindView(); bindPlugin(); return; }
   const a = avs[Math.min(st.avatar, avs.length - 1)];
   const tabs = [['overview', '概览'], ['textures', '贴图', a.textures.length], ['params', '参数', a.parameters.length], ['physbones', '动骨', a.physbones.length], ['meshes', '网格与材质', a.meshes.length]];
   main.innerHTML = scenes + (a.noDescriptor ? '<p class="note">这个模型还没挂 VRC Avatar Descriptor：参数、菜单、视点读不到，其余照常统计。</p>' : '') + `<div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}${n != null ? `<span>${n}</span>` : ''}</button>`).join('')}</div><div id="tabBody"></div>`;
@@ -200,7 +210,28 @@ function render() {
   };
   bindScenes();
   bindView();
+  bindPlugin();
   $('tabBody').innerHTML = ({ overview, textures, params, physbones, meshes }[st.tab] || overview)(a);
+}
+
+// 工程里的插件比桌面版带的旧：提示更新（旧插件不会自己说；比如 0.2.x 没有「运行后」那份）
+function pluginBar(d) {
+  if (!d.plugin || !d.latest || d.plugin === d.latest) return '';
+  return `<p class="note upd">这个工程的插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}（新的会记「运行后」的数值等）。<button type="button" id="updPlugin">更新插件</button></p>`;
+}
+function bindPlugin() {
+  const b = $('updPlugin');
+  if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    b.textContent = '更新中…';
+    try {
+      await post('/api/plugin/install', { path: st.path });
+      toast(st.data && st.data.unityOpen ? '插件更新好了：Unity 会自动重新加载，然后再按一次运行' : '插件更新好了');
+      st.data = null;
+      poll();
+    } catch (e) { toast(e.message); b.disabled = false; b.textContent = '更新插件'; }
+  };
 }
 
 // 两份之间切换：「场景里（合并前）」「运行后（合并、优化后）」
@@ -254,7 +285,39 @@ function overview(a) {
     </div>
   </div>
   ${bad.length ? `<div class="panel" style="margin-bottom:12px"><h3>要注意的 ${bad.length} 项</h3><table>${bad.map((s, i) => `<tr style="--n:${i}"><td>${badge(s.rank)}</td><td>${esc(s.label)}<small>${esc(s.tip)}</small></td><td class="num">${esc(s.display)}<small>${esc(s.next)}</small></td></tr>`).join('')}</table></div>` : ''}
-  <div class="panel"><h3>全部统计</h3><table><tr><th>项目</th><th class="num">数值</th><th>等级</th><th>下一档</th></tr>${a.stats.map((s, i) => `<tr style="--n:${i}"><td>${esc(s.label)}</td><td class="num">${esc(s.display)}</td><td>${badge(s.rank)}</td><td class="tip">${esc(s.next)}</td></tr>`).join('')}</table></div>`;
+  ${allCounts(a)}
+  <div class="panel"><h3>性能等级（逐项）</h3><table><tr><th>项目</th><th class="num">数值</th><th>等级</th><th>下一档</th></tr>${a.stats.map((s, i) => `<tr style="--n:${i}"><td>${esc(s.label)}</td><td class="num">${esc(s.display)}</td><td>${badge(s.rank)}</td><td class="tip">${esc(s.next)}</td></tr>`).join('')}</table></div>`;
+}
+
+// 运行后视图里：在场景（合并前）那份里找同一个 Avatar（运行时名字可能多了「(Clone)」），按项目名对上
+function sceneTwin(a) {
+  if (!(st.view === 'play' && st.data && st.data.play && st.data.report)) return null;
+  const strip = (n) => String(n || '').replace(/\(Clone\)$/, '').trim();
+  const list = st.data.report.avatars || [];
+  return list.find((x) => strip(x.name) === strip(a.name)) || (list.length === 1 ? list[0] : null);
+}
+const fmtCount = (c) => (c.text != null && c.text !== '' ? esc(c.text) : (c.unit === 'MiB' ? Number(c.value).toFixed(2) : num(c.value)) + (c.unit ? ' ' + c.unit : ''));
+
+function allCounts(a) {
+  const counts = a.counts || [];
+  if (!counts.length) return '<p class="note">「全部数据」要插件 0.4.0：在「管理」面板（或页面顶部的提示）里更新插件。</p>';
+  const twin = sceneTwin(a);
+  const before = twin ? Object.fromEntries((twin.counts || []).map((c) => [c.label, c])) : null;
+  const groups = [];
+  for (const c of counts) {
+    let g = groups.find((x) => x.name === c.group);
+    if (!g) groups.push(g = { name: c.group, rows: [] });
+    g.rows.push(c);
+  }
+  const cell = (c) => {
+    const b = before && before[c.label];
+    if (!b || c.text) return `<td class="num">${fmtCount(c)}</td>`;
+    const d = c.value - b.value;
+    const cls = d < 0 ? 'down' : d > 0 ? 'up' : '';
+    return `<td class="num"><span class="was">${fmtCount(b)} →</span> ${fmtCount(c)}${d ? `<small class="${cls}">${d > 0 ? '+' : ''}${c.unit === 'MiB' ? d.toFixed(2) : num(d)}</small>` : ''}</td>`;
+  };
+  return `<div class="panel" style="margin-bottom:12px"><h3>全部数据${before ? '（合并前 → 运行后）' : ''}</h3>
+    <div class="groups">${groups.map((g) => `<div class="group"><b>${esc(g.name)}</b><table>${g.rows.map((c) => `<tr><td>${esc(c.label)}</td>${cell(c)}</tr>`).join('')}</table></div>`).join('')}</div></div>`;
 }
 
 function textures(a) {
@@ -301,8 +364,8 @@ function physbones(a) {
 
 function meshes(a) {
   return `<div class="cols">
-    <div class="panel"><h3>网格 · ${a.meshes.length} 个</h3><table><tr><th>位置</th><th class="num">三角面</th><th class="num">材质槽</th></tr>
-      ${a.meshes.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.path)}<small>${m.skinned ? '蒙皮网格' : '普通网格'}${m.active ? '' : ' · 隐藏中'}</small></td><td class="num">${num(m.tris)}</td><td class="num">${m.slots}</td></tr>`).join('')}</table></div>
+    <div class="panel"><h3>网格 · ${a.meshes.length} 个</h3><table><tr><th>位置</th><th class="num">三角面</th><th class="num">顶点</th><th class="num">BlendShape</th><th class="num">材质槽</th></tr>
+      ${a.meshes.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.path)}<small>${m.skinned ? '蒙皮网格' : '普通网格'}${m.active ? '' : ' · 隐藏中'}</small></td><td class="num">${num(m.tris)}</td><td class="num">${m.verts != null ? num(m.verts) : '-'}</td><td class="num">${m.blendShapes != null ? num(m.blendShapes) : '-'}</td><td class="num">${m.slots}</td></tr>`).join('')}</table></div>
     <div class="panel"><h3>材质 · ${a.materials.length} 个</h3><table><tr><th>材质</th><th>着色器</th><th class="num">用处</th></tr>
       ${a.materials.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.name)}<small>${esc(m.path)}</small></td><td><code>${esc(m.shader)}</code></td><td class="num">${m.users}</td></tr>`).join('')}</table></div>
   </div>`;

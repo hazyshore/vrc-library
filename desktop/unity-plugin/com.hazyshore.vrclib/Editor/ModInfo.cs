@@ -52,11 +52,14 @@ namespace Hazyshore.VrcLibrary.Editor
         public List<string> colliders = new List<string>();
         public List<LayerInfo> layers = new List<LayerInfo>();
         public int maComponents;               // Modular Avatar 的组件数（上传时才合并，这里的数值是合并前的）
+        public List<CountInfo> counts = new List<CountInfo>();
+        [NonSerialized] public string lipSync, eyeLook, footsteps; // 只用来生成 counts，不单独写出 // 「全部数据」：按组列出的各种数量（和 AAO 的优化结果对得上的那几项也在里面）
     }
 
     [Serializable] internal sealed class RowInfo { public string label, display, rank, next, tip; }
     [Serializable] internal sealed class TexInfo { public string name, path, format; public int width, height; public float mb; public List<string> usedBy = new List<string>(); }
-    [Serializable] internal sealed class MeshInfo { public string path; public long tris; public bool skinned, active; public int slots; }
+    [Serializable] internal sealed class MeshInfo { public string path; public long tris; public bool skinned, active; public int slots, verts, blendShapes; }
+    [Serializable] internal sealed class CountInfo { public string group, label, unit, text; public double value; } // text 不为空时是文字（如口型同步方式），不比大小
     [Serializable] internal sealed class MatInfo { public string name, path, shader; public int users; }
     [Serializable] internal sealed class ParamInfo { public string name, type; public bool synced, saved; public float def; }
     [Serializable] internal sealed class PhysBoneInfo { public string path, root; public int transforms, colliders; }
@@ -233,6 +236,7 @@ namespace Hazyshore.VrcLibrary.Editor
 
             // ---------- 网格、材质、贴图 ----------
             var matUsers = new Dictionary<Material, int>();
+            long subMeshes = 0;
             foreach (var r in PerformanceStats.Live<Renderer>(root))
             {
                 Mesh mesh = null;
@@ -240,7 +244,17 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (r is SkinnedMeshRenderer smr) mesh = smr.sharedMesh;
                 else if (r is MeshRenderer) { var mf = r.GetComponent<MeshFilter>(); mesh = mf != null ? mf.sharedMesh : null; }
                 else continue;
-                a.meshes.Add(new MeshInfo { path = PathOf(r.transform, root.transform), tris = mesh != null ? PerformanceStats.TriangleCount(mesh) : 0, skinned = skinned, active = r.enabled && r.gameObject.activeInHierarchy, slots = r.sharedMaterials.Length });
+                a.meshes.Add(new MeshInfo
+                {
+                    path = PathOf(r.transform, root.transform),
+                    tris = mesh != null ? PerformanceStats.TriangleCount(mesh) : 0,
+                    verts = mesh != null ? mesh.vertexCount : 0,
+                    blendShapes = mesh != null && skinned ? mesh.blendShapeCount : 0,
+                    skinned = skinned,
+                    active = r.enabled && r.gameObject.activeInHierarchy,
+                    slots = r.sharedMaterials.Length,
+                });
+                if (mesh != null) { subMeshes += mesh.subMeshCount; }
                 foreach (var m in r.sharedMaterials)
                     if (m != null) matUsers[m] = matUsers.TryGetValue(m, out var n) ? n + 1 : 1;
             }
@@ -265,12 +279,14 @@ namespace Hazyshore.VrcLibrary.Editor
             a.textures = texInfo.Values.OrderByDescending(t => t.mb).ToList();
 
             // ---------- VRChat：视点、参数、菜单、动画层；PhysBone；Modular Avatar ----------
+            int vrcfury = 0, aao = 0, senders = 0, receivers = 0;
+            var controllers = new List<RuntimeAnimatorController>();
             foreach (var c in PerformanceStats.Live<Component>(root))
             {
                 if (c == null) continue;
                 var n = c.GetType().Name;
                 var ns = c.GetType().Namespace ?? "";
-                if (n == "VRCAvatarDescriptor" && c.gameObject == root) Descriptor(c, a);
+                if (n == "VRCAvatarDescriptor" && c.gameObject == root) Descriptor(c, a, controllers);
                 else if (n == "VRCPhysBone")
                 {
                     var rt = PerformanceStats.Field(c, "rootTransform") as Transform;
@@ -284,13 +300,72 @@ namespace Hazyshore.VrcLibrary.Editor
                 }
                 else if (n == "VRCPhysBoneCollider") a.colliders.Add(PathOf(c.transform, root.transform));
                 else if (ns.StartsWith("nadena.dev.modular_avatar")) a.maComponents++;
+                else if (ns.StartsWith("Anatawa12.AvatarOptimizer")) aao++;
+                else if (n == "VRCFury" || ns.StartsWith("VF.")) vrcfury++;
+                else if (n == "VRCContactSender") senders++;
+                else if (n == "VRCContactReceiver") receivers++;
             }
             a.physbones.Sort((x, y) => y.transforms.CompareTo(x.transforms));
+
+            // ---------- 全部数据（按组；和 AAO 优化结果同名的项算法尽量一致）----------
+            void Num(string group, string label, double value, string unit = "") => a.counts.Add(new CountInfo { group = group, label = label, value = value, unit = unit });
+            void Text(string group, string label, string text) => a.counts.Add(new CountInfo { group = group, label = label, text = text });
+            double Stat(string label) => rows.FirstOrDefault(r => r.Label == label)?.Value ?? 0;
+            Num("结构", "GameObject 数量", PerformanceStats.Live<Transform>(root).Count());
+            Num("结构", "骨骼数量", Stat("骨骼"));
+            Num("网格", "蒙皮网格", Stat("蒙皮网格"));
+            Num("网格", "普通网格", Stat("普通网格"));
+            Num("网格", "三角面", Stat("三角面"));
+            Num("网格", "顶点", a.meshes.Sum(m => (double)m.verts));
+            Num("网格", "子网格", subMeshes);
+            Num("网格", "BlendShape 数量", a.meshes.Sum(m => (double)m.blendShapes));
+            Num("网格", "有 BlendShape 的网格", a.meshes.Count(m => m.blendShapes > 0));
+            Num("材质与贴图", "材质槽", Stat("材质槽"));
+            Num("材质与贴图", "材质", a.materials.Count);
+            Num("材质与贴图", "着色器种类", a.materials.Select(m => m.shader).Distinct().Count());
+            Num("材质与贴图", "贴图", a.textures.Count);
+            Num("材质与贴图", "纹理内存", Math.Round(a.textures.Sum(t => (double)t.mb), 2), "MiB");
+            var acs = controllers.OfType<UnityEditor.Animations.AnimatorController>().Distinct().ToList();
+            Num("动画", "Animator 组件", Stat("Animator"));
+            Num("动画", "Animator 层数", acs.Sum(c => c.layers.Length));
+            Num("动画", "动画参数", acs.Sum(c => c.parameters.Length));
+            Num("动画", "动画片段", acs.SelectMany(c => c.animationClips).Where(x => x != null).Distinct().Count());
+            Num("动画", "Expression 参数", a.parameters.Count);
+            Num("动画", "同步参数", a.syncedBits, "bit");
+            Num("动画", "菜单控件", a.menuControls);
+            Num("动骨与交互", "PhysBone 组件数量", Stat("PhysBone 组件"));
+            Num("动骨与交互", "PhysBone 影响的骨骼数量", Stat("PhysBone 影响的骨骼"));
+            Num("动骨与交互", "PhysBone 碰撞体", Stat("PhysBone 碰撞体"));
+            Num("动骨与交互", "PhysBone 碰撞检测", Stat("PhysBone 碰撞检测"));
+            Num("动骨与交互", "Contact 发送", senders);
+            Num("动骨与交互", "Contact 接收", receivers);
+            Num("动骨与交互", "约束", Stat("约束"));
+            Num("其他组件", "粒子系统", Stat("粒子系统"));
+            Num("其他组件", "灯光", Stat("灯光"));
+            Num("其他组件", "音源", Stat("音源"));
+            Num("其他组件", "Cloth", Stat("Cloth"));
+            Num("其他组件", "物理碰撞体", Stat("物理碰撞体"));
+            Num("其他组件", "刚体", Stat("刚体"));
+            Num("其他组件", "Trail Renderer", Stat("Trail Renderer"));
+            Num("其他组件", "Line Renderer", Stat("Line Renderer"));
+            Num("工具组件", "Modular Avatar", a.maComponents);
+            Num("工具组件", "VRCFury", vrcfury);
+            Num("工具组件", "Avatar Optimizer", aao);
+            if (a.lipSync != null) Text("Avatar 设置", "口型同步", a.lipSync);
+            if (a.eyeLook != null) Text("Avatar 设置", "眼部追踪", a.eyeLook);
+            if (a.footsteps != null) Text("Avatar 设置", "自动脚步", a.footsteps);
             return a;
         }
 
-        static void Descriptor(Component d, AvatarInfo a)
+        static void Descriptor(Component d, AvatarInfo a, List<RuntimeAnimatorController> controllers)
         {
+            a.lipSync = PerformanceStats.Field(d, "lipSync")?.ToString();
+            if (PerformanceStats.Field(d, "enableEyeLook") is bool eye) a.eyeLook = eye ? "开" : "关";
+            if (PerformanceStats.Field(d, "autoFootsteps") is bool foot) a.footsteps = foot ? "开" : "关";
+            // 特殊动画层（坐下、T-Pose、IK Pose）也算进动画层数
+            if (PerformanceStats.Field(d, "specialAnimationLayers") is IEnumerable special)
+                foreach (var l in special)
+                    if (!(PerformanceStats.Field(l, "isDefault") is bool sd && sd) && PerformanceStats.Field(l, "animatorController") is RuntimeAnimatorController sc && sc != null) controllers.Add(sc);
             if (PerformanceStats.Field(d, "ViewPosition") is Vector3 v) { a.hasView = true; a.viewX = v.x; a.viewY = v.y; a.viewZ = v.z; }
             if (PerformanceStats.Field(d, "expressionParameters") is ScriptableObject ps && ps != null)
             {
@@ -326,6 +401,7 @@ namespace Hazyshore.VrcLibrary.Editor
                     bool isDefault = PerformanceStats.Field(l, "isDefault") is bool b && b;
                     var info = new LayerInfo { type = PerformanceStats.Field(l, "type")?.ToString() ?? "", controller = isDefault || ctrl == null ? "" : ctrl.name };
                     if (!isDefault && ctrl is UnityEditor.Animations.AnimatorController ac) { info.layers = ac.layers.Length; info.parameters = ac.parameters.Length; }
+                    if (!isDefault && ctrl != null) controllers.Add(ctrl);
                     a.layers.Add(info);
                 }
         }

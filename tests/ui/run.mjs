@@ -190,6 +190,43 @@ try {
     expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
   });
 
+  await test('素材圆盘：卡片上按住右键拖动弹出圆盘，松开执行（收藏），之后不弹右键菜单；只是右键单击照旧弹菜单', async () => {
+    const r = await page.eval(`
+      const card = document.querySelector('.card[data-index]');
+      const item = state.items[Number(card.dataset.index)];
+      const was = Boolean(item.fav);
+      const b = card.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      const ev = (type, init) => (type === 'contextmenu' ? new MouseEvent(type, init) : new PointerEvent(type, init));
+      const fire = (target, type, init) => target.dispatchEvent(ev(type, { bubbles: true, cancelable: true, pointerType: 'mouse', clientX: x, clientY: y, ...init }));
+      fire(card, 'pointerdown', { button: 2, buttons: 2 });
+      fire(window, 'pointermove', { buttons: 2, clientX: x + 4, clientY: y });
+      const early = Boolean(document.querySelector('.rw.on'));
+      fire(window, 'pointermove', { buttons: 2, clientX: x, clientY: y - 90 }); // 往上：第一格「收藏」
+      const wheel = document.querySelector('.rw.on');
+      const cells = wheel ? wheel.querySelectorAll('.rw-cell').length : 0;
+      const hot = wheel && wheel.querySelector('.rw-cell.hot text')?.textContent;
+      fire(window, 'pointerup', { button: 2, buttons: 0, clientX: x, clientY: y - 90 });
+      fire(card, 'contextmenu', { button: 2 });
+      const menuAfterWheel = !document.getElementById('ctxMenu').hidden;
+      await __t.until(() => Boolean(item.fav) !== was, 3000, '收藏');
+      const fav = Boolean(item.fav) !== was;
+      await new Promise((r) => setTimeout(r, 450));
+      // 只是右键单击：照旧弹右键菜单（收藏后卡片重画过，重新取）
+      const card2 = document.querySelector('.card[data-index]');
+      fire(card2, 'pointerdown', { button: 2, buttons: 2 });
+      fire(window, 'pointerup', { button: 2, buttons: 0 });
+      fire(card2, 'contextmenu', { button: 2 });
+      const menuOnClick = !document.getElementById('ctxMenu').hidden;
+      hideMenu();
+      if (Boolean(item.fav) !== was) await setFavorite(item, was); // 还原
+      return { early, cells, hot, menuAfterWheel, fav, menuOnClick };`);
+    expect(!r.early, '只动一点点（没到拖动距离）不该弹圆盘');
+    expect(r.cells === 5 && /收藏/.test(r.hot || ''), '圆盘应有 5 格，往上是收藏：' + JSON.stringify(r));
+    expect(r.fav, '松开右键应执行收藏');
+    expect(!r.menuAfterWheel, '用了圆盘后不该再弹右键菜单');
+    expect(r.menuOnClick, '只是右键单击应照旧弹右键菜单');
+  });
+
   await test('扩展名称查询返回疑似匹配，详情链接能跨筛选打开素材', async () => {
     const found = await page.eval(`
       const r = await fetch('api/extension/lookup?' + new URLSearchParams({ name: 'Loose Item 02' }));

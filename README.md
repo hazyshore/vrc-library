@@ -361,6 +361,7 @@ python scripts\make_fixture.py build\fixture-library
   - 缺了的依赖（比如以前把 VRChat SDK Base 单独删了，或新建工程时 SDK 没下载成功）排在最前、标红，点「补装」。
   - 「添加软件包」：搜索已添加仓库里的包（直接读 `Repos\*.json` 缓存，不联网），点「添加」装最新的正式版；「刷新仓库」重新下载包列表。
   - Unity 正在打开这个工程时上方提示（改了 Unity 会自动重新导入）。只认 ALCOM / VCC 工程清单里的工程；同一时间只跑一个改动；所有改动请求要带 `X-VRC-Desktop` 头（窗口里打开的素材库页面跨站提交带不上）。
+- **素材圆盘**（0.120.0，`js/radial.js`）：素材卡片上按住右键拖动弹出圆盘，按方向选、松开右键执行（收藏、魔法咒语、下载、在 BOOTH 上找 / 打开、标记 / 撤销无公开来源）；只是右键单击照旧弹右键菜单（用了圆盘时捕获阶段吞掉随后的 contextmenu）。只认鼠标。
 - 经外网转发（FRP 等）连 NAS 时，转发在同时开很多连接时可能断开一部分（0.114.1 实测）。页面的样式、脚本带内容指纹长期缓存，没下载下来时自动重新载入，读数据的请求断开时自动重试；仍然经常空白时，在家里用局域网地址（如 http://192.168.x.x:18891）更稳。
 - `build-desktop.ps1` 会先跑桌面程序自己的测试（`desktop/create_test.go`：改 settings.json 的插入、模板复制、工程名检查；`desktop/backup_test.go`：备份排除规则、取消、备份文件名；`desktop/unity_test.go`：从列表移除；`desktop/versions_test.go`：版本比较、该做哪种迁移；`desktop/modding_test.go`：读 unitypackage、依赖检查、只认窗口里的素材库、导入记录；`desktop/plugin_test.go`：装 / 更新 / 卸载 Unity 插件）。插件的 C# 代码改了以后，用 Unity 自带的编译器对着 `Editor/Data/Managed/UnityEngine/*.dll` 编一遍检查（见 HANDOFF）。
 - 附带的 vrc-get 是 ALCOM 的命令行版（https://github.com/vrc-get/vrc-get ，v1.9.2 是 MIT 许可），用的是未修改的官方发布程序：`build-desktop.ps1` 按固定版本下载并核对 SHA-256，缓存在 `build\tools\`；许可证原文在 `desktop/third_party/`，编译时写进 `THIRD-PARTY-NOTICES.txt`。官方发布的程序没有「列出工程」（实验功能），所以工程清单自己读。

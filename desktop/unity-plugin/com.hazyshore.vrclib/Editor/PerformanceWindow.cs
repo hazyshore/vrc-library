@@ -129,7 +129,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 int bad = rows.Count(r => r.Rank >= Rank.Poor);
                 GUILayout.Label(bad > 0 ? $"{bad} 项是 Poor 或更差" : "没有 Poor 以下的项", EditorStyles.miniLabel);
             }
-            EditorGUILayout.LabelField("按 VRChat 电脑版（PC）的标准。这是场景里现在的样子：Modular Avatar、AAO 等会在上传时合并 / 优化，最终以 SDK 上传面板为准。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField((PerformanceStats.FromSdk ? "数值来自 VRChat SDK 自己的性能统计（和上传面板、AAO 一致），" : "没找到 VRChat SDK，数值是插件自己算的，") + "按电脑版（PC）的标准。这是场景里现在的样子：Modular Avatar、AAO 等会在上传时合并 / 优化。", EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(4);
 
             // ---------- 逐项 ----------

@@ -1,5 +1,19 @@
 # 更新记录
 
+## 0.119.0 · 2026-10-28
+
+- 性能检查和改模信息的数值改成和 VRChat SDK、AAO 一致（用户要求「改成一样」）：
+  - 面数、骨骼、材质槽、PhysBone（组件 / 影响的骨骼 / 碰撞体 / 碰撞检测）、Contact、约束、粒子、灯光、Cloth、物理组件、音源、贴图显存、包围盒等，直接用 VRChat SDK 自己的性能统计（`AvatarPerformance.CalculatePerformanceStats`，SDK 上传面板和 AAO 的优化结果用的就是它）；没装 SDK 时退回插件自己的算法，页面和窗口上会注明数值来源。
+  - 「Animator 层数」照 AAO：根物体 Animator 的控制器 + Avatar Descriptor 的 Base / Additive / Gesture / Action / FX 层，坐下、T-Pose 等特殊层不算。
+  - 「纹理内存」照 AAO：所有渲染器（含粒子、拖尾）用的材质，着色器和材质上的贴图属性都算。
+  - 「GameObject 数量」「BlendShape 数量」照 AAO 不排除 EditorOnly。
+- Unity 插件升到 0.5.0（页面顶部会提示「更新插件」）。
+
+## 0.118.1 · 2026-10-28
+
+- 「改模信息」切换标签时不再闪一下竖滚动条（表格面板只允许左右滚动；行的入场动画那一下会让内容比面板高）。
+- 「场景里（合并前）」那份是旧插件写的、没有全部数据时，说明为什么没有「合并前 → 运行后」对比：插件只在退出运行模式后重写合并前那份。
+
 ## 0.118.0 · 2026-10-28
 
 - 「改模信息」概览加「全部数据」，按组列出：结构（GameObject、骨骼）、网格（蒙皮 / 普通网格、三角面、顶点、子网格、BlendShape 数量、有 BlendShape 的网格）、材质与贴图（材质槽、材质、着色器种类、贴图、纹理内存）、动画（Animator 组件、Animator 层数、动画参数、动画片段、Expression 参数、同步 bit、菜单控件）、动骨与交互（PhysBone 组件 / 影响的骨骼 / 碰撞体 / 碰撞检测、Contact 发送 / 接收、约束）、其他组件（粒子、灯光、音源、Cloth、物理碰撞体、刚体、拖尾、线条）、工具组件（Modular Avatar、VRCFury、Avatar Optimizer）、Avatar 设置（口型同步、眼部追踪、自动脚步）。

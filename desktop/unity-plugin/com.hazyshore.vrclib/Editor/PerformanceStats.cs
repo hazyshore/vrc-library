@@ -88,6 +88,9 @@ namespace Hazyshore.VrcLibrary.Editor
 
         static readonly Vector3[] PcBounds = { new Vector3(2.5f, 2.5f, 2.5f), new Vector3(4, 4, 4), new Vector3(5, 6, 5), new Vector3(5, 6, 5) };
 
+        // 上一次 Analyze 的数值是不是来自 VRChat SDK（窗口、改模信息里提示用）
+        public static bool FromSdk;
+
         public static Rank Worst(IEnumerable<StatRow> rows)
         {
             var worst = Rank.Excellent;
@@ -243,6 +246,41 @@ namespace Hazyshore.VrcLibrary.Editor
                 else if (n == "VRCPhysBoneCollider") Add(pbColliders, c);
                 else if (n == "VRCContactSender" || n == "VRCContactReceiver") Add(contacts, c);
                 else if (c is IConstraint || (n.StartsWith("VRC") && n.EndsWith("Constraint"))) Add(constraints, c);
+            }
+
+            // ---------- 有 VRChat SDK 时用 SDK 自己的统计（和上传面板、AAO 一致）；「选中」用的物体清单还是上面收集的 ----------
+            var sdk = SdkPerf.Capture(root);
+            FromSdk = sdk != null;
+            if (sdk != null)
+            {
+                void Use(StatRow row, string key) { var v = SdkPerf.Num(sdk, key); if (v != null) row.Value = v.Value; }
+                Use(tris, "polyCount");
+                Use(texmem, "textureMegabytes");
+                Use(skinned, "skinnedMeshCount");
+                Use(meshes, "meshCount");
+                Use(materials, "materialCount");
+                Use(physbones, "physBone.componentCount");
+                Use(pbTransforms, "physBone.transformCount");
+                Use(pbColliders, "physBone.colliderCount");
+                Use(pbChecks, "physBone.collisionCheckCount");
+                Use(contacts, "contactCount");
+                Use(constraints, "constraintsCount");
+                Use(animators, "animatorCount");
+                Use(bones, "boneCount");
+                Use(lights, "lightCount");
+                Use(particleSystems, "particleSystemCount");
+                Use(particles, "particleTotalCount");
+                Use(meshParticlePolys, "particleMaxMeshPolyCount");
+                Use(trails, "particleTrailsEnabled");
+                Use(particleCollision, "particleCollisionEnabled");
+                Use(trailRenderers, "trailRendererCount");
+                Use(lineRenderers, "lineRendererCount");
+                Use(cloths, "clothCount");
+                Use(clothVertices, "clothMaxVertices");
+                Use(colliders, "physicsColliderCount");
+                Use(rigidbodies, "physicsRigidbodyCount");
+                Use(audio, "audioSourceCount");
+                if (SdkPerf.Size(sdk, "aabb") is Vector3 size) bounds.BoundsSize = size;
             }
 
             foreach (var r in rows) r.Rank = RankOf(r);

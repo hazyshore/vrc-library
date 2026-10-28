@@ -36,6 +36,7 @@ namespace Hazyshore.VrcLibrary.Editor
     {
         public string name;
         public bool noDescriptor;              // 还没挂 VRC Avatar Descriptor 的模型（参数、视点读不到）
+        public bool fromSdk;                   // 性能统计来自 VRChat SDK（AvatarPerformance）
         public string rank;
         public float sizeX, sizeY, sizeZ;      // 包围盒（米）
         public float viewX, viewY, viewZ;      // 视点位置（相对 Avatar 根）
@@ -229,6 +230,7 @@ namespace Hazyshore.VrcLibrary.Editor
             var a = new AvatarInfo { name = root.name };
             var rows = PerformanceStats.Analyze(root);
             a.rank = RankName(PerformanceStats.Worst(rows));
+            a.fromSdk = PerformanceStats.FromSdk;
             foreach (var r in rows)
                 a.stats.Add(new RowInfo { label = r.Label, display = r.Display, rank = RankName(r.Rank), next = r.NextLimit, tip = r.Rank >= Rank.Medium ? r.Tip : "" });
             var boundsRow = rows.FirstOrDefault(r => r.BoundsLimits != null);
@@ -281,12 +283,13 @@ namespace Hazyshore.VrcLibrary.Editor
             // ---------- VRChat：视点、参数、菜单、动画层；PhysBone；Modular Avatar ----------
             int vrcfury = 0, aao = 0, senders = 0, receivers = 0;
             var controllers = new List<RuntimeAnimatorController>();
+            var baseLayers = new List<RuntimeAnimatorController>(); // Base / Additive / Gesture / Action / FX（AAO 数层数只数这几层）
             foreach (var c in PerformanceStats.Live<Component>(root))
             {
                 if (c == null) continue;
                 var n = c.GetType().Name;
                 var ns = c.GetType().Namespace ?? "";
-                if (n == "VRCAvatarDescriptor" && c.gameObject == root) Descriptor(c, a, controllers);
+                if (n == "VRCAvatarDescriptor" && c.gameObject == root) Descriptor(c, a, controllers, baseLayers);
                 else if (n == "VRCPhysBone")
                 {
                     var rt = PerformanceStats.Field(c, "rootTransform") as Transform;
@@ -311,23 +314,25 @@ namespace Hazyshore.VrcLibrary.Editor
             void Num(string group, string label, double value, string unit = "") => a.counts.Add(new CountInfo { group = group, label = label, value = value, unit = unit });
             void Text(string group, string label, string text) => a.counts.Add(new CountInfo { group = group, label = label, text = text });
             double Stat(string label) => rows.FirstOrDefault(r => r.Label == label)?.Value ?? 0;
-            Num("结构", "GameObject 数量", PerformanceStats.Live<Transform>(root).Count());
+            // 和 AAO 优化结果同名的几项照 AAO 的算法（Avatar Optimizer 的 OptimizationMetrics.cs，MIT）：GameObject、BlendShape 不排除 EditorOnly
+            Num("结构", "GameObject 数量", root.GetComponentsInChildren<Transform>(true).Length);
             Num("结构", "骨骼数量", Stat("骨骼"));
             Num("网格", "蒙皮网格", Stat("蒙皮网格"));
             Num("网格", "普通网格", Stat("普通网格"));
             Num("网格", "三角面", Stat("三角面"));
             Num("网格", "顶点", a.meshes.Sum(m => (double)m.verts));
             Num("网格", "子网格", subMeshes);
-            Num("网格", "BlendShape 数量", a.meshes.Sum(m => (double)m.blendShapes));
+            Num("网格", "BlendShape 数量", root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(x => x.sharedMesh != null).Sum(x => (double)x.sharedMesh.blendShapeCount));
             Num("网格", "有 BlendShape 的网格", a.meshes.Count(m => m.blendShapes > 0));
             Num("材质与贴图", "材质槽", Stat("材质槽"));
             Num("材质与贴图", "材质", a.materials.Count);
             Num("材质与贴图", "着色器种类", a.materials.Select(m => m.shader).Distinct().Count());
             Num("材质与贴图", "贴图", a.textures.Count);
-            Num("材质与贴图", "纹理内存", Math.Round(a.textures.Sum(t => (double)t.mb), 2), "MiB");
+            Num("材质与贴图", "纹理内存", Math.Round(AaoTextureMiB(root), 2), "MiB");
             var acs = controllers.OfType<UnityEditor.Animations.AnimatorController>().Distinct().ToList();
+            var layerControllers = baseLayers;
             Num("动画", "Animator 组件", Stat("Animator"));
-            Num("动画", "Animator 层数", acs.Sum(c => c.layers.Length));
+            Num("动画", "Animator 层数", AaoLayerCount(root, layerControllers));
             Num("动画", "动画参数", acs.Sum(c => c.parameters.Length));
             Num("动画", "动画片段", acs.SelectMany(c => c.animationClips).Where(x => x != null).Distinct().Count());
             Num("动画", "Expression 参数", a.parameters.Count);
@@ -357,7 +362,7 @@ namespace Hazyshore.VrcLibrary.Editor
             return a;
         }
 
-        static void Descriptor(Component d, AvatarInfo a, List<RuntimeAnimatorController> controllers)
+        static void Descriptor(Component d, AvatarInfo a, List<RuntimeAnimatorController> controllers, List<RuntimeAnimatorController> baseLayers)
         {
             a.lipSync = PerformanceStats.Field(d, "lipSync")?.ToString();
             if (PerformanceStats.Field(d, "enableEyeLook") is bool eye) a.eyeLook = eye ? "开" : "关";
@@ -401,7 +406,11 @@ namespace Hazyshore.VrcLibrary.Editor
                     bool isDefault = PerformanceStats.Field(l, "isDefault") is bool b && b;
                     var info = new LayerInfo { type = PerformanceStats.Field(l, "type")?.ToString() ?? "", controller = isDefault || ctrl == null ? "" : ctrl.name };
                     if (!isDefault && ctrl is UnityEditor.Animations.AnimatorController ac) { info.layers = ac.layers.Length; info.parameters = ac.parameters.Length; }
-                    if (!isDefault && ctrl != null) controllers.Add(ctrl);
+                    if (!isDefault && ctrl != null)
+                    {
+                        controllers.Add(ctrl);
+                        if (info.type == "Base" || info.type == "Additive" || info.type == "Gesture" || info.type == "Action" || info.type == "FX") baseLayers.Add(ctrl);
+                    }
                     a.layers.Add(info);
                 }
         }
@@ -419,6 +428,49 @@ namespace Hazyshore.VrcLibrary.Editor
                     if (PerformanceStats.Field(c, "subMenu") is ScriptableObject sub) n += CountControls(sub, seen);
                 }
             return n;
+        }
+
+        // AAO 的「Animator 层数」：根物体 Animator 上的控制器 + Avatar Descriptor 的 Base / Additive / Gesture / Action / FX 层的控制器，层数相加
+        static int AaoLayerCount(GameObject root, List<RuntimeAnimatorController> baseLayers)
+        {
+            var list = new List<RuntimeAnimatorController>();
+            var animator = root.GetComponent<Animator>();
+            if (animator != null && animator.runtimeAnimatorController != null) list.Add(animator.runtimeAnimatorController);
+            list.AddRange(baseLayers);
+            int n = 0;
+            foreach (var c in list)
+            {
+                var ac = c as UnityEditor.Animations.AnimatorController;
+                if (ac == null && c is AnimatorOverrideController oc) ac = oc.runtimeAnimatorController as UnityEditor.Animations.AnimatorController;
+                if (ac != null) n += ac.layers.Length;
+            }
+            return n;
+        }
+
+        // AAO 的「纹理内存」：所有渲染器（含粒子、拖尾，不排除 EditorOnly）用的材质里的贴图——着色器的贴图属性和材质上的贴图属性都算，
+        // 每张按格式的块大小逐级 mipmap 累加（MiB）
+        static double AaoTextureMiB(GameObject root)
+        {
+            var mats = new HashSet<Material>();
+            var shared = new List<Material>();
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true)) { r.GetSharedMaterials(shared); mats.UnionWith(shared); }
+            var texs = new HashSet<Texture>();
+            var names = new List<string>();
+            foreach (var m in mats)
+            {
+                if (m == null) continue;
+                var sh = m.shader;
+                if (sh != null)
+                    for (int i = 0; i < sh.GetPropertyCount(); i++)
+                        if (sh.GetPropertyType(i) == UnityEngine.Rendering.ShaderPropertyType.Texture)
+                        {
+                            var t = m.GetTexture(sh.GetPropertyNameId(i));
+                            if (t != null) texs.Add(t);
+                        }
+                m.GetTexturePropertyNames(names);
+                foreach (var name in names) { var t = m.GetTexture(name); if (t != null) texs.Add(t); }
+            }
+            return texs.Sum(t => (double)PerformanceStats.TextureBytes(t)) / (1024 * 1024);
         }
 
         static string RankName(Rank r) => r == Rank.VeryPoor ? "Very Poor" : r.ToString();

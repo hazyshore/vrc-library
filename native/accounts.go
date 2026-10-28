@@ -501,6 +501,8 @@ func requiredRole(method, path string) string {
 		return "perm:" + permDelete
 	case "/raw", "/api/desktop-ticket":
 		return roleMember // 有「下载原文件」权限，或念咒语解锁了这个素材（handleRaw 里检查）
+	case "/api/desktop-match-token":
+		return roleMember // 桌面版素材清单凭证：各人发、撤销自己的，访客在 handler 里拒绝
 	case "/api/settings", "/api/plan", "/api/subplan":
 		if method == http.MethodGet || method == http.MethodHead {
 			return roleMember

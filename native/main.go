@@ -489,6 +489,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/shops", lib.handleShops)
 	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
 	mux.HandleFunc("/api/desktop-ticket", lib.handleDesktopTicket)
+	mux.HandleFunc("/api/desktop-match-token", lib.handleDesktopMatchToken)
 	mux.HandleFunc(desktopDLPath, lib.handleDesktopDL)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		// 心跳；关页面时 POST ?bye=1，这台设备立即算离线

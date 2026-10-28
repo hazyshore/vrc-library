@@ -94,6 +94,19 @@ async function deskRefresh() {
   deskLoadImported();
 }
 
+// 桌面版「改模信息 → 素材清单」的只读凭证（native/desktopmatch.go、desktop/assetlist.go）：
+// 桌面版还没有这个素材库的凭证、或 7 天内过期时，用这个页面的登录领一张交过去。访客、旧版本的素材库 / 桌面版都跳过。
+async function deskMatchToken() {
+  if (isGuestUser()) return;
+  const base = new URL('.', location.href).href;
+  try {
+    const have = await deskFetch('/api/mod/match-token?base=' + encodeURIComponent(base));
+    if (have.has && have.expires - Date.now() / 1000 > 7 * 86400) return;
+    const t = await api('api/desktop-match-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    await deskFetch('/api/mod/match-token', { base, token: t.token, expires: t.expires });
+  } catch { /* 不影响别的功能 */ }
+}
+
 // 当前工程导入过哪些素材（桌面版的导入记录）：卡片上标「已导入」（list.js 的 cardHTML 调 deskBadge）
 async function deskLoadImported() {
   const path = desk.current ? desk.current.path : '';
@@ -174,6 +187,7 @@ if (inDesktop) {
     deskRender();
   });
   deskRefresh();
+  deskMatchToken();
   // 在 Unity 工程页换了当前工程再回来、或从 Unity 切回来：窗口重新拿到焦点时问一次
   window.addEventListener('focus', deskRefresh);
 }

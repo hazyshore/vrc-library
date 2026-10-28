@@ -90,10 +90,22 @@ function favDetailButton(item) {
 
 /* ---------- 设置里的「账号」页 ---------- */
 
+// 桌面版素材清单凭证（desktopmatch.go）：在桌面版里或已经有凭证时才显示这一块
+async function loadMatchTokens() {
+  let tokens = [];
+  try { tokens = (await api('api/desktop-match-token')).tokens || []; } catch { /* 旧版本 / 出错：不显示 */ }
+  const fmt = (s) => new Date(s * 1000).toLocaleString('zh-CN', { hour12: false });
+  $('matchTokenBlock').hidden = !tokens.length && !(typeof inDesktop !== 'undefined' && inDesktop);
+  $('matchTokenList').innerHTML = tokens.length ? tokens.map((t) => `<li class="account-row">
+      <span class="who"><b>桌面版凭证 ${esc(t.id.slice(0, 6))}</b><small class="status">领取于 ${fmt(t.created)} · ${t.lastUsed ? '最近用过 ' + fmt(t.lastUsed) : '还没用过'} · ${fmt(t.expires)} 过期</small></span>
+      <span class="acts"><button class="text-btn" type="button" data-match-revoke="${esc(t.id)}">撤销</button></span></li>`).join('')
+    : '<li class="account-row"><span class="who"><small>还没有凭证</small></span></li>';
+}
+
 async function renderAccountPage() {
   try { me.quota = (await api('api/me')).quota || me.quota; } catch { /* 用上次的 */ }
   $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${ROLE_LABEL[me.role] || '成员'}${me.quota.limit ? ` · ${quotaText()}` : ''}`;
-  if (!isGuestUser()) loadActivity();
+  if (!isGuestUser()) { loadActivity(); loadMatchTokens(); }
   if (!isAdminUser()) return;
   loadAdultDirs();
   const list = $('accountList');
@@ -269,6 +281,16 @@ async function accountAction(action, name, extra = {}) {
 
 function bindAccount() {
   $('accountBtn').addEventListener('click', async () => { await openSettings(); showSettingsTab('account'); });
+  $('matchTokenList').addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-match-revoke]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      await api('api/desktop-match-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revoke: btn.dataset.matchRevoke }) });
+      toast('已撤销');
+    } catch (e) { toast(e.message); }
+    loadMatchTokens();
+  });
   $('logoutBtn').addEventListener('click', logout);
   $('detail').addEventListener('click', checkDownload);
   $('activityUser').addEventListener('change', () => loadActivity());

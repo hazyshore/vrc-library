@@ -768,6 +768,11 @@
             <p class="set-help" id="passwordHelp">修改后，其他设备上的登录会退出。收藏、我的模型和显示偏好（主题、卡片大小、精简标题等）都跟着账号走，换设备登录也一样。</p>
             <div class="set-actions start"><button class="btn" id="logoutBtn" type="button">退出登录</button></div>
           </div>
+          <div class="set-block no-guest" id="matchTokenBlock" hidden>
+            <h3>桌面版素材清单凭证</h3>
+            <p class="set-help">在桌面版里打开素材库时，会自动交给桌面版一张凭证，桌面版「改模信息 → 素材清单」用它来查工程用了哪些素材。它只能查清单和封面，不能下载文件、不能改任何东西；30 天过期，改密码后全部失效。撤销后，下次在桌面版里打开素材库会换一张新的。</p>
+            <ul class="account-list" id="matchTokenList"></ul>
+          </div>
           <div class="set-block admin-only">
             <h3>账号管理</h3>
             <p class="set-help">管理员能做所有事。成员能浏览、搜索、收藏，另外可以逐项勾选：<b>整理</b>（移动、新建文件夹、撤销、合并补全、统一文件名）、<b>BOOTH 绑定</b>（在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取）、<b>删除</b>（进回收站；还要「回收站」页的总开关打开）、<b>下载原文件</b>（下载压缩包、查看原图）、<b>上传</b>（默认关）。成员不能改全局设置、不能管账号、不能恢复或清空回收站。<b>访客</b>只能浏览、搜索、收藏（可以单独开「下载原文件」），看不到成人内容，还可以给每个访客设置看不到哪些分类。改了权限，对方刷新页面后生效。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>

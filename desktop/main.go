@@ -47,6 +47,8 @@ type config struct {
 	Root   string `json:"root"`   // 本地素材库的文件夹
 
 	Current *modProject `json:"current,omitempty"` // 当前改模工程（modding.go）
+	// 各素材库发的素材清单凭证（素材库地址 → 凭证，assetlist.go）
+	MatchTokens map[string]*matchCred `json:"matchTokens,omitempty"`
 }
 
 type desktopApp struct {
@@ -138,7 +140,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/api/backup、/api/backup/cancel、/api/backup/status、/api/backup/reveal：备份（backup.go）
 //	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove：打开 Unity、添加 / 移除工程（unity.go）
 //	/api/repos、/api/repos/add、/api/repos/remove：VPM 仓库（repos.go）；/api/project/migrate、/api/project/migrate/status：迁移（migrate.go）
-//	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）
+//	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）；/api/mod/match-token、/api/modinfo/assets*：工程素材清单（assetlist.go）
 //	/api/plugin、/api/plugin/install、/api/plugin/remove：我们自己的 Unity 插件（plugin.go）
 //	/modinfo、/api/modinfo：改模信息（modinfo.go，读插件写的 Library/VrcLibrary/modinfo.json）
 //	所有 POST 都要带 X-VRC-Desktop: 1
@@ -170,7 +172,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
-	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
+	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {

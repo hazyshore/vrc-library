@@ -108,6 +108,10 @@ type desktopFile struct {
 
 // handleDesktopDL：/desktop-dl/contents、/desktop-dl/file（凭票据，不看 Cookie；authMiddleware 直接放行到这里）。
 func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
+	if p := strings.TrimPrefix(r.URL.Path, desktopDLPath); p == "match" || p == "thumb" { // 凭素材清单凭证（desktopmatch.go）
+		lib.handleDesktopMatch(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSON(w, 405, map[string]string{"error": "需要 GET"})
 		return

@@ -87,6 +87,21 @@
   .scene small { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); font-size: 11.5px; font-weight: 700; }
   .scene button { padding: 2px 10px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .scene button:disabled { opacity: .6; cursor: default; }
+  /* 素材清单 */
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .alist { list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px; }
+  .alist label { display: grid; grid-template-columns: 16px 52px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 2px; padding: 6px 10px; border-radius: 10px; cursor: pointer; animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 18ms); transition: background .15s, opacity .15s; }
+  .alist label:hover { background: var(--accent-soft); }
+  .alist label:has(input:not(:checked)) { opacity: .45; }
+  .alist input { grid-row: 1 / 3; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+  .alist img, .alist .noimg { grid-row: 1 / 3; width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: var(--line); }
+  .alist .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .alist .t a { color: inherit; text-decoration: none; }
+  .alist .t a:hover { color: var(--accent); text-decoration: underline; }
+  .alist .why { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 12px; }
+  .chip { display: inline-flex; padding: 0 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; line-height: 19px; white-space: nowrap; }
+  .chip.weak { background: var(--line); color: var(--muted); }
+  .chip.free { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
   .toast { position: fixed; left: 50%; bottom: 22px; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 13px; opacity: 0; transform: translate(-50%, 20px); transition: .25s; pointer-events: none; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -100,6 +115,10 @@
   <div class="bar">
     <a class="btn" id="back" href="/" title="回到刚才的页面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>返回</a>
     <h1>改模信息</h1>
+    <div class="seg" id="pages" role="tablist">
+      <button type="button" role="tab" data-page="info">模型信息</button>
+      <button type="button" role="tab" data-page="assets" title="这个工程用了素材库里的哪些素材：复制署名、存成 CSV">素材清单</button>
+    </div>
     <select id="proj" title="看哪个工程"></select>
     <select id="avatar" title="场景里有几个 Avatar 时选一个" hidden></select>
     <span class="sp"></span>
@@ -116,8 +135,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const RANKS = ['Excellent', 'Good', 'Medium', 'Poor', 'Very Poor'];
 const rankColor = (r) => `var(--r${Math.max(0, RANKS.indexOf(r))})`;
 const badge = (r) => `<span class="badge" style="background:${rankColor(r)}">${esc(r)}</span>`;
-const st = { path: new URLSearchParams(location.search).get('path') || '', data: null, key: '', view: 'scene', avatar: 0, tab: 'overview', timer: 0 };
+const st = { path: new URLSearchParams(location.search).get('path') || '', data: null, key: '', view: 'scene', avatar: 0, tab: 'overview', timer: 0, page: 'info' };
 try { st.tab = localStorage.getItem('vrclib.modinfo.tab') || 'overview'; } catch { /* 用默认 */ }
+try { st.page = new URLSearchParams(location.search).get('page') || localStorage.getItem('vrclib.modinfo.page') || 'info'; } catch { /* 用默认 */ }
 
 async function get(path) {
   const res = await fetch(path, { cache: 'no-store' });
@@ -160,9 +180,10 @@ async function poll() {
       // 刚出现（或刚更新）运行后的那份：自动切过去看
       if (d.play && (!st.data || !st.data.play || st.data.play.time !== d.play.time)) st.view = 'play';
       if (!d.play) st.view = 'scene';
-      st.data = d; st.key = d.key || ''; render();
+      st.data = d; st.key = d.key || '';
+      if (st.page === 'info') render(); // 在看素材清单时不重画
     }
-  } catch (e) { $('main').innerHTML = `<div class="empty"><b>读不了</b><p>${esc(e.message)}</p></div>`; }
+  } catch (e) { if (st.page === 'info') $('main').innerHTML = `<div class="empty"><b>读不了</b><p>${esc(e.message)}</p></div>`; }
   st.timer = setTimeout(poll, 2000);
 }
 
@@ -178,6 +199,8 @@ function renderLive() {
 
 function render() {
   renderLive();
+  syncPages();
+  if (st.page === 'assets') { $('avatar').hidden = true; renderAssets(); return; }
   const d = st.data;
   const main = $('main');
   if (!st.path) { main.innerHTML = '<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'; return; }
@@ -373,11 +396,141 @@ function meshes(a) {
   </div>`;
 }
 
-$('proj').onchange = () => { st.path = $('proj').value; st.data = null; st.avatar = 0; render(); poll(); };
+// ---------- 素材清单 ----------
+// 桌面程序读工程里所有 .meta 的 GUID，凭素材库发的只读凭证交给素材库比对（assetlist.go → 素材库 /desktop-dl/match）。
+// 素材库第一次要在后台把所有 unitypackage 读一遍：没读完时 building，每 3 秒再问。勾掉的不写进署名和 CSV。
+const as = { path: '', data: null, off: new Set(), timer: 0 };
+const isFree = (m) => /^\D*0\D*$/.test(String(m.price || '').trim());
+const boothLink = (m) => (m.booth ? 'https://booth.pm/ja/items/' + m.booth : '');
+const titleOf = (m) => m.display || m.title;
+const chosen = () => ((as.data && as.data.items) || []).filter((m) => !as.off.has(m.id));
+
+async function loadAssets() {
+  clearTimeout(as.timer);
+  if (st.page !== 'assets' || !st.path) return;
+  if (as.path !== st.path) { as.path = st.path; as.data = null; as.off = new Set(); renderAssets(); }
+  const path = st.path;
+  let d;
+  try { d = await get('/api/modinfo/assets?path=' + encodeURIComponent(path)); } catch (e) { d = { error: e.message }; }
+  if (st.page !== 'assets' || st.path !== path) return;
+  const first = !as.data || as.data.error || as.data.needToken;
+  as.data = d;
+  renderAssets(first);
+  if (d.building) as.timer = setTimeout(loadAssets, 3000);
+}
+
+function syncPages() {
+  document.querySelectorAll('[data-page]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.page === st.page)));
+}
+
+function renderAssets(animate = true) {
+  syncPages();
+  const main = $('main');
+  const d = as.data;
+  if (!st.path) { main.innerHTML = '<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'; return; }
+  if (!d) { main.innerHTML = '<div class="empty"><p>正在读工程里的文件…</p></div>'; return; }
+  if (d.error) { main.innerHTML = `<div class="empty"><b>读不了</b><p>${esc(d.error)}</p><button class="btn" type="button" id="aRetry">再试一次</button></div>`; $('aRetry').onclick = () => { as.data = null; loadAssets(); }; return; }
+  if (d.needToken) {
+    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开素材库（登录成员或管理员账号），素材库会自动交给桌面版一张只能查清单的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
+    return;
+  }
+  if (d.oldServer) { main.innerHTML = `<div class="empty"><b>素材库版本太旧</b><p>素材清单要素材库 0.122.0 以上（${esc(d.server)}）。升级素材库后再打开。</p></div>`; return; }
+  const items = d.items || [];
+  const found = items.filter((m) => m.hits > 0).length;
+  const onlyHist = items.length - found;
+  let note = `工程里 ${num(d.files)} 个文件，认出 ${found} 个素材库里的素材`;
+  if (onlyHist) note += `；另有 ${onlyHist} 个在导入记录里、工程里没对上（可能已经删了，或对照表还没读到）`;
+  note += d.building ? `。素材库正在建对照表（${num(d.done)} / ${num(d.total)} 个包），建好后会更全。` : '。';
+  const rows = items.map((m, i) => {
+    const chips = [];
+    if (m.hits > 0) chips.push(`<span class="chip${m.hits < 2 ? ' weak' : ''}" title="${m.full ? '' : '对照表只读了包的一部分（抽样），'}工程里有 ${m.hits} 个文件来自这个素材">工程里 ${m.hits} 个文件${m.hits < 2 ? '（疑似）' : ''}</span>`);
+    if (m.imported) chips.push('<span class="chip">导入记录</span>');
+    if (m.price && isFree(m)) chips.push('<span class="chip free">免费鸡蛋</span>');
+    const meta = [m.shop ? esc(m.shop) : '', m.price && !isFree(m) ? esc(m.price) : '', m.booth ? '' : '没有 BOOTH 链接'].filter(Boolean).join(' · ');
+    return `<li><label style="--n:${animate ? Math.min(i, 30) : 0}${animate ? '' : ';animation:none'}">
+      <input type="checkbox" data-aid="${esc(m.id)}"${as.off.has(m.id) ? '' : ' checked'}>
+      ${m.cover ? `<img src="/api/modinfo/assets/thumb?id=${encodeURIComponent(m.id)}&n=${encodeURIComponent(m.cover)}" alt="" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;noimg&quot;&gt;&lt;/div&gt;'">` : '<div class="noimg"></div>'}
+      <span class="t"><a href="${esc(d.server + '?item=' + encodeURIComponent(m.id) + '#vrc-desktop')}" title="在素材库里打开">${esc(titleOf(m))}</a></span>
+      <span class="why">${meta}${chips.join('')}</span></label></li>`;
+  }).join('');
+  main.innerHTML = `<p class="note">${esc(note)} 勾掉的不会写进署名和 CSV。</p>
+    <div class="tools"><button class="btn" type="button" id="aCopy">复制署名</button><button class="btn" type="button" id="aTxt">存成署名文本</button><button class="btn primary" type="button" id="aCsv">存成 CSV</button><span class="sp"></span><span class="muted">素材库：${esc(d.server)}</span></div>
+    ${items.length ? `<div class="panel"><ul class="alist">${rows}</ul></div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>素材库里的 unitypackage 和工程里的文件都对不上。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
+  const sync = () => { const n = chosen().length; for (const id of ['aCopy', 'aTxt', 'aCsv']) $(id).disabled = n === 0; };
+  sync();
+  main.querySelector('.alist')?.addEventListener('change', (e) => {
+    const box = e.target.closest('[data-aid]');
+    if (!box) return;
+    if (box.checked) as.off.delete(box.dataset.aid); else as.off.add(box.dataset.aid);
+    sync();
+  });
+  $('aCopy').onclick = () => copy(creditsText());
+  $('aTxt').onclick = () => saveAs('txt');
+  $('aCsv').onclick = () => saveAs('csv');
+}
+
+const projName = () => ($('proj').selectedOptions[0] ? $('proj').selectedOptions[0].textContent.replace(/（当前改模）$/, '') : '工程');
+
+// 署名文本：
+//   【使用素材】工程名
+//   ・BOOTH 商品名｜店铺
+//   https://booth.pm/ja/items/123
+function creditsText() {
+  const lines = [`【使用素材】${projName()}`];
+  for (const m of chosen()) {
+    lines.push(`・${m.boothName || titleOf(m)}${m.shop ? '｜' + m.shop : ''}`);
+    if (m.booth) lines.push(boothLink(m));
+  }
+  return lines.join('\n');
+}
+
+function csvText() {
+  const cell = (v) => (/[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const when = {};
+  for (const r of as.data.imports || []) if (!when[r.item] || r.time > when[r.item]) when[r.item] = r.time;
+  const rows = [['素材名', 'BOOTH 商品名', '店铺', 'BOOTH 链接', '价格', '免费鸡蛋', '工程里对上的文件数', '导入记录', '最近导入时间']];
+  for (const m of chosen()) {
+    const t = when[m.id];
+    rows.push([titleOf(m), m.boothName || '', m.shop || '', boothLink(m), m.price || '', m.price ? (isFree(m) ? '是' : '否') : '',
+      m.hits || 0, m.imported ? '有' : '', t ? new Date(t * 1000).toLocaleString('zh-CN', { hour12: false }) : '']);
+  }
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+async function copy(text) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(area);
+    area.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    area.remove();
+  }
+  toast(ok ? '已复制署名' : '复制不了，请改用「存成署名文本」');
+}
+
+async function saveAs(ext) {
+  try {
+    const r = await post('/api/modinfo/assets/save', { name: `${projName()} 素材清单.${ext}`, text: ext === 'csv' ? csvText() : creditsText(), path: st.path });
+    if (r.saved) toast('已保存到 ' + r.saved);
+  } catch (e) { toast(e.message); }
+}
+
+$('pages').onclick = (e) => {
+  const b = e.target.closest('[data-page]');
+  if (!b || b.dataset.page === st.page) return;
+  st.page = b.dataset.page;
+  try { localStorage.setItem('vrclib.modinfo.page', st.page); } catch { /* 记不住就算了 */ }
+  render();
+  loadAssets();
+};
+$('proj').onchange = () => { st.path = $('proj').value; st.data = null; st.avatar = 0; render(); poll(); loadAssets(); };
 $('avatar').onchange = () => { st.avatar = Number($('avatar').value); render(); };
 $('back').addEventListener('click', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
 setInterval(renderLive, 15000); // 「几秒前更新」跟着走
-loadProjects().then(poll).catch((e) => { $('main').innerHTML = `<div class="empty"><b>读不了工程清单</b><p>${esc(e.message)}</p></div>`; });
+loadProjects().then(() => { poll(); loadAssets(); }).catch((e) => { $('main').innerHTML = `<div class="empty"><b>读不了工程清单</b><p>${esc(e.message)}</p></div>`; });
 </script>
 </body>
 </html>

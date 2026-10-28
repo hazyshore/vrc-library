@@ -25,7 +25,7 @@ if (inDesktop) {
 // iframe 里发出的请求 WebView2 不交给桌面程序，所以步骤页的接口请求由这里转发（vrc-mod-fetch → 桌面程序按 CORS 只认窗口里的素材库）。
 // 顶栏的「正在改：…」也是这里直接问桌面程序（/api/mod/state）。只认 wails.localhost 发来的消息，也只把票据发给它。
 const DESK_ORIGIN = 'http://wails.localhost';
-const desk = { current: null, flow: null, pending: null, waited: 0 };
+const desk = { current: null, flow: null, pending: null, waited: 0, imported: new Set(), importedFor: '' };
 
 function deskModActions(item) {
   if (!inDesktop || isGuestUser() || !canDownload(item) || !(item.files || []).length) return '';
@@ -40,6 +40,20 @@ function deskActsHTML(item) {
   return (!deskIsModel(item) ? '' : `<button class="btn" type="button" data-desk-mod="start" title="用这个模型新建 Unity 工程，装好依赖、导入模型，之后边改边从素材库导入">${unity}用它开始改模</button>`)
     + `<button class="btn" type="button" data-desk-mod="import" title="${cur ? '导入到「' + esc(cur.name) + '」（可以换一个工程）' : '选一个 Unity 工程导入'}">${unity}${cur ? '导入到当前工程' : '导入到 Unity 工程'}</button>`;
 }
+// 当前改模工程的素体对上素材库认得的模型（「适配模型」里的名字）：先看记下的素体名，再看工程名；
+// 名字或日文名出现在里面就算，几个都对上时取名字最长的（「Milfy」和「Milfy Eku」之类）
+function deskAvatar() {
+  const cur = desk.current;
+  if (!cur || !(state.avatars || []).length) return '';
+  for (const text of [cur.avatar, cur.name]) {
+    const t = String(text || '').toLowerCase();
+    if (!t) continue;
+    const hits = state.avatars.filter((a) => a.name && (t === a.name.toLowerCase() || t.includes(a.name.toLowerCase()) || (a.ja && t.includes(a.ja.toLowerCase()))));
+    if (hits.length) return hits.sort((x, y) => y.name.length - x.name.length)[0].name;
+  }
+  return '';
+}
+
 function deskRender() {
   const chip = $('deskModChip');
   if (chip) {
@@ -47,6 +61,17 @@ function deskRender() {
     if (desk.current) {
       $('deskModName').textContent = desk.current.name;
       chip.title = '正在改：' + desk.current.name + (desk.current.avatar ? '（素体：' + desk.current.avatar + '）' : '') + '。点这里打开 Unity 工程页';
+    }
+  }
+  // 「适配 Milfy」：一点只看适配当前素体的素材，再点取消
+  const fit = $('deskFitBtn');
+  if (fit) {
+    const name = deskAvatar();
+    fit.hidden = !name;
+    if (name) {
+      $('deskFitName').textContent = avatarLabel(name) || name;
+      fit.setAttribute('aria-pressed', String(state.avatar === name));
+      fit.title = state.avatar === name ? '正在只看适配 ' + name + ' 的素材，点一下取消' : '只看适配 ' + name + '（当前改模工程的素体）的素材';
     }
   }
   const acts = $('deskActs');
@@ -66,6 +91,24 @@ async function deskRefresh() {
     desk.current = s.current && s.exists !== false ? s.current : null;
   } catch { desk.current = null; } // 旧版桌面版没有这个接口：不显示
   deskRender();
+  deskLoadImported();
+}
+
+// 当前工程导入过哪些素材（桌面版的导入记录）：卡片上标「已导入」（list.js 的 cardHTML 调 deskBadge）
+async function deskLoadImported() {
+  const path = desk.current ? desk.current.path : '';
+  let ids = new Set();
+  if (path) {
+    try { ids = new Set(((await deskFetch('/api/mod/history?path=' + encodeURIComponent(path))).imports || []).map((r) => r.item)); } catch { /* 旧版桌面版：不标 */ }
+  }
+  const changed = path !== desk.importedFor || ids.size !== desk.imported.size || [...ids].some((id) => !desk.imported.has(id));
+  const before = desk.imported;
+  desk.imported = ids;
+  desk.importedFor = path;
+  if (changed) for (const item of state.items || []) if (ids.has(item.id) || before.has(item.id)) refreshCard(item);
+}
+function deskBadge(item) {
+  return inDesktop && desk.imported.has(item.id) ? `<span class="imp-chip" title="${esc('已导入到「' + (desk.current ? desk.current.name : '') + '」')}">已导入</span>` : '';
 }
 
 async function deskOpenFlow(cmd, item) {
@@ -124,6 +167,11 @@ if (inDesktop) {
   $('detailActions').addEventListener('click', (event) => {
     const btn = event.target.closest('[data-desk-mod]');
     if (btn && state.detail) deskOpenFlow(btn.dataset.deskMod, state.detail);
+  });
+  $('deskFitBtn').addEventListener('click', () => {
+    const name = deskAvatar();
+    if (name) setAvatar(state.avatar === name ? '' : name);
+    deskRender();
   });
   deskRefresh();
   // 在 Unity 工程页换了当前工程再回来、或从 Unity 切回来：窗口重新拿到焦点时问一次

@@ -12,6 +12,7 @@ const RADIAL_ICON = {
   booth: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM20 20l-5-5',
   open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
   nosource: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.3 6.3l11.4 11.4',
+  unity: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9',
 };
 const radial = { el: null, item: null, cells: [], hot: -1, open: false, start: null, x: 0, y: 0, swallow: false, ringDeg: 0 };
 
@@ -30,6 +31,10 @@ function radialItems(item) {
       ? { label: '撤销无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : '', run: () => setNoSource([item.id], '') }
       : { label: '标记无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : item.booth || item.source ? '已经有来源了' : '', run: () => noSourceMenu([item.id], radial.x, radial.y) },
   ];
+  // 桌面版：多一格导入到当前改模工程（desktop.js）
+  if (typeof inDesktop !== 'undefined' && inDesktop && typeof deskOpenFlow === 'function') {
+    rows.push({ label: desk.current ? '导入到当前工程' : '导入到工程', icon: 'unity', why: guest || !canDownload(item) ? '没有下载权限' : !files.length ? '这个素材没有文件' : '', run: () => deskOpenFlow('import', item) });
+  }
   return rows;
 }
 

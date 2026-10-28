@@ -171,6 +171,7 @@ async function loadAvatars() {
   }
   renderAvatarList();
   renderAvatarChip();
+  if (typeof deskRender === 'function' && inDesktop) deskRender(); // 桌面版「适配 …」按钮要认模型名
   renderTree(); // 模型文件夹配上头像
   if (state.lastSubdirs) renderLocation(state.lastSubdirs);
   // 有「我的模型」时给已显示的卡片补上「✓ 模型」标记
@@ -205,6 +206,7 @@ function setAvatar(name) {
   $('avatarBtn').classList.toggle('active', Boolean(name));
   renderAvatarChip();
   closeAvatarPop();
+  if (typeof deskRender === 'function' && inDesktop) deskRender(); // 桌面版顶栏的「适配 …」按钮跟着亮 / 灭
   reload();
 }
 

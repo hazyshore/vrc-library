@@ -210,6 +210,7 @@
         <button class="btn sm" id="dCheck" type="button" title="联网刷新仓库，看看哪些包有新版本"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>检查更新</button>
         <button class="btn sm primary" id="dUpAll" type="button" hidden></button>
         <button class="btn sm danger" id="dRemove" type="button" data-keep title="只从 ALCOM / VCC 的工程列表里拿掉，不删工程文件夹里的任何东西">从列表移除</button>
+        <a class="btn sm" id="dInfo" href="/modinfo" title="模型大小、贴图、参数、动骨（Unity 里的插件写出来的）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>改模信息</a>
         <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
         <span class="qbar" id="dQueue" hidden></span>
         <label class="pre" title="版本列表、检查更新、添加时也算预览版（beta / rc）"><input type="checkbox" id="dPre">显示预览版</label>
@@ -218,6 +219,8 @@
       <div id="dBk"></div>
     </div>
     <div class="d-body">
+      <h3>Unity 插件</h3>
+      <div id="dPlugin"></div>
       <h3>已安装 <span id="dCount"></span></h3>
       <div id="dInstalled"></div>
       <h3>添加软件包</h3>
@@ -296,7 +299,7 @@ function render() {
   const still = listShown; // 第一次显示才播入场动画；之后重画（每 3 秒看 Unity 开没开）不再播，免得卡片一直闪
   listShown = true;
   $('list').innerHTML = projects.map((p, n) => {
-    const pkgs = (p.packages || []).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
+    const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
     const key = pkgs.filter((x) => KNOWN[x.name]);
     const rest = pkgs.filter((x) => !KNOWN[x.name]);
     const isCur = modCurrent && modCurrent.path.toLowerCase() === p.path.toLowerCase();
@@ -351,6 +354,7 @@ async function openManager(p) {
   Object.assign(bk, { path: p.path, job: null, list: [], dir: '', fresh: '', listKey: '' });
   renderBackups();
   $('dName').textContent = p.name;
+  $('dInfo').href = '/modinfo?path=' + encodeURIComponent(p.path);
   $('dPath').textContent = p.path;
   $('dQuery').value = '';
   $('dNote').hidden = true;
@@ -362,9 +366,53 @@ async function openManager(p) {
   }
   $('dPre').checked = mgr.pre;
   $('dMig').innerHTML = '';
+  plugin.info = null; plugin.confirm = false;
+  renderPlugin();
   mig.path = p.path; mig.armed = false; clearTimeout(mig.timer);
-  await Promise.all([refreshProject(false), refreshBackups(), refreshMigration(), refreshImports()]);
+  await Promise.all([refreshProject(false), refreshBackups(), refreshMigration(), refreshImports(), refreshPlugin()]);
 }
+
+// 我们自己的 Unity 插件（plugin.go）：随桌面版带着，点一下装进工程的 Packages 文件夹（不是 VPM 包，不在「已安装」里列）
+const PLUGIN = 'com.hazyshore.vrclib';
+const plugin = { info: null, busy: false, confirm: false };
+async function refreshPlugin() {
+  const path = mgr.path;
+  try { plugin.info = await get('/api/plugin?path=' + encodeURIComponent(path)); } catch (error) { plugin.info = { error: error.message }; }
+  if (path === mgr.path) renderPlugin();
+}
+function renderPlugin() {
+  const i = plugin.info;
+  if (!i) { $('dPlugin').innerHTML = '<div class="skel row"></div>'; return; }
+  const old = i.installed && i.installed !== i.latest;
+  const state = i.error ? `<span class="err">${esc(i.error)}</span>` : i.installed ? `已装 <code>${esc(i.installed)}</code>${old ? `，桌面版带的是 <code>${esc(i.latest)}</code>` : ''}` : '还没装';
+  const act = plugin.busy ? '<button class="btn sm" type="button" disabled>处理中…</button>'
+    : !i.installed ? '<button class="btn sm primary" type="button" data-plugin="install">安装</button>'
+    : (old ? '<button class="btn sm primary" type="button" data-plugin="install">更新</button>' : '')
+      + `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? '确认卸载？' : '卸载'}</button>`;
+  $('dPlugin').innerHTML = `<div class="row"><div class="t"><b>VRC 素材库工具</b>
+    <small>性能检查：Unity 菜单「VRC 素材库 → 性能检查」，或层级窗口里右键 Avatar · ${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small></div>
+    <div class="a">${act}</div></div>`;
+}
+$('dPlugin').addEventListener('click', async (event) => {
+  const b = event.target.closest('[data-plugin]');
+  if (!b || plugin.busy) return;
+  const op = b.dataset.plugin;
+  if (op === 'remove' && !plugin.confirm) {
+    plugin.confirm = true;
+    renderPlugin();
+    setTimeout(() => { if (plugin.confirm) { plugin.confirm = false; renderPlugin(); } }, 3000);
+    return;
+  }
+  plugin.confirm = false;
+  plugin.busy = true;
+  renderPlugin();
+  try {
+    plugin.info = await post('/api/plugin/' + op, { path: mgr.path });
+    toast(op === 'install' ? '插件装好了：Unity 菜单栏多了「VRC 素材库」' : '插件已卸载');
+  } catch (error) { toast(op === 'install' ? '装插件失败' : '卸载失败', error.message, true); }
+  plugin.busy = false;
+  renderPlugin();
+});
 
 // 导入过的素材（素材库里「导入到工程」时记的，imports.json）
 const HOW = { launch: '打开工程时导入', dialog: '在开着的 Unity 里导入' };
@@ -411,7 +459,7 @@ function renderManager(flash) {
   const p = mgr.project || {};
   $('dTags').innerHTML = (p.kind ? `<span class="tag">${KIND[p.kind]}</span> ` : '') + (p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : '');
   const newer = Object.fromEntries(mgr.outdated.map((o) => [o.package_name, o.newer_version]));
-  const pkgs = (p.packages || []).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0) || displayName(a.name).localeCompare(displayName(b.name)));
+  const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0) || displayName(a.name).localeCompare(displayName(b.name)));
   $('dCount').textContent = pkgs.length ? `· ${pkgs.length}` : '';
   $('dUpAll').hidden = !mgr.outdated.length;
   $('dUpAll').textContent = `全部升级（${mgr.outdated.length}）`;

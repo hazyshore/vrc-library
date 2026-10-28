@@ -158,7 +158,8 @@ try {
   await test('桌面版：地址带 #vrc-desktop 才显示「切换素材库」和半透明底色，浏览器里不显示', async () => {
     const plain = await page.eval(`return { btn: document.getElementById('desktopSwitchBtn').hidden, cls: document.documentElement.classList.contains('desktop') }`);
     await logout(); // 登录页对已登录的账号会直接跳回首页
-    await page.goto(base + 'login#vrc-desktop');
+    // 带个查询参数：退出登录后页面可能已经在 /login 上，只改 # 不会重新载入页面，登录页的脚本就不会处理这个标记
+    await page.goto(base + 'login?from=test#vrc-desktop');
     const lp = await page.eval(`return { btn: !document.getElementById('deskSwitch').hidden, hash: location.hash, href: document.getElementById('deskSwitch').getAttribute('href') }`);
     await login(ADMIN);
     await page.goto(base);

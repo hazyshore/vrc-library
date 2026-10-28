@@ -139,6 +139,8 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove：打开 Unity、添加 / 移除工程（unity.go）
 //	/api/repos、/api/repos/add、/api/repos/remove：VPM 仓库（repos.go）；/api/project/migrate、/api/project/migrate/status：迁移（migrate.go）
 //	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）
+//	/api/plugin、/api/plugin/install、/api/plugin/remove：我们自己的 Unity 插件（plugin.go）
+//	/modinfo、/api/modinfo：改模信息（modinfo.go，读插件写的 Library/VrcLibrary/modinfo.json）
 //	所有 POST 都要带 X-VRC-Desktop: 1
 //	GET  /config      {mode, server, root, created, version}
 //	POST /server      {server}：检查、保存，返回 {url}（页面先试通不通再跳过去）
@@ -168,7 +170,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
-	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleModAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
+	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -268,7 +270,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // corsPaths：改模步骤页经素材库页面转发时能用的接口（另外还有 /api/mod/ 下的全部）。
 var corsPaths = map[string]bool{
 	"/api/create/options": true, "/api/create/pick-folder": true, "/api/create": true,
-	"/api/project/op": true, "/api/repos/add": true, "/api/backup": true, "/api/backup/status": true,
+	"/api/project/op": true, "/api/repos/add": true, "/api/backup": true, "/api/backup/status": true, "/api/plugin/install": true,
 }
 
 func (a *desktopApp) setCurrent(u string) {

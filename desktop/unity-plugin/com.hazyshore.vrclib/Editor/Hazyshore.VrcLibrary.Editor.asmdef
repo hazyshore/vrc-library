@@ -1,0 +1,16 @@
+{
+    "name": "Hazyshore.VrcLibrary.Editor",
+    "rootNamespace": "Hazyshore.VrcLibrary.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

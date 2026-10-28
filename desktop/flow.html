@@ -458,6 +458,7 @@ async function runStart(name, location) {
     stepState('create', 'ok', c.warning ? path + '　⚠ ' + c.warning : path);
     const item = job.item || {};
     await api('/api/mod/current', { path, avatar: item.model || item.title, item: item.id });
+    await api('/api/plugin/install', { path }).catch(() => {}); // 顺便装上我们的 Unity 插件（性能检查等），装不上不影响改模
     at = 'fetch';
     const e = await fetching;
     if (e) throw e;

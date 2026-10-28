@@ -116,6 +116,16 @@ let pending = '';
 // 打开素材库时在地址后面带上 #vrc-desktop：素材库的页面靠它认出是在桌面窗口里（显示「切换」、半透明底色）
 const MARK = '#vrc-desktop';
 
+// 这个窗口里已经连上过：从工具轮盘「回到素材库」、Unity 工程页等回来时直接跳过去，不再试连一次
+// （外网转发的 NAS 试连要一两秒）。刚打开桌面版、或从「切换素材库」进来时照旧检查。
+const LAST = 'vrc-last-library';
+const lastLibrary = (() => { try { return switching ? '' : sessionStorage.getItem(LAST) || ''; } catch { return ''; } })();
+if (lastLibrary) {
+  document.documentElement.style.visibility = 'hidden'; // 不闪一下起始页
+  location.replace(lastLibrary);
+}
+function remember(url) { try { sessionStorage.setItem(LAST, url); } catch { /* 记不住就每次检查 */ } }
+
 function status(text, bad, busy) {
   $('status').className = 'status' + (bad ? ' bad' : '');
   $('status').innerHTML = (busy ? '<span class="spin"></span>' : '') + text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -161,7 +171,7 @@ async function openServer(server) {
   busy(true);
   $('serverAnyway').hidden = true;
   status('正在连接 ' + server + ' …', false, true);
-  if (await reachable(server)) { location.replace(server + MARK); return; }
+  if (await reachable(server)) { remember(server + MARK); location.replace(server + MARK); return; }
   busy(false);
   $('serverAnyway').hidden = false;
   status('连不上 ' + server + '。请确认地址、NAS 是否开机、电脑和 NAS 是否在同一网络（外网要用 https 地址）。', true);
@@ -173,6 +183,7 @@ async function openLocal() {
   status(cfg.created ? '正在启动本地素材库…' : '正在创建本地素材库…', false, true);
   try {
     const data = await post('/local', { root: $('root').value, admin: $('admin').value, password: $('password').value });
+    remember(data.url + MARK);
     location.replace(data.url + MARK);
   } catch (error) {
     busy(false);
@@ -190,7 +201,7 @@ $('serverPanel').addEventListener('submit', async (event) => {
     openServer(data.url);
   } catch (error) { status(error.message, true); shake(); }
 });
-$('serverAnyway').addEventListener('click', () => { if (pending) location.replace(pending + MARK); });
+$('serverAnyway').addEventListener('click', () => { if (pending) { remember(pending + MARK); location.replace(pending + MARK); } });
 $('pick').addEventListener('click', async () => {
   try {
     const data = await post('/local/pick');
@@ -200,6 +211,7 @@ $('pick').addEventListener('click', async () => {
 $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); openLocal(); });
 
 (async () => {
+  if (lastLibrary) return; // 已经在跳了
   cfg = await (await fetch('/config')).json();
   $('ver').textContent = '桌面版 ' + cfg.version;
   $('server').value = cfg.server || '';

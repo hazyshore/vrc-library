@@ -146,7 +146,7 @@
     const m = R_OUT + 14;
     cx = Math.min(Math.max(px / s, m), innerWidth - m);
     cy = Math.min(Math.max(py / s, m), innerHeight - m);
-    if (!(cx > 0 && cy > 0)) { cx = innerWidth / 2; cy = innerHeight / 2; }
+    if (px < 0 || py < 0 || !(cx > 0 && cy > 0)) { cx = innerWidth / 2; cy = innerHeight / 2; } // 光标不在窗口里（从 Unity 切过来）
     wheel.style.left = cx + 'px';
     wheel.style.top = cy + 'px';
     if (!host.isConnected) document.documentElement.appendChild(host);
@@ -158,7 +158,7 @@
     box.className = 'box on';
     open = true;
     // 光标本来就不在中心（轮盘被挪进来了）：按现在的位置先选一次
-    if (px / s !== cx || py / s !== cy) track(px / s, py / s);
+    if (px >= 0 && py >= 0 && (px / s !== cx || py / s !== cy)) track(px / s, py / s);
   }
 
   function close(cls = 'out') {

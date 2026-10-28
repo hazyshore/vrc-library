@@ -9,7 +9,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -43,6 +45,8 @@ type config struct {
 	Mode   string `json:"mode"`   // server | local；空：还没选过
 	Server string `json:"server"` // 连接的素材库地址
 	Root   string `json:"root"`   // 本地素材库的文件夹
+
+	Current *modProject `json:"current,omitempty"` // 当前改模工程（modding.go）
 }
 
 type desktopApp struct {
@@ -83,7 +87,7 @@ func main() {
 		OnShutdown:       func(context.Context) { app.stopLocal() },
 		// 再双击图标时不开第二个（两个进程会同时写本地素材库的数据），把已开的窗口提到前面
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "vrc-library-desktop-6f1c2b",
+			UniqueId: instanceID(dataDir),
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if app.ctx != nil {
 					runtime.WindowUnminimise(app.ctx)
@@ -102,6 +106,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// instanceID：同一个数据目录只开一个（换了数据目录的——测试用——各开各的，不会顶掉正在用的那个）。
+func instanceID(dataDir string) string {
+	id := "vrc-library-desktop-6f1c2b"
+	if os.Getenv("VRC_DESKTOP_DATA") != "" {
+		sum := sha256.Sum256([]byte(strings.ToLower(dataDir)))
+		id += "-" + hex.EncodeToString(sum[:6])
+	}
+	return id
 }
 
 func (a *desktopApp) cfgPath() string { return filepath.Join(a.dataDir, "desktop.json") }
@@ -124,19 +138,37 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/api/backup、/api/backup/cancel、/api/backup/status、/api/backup/reveal：备份（backup.go）
 //	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove：打开 Unity、添加 / 移除工程（unity.go）
 //	/api/repos、/api/repos/add、/api/repos/remove：VPM 仓库（repos.go）；/api/project/migrate、/api/project/migrate/status：迁移（migrate.go）
+//	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）
 //	所有 POST 都要带 X-VRC-Desktop: 1
 //	GET  /config      {mode, server, root, created, version}
 //	POST /server      {server}：检查、保存，返回 {url}（页面先试通不通再跳过去）
 //	POST /local/pick  弹系统的选文件夹窗口，返回 {root}（取消时为空）
 //	POST /local       {root, admin, password}：保存并启动本地素材库，返回 {url}；第一次建库要填管理员用户名和密码
 func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// 素材库页面（窗口里打开的那个）替改模步骤页（flow.html，iframe）转发请求：iframe 里发出的请求 WebView2 不交给这里。
+	// 只给窗口里打开的素材库、只开放改模要用的接口；别的来源一律拒绝
+	if o := r.Header.Get("Origin"); o != "" && o != strings.TrimSuffix(homeURL, "/") {
+		if !corsPaths[r.URL.Path] && !strings.HasPrefix(r.URL.Path, "/api/mod/") || !a.libraryOrigins()[o] {
+			writeJSON(w, 403, map[string]string{"error": "不接受这个来源的请求"})
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", o)
+		w.Header().Set("Vary", "Origin")
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-VRC-Desktop, X-VRC-Request")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
 	// 改动类请求必须带 X-VRC-Desktop 头：窗口里打开的素材库页面（别的来源）想跨站提交表单过来时带不上它
 	// （带自定义头要先过 CORS 预检，这里从不放行）
 	if r.Method != http.MethodGet && r.Header.Get("X-VRC-Desktop") != "1" {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
-	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
+	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleModAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -231,6 +263,12 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// corsPaths：改模步骤页经素材库页面转发时能用的接口（另外还有 /api/mod/ 下的全部）。
+var corsPaths = map[string]bool{
+	"/api/create/options": true, "/api/create/pick-folder": true, "/api/create": true,
+	"/api/project/op": true, "/api/repos/add": true, "/api/backup": true, "/api/backup/status": true,
 }
 
 func (a *desktopApp) setCurrent(u string) {

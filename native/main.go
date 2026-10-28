@@ -488,6 +488,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/peek", lib.handlePeek)
 	mux.HandleFunc("/api/shops", lib.handleShops)
 	mux.HandleFunc("/api/download-check", lib.handleDownloadCheck)
+	mux.HandleFunc("/api/desktop-ticket", lib.handleDesktopTicket)
+	mux.HandleFunc(desktopDLPath, lib.handleDesktopDL)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		// 心跳；关页面时 POST ?bye=1，这台设备立即算离线
 		if r.Method == http.MethodPost && r.URL.Query().Get("bye") == "1" {
@@ -504,9 +506,11 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
 			diagRecord(r) // 诊断页（/diag）用：记下最近几次打开主页的请求，值打码
+			serveIndex(w, static)
+			return
 		}
-		// 页面、样式、脚本都不缓存：升级应用后飞牛小窗立即用上新界面（文件很小）。
-		w.Header().Set("Cache-Control", "no-store")
+		// 页面本身不缓存（升级应用后飞牛小窗立即用上新界面）；样式、脚本带内容指纹，可以长期缓存（staticcache.go）
+		w.Header().Set("Cache-Control", staticCacheControl(static, r))
 		files.ServeHTTP(w, r)
 	})
 	if lib.accounts == nil {

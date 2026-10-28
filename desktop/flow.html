@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>改模</title>
+<style>
+  /* 盖在素材库页面上的一层（素材库 desktop.js 用 iframe 打开）：自己画遮罩和卡片，页面底色透明 */
+  :root { --ink: #1d2128; --muted: #6b7280; --line: rgba(29, 33, 40, .12); --field: rgba(255, 255, 255, .9); --panel: #fafbfd; --accent: #2f7fe0; --accent-ink: #fff; --accent-soft: rgba(47, 127, 224, .12); --ok: #1f9d55; --ok-soft: rgba(31, 157, 85, .14); --warn: #c27a12; --warn-soft: rgba(194, 122, 18, .12); --danger: #d14343; --danger-soft: rgba(209, 67, 67, .1); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --field: rgba(20, 21, 24, .8); --panel: #1c1d22; --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --ok: #5fd08f; --ok-soft: rgba(95, 208, 143, .14); --warn: #f0a24a; --warn-soft: rgba(240, 162, 74, .14); --danger: #f07272; --danger-soft: rgba(240, 114, 114, .12); }
+  }
+  :root[data-theme="dark"] { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --field: rgba(20, 21, 24, .8); --panel: #1c1d22; --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --ok: #5fd08f; --ok-soft: rgba(95, 208, 143, .14); --warn: #f0a24a; --warn-soft: rgba(240, 162, 74, .14); --danger: #f07272; --danger-soft: rgba(240, 114, 114, .12); }
+  html, body { margin: 0; height: 100%; }
+  [hidden] { display: none !important; }
+  body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .veil { position: fixed; inset: 0; background: rgba(15, 18, 24, .3); opacity: 0; transition: opacity .2s; }
+  .card { position: fixed; top: 50%; left: 50%; box-sizing: border-box; width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; padding: 22px 24px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 30px 80px rgba(0, 0, 0, .28); opacity: 0; transform: translate(-50%, calc(-50% + 16px)) scale(.97); transition: opacity .2s, transform .34s cubic-bezier(.2, 1.15, .35, 1); }
+  .on .veil { opacity: 1; }
+  .on .card { opacity: 1; transform: translate(-50%, -50%); }
+  .out .veil, .out .card { opacity: 0; transition-duration: .16s; }
+  h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 19px; }
+  .sub { margin: 2px 0 14px; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .x { margin-left: auto; padding: 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+  .x:hover { background: var(--line); color: var(--ink); }
+  .x svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  label.l { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 13px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform .12s, filter .15s; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; transform: none; filter: none; }
+  .btn.sm { padding: 4px 10px; border-radius: 8px; font-size: 12.5px; }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+  input.f { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input.f:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .loc { display: flex; gap: 8px; }
+  .loc input { font: 12.5px Consolas, "Microsoft YaHei UI", monospace; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--field); color: inherit; font: 12.5px Consolas, monospace; cursor: pointer; transition: border-color .15s, background .15s; }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .chip i.on { background: var(--ok); }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  /* 选包、选工程：一行一个，点了高亮 */
+  .opts { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
+  .opt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: inherit; font: inherit; text-align: left; cursor: pointer; animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 30ms); transition: border-color .15s, background .15s; }
+  .opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .opt .dot { width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 50%; transition: border .15s; }
+  .opt[aria-pressed="true"] .dot { border: 4.5px solid var(--accent); }
+  .opt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .opt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .opt .sz { color: var(--muted); font: 12px Consolas, monospace; }
+  .tag { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; cursor: pointer; user-select: none; }
+  .check input { accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .note { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; }
+  .note.warn { background: var(--warn-soft); color: var(--warn); }
+  .err { margin-top: 10px; color: var(--danger); font-size: 13px; }
+  .foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 18px; }
+  .foot .hint { margin-right: auto; }
+  .skel { height: 44px; margin-bottom: 6px; border-radius: 10px; background: linear-gradient(90deg, var(--line), transparent 60%, var(--line)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; opacity: .5; }
+  /* ---------- 步骤：一行一步，做到哪亮到哪 ---------- */
+  .steps { display: grid; gap: 8px; margin-top: 4px; }
+  .step { position: relative; padding: 10px 12px 10px 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); transition: border-color .25s, background .3s; }
+  .step::before { content: attr(data-n); position: absolute; left: 12px; top: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--line); color: var(--muted); font: 700 12px/1 "Segoe UI", sans-serif; transition: background .25s, color .25s, transform .3s cubic-bezier(.2, 1.6, .4, 1); }
+  .step b { font-weight: 600; }
+  .step .msg { color: var(--muted); font-size: 12.5px; word-break: break-all; }
+  .step.now { border-color: var(--accent); }
+  .step.now::before { background: var(--accent); color: var(--accent-ink); animation: pulse 1.2s ease-in-out infinite; }
+  .step.ok { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+  .step.ok::before { content: "✓"; background: var(--ok); color: #fff; transform: scale(1.08); }
+  .step.fail { border-color: var(--danger); background: var(--danger-soft); }
+  .step.fail::before { content: "!"; background: var(--danger); color: #fff; }
+  .step.skip { opacity: .55; }
+  .step.skip::before { content: "–"; }
+  .track { height: 6px; margin: 6px 0 2px; overflow: hidden; border-radius: 6px; background: var(--accent-soft); }
+  .track i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #fff)); background-size: 200% 100%; transition: width .3s ease-out; animation: shimmer 1.4s linear infinite; }
+  .track.any i { width: 40%; animation: slide 1.3s ease-in-out infinite; }
+  .deps { display: grid; gap: 6px; margin-top: 8px; }
+  .dep { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); font-size: 13px; animation: rise .25s ease-out backwards; }
+  .dep small { display: block; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+  .dep.busy { border-color: var(--accent); background: linear-gradient(90deg, var(--panel), var(--accent-soft), var(--panel)); background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
+  .dep.done { border-color: var(--ok); background: var(--ok-soft); }
+  .dep.fail { border-color: var(--danger); background: var(--danger-soft); }
+  details { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  details summary { cursor: pointer; }
+  details code { display: block; font: 11.5px/1.5 Consolas, monospace; word-break: break-all; }
+  .done-mark { display: grid; justify-items: center; gap: 8px; padding: 10px 0 2px; text-align: center; }
+  .done-mark i { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ok); color: #fff; animation: popin .45s cubic-bezier(.2, 1.6, .4, 1); }
+  .done-mark svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .35s ease-out .2s forwards; }
+  .done-mark p { margin: 0; color: var(--muted); font-size: 13px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px var(--accent-soft); } }
+  @keyframes popin { from { transform: scale(.3); opacity: 0; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @media (hover: none) { .btn:hover { filter: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="box" hidden>
+  <div class="veil" id="veil"></div>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h2><span id="title"></span><button class="x" id="close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+    <p class="sub" id="sub"></p>
+    <div id="form"></div>
+    <div id="run" hidden><div class="steps" id="steps"></div><div id="after"></div></div>
+    <div class="err" id="err" hidden></div>
+    <div class="foot" id="foot"></div>
+  </div>
+</div>
+<script>
+'use strict';
+// 改模的步骤页。素材库页面（desktop.js）盖一层 iframe 打开它，postMessage 发来 {type:'vrc-mod', cmd, item, ticket, base}：
+//   cmd = start：用这个模型新建工程 → 下载模型包 → 检查并装依赖 → 打开 Unity 导入 → 设为当前改模工程；
+//   cmd = import：导入到当前改模工程（可以换一个）→（可选备份）→ 下载 → 检查依赖 → 交给 Unity。
+// 接口请求要经素材库页面转发（vrc-mod-fetch）：WebView2 只拦截主页面发出的请求，iframe 里直接 fetch wails.localhost
+// 会真的去连网络（连不上）。桌面程序那边按 CORS 只接受窗口里打开的素材库、只开放改模要用的接口（main.go corsPaths）。
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let parentOrigin = '', current = null;
+let job = null; // {cmd, item, ticket, base, packages…}
+let running = false;
+
+const waiting = new Map();
+let rpc = 0;
+function api(path, body) {
+  return new Promise((resolve, reject) => {
+    if (!parentOrigin) { reject(new Error('还没连上素材库页面')); return; }
+    const id = ++rpc;
+    waiting.set(id, { resolve, reject });
+    parent.postMessage({ type: 'vrc-mod-fetch', id, path, body }, parentOrigin);
+  });
+}
+const send = (msg) => { if (parentOrigin) parent.postMessage(msg, parentOrigin); };
+function size(n) {
+  if (!(n > 0)) return '';
+  const u = ['B', 'KB', 'MB', 'GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return n.toFixed(i > 1 ? 1 : 0) + ' ' + u[i];
+}
+const base = (p) => p.split(/[\\/]/).pop();
+
+async function loadState() {
+  const s = await api('/api/mod/state');
+  current = s.current && s.exists !== false ? { ...s.current, unityOpen: s.unityOpen } : null;
+  return s;
+}
+
+window.addEventListener('message', (e) => {
+  if (e.source !== parent || !e.data || typeof e.data !== 'object') return;
+  const d = e.data;
+  if (d.type === 'vrc-mod-reply' && e.origin === parentOrigin) {
+    const w = waiting.get(d.id);
+    if (!w) return;
+    waiting.delete(d.id);
+    if (d.ok) w.resolve(d.data); else w.reject(new Error(d.error || '出错了'));
+    return;
+  }
+  if (d.type === 'vrc-mod' && !job) {
+    parentOrigin = e.origin; // 是不是窗口里的素材库由桌面程序把关（转发的请求带着这个来源）
+    begin(d);
+  }
+});
+
+// 先打招呼：父页面收到 ready 后才发指令（它只认 wails.localhost 发来的消息）
+parent.postMessage({ type: 'vrc-mod-ready' }, '*');
+// 一打开就显示卡片：iframe 盖着整个页面，不能让它看不见却挡住点击
+$('title').textContent = '改模';
+$('form').innerHTML = '<div class="skel"></div>';
+$('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button>';
+$('cancel').onclick = close;
+show();
+
+// ---------- 弹层 ----------
+function show() {
+  $('box').hidden = false;
+  void $('box').offsetWidth;
+  $('box').className = 'on';
+}
+function close() {
+  if (running && !confirm('还在进行中，确定关掉吗？（已经交给 Unity 的不受影响）')) return;
+  if (running) api('/api/mod/cancel', {}).catch(() => {});
+  $('box').className = 'out';
+  setTimeout(() => parent.postMessage({ type: 'vrc-mod-close' }, parentOrigin || '*'), 170); // 只是「关掉我」，不带数据
+}
+$('close').addEventListener('click', close);
+$('veil').addEventListener('click', () => { if (!running) close(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+const setErr = (msg) => { $('err').hidden = !msg; $('err').textContent = msg || ''; };
+
+async function begin(msg) {
+  job = msg;
+  if (msg.theme === 'light' || msg.theme === 'dark') document.documentElement.dataset.theme = msg.theme; // 跟素材库的主题一致
+  const item = msg.item || {};
+  $('title').textContent = msg.cmd === 'start' ? '用它开始改模' : '导入到工程';
+  $('sub').textContent = item.title || '';
+  $('form').innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  $('run').hidden = true;
+  $('foot').innerHTML = '';
+  setErr('');
+  show();
+  try {
+    const [contents] = await Promise.all([
+      api('/api/mod/contents', { base: msg.base, ticket: msg.ticket }),
+      loadState(),
+    ]);
+    job.packages = [];
+    for (const f of contents.files || []) {
+      if (f.package) job.packages.push({ file: f.name, entry: '', size: f.size, label: base(f.name), from: '' });
+      for (const p of f.packages || []) job.packages.push({ file: f.name, entry: p.entry, size: p.size, label: base(p.entry), from: base(f.name) });
+      if (f.error && !(f.packages || []).length) job.unreadable = (job.unreadable || []).concat(base(f.name) + '：' + f.error);
+    }
+    if (msg.cmd === 'start') await startForm(); else await importForm();
+  } catch (e) {
+    $('form').innerHTML = '';
+    setErr(e.message);
+    $('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button>';
+    $('cancel').onclick = close;
+  }
+}
+
+// 选哪个包：默认选最大的（一般是完整版；「本体」「lilToon 版」「MA 版」分开时让用户自己挑）
+// 默认选哪个包：名字里带上要导入的工程的素体名 / 工程名的那个（一个素材按模型分了好几个包时，比如
+// 「…_Milfy&Eku_1.0」「…_Shinano_1.0」）；都对不上时选最大的（一般是完整版）
+function bestPackage(prefer) {
+  const words = [...new Set((prefer || []).flatMap((w) => String(w || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length >= 3 && /\p{L}/u.test(w)))]; // 纯数字（日期、版本号）不算
+  const hit = job.packages.findIndex((p) => { const t = (p.label + ' ' + p.from).toLowerCase(); return words.some((w) => t.includes(w)); });
+  if (hit >= 0) return hit;
+  let best = 0;
+  job.packages.forEach((p, i) => { if (p.size > job.packages[best].size) best = i; });
+  return best;
+}
+function selectPackage(i) {
+  job.pick = i;
+  document.querySelectorAll('[data-pkg]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.pkg) === i)));
+  const el = document.querySelector(`[data-pkg="${i}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function packageChooser(prefer) {
+  if (!job.packages.length) {
+    const why = job.unreadable ? '<details><summary>读不了的压缩包</summary>' + job.unreadable.map((s) => '<code>' + esc(s) + '</code>').join('') + '</details>' : '';
+    return '<div class="note warn">这个素材里没找到 unitypackage（可能是 .blend、FBX 之类，或者在加密 / 分卷的压缩包里，要先在电脑上解压）。</div>' + why;
+  }
+  const best = bestPackage(prefer);
+  job.pick = best;
+  return '<label class="l">要导入的包</label><div class="opts" id="pkgs">' + job.packages.map((p, i) => `
+    <button class="opt" type="button" data-pkg="${i}" aria-pressed="${i === best}" style="--n:${i}"><span class="dot"></span>
+      <span><b>${esc(p.label)}</b><small>${p.from ? '在 ' + esc(p.from) + ' 里' : '单独的文件'}</small></span><span class="sz">${size(p.size)}</span></button>`).join('') + '</div>';
+}
+function bindChooser(sel, key, after) {
+  document.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll(sel).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    job[key] = Number(b.dataset[key === 'pick' ? 'pkg' : 'proj']);
+    if (after) after();
+  }));
+}
+
+// ---------- 用它开始改模：新建工程的表单 ----------
+const ILLEGAL = /[<>:"/\\|?*\x00-\x1f]/g;
+async function startForm() {
+  const opt = await api('/api/create/options');
+  const item = job.item || {};
+  const unity = [...new Set(opt.templates.filter((t) => t.kind === 'avatars').map((t) => t.unity))];
+  job.unity = unity.find((v) => opt.installed.includes(v)) || unity[0];
+  const name = (item.model || item.title || 'Avatar').replace(ILLEGAL, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  $('form').innerHTML = packageChooser() + `
+    <label class="l" for="pname">工程名</label><input class="f" id="pname" value="${esc(name)}" spellcheck="false">
+    <label class="l" for="ploc">放在</label><div class="loc"><input class="f" id="ploc" value="${esc(opt.location)}" spellcheck="false"><button class="btn" type="button" id="pick">选择…</button></div>
+    <label class="l">Unity 版本（Avatar 模板）</label><div class="chips" id="unity">${unity.map((v) => `<button class="chip" type="button" data-v="${esc(v)}" aria-pressed="${v === job.unity}"><i class="${opt.installed.includes(v) ? 'on' : ''}"></i>${esc(v)}</button>`).join('')}</div>
+    <p class="hint">绿点：这台电脑装了这个版本。新工程会加进 ALCOM / VCC 的工程清单${opt.alcomRunning ? '（ALCOM 开着：重开后才看得到）' : ''}，建好后设为「当前改模工程」。</p>`;
+  bindChooser('[data-pkg]', 'pick');
+  document.querySelectorAll('#unity .chip').forEach((c) => c.addEventListener('click', () => {
+    document.querySelectorAll('#unity .chip').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+    job.unity = c.dataset.v;
+  }));
+  $('pick').onclick = async () => {
+    const r = await api('/api/create/pick-folder', { from: $('ploc').value }).catch((e) => ({ error: e.message }));
+    if (r.location) $('ploc').value = r.location;
+  };
+  $('foot').innerHTML = '<button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="button" id="go">开始改模</button>';
+  $('cancel').onclick = close;
+  $('go').disabled = !job.packages.length;
+  $('go').onclick = () => {
+    const pname = $('pname').value.trim();
+    if (!pname || ILLEGAL.test(pname)) { setErr('工程名不能为空，也不能有 \\ / : * ? " < > | 这些字符'); ILLEGAL.lastIndex = 0; return; }
+    ILLEGAL.lastIndex = 0;
+    runStart(pname, $('ploc').value.trim());
+  };
+}
+
+// ---------- 导入到工程：选工程 ----------
+async function importForm() {
+  const list = (await api('/api/mod/projects')).projects;
+  job.projects = list;
+  job.proj = Math.max(0, list.findIndex((p) => current && p.Path.toLowerCase() === current.path.toLowerCase()));
+  let backupOn = false;
+  try { backupOn = localStorage.getItem('vrclib.mod.backup') === '1'; } catch { /* 没有存储：默认不备份 */ }
+  const projHTML = list.length ? '<label class="l">导入到</label><div class="opts" id="projs">' + list.map((p, i) => `
+    <button class="opt" type="button" data-proj="${i}" aria-pressed="${i === job.proj}" style="--n:${i}"><span class="dot"></span>
+      <span><b>${esc(p.Name)}${current && p.Path.toLowerCase() === current.path.toLowerCase() ? ' <span class="tag">当前改模</span>' : ''}${p.Open ? ' <span class="tag ok">Unity 开着</span>' : ''}</b><small>${esc(p.Path)}</small></span><span class="sz">${esc(p.Unity)}</span></button>`).join('') + '</div>'
+    : '<div class="note warn">还没有 Unity 工程。先在一个模型上点「用它开始改模」，或者在「Unity 工程」页新建。</div>';
+  const preferFor = (p) => (p ? [p.Name].concat(current && p.Path.toLowerCase() === current.path.toLowerCase() ? [current.avatar] : []) : []);
+  $('form').innerHTML = packageChooser(preferFor(list[job.proj])) + projHTML + `
+    <label class="check"><input type="checkbox" id="bk"${backupOn ? ' checked' : ''}>导入前先备份这个工程（和「备份」同一种 zip）</label>
+    <div class="note" id="how"></div>`;
+  const how = () => {
+    const p = list[job.proj];
+    $('how').hidden = !p;
+    if (p) $('how').textContent = p.Open ? 'Unity 开着这个工程：会在 Unity 里弹出导入窗口，可以挑要导入的内容。' : 'Unity 没开这个工程：会打开工程并直接导入包里的全部内容（打开要一会儿）。';
+  };
+  bindChooser('[data-pkg]', 'pick');
+  bindChooser('[data-proj]', 'proj', () => { how(); if (job.packages.length > 1) selectPackage(bestPackage(preferFor(list[job.proj]))); });
+  how();
+  if (job.packages.length > 1) selectPackage(job.pick); // 选中的包滚到看得见的地方
+  $('bk').onchange = () => { try { localStorage.setItem('vrclib.mod.backup', $('bk').checked ? '1' : '0'); } catch { /* 记不住就算了 */ } };
+  $('foot').innerHTML = '<button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="button" id="go">导入</button>';
+  $('cancel').onclick = close;
+  $('go').disabled = !job.packages.length || !list.length;
+  $('go').onclick = () => runImport(list[job.proj], $('bk').checked);
+}
+
+// ---------- 步骤 ----------
+function steps(list) {
+  $('form').innerHTML = '';
+  $('run').hidden = false;
+  $('after').innerHTML = '';
+  $('steps').innerHTML = list.map(([id, label], i) => `<div class="step" id="s-${id}" data-n="${i + 1}"><b>${esc(label)}</b><div class="msg" id="m-${id}">等待中</div></div>`).join('');
+  $('foot').innerHTML = '<span class="hint" id="footHint"></span><button class="btn" type="button" id="cancel">取消</button>';
+  $('cancel').onclick = close;
+}
+function stepState(id, cls, msg, html) {
+  const s = $('s-' + id);
+  if (!s) return;
+  s.className = 'step ' + (cls || '');
+  if (msg !== undefined) $('m-' + id).innerHTML = html ? msg : esc(msg);
+  if (cls === 'now') s.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+const bar = (pct) => `<div class="track${pct < 0 ? ' any' : ''}"><i style="width:${pct < 0 ? 40 : pct}%"></i></div>`;
+
+// 下载并读包；返回时包已经准备好
+async function fetchPkg(id) {
+  const p = job.packages[job.pick];
+  const item = job.item || {};
+  stepState(id, 'now', '连接素材库…');
+  await api('/api/mod/fetch', { base: job.base, ticket: job.ticket, item: item.id, title: item.title, file: p.file, entry: p.entry, size: p.size });
+  for (;;) {
+    await sleep(350);
+    const j = (await api('/api/mod/job')).job;
+    if (!j) throw new Error('下载任务不见了');
+    if (j.phase === 'download') stepState(id, 'now', `下载 ${esc(p.label)}　${size(j.done)} / ${size(j.total) || '?'}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
+    else if (j.phase === 'scan') stepState(id, 'now', '读取包里的内容…' + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
+    else if (j.phase === 'ready') { stepState(id, 'ok', p.label + '（' + size(p.size) + '）'); return; }
+    else throw new Error(j.error || '下载失败');
+  }
+}
+
+// 检查依赖、装缺的包。返回 false：用户还要处理（页面上留着按钮）
+async function deps(id, path) {
+  stepState(id, 'now', '读取包里引用的着色器和插件…');
+  const r = await api('/api/mod/inspect', { path });
+  const lines = [];
+  if (r.uses.length) lines.push('用到：' + r.uses.join('、') + '（工程里已有）');
+  if (r.existing) lines.push(`包里有 ${r.existing} 个文件工程里已经有了（导入时会更新它们）`);
+  const unknown = r.unknown ? `<details><summary>还有 ${r.unknown} 处引用在工程里找不到、也认不出是哪个插件</summary>可能要先导入素体本身，或者是作者工程里本来就缺的引用（一般不影响导入）。引用它们的资源：${r.unknownFrom.map((s) => '<code>' + esc(s) + '</code>').join('')}</details>` : '';
+  if (!r.missing.length) {
+    stepState(id, 'ok', (lines.join('；') || `${r.assets} 个资源，不缺插件`) + unknown, true);
+    return true;
+  }
+  stepState(id, 'now', `<span id="depHead">${esc(`缺 ${r.missing.length} 个插件，正在用 vrc-get 装：`)}</span>` + '<div class="deps" id="depList">' + r.missing.map((m, i) => `
+    <div class="dep" id="dep-${i}"><span><b>${esc(m.name)}</b><small>${esc(m.from.join('、'))}</small></span><span id="depA-${i}">${m.available ? '<span class="hint">等待</span>' : ''}</span></div>`).join('') + '</div>' + unknown, true);
+  const needRepo = [];
+  for (const [i, m] of r.missing.entries()) {
+    if (!m.available) { needRepo.push([i, m]); continue; }
+    await installDep(i, m, path);
+  }
+  if (needRepo.length) {
+    // 仓库没加：问用户（加仓库会改 ALCOM / VCC 的设置）
+    for (const [i, m] of needRepo) {
+      $('depA-' + i).innerHTML = m.repo
+        ? `<button class="btn sm" type="button" data-repo="${i}" title="${esc(m.repo)}">添加仓库并安装</button>`
+        : '<span class="hint">仓库里没有，请手动安装</span>';
+    }
+    return new Promise((resolve) => {
+      const left = new Set(needRepo.filter(([, m]) => m.repo).map(([i]) => i));
+      document.querySelectorAll('[data-repo]').forEach((b) => b.addEventListener('click', async () => {
+        const i = Number(b.dataset.repo), m = r.missing[i];
+        b.disabled = true;
+        $('dep-' + i).className = 'dep busy';
+        try {
+          await api('/api/repos/add', { url: m.repo, headers: {} });
+          await installDep(i, m, path);
+        } catch (e) { $('dep-' + i).className = 'dep fail'; $('depA-' + i).textContent = e.message; return; }
+        left.delete(i);
+        if (!left.size) { depsDone(r); stepState(id, 'ok'); resolve(true); }
+      }));
+      $('footHint').innerHTML = '<button class="btn sm" type="button" id="skipDeps">先不装，继续导入</button>';
+      $('skipDeps').onclick = () => { $('footHint').innerHTML = ''; depsDone(r); stepState(id, 'ok'); resolve(true); };
+    });
+  }
+  depsDone(r);
+  stepState(id, 'ok');
+  return true;
+}
+// 装完以后把「正在装」改成结果
+function depsDone(r) {
+  const failed = document.querySelectorAll('#depList .dep.fail').length;
+  const skipped = r.missing.length - failed - document.querySelectorAll('#depList .dep.done').length;
+  $('depHead').textContent = `缺 ${r.missing.length} 个插件：` + [r.missing.length - failed - skipped ? `装好 ${r.missing.length - failed - skipped} 个` : '', failed ? `${failed} 个没装上` : '', skipped ? `${skipped} 个没装` : ''].filter(Boolean).join('，');
+}
+async function installDep(i, m, path) {
+  $('dep-' + i).className = 'dep busy';
+  $('depA-' + i).innerHTML = '<span class="hint">安装中…</span>';
+  try {
+    await api('/api/project/op', { path, op: 'install', name: m.id });
+    $('dep-' + i).className = 'dep done';
+    $('depA-' + i).innerHTML = '<span class="tag ok">已装</span>';
+  } catch (e) {
+    $('dep-' + i).className = 'dep fail';
+    $('depA-' + i).textContent = '没装上：' + e.message.split('\n')[0];
+  }
+}
+
+async function toUnity(id, path) {
+  stepState(id, 'now', '启动 Unity…');
+  const r = await api('/api/mod/import', { path });
+  stepState(id, 'ok', r.how === 'dialog' ? '已交给开着的 Unity：去 Unity 里看导入窗口，挑好后点 Import。' : '正在打开工程并导入（第一次打开要几分钟，Unity 窗口出来前别关它）。');
+}
+
+function finished(text) {
+  running = false;
+  $('after').innerHTML = `<div class="done-mark"><i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><p>${esc(text)}</p></div>`;
+  $('foot').innerHTML = '<button class="btn primary" type="button" id="cancel">好</button>';
+  $('cancel').onclick = close;
+  send({ type: 'vrc-mod-changed' }); // 素材库顶栏的「正在改：…」刷新
+}
+function failed(id, e) {
+  running = false;
+  stepState(id, 'fail', e.message);
+  $('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button>';
+  $('cancel').onclick = close;
+}
+
+async function runStart(name, location) {
+  running = true;
+  setErr('');
+  steps([['create', '新建工程（Avatar 模板，装 VRChat SDK）'], ['fetch', '下载模型包'], ['deps', '检查依赖'], ['unity', '打开 Unity 并导入模型']]);
+  const fetching = fetchPkg('fetch').then(() => null, (e) => e); // 下载和建工程同时进行
+  let path, at = 'create';
+  try {
+    stepState('create', 'now', '复制模板、装 VRChat SDK（要联网，第一次要一会儿）…' + bar(-1), true);
+    const c = await api('/api/create', { kind: 'avatars', unity: job.unity, name, location });
+    path = c.path;
+    stepState('create', 'ok', c.warning ? path + '　⚠ ' + c.warning : path);
+    const item = job.item || {};
+    await api('/api/mod/current', { path, avatar: item.model || item.title, item: item.id });
+    at = 'fetch';
+    const e = await fetching;
+    if (e) throw e;
+    at = 'deps';
+    await deps('deps', path);
+    at = 'unity';
+    await toUnity('unity', path);
+    finished('「' + name + '」已设为当前改模工程。之后在素材库里看到衣服、头发，点「导入到当前工程」就行。');
+  } catch (e) { failed(at, e); }
+}
+
+async function runImport(p, backup) {
+  running = true;
+  setErr('');
+  const list = [['fetch', '下载'], ['deps', '检查依赖'], ['unity', p.Open ? '交给 Unity 导入' : '打开 Unity 并导入']];
+  if (backup) list.unshift(['backup', '备份工程']);
+  steps(list);
+  let at = backup ? 'backup' : 'fetch';
+  try {
+    if (backup) {
+      stepState('backup', 'now', '开始备份…');
+      const b = await api('/api/backup', { path: p.Path });
+      for (;;) {
+        await sleep(400);
+        const st = (await api('/api/backup/status?path=' + encodeURIComponent(p.Path))).job;
+        if (st && st.running) { stepState('backup', 'now', `${st.done} / ${st.total} 个文件` + bar(st.total ? Math.round(st.done * 100 / st.total) : -1), true); continue; }
+        if (st && st.error) throw new Error(st.error);
+        stepState('backup', 'ok', b.file);
+        break;
+      }
+      at = 'fetch';
+    }
+    await fetchPkg('fetch');
+    at = 'deps';
+    await deps('deps', p.Path);
+    at = 'unity';
+    if (!current || current.path.toLowerCase() !== p.Path.toLowerCase()) await api('/api/mod/current', { path: p.Path });
+    await toUnity('unity', p.Path);
+    finished('导入记录可以在「Unity 工程」页这个工程的「管理」里看到。');
+  } catch (e) { failed(at, e); }
+}
+
+</script>
+</body>
+</html>

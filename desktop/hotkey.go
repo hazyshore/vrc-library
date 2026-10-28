@@ -1,17 +1,22 @@
 package main
 
 // 桌面版窗口里的快捷键：用 Windows 的低级键盘钩子（WH_KEYBOARD_LL）在按键到达页面之前截住。
-// 只在桌面版窗口在前台时生效，别的程序里照常收到这些键。
+// 只在桌面版窗口在前台时生效（Alt+Q 在 Unity 在前台时也生效），别的程序里照常收到这些键。
 //   按住 Alt+Q：弹出工具轮盘（wheel.js，注入当前页面——NAS 上的旧版素材库也能用）；松开 Q 或 Alt：打开光标所在的那一格。
+//     在 Unity 里按：先把桌面版窗口提到前面，再弹轮盘（改模时在 Unity 里改着，随手切回素材库找素材）。
 //   Ctrl+L：回到起始页（以前在窗口菜单里；菜单在 Mica 窗口里显示不出来，已去掉）。
 // 用钩子而不是在页面里监听按键：页面可能是 NAS 上的素材库，桌面程序没法预先往里放脚本。
 
 import (
 	_ "embed"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -32,6 +37,11 @@ var (
 	procGetCursorPos        = user32.NewProc("GetCursorPos")
 	procScreenToClient      = user32.NewProc("ScreenToClient")
 	procKeybdEvent          = user32.NewProc("keybd_event")
+	procEnumWindows         = user32.NewProc("EnumWindows")
+	procIsWindowVisible     = user32.NewProc("IsWindowVisible")
+	procGetWindow           = user32.NewProc("GetWindow")
+	procSetForeground       = user32.NewProc("SetForegroundWindow")
+	procGetClientRect       = user32.NewProc("GetClientRect")
 )
 
 const (
@@ -94,11 +104,17 @@ func (a *desktopApp) handleKey(wParam uintptr, k *kbdHook) bool {
 	down := wParam == wmKeyDown || wParam == wmSysKeyDown
 	up := wParam == wmKeyUp || wParam == wmSysKeyUp
 	switch {
-	case k.VKCode == vkQ && down && keyHeld(vkMenu) && ourWindowInFront():
+	case k.VKCode == vkQ && down && keyHeld(vkMenu) && (wheelOpen.Load() || ourWindowInFront() || unityInFront()):
 		if !wheelOpen.Swap(true) { // 按住时会连发，只在第一下弹出
-			maskAlt()
-			x, y := cursorInWindow()
-			go wailsruntime.WindowExecJS(a.ctx, wheelScript+";window.__vrcWheel.open("+strconv.Itoa(x)+","+strconv.Itoa(y)+");")
+			maskAlt() // 也让 Unity 那边不会因为 Alt 单按打开菜单
+			fromUnity := !ourWindowInFront()
+			go func() {
+				if fromUnity {
+					a.bringToFront()
+				}
+				x, y := cursorInWindow()
+				wailsruntime.WindowExecJS(a.ctx, wheelScript+";window.__vrcWheel.open("+strconv.Itoa(x)+","+strconv.Itoa(y)+");")
+			}()
 		}
 		return true
 	case k.VKCode == vkQ && up && wheelOpen.Load():
@@ -132,12 +148,77 @@ func ourWindowInFront() bool {
 	return int(pid) == os.Getpid()
 }
 
+// unityInFront：前台窗口是 Unity 编辑器（进程名 Unity.exe）。
+func unityInFront() bool {
+	h, _, _ := procGetForegroundWindow.Call()
+	if h == 0 {
+		return false
+	}
+	var pid uint32
+	procGetWindowThreadPID.Call(h, uintptr(unsafe.Pointer(&pid)))
+	p, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(p)
+	var buf [windows.MAX_PATH]uint16
+	n := uint32(len(buf))
+	if windows.QueryFullProcessImageName(p, 0, &buf[0], &n) != nil {
+		return false
+	}
+	return strings.EqualFold(filepath.Base(windows.UTF16ToString(buf[:n])), "Unity.exe")
+}
+
+// bringToFront：把桌面版窗口提到前面（刚垫过一个按键，系统允许这个进程抢前台）。
+func (a *desktopApp) bringToFront() {
+	wailsruntime.WindowUnminimise(a.ctx)
+	wailsruntime.WindowShow(a.ctx)
+	if h := ourMainWindow(); h != 0 {
+		procSetForeground.Call(h)
+	}
+	for i := 0; i < 20 && !ourWindowInFront(); i++ {
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
+// ourMainWindow：这个进程看得见的顶层窗口（没有所有者的那个）。
+// 回调只建一次：windows.NewCallback 建的回调不会释放，个数有上限。
+func ourMainWindow() uintptr {
+	enumMu.Lock()
+	defer enumMu.Unlock()
+	enumFound = 0
+	procEnumWindows.Call(enumCB, 0)
+	return enumFound
+}
+
+var (
+	enumMu    sync.Mutex
+	enumFound uintptr
+	enumCB    = windows.NewCallback(func(h, _ uintptr) uintptr {
+		var pid uint32
+		procGetWindowThreadPID.Call(h, uintptr(unsafe.Pointer(&pid)))
+		visible, _, _ := procIsWindowVisible.Call(h)
+		owner, _, _ := procGetWindow.Call(h, 4) // GW_OWNER
+		if int(pid) == os.Getpid() && visible != 0 && owner == 0 {
+			enumFound = h
+			return 0
+		}
+		return 1
+	})
+)
+
 // cursorInWindow：光标在前台窗口客户区里的位置（物理像素，页面里再除以 devicePixelRatio）。
+// 光标不在窗口里（从 Unity 切过来时常见）返回 -1, -1，轮盘显示在窗口正中。
 func cursorInWindow() (int, int) {
 	var p point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
 	h, _, _ := procGetForegroundWindow.Call()
 	procScreenToClient.Call(h, uintptr(unsafe.Pointer(&p)))
+	var rc struct{ L, T, R, B int32 }
+	procGetClientRect.Call(h, uintptr(unsafe.Pointer(&rc)))
+	if p.X < 0 || p.Y < 0 || p.X >= rc.R || p.Y >= rc.B {
+		return -1, -1
+	}
 	return int(p.X), int(p.Y)
 }
 

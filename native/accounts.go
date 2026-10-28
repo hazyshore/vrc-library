@@ -499,7 +499,7 @@ func requiredRole(method, path string) string {
 		return roleMember // 批量查询是 POST，但只读（访客能不能用见 guestAllowed 和扩展设置）
 	case "/api/delete":
 		return "perm:" + permDelete
-	case "/raw":
+	case "/raw", "/api/desktop-ticket":
 		return roleMember // 有「下载原文件」权限，或念咒语解锁了这个素材（handleRaw 里检查）
 	case "/api/settings", "/api/plan", "/api/subplan":
 		if method == http.MethodGet || method == http.MethodHead {
@@ -551,6 +551,11 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 				botErr(w, 404, "not_found", "机器人接口没有启用")
 				return
 			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		// 桌面版取素材文件：凭下载票据（desktopdl.go 里检查），不看 Cookie
+		if strings.HasPrefix(r.URL.Path, desktopDLPath) {
 			next.ServeHTTP(w, r)
 			return
 		}

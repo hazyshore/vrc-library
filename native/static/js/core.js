@@ -105,8 +105,19 @@ function uniqueExts(item) {
   return [...new Set((item.files || []).map((f) => f.e.toLowerCase()))];
 }
 
+// 读数据的请求（GET）连接被断开时（网络不稳、经 FRP 转发）自动重试两次；改动类请求不重试，免得做两遍。
 async function api(path, options) {
-  const response = await fetch(path, options);
+  let response;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      response = await fetch(path, options);
+      break;
+    } catch (error) {
+      const method = String((options && options.method) || 'GET').toUpperCase();
+      if (attempt >= 2 || method !== 'GET' || error.name === 'AbortError') throw error;
+      await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+    }
+  }
   if (!response.ok) {
     let message = `请求失败（${response.status}）`;
     try { message = (await response.json()).error || message; } catch { /* 非 JSON */ }

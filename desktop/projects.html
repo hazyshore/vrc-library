@@ -81,6 +81,10 @@
   .row.busy { border-color: var(--accent); background: linear-gradient(90deg, var(--field), var(--accent-soft), var(--field)); background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
   .row.done { border-color: var(--ok); background: var(--ok-soft); }
   .row.fail { border-color: var(--danger); background: var(--danger-soft); }
+  .row.queued { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .btn.queued { border-style: dashed; color: var(--accent); }
+  .qbar { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+  .qbar i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   .search { display: flex; gap: 8px; margin-bottom: 8px; }
   .search input { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
   .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
@@ -166,6 +170,8 @@
   .okmark { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--ok); color: #fff; animation: popin .45s cubic-bezier(.2, 1.6, .4, 1); }
   .okmark svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .35s ease-out .2s forwards; }
   .proj.fresh { border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+  .proj.cur { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .tag.cur { background: var(--accent); color: var(--accent-ink); }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   @keyframes popin { from { transform: scale(.3); opacity: 0; } }
   @keyframes draw { to { stroke-dashoffset: 0; } }
@@ -205,6 +211,7 @@
         <button class="btn sm primary" id="dUpAll" type="button" hidden></button>
         <button class="btn sm danger" id="dRemove" type="button" data-keep title="只从 ALCOM / VCC 的工程列表里拿掉，不删工程文件夹里的任何东西">从列表移除</button>
         <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
+        <span class="qbar" id="dQueue" hidden></span>
         <label class="pre" title="版本列表、检查更新、添加时也算预览版（beta / rc）"><input type="checkbox" id="dPre">显示预览版</label>
       </div>
       <div id="dMig"></div>
@@ -217,6 +224,8 @@
       <div class="search"><input id="dQuery" placeholder="搜索名字或包 ID，例如 Modular Avatar、liltoon" spellcheck="false">
         <button class="btn sm" id="dRepos" type="button" title="从仓库重新下载包列表（vrc-get update）">刷新仓库</button></div>
       <div id="dResults"></div>
+      <h3 id="dImpHead" hidden>导入过的素材 <span id="dImpCount"></span></h3>
+      <div id="dImports"></div>
       <h3>备份 <span id="dBkCount"></span></h3>
       <div class="hint" id="dBkDir"></div>
       <div id="dBkList"></div>
@@ -268,6 +277,7 @@ function toast(text, detail, bad) {
 /* ---------- 工程列表 ---------- */
 let projects = [];
 let listShown = false;
+let modCurrent = null; // 当前改模工程（modding.go）：素材库里「导入到当前工程」导入到这里
 let freshPath = ''; // 刚新建 / 刚添加的工程：列表里高亮一下
 const launching = {}; // 正在启动 Unity 的工程（等 Unity 真正打开工程后按钮变成「Unity 已打开」）
 function pkgChip(p) {
@@ -289,14 +299,17 @@ function render() {
     const pkgs = (p.packages || []).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
     const key = pkgs.filter((x) => KNOWN[x.name]);
     const rest = pkgs.filter((x) => !KNOWN[x.name]);
-    return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}${still && p.path !== freshPath ? ' still' : ''}" style="--n:${n}">
+    const isCur = modCurrent && modCurrent.path.toLowerCase() === p.path.toLowerCase();
+    return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}${still && p.path !== freshPath ? ' still' : ''}${isCur ? ' cur' : ''}" style="--n:${n}">
       <div class="head"><span class="name">${esc(p.name)}</span>
+        ${isCur ? `<span class="tag cur" title="${esc(modCurrent.avatar ? '素体：' + modCurrent.avatar : '素材库里「导入到当前工程」导入到这里')}">当前改模</span>` : ''}
         ${p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : ''}
         ${p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : ''}
         ${p.packages ? `<span class="tag plain">${p.packages.length} 个包</span>` : ''}
         <span class="sp"></span>
         ${p.exists && !p.error ? (p.open ? '<span class="tag ok">Unity 已打开</span>'
           : `<button class="btn sm${launching[p.path] ? ' launching' : ''}" type="button" data-open="${n}"${launching[p.path] ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>${launching[p.path] ? '正在启动…' : '在 Unity 中打开'}</button>`) : ''}
+        ${p.exists && !p.error && !isCur ? `<button class="btn sm" type="button" data-cur="${n}" title="素材库里「导入到当前工程」导入到这个工程">设为当前改模</button>` : ''}
         ${p.exists && !p.error ? `<button class="btn sm" type="button" data-manage="${n}">管理</button>` : ''}</div>
       <div class="path">${esc(p.path)}</div>
       ${p.error ? `<div class="err">${esc(p.error)}</div>` : ''}
@@ -309,7 +322,9 @@ async function load() {
   $('reload').classList.add('spinning');
   if (!projects.length) $('list').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   try {
-    projects = (await get('/api/projects')).projects || [];
+    const [list, st] = await Promise.all([get('/api/projects'), get('/api/mod/state').catch(() => ({}))]);
+    projects = list.projects || [];
+    modCurrent = st.current || null;
     render();
   } catch (error) {
     $('count').textContent = '';
@@ -348,7 +363,20 @@ async function openManager(p) {
   $('dPre').checked = mgr.pre;
   $('dMig').innerHTML = '';
   mig.path = p.path; mig.armed = false; clearTimeout(mig.timer);
-  await Promise.all([refreshProject(false), refreshBackups(), refreshMigration()]);
+  await Promise.all([refreshProject(false), refreshBackups(), refreshMigration(), refreshImports()]);
+}
+
+// 导入过的素材（素材库里「导入到工程」时记的，imports.json）
+const HOW = { launch: '打开工程时导入', dialog: '在开着的 Unity 里导入' };
+async function refreshImports() {
+  const path = mgr.path;
+  let list = [];
+  try { list = (await get('/api/mod/history?path=' + encodeURIComponent(path))).imports || []; } catch { /* 读不到就不显示 */ }
+  if (path !== mgr.path) return;
+  $('dImpHead').hidden = !list.length;
+  $('dImpCount').textContent = list.length ? `${list.length} 个` : '';
+  $('dImports').innerHTML = list.map((r, n) => `<div class="row" style="--n:${n}"><div class="t"><b>${esc(r.title || r.file)}</b>
+    <small><code>${esc((r.entry || r.file).split('/').pop())}</code> · ${esc(new Date(r.time * 1000).toLocaleString())} · ${esc(HOW[r.how] || '')}</small></div><div class="a"></div></div>`).join('');
 }
 
 function closeManager() {
@@ -405,16 +433,20 @@ function renderManager(flash) {
       </div>`;
     }).join('') || '<div class="hint">还没有装任何 VPM 包。</div>');
   renderResults(flash);
-  syncButtons();
+  markQueue();
 }
 
 // 只更新按钮能不能点（备份进度每 0.4 秒刷新一次，不能每次重画整个面板：列表的入场动画会一直重播、闪）
 function syncButtons() {
   const backingUp = Boolean(bk.job && bk.job.running);
   document.querySelectorAll('#mgr button').forEach((b) => {
+    if (b.id === 'dRemove') { b.disabled = queue.running; return; } // 改着包的时候不从列表移除
     if (b.id === 'dClose' || b.hasAttribute('data-keep') || b.hasAttribute('data-bk')) return;
     // 备份时不改包，免得打包到一半的 Packages
-    b.disabled = mgr.busy || (backingUp && (b.hasAttribute('data-op') || b.id === 'dUpAll' || b.id === 'dRepos' || b.id === 'dCheck' || b.id === 'dBackup'));
+    const whole = b.id === 'dUpAll' || b.id === 'dRepos' || b.id === 'dCheck' || b.id === 'dBackup' || b.id === 'dRemove';
+    const st = queue.state[qKey(mgr.path, b.dataset.name || '')];
+    // 备份时不改包，免得打包到一半的 Packages；队列在跑时整体操作（全部升级、检查更新……）先不能点，单个包还能接着排
+    b.disabled = mgr.busy || (backingUp && (b.hasAttribute('data-op') || whole)) || (queue.running && whole) || Boolean(st && (st.s === 'run' || st.s === 'done'));
   });
 }
 
@@ -495,6 +527,87 @@ async function startBackup() {
 }
 
 const OP_TEXT = { install: '添加', remove: '卸载', upgrade: '升级', downgrade: '降级', 'upgrade-all': '全部升级' };
+// 单个包的添加、卸载、升级、降级都排进队列：可以连着点十几个「添加」，后台按顺序一个个交给 vrc-get
+// （vrc-get 同一时间只能改一个工程）。排队中的再点一下就取消。整个队列做完才重新读一次工程。
+const queue = { jobs: [], running: false, state: {}, done: 0, total: 0 };
+const qKey = (path, name) => path + '\n' + name;
+const RUN_TEXT = { install: '安装中…', remove: '卸载中…', upgrade: '升级中…', downgrade: '降级中…' };
+
+function enqueue(op, name, version) {
+  const key = qKey(mgr.path, name);
+  const st = queue.state[key];
+  if (st && st.s === 'wait') { // 再点一下：取消排队
+    queue.jobs = queue.jobs.filter((j) => qKey(j.path, j.name) !== key);
+    delete queue.state[key];
+    queue.total--;
+    markQueue();
+    return;
+  }
+  if (st && st.s === 'run') return;
+  queue.jobs.push({ op, name, version: version || '', path: mgr.path, pre: mgr.pre });
+  queue.state[key] = { s: 'wait', op };
+  queue.total++;
+  markQueue();
+  if (!queue.running) drainQueue();
+}
+
+async function drainQueue() {
+  queue.running = true;
+  syncButtons();
+  const failed = [], paths = new Set();
+  let ok = 0;
+  while (queue.jobs.length) {
+    const j = queue.jobs.shift();
+    const key = qKey(j.path, j.name);
+    queue.state[key] = { s: 'run', op: j.op };
+    markQueue();
+    try {
+      await post('/api/project/op', { path: j.path, op: j.op, name: j.name, version: j.version, pre: j.pre });
+      queue.state[key] = { s: 'done', op: j.op };
+      ok++;
+    } catch (error) {
+      queue.state[key] = { s: 'fail', op: j.op };
+      failed.push(`${displayName(j.name)}：${error.message.split('\n')[0]}`);
+    }
+    queue.done++;
+    paths.add(j.path);
+    markQueue();
+  }
+  queue.running = false;
+  const doneKeys = Object.keys(queue.state).filter((k) => queue.state[k].s === 'done');
+  if (paths.has(mgr.path)) await refreshProject(false);
+  doneKeys.forEach((k) => delete queue.state[k]);
+  queue.done = queue.total = 0;
+  renderManager();
+  if (failed.length) toast(`完成 ${ok} 个，${failed.length} 个没成功`, failed.join('\n'), true);
+  else toast(`完成 ${ok} 个`);
+}
+
+// 把队列状态画到对应的行和按钮上（重画面板后也要再调一次）
+function markQueue() {
+  const bar = $('dQueue');
+  bar.hidden = !queue.running && !queue.jobs.length;
+  if (!bar.hidden) bar.innerHTML = `<i></i>正在处理 ${Math.min(queue.done + 1, queue.total)} / ${queue.total}${queue.jobs.length ? `，还有 ${queue.jobs.length} 个排队` : ''}`;
+  for (const [key, st] of Object.entries(queue.state)) {
+    const [path, name] = key.split('\n');
+    if (path !== mgr.path) continue;
+    document.querySelectorAll(`[data-row="${CSS.escape(name)}"]`).forEach((row) => {
+      row.classList.toggle('queued', st.s === 'wait');
+      row.classList.toggle('busy', st.s === 'run');
+      row.classList.toggle('done', st.s === 'done');
+      row.classList.toggle('fail', st.s === 'fail');
+      const b = row.querySelector(`[data-op="${st.op}"]`) || row.querySelector('[data-op]');
+      if (!b) return;
+      b.dataset.label = b.dataset.label || b.textContent;
+      b.classList.toggle('queued', st.s === 'wait');
+      b.textContent = st.s === 'wait' ? '排队中' : st.s === 'run' ? RUN_TEXT[st.op] || '处理中…' : st.s === 'done' ? '✓' : b.dataset.label;
+      b.title = st.s === 'wait' ? '再点一下取消排队' : '';
+      b.disabled = st.s === 'run' || st.s === 'done';
+    });
+  }
+  syncButtons();
+}
+
 async function runOp(op, name, version) {
   if (mgr.busy) return;
   // 卸载要点两下：第一下变成「确认卸载？」，3 秒内再点才卸
@@ -505,6 +618,8 @@ async function runOp(op, name, version) {
     return;
   }
   mgr.confirm = '';
+  if (op !== 'upgrade-all') { enqueue(op, name, version); return; }
+  if (queue.running) return;
   mgr.busy = true;
   renderManager();
   const row = name && document.querySelector(`[data-row="${CSS.escape(name)}"]`);
@@ -901,6 +1016,12 @@ $('back').addEventListener('click', (event) => { if (history.length > 1) { event
 $('list').addEventListener('click', (event) => {
   const manage = event.target.closest('[data-manage]');
   if (manage) { openManager(projects[Number(manage.dataset.manage)]); return; }
+  const cur = event.target.closest('[data-cur]');
+  if (cur) {
+    const p = projects[Number(cur.dataset.cur)];
+    post('/api/mod/current', { path: p.path }).then((r) => { modCurrent = r.current; render(); toast(`已把「${p.name}」设为当前改模工程`); }).catch((e) => toast(e.message, '', true));
+    return;
+  }
   const more = event.target.closest('[data-more]');
   if (!more) return;
   const rest = document.querySelector(`[data-rest="${more.dataset.more}"]`);
@@ -939,7 +1060,7 @@ $('dRepos').addEventListener('click', async () => {
   } catch (error) { toast('刷新仓库失败', error.message, true); }
   mgr.busy = false; renderManager();
 });
-$('dQuery').addEventListener('input', () => renderResults());
+$('dQuery').addEventListener('input', () => { renderResults(); markQueue(); }); // 搜索后排队中的包照样标出来
 $('veil').addEventListener('click', closeManager);
 $('dClose').addEventListener('click', closeManager);
 document.addEventListener('keydown', (event) => {

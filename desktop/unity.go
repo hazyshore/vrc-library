@@ -210,18 +210,12 @@ func (a *desktopApp) handleUnityAPI(w http.ResponseWriter, r *http.Request) bool
 			writeJSON(w, 409, map[string]string{"error": "Unity 已经开着这个工程了"})
 			return true
 		}
-		version, err := projectUnityVersion(body.Path)
-		if err != nil {
-			writeJSON(w, 400, map[string]string{"error": "读不出这个工程要的 Unity 版本：" + err.Error()})
+		exe, version, msg := findUnity(body.Path)
+		if version == "" {
+			writeJSON(w, 400, map[string]string{"error": msg})
 			return true
 		}
-		editors := unityEditors()
-		exe := editors[version]
 		if exe == "" {
-			msg := "这台电脑上没有 Unity " + version + "，请先在 Unity Hub 里安装这个版本"
-			if have := sortedVersions(editors); len(have) > 0 {
-				msg += "（已安装：" + strings.Join(have, "、") + "）"
-			}
 			writeJSON(w, 404, map[string]any{"error": msg, "missing": version})
 			return true
 		}

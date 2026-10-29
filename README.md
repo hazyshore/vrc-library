@@ -2,9 +2,9 @@
 
 在飞牛桌面上用预览图浏览 NAS 里已经下载的 VRChat 素材。原生 Go 程序，网页资源全部随包附带，无需 Docker 或在线 CDN。写入只有：把 BOOTH 补充到的资料追加进下载说明、给没有预览图的素材保存 BOOTH 商品图、你在界面里发起的移动和新建文件夹，以及打开「允许删除」后你发起的删除（移进回收站，可恢复）（需授权「读写」）。
 
-## 工程瘦身（桌面版 0.130.0 / Unity 插件 0.13.0）
+## 工程瘦身（桌面版 0.131.0 / Unity 插件 0.14.0）
 
-在桌面版「Unity 工程 → 管理 → 工程瘦身」里操作（0.130.0）：要先用 Unity 打开这个工程、插件 0.13.0 以上（在「管理」里更新）。点「扫描场景并反选」后 Unity 会被提到前面显示进度条，扫描完面板里列出候选：按候选 / 场景在用 / 其它保留 / 全部和类型筛选、搜索路径、勾选、补全关联组，底部实时算按引用边界能回收多少。点「回收所选」后 Unity 弹确认框，在 Unity 里点「重新检查并回收」才删；保护目录、恢复回收记录在 Unity 菜单「VRC 素材库 → 工程瘦身」窗口里（面板上「保护目录 / 恢复」打开它）。实现：桌面版写 `Library/VrcLibrary/request.json`（`desktop/texturecleanup.go`），插件 `CleanupBridge.cs` 扫描后把结果（每项的类型、大小、原因、关联组、候选之间的引用）写到 `Library/VrcLibrary/cleanup.json`，桌面版读来显示；回收只发扫描编号和资源 GUID，插件核对是不是这次扫描、弹确认框、再走原来的回收流程。电脑本地运行，不需要 NAS 升级。
+在桌面版「Unity 工程 → 管理 → 工程瘦身」里操作（0.130.0）：要先用 Unity 打开这个工程、插件 0.13.0 以上（在「管理」里更新）。点「扫描场景并反选」后 Unity 会被提到前面显示进度条，扫描完面板里列出候选：按候选 / 场景在用 / 其它保留 / 全部和类型筛选、搜索路径、勾选、补全关联组，底部实时算按引用边界能回收多少。点「回收所选」后 Unity 弹确认框，在 Unity 里点「重新检查并回收」才删；保护目录、恢复回收记录在 Unity 菜单「VRC 素材库 → 工程瘦身」窗口里（面板上「保护目录 / 恢复」打开它）。实现：桌面版写 `Library/VrcLibrary/request.json`（`desktop/texturecleanup.go`），插件 `CleanupBridge.cs` 扫描后把结果（每项的类型、大小、原因、关联组、候选之间的引用）写到 `Library/VrcLibrary/cleanup.json`，桌面版读来显示；回收只发扫描编号和资源 GUID，插件核对是不是这次扫描、弹确认框、再走原来的回收流程。电脑本地运行，不需要 NAS 升级。面板默认大图网格（0.131.0）：卡片上是缩略图、名字、类型、大小、关联组，可以调图的大小、切回列表；点图片放大看（贴图显示原图，材质 / 模型 / 预制体显示 Unity 的预览，左右键换张、空格勾选）。Unity 里的窗口也是同一套样子（UI Toolkit，`TextureCleanupWindow.cs` + `.uss`）：左边栏检查范围、保护文件夹、回收记录，右边概览、筛选、大图网格、底部回收。缩略图由插件 `CleanupPreviews.cs` 生成，256px PNG 缓存在 `Library/VrcLibrary/previews/<guid>.png`（png / jpg 直接读源文件缩小，其它用 AssetPreview），桌面版经 `/api/cleanup/preview|thumb|file` 取。
 
 检查 Assets 中的贴图、材质、模型 / 独立 Mesh、预制体、动画 / 控制器 / AvatarMask、音视频及 RenderTexture、TerrainData 等内容资源。支持类型筛选、关联组编号、数量和源文件大小；FBX / OBJ 等按整个文件处理，不拆内部子网格、骨骼、内嵌材质。不直接清理 Library 或 Packages。
 

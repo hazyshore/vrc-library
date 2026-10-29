@@ -15,7 +15,9 @@ const rows=[
   {path:'Assets/Avatar/body.png',guid:G('d'),kind:'贴图',reason:'场景对象 / 环境引用，禁止清理',bytes:4000,group:0,groupSize:0,candidate:false,sceneUsed:true},
   {path:'Assets/Avatar/body.psd',guid:G('e'),kind:'贴图',reason:'自动保护：可编辑源文件',bytes:5000,group:0,groupSize:0,candidate:false,sceneUsed:false},
 ];
-let unityOpen=true,plugin='0.13.0',state={},calls=[],polls=0;
+let unityOpen=true,plugin='0.14.0',state={},calls=[],polls=0,previews=[];
+// 1x1 的 PNG：只有 a.prefab 的缩略图「已经生成」
+const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/projects'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
@@ -25,10 +27,13 @@ const server=createServer(async(req,res)=>{
     polls++;
     // 插件接到请求后过一会才更新状态
     if(state.next&&polls>=state.after){Object.assign(state,state.next);delete state.next;}
-    const out={...state,unityOpen,plugin,minPlugin:'0.13.0'};delete out.next;delete out.after;
+    const out={...state,unityOpen,plugin,minPlugin:'0.14.0'};delete out.next;delete out.after;
     if(url.searchParams.get('rows')==='0')delete out.rows;
     res.end(JSON.stringify(out));return;
   }
+  if(url.pathname==='/api/cleanup/thumb'){if(url.searchParams.get('guid')===G('a')){res.setHeader('Content-Type','image/png');res.end(PNG);}else{res.statusCode=404;res.end();}return;}
+  if(url.pathname==='/api/cleanup/file'){res.statusCode=404;res.end();return;}
+  if(req.method==='POST'&&url.pathname==='/api/cleanup/preview'){let body='';for await(const c of req)body+=c;previews.push(JSON.parse(body));res.end('{"ok":true}');return;}
   if(req.method==='POST'&&url.pathname.startsWith('/api/cleanup/')){
     let body='';for await(const c of req)body+=c;
     calls.push({path:url.pathname,header:req.headers['x-vrc-desktop'],body:JSON.parse(body)});
@@ -55,6 +60,25 @@ try{
   check(await until('slim.rows.length===5'),'扫描完读到插件写的清单');
   check(calls[0].path==='/api/cleanup/scan'&&calls[0].header==='1'&&Object.keys(calls[0].body).join()==='path','扫描只发工程路径');
   check(await page.eval('return $("slimSum").textContent.includes("3")&&$("slimList").querySelectorAll("input[type=checkbox]").length===3'),'默认只列 3 个候选');
+  check(await page.eval('return document.querySelectorAll("#slimList .s-grid .s-card").length===3'),'默认是大图网格');
+  for(let n=0;n<30&&!previews.length;n++)await sleep(100);
+  check(previews.length&&previews[0].guids.length===3&&previews[0].path===project,'请插件生成这一页的缩略图');
+  check(await until('document.querySelector(\'[data-card="0"] img\').naturalWidth===1&&document.querySelectorAll("#slimList img.miss").length===2'),'已生成的缩略图显示，还没生成的先显示占位');
+  await page.eval('document.querySelector(\'[data-card="1"] b\').click();return true;');
+  check(await page.eval('return slim.sel.has(1)&&document.querySelector(\'[data-card="1"]\').classList.contains("on")'),'点卡片勾选');
+  await page.eval('document.querySelector(\'[data-card="1"] b\').click();return true;');
+  check(await page.eval('return !slim.sel.has(1)'),'再点取消');
+  await page.eval('document.querySelector(\'[data-zoom="0"]\').click();return true;');
+  check(await page.eval('return !$("slimZoom").hidden&&$("zoomSide").textContent.includes("a.prefab")&&!slim.sel.has(0)'),'点图片放大看，不会顺便勾选');
+  await page.eval('document.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight"}));return true;');
+  check(await page.eval('return $("zoomSide").textContent.includes("b.mat")'),'放大时右方向键换下一张');
+  await page.eval('document.dispatchEvent(new KeyboardEvent("keydown",{key:" "}));return true;');
+  check(await page.eval('return slim.sel.has(1)&&$("zoomPick").textContent.includes("取消")'),'放大时空格勾选');
+  await page.eval('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));slim.sel.clear();renderSlim();return true;');
+  check(await page.eval('return $("slimZoom").hidden&&$("slimDlg").classList.contains("open")'),'Esc 先关放大，不关面板');
+  await page.eval('$("slimView").click();return true;');
+  check(await page.eval('return !document.querySelector("#slimList .s-grid")&&document.querySelectorAll("#slimList .s-row img.th").length===3'),'切到列表，每行也有缩略图');
+  await page.eval('$("slimView").click();return true;');
   await page.eval('document.querySelector(\'[data-i="2"]\').click();return true;');
   check(await page.eval('return $("slimRecycle").disabled&&$("slimSel").textContent.includes("会保留")'),'只选被引用的贴图时，没选的预制体 / 材质还引用它：不能回收并说明原因');
   await page.eval('$("slimPickGroup").click();return true;');
@@ -68,10 +92,10 @@ try{
   check(await until('$("slimStatus").textContent.includes("Unity")'),'提示到 Unity 里确认');
   check(await until('$("toast").textContent.includes("已回收 3 项")'),'Unity 里确认后显示回收结果');
   check(await page.eval('return slim.rows.length===0'),'回收后清单作废，要重新扫描');
-  plugin='0.12.0';
+  plugin='0.13.0';
   await page.eval('await slimPoll(false);return true;');
-  check(await page.eval('return $("slimScan").disabled&&$("slimNote").textContent.includes("0.13.0")'),'插件太旧时提示更新、不能扫描');
-  plugin='0.13.0';unityOpen=false;
+  check(await page.eval('return $("slimScan").disabled&&$("slimNote").textContent.includes("0.14.0")'),'插件太旧时提示更新、不能扫描');
+  plugin='0.14.0';unityOpen=false;
   await page.eval('await slimPoll(false);return true;');
   check(await page.eval('return $("slimScan").disabled&&$("slimNote").textContent.includes("Unity 打开")'),'Unity 没开时提示先打开');
   check(page.errors.length===0,'页面没有脚本错误：'+page.errors.join(' | '));

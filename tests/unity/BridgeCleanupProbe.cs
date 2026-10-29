@@ -64,6 +64,16 @@ namespace Hazyshore.VrcLibrary.Editor
                 Check(Read().done == 0 && File.Exists(Abs(Root + "chain.png")), "只选被没选的候选引用的贴图时，确认后也保留");
             }
             finally { CleanupBridge.Confirm = confirm; }
+            // 缩略图：png 直接读源文件缩到最长边 256、保持比例；源文件改了就重新生成
+            var wide = new Texture2D(1024, 512); File.WriteAllBytes(Abs(Root + "wide.png"), wide.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(wide);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            var wideGuid = AssetDatabase.AssetPathToGUID(Root + "wide.png");
+            CleanupPreviews.Make(wideGuid);
+            var thumb = CleanupPreviews.Load(wideGuid);
+            Check(thumb != null && thumb.width == 256 && thumb.height == 128 && CleanupPreviews.Fresh(wideGuid), "png 缩略图缩到 256、保持比例，并缓存");
+            UnityEngine.Object.DestroyImmediate(thumb);
+            File.SetLastWriteTimeUtc(Abs(Root + "wide.png"), DateTime.UtcNow.AddMinutes(5));
+            Check(!CleanupPreviews.Fresh(wideGuid), "源文件改过后缓存作废");
             return checks;
         }
     }

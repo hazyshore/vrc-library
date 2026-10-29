@@ -143,3 +143,48 @@ func TestCleanupBridge(t *testing.T) {
 		t.Fatalf("外站不能发起扫描：%d", rec.Code)
 	}
 }
+
+// 工程瘦身的图：缩略图从插件的缓存读；原图只给扫描清单里的 png / jpg，页面给不了别的路径
+func TestCleanupImages(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	project := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(project, "Packages"), 0o755)
+	_ = os.MkdirAll(filepath.Dir(vccSettingsPath()), 0o755)
+	settings, _ := json.Marshal(map[string]any{"userProjects": []string{project}})
+	_ = os.WriteFile(vccSettingsPath(), settings, 0o600)
+	lib := filepath.Join(project, "Library", "VrcLibrary")
+	_ = os.MkdirAll(filepath.Join(lib, "previews"), 0o755)
+	_ = os.MkdirAll(filepath.Join(project, "Assets", "Tex"), 0o755)
+	g := func(c string) string { return strings.Repeat(c, 32) }
+	_ = os.WriteFile(filepath.Join(project, "Assets", "Tex", "a.png"), []byte("PNG-A"), 0o644)
+	_ = os.WriteFile(filepath.Join(project, "Assets", "Tex", "b.psd"), []byte("PSD"), 0o644)
+	_ = os.WriteFile(filepath.Join(project, "secret.png"), []byte("SECRET"), 0o644)
+	_ = os.WriteFile(filepath.Join(lib, "previews", g("a")+".png"), []byte("THUMB-A"), 0o644)
+	state, _ := json.Marshal(map[string]any{"id": "s", "state": "done", "rows": []map[string]string{
+		{"path": "Assets/Tex/a.png", "guid": g("a")}, {"path": "Assets/Tex/b.psd", "guid": g("b")}, {"path": "Assets/../secret.png", "guid": g("c")}}})
+	_ = os.WriteFile(filepath.Join(lib, "cleanup.json"), state, 0o600)
+	a := &desktopApp{}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	q := "?path=" + url.QueryEscape(project) + "&guid="
+	if w := get("/api/cleanup/thumb" + q + g("a")); w.Code != 200 || w.Body.String() != "THUMB-A" {
+		t.Fatalf("缩略图：%d %q", w.Code, w.Body.String())
+	}
+	if w := get("/api/cleanup/thumb" + q + g("b")); w.Code != 404 {
+		t.Fatalf("还没生成的缩略图应 404：%d", w.Code)
+	}
+	if w := get("/api/cleanup/file" + q + g("a")); w.Code != 200 || w.Body.String() != "PNG-A" {
+		t.Fatalf("原图：%d %q", w.Code, w.Body.String())
+	}
+	for _, bad := range []string{g("b"), g("c"), g("d"), "../../secret"} {
+		if w := get("/api/cleanup/file" + q + url.QueryEscape(bad)); w.Code != 404 {
+			t.Fatalf("不是清单里的 png / jpg 不给：%s %d", bad, w.Code)
+		}
+	}
+	if w := get("/api/cleanup/thumb?path=" + url.QueryEscape(t.TempDir()) + "&guid=" + g("a")); w.Code != 404 {
+		t.Fatalf("不在工程清单里的路径不给：%d", w.Code)
+	}
+}

@@ -6,6 +6,9 @@ package main
 //	POST /api/cleanup/scan {path}              请插件扫描，返回 {id}；结果插件写到 Library/VrcLibrary/cleanup.json
 //	GET  /api/cleanup/state?path=&rows=0|1     读插件写的状态（scanning / done / error / confirming / recycling / recycled / canceled）；
 //	                                           rows=0 时不带资源清单（扫描、回收进行中轮询用）
+//	POST /api/cleanup/preview {path, guids}    请插件生成这些资源的缩略图（写 preview-request.json，不占扫描 / 回收用的 request.json）
+//	GET  /api/cleanup/thumb?path=&guid=        插件生成的缩略图（Library/VrcLibrary/previews/<guid>.png，256px）；还没有时 404
+//	GET  /api/cleanup/file?path=&guid=         放大看：原图（只给这次扫描清单里的 png / jpg）
 //	POST /api/cleanup/recycle {path, id, guids} 请插件回收这次扫描里选中的项：插件在 Unity 里弹确认框，用户点确定才删，
 //	                                           然后照旧重新扫描、整批备份、核对引用边界。桌面版这边只发选择，不删任何文件。
 // 都只接受 ALCOM / VCC 工程清单里的工程，要 Unity 开着这个工程、插件够新。
@@ -31,7 +34,7 @@ var textureCleanupUnityOpen = unityHasProjectOpen
 // （插件改了窗口和请求格式时跟着改）。
 const (
 	textureCleanupMinPlugin = "0.11.0"
-	cleanupBridgeMinPlugin  = "0.13.0"
+	cleanupBridgeMinPlugin  = "0.14.0"
 )
 
 func randomID() string {
@@ -96,9 +99,13 @@ func writeUnityRequest(project string, data []byte) error {
 
 func (a *desktopApp) handleTextureCleanupAPI(w http.ResponseWriter, r *http.Request) bool {
 	switch r.URL.Path {
-	case "/api/modinfo/texture-cleanup", "/api/cleanup/scan", "/api/cleanup/recycle", "/api/cleanup/state":
+	case "/api/modinfo/texture-cleanup", "/api/cleanup/scan", "/api/cleanup/recycle", "/api/cleanup/state", "/api/cleanup/preview", "/api/cleanup/thumb", "/api/cleanup/file":
 	default:
 		return false
+	}
+	if r.URL.Path == "/api/cleanup/thumb" || r.URL.Path == "/api/cleanup/file" {
+		a.serveCleanupImage(w, r)
+		return true
 	}
 	if r.URL.Path == "/api/cleanup/state" {
 		if r.Method != http.MethodGet {
@@ -159,6 +166,22 @@ func (a *desktopApp) handleTextureCleanupAPI(w http.ResponseWriter, r *http.Requ
 		}
 		focusUnity(body.Path) // 扫描时 Unity 有进度条（工程大时要一两分钟）
 		writeJSON(w, 200, map[string]string{"id": id})
+	case "/api/cleanup/preview":
+		if !cleanupCheck(w, body.Path, cleanupBridgeMinPlugin) {
+			return true
+		}
+		if len(body.GUIDs) == 0 || len(body.GUIDs) > 500 || !allGUIDs(body.GUIDs) {
+			writeJSON(w, 400, map[string]string{"error": "要缩略图的资源编号不对"})
+			return true
+		}
+		data, _ := json.Marshal(map[string]any{"guids": body.GUIDs})
+		file := filepath.Join(filepath.Dir(modinfoPath(body.Path)), "preview-request.json")
+		if err := os.WriteFile(file+".tmp", data, 0o600); err != nil || os.Rename(file+".tmp", file) != nil {
+			_ = os.Remove(file + ".tmp")
+			writeJSON(w, 500, map[string]string{"error": "无法写入缩略图请求"})
+			return true
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
 	case "/api/cleanup/recycle":
 		if !cleanupCheck(w, body.Path, cleanupBridgeMinPlugin) {
 			return true
@@ -167,11 +190,9 @@ func (a *desktopApp) handleTextureCleanupAPI(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, 400, map[string]string{"error": "没有选中要回收的资源"})
 			return true
 		}
-		for _, g := range body.GUIDs {
-			if len(g) != 32 || strings.Trim(g, "0123456789abcdef") != "" {
-				writeJSON(w, 400, map[string]string{"error": "选择里有不认识的资源编号"})
-				return true
-			}
+		if !allGUIDs(body.GUIDs) {
+			writeJSON(w, 400, map[string]string{"error": "选择里有不认识的资源编号"})
+			return true
 		}
 		data, _ := json.Marshal(map[string]any{"action": "cleanupRecycle", "id": body.ID, "guids": body.GUIDs})
 		if err := writeUnityRequest(body.Path, data); err != nil {
@@ -182,6 +203,58 @@ func (a *desktopApp) handleTextureCleanupAPI(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	}
 	return true
+}
+
+func isGUID(g string) bool { return len(g) == 32 && strings.Trim(g, "0123456789abcdef") == "" }
+
+func allGUIDs(list []string) bool {
+	for _, g := range list {
+		if !isGUID(g) {
+			return false
+		}
+	}
+	return true
+}
+
+// serveCleanupImage：缩略图（插件生成的缓存）或原图（只给这次扫描清单里的 png / jpg，路径从 cleanup.json 查，不接受页面给的路径）。
+func (a *desktopApp) serveCleanupImage(w http.ResponseWriter, r *http.Request) {
+	project, guid := r.URL.Query().Get("path"), r.URL.Query().Get("guid")
+	if r.Method != http.MethodGet || !isGUID(guid) || !knownProject(project) {
+		http.NotFound(w, r)
+		return
+	}
+	var file string
+	if r.URL.Path == "/api/cleanup/thumb" {
+		file = filepath.Join(filepath.Dir(modinfoPath(project)), "previews", guid+".png")
+	} else {
+		data, err := readShared(cleanupStatePath(project))
+		var state struct {
+			Rows []struct{ Path, GUID string } `json:"rows"`
+		}
+		if err != nil || json.Unmarshal(data, &state) != nil {
+			http.NotFound(w, r)
+			return
+		}
+		for _, row := range state.Rows {
+			ext := strings.ToLower(filepath.Ext(row.Path))
+			if row.GUID == guid && strings.HasPrefix(row.Path, "Assets/") && !strings.Contains(row.Path, "..") && (ext == ".png" || ext == ".jpg" || ext == ".jpeg") {
+				file = filepath.Join(project, filepath.FromSlash(row.Path))
+			}
+		}
+	}
+	f, err := os.Open(file)
+	if file == "" || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, filepath.Base(file), info.ModTime(), f)
 }
 
 // focusUnity：把开着这个工程的 Unity 窗口提到前面（标题以「工程文件夹名 - 」开头）。用户刚在桌面版里点过按钮，系统允许切前台。

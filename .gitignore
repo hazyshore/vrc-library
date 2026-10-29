@@ -11,3 +11,4 @@ source-worker/__pycache__/
 source-worker/.venv/
 
 desktop/*.syso
+scripts/__pycache__/

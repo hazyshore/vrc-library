@@ -1,4 +1,4 @@
-﻿param([string]$GoRoot = 'D:\Fnos\_go-runtime\go')
+﻿param([string]$GoRoot = 'D:\Fnos\_go-runtime\go', [string]$OutputDir = '')
 # 桌面版（Wails v2 + WebView2）：代码在 desktop/（独立的 Go 模块）。输出到 build/desktop/，两个文件要放在一起：
 #   vrc-library-desktop.exe  桌面程序（起始页：连接服务器 / 本地素材库）
 #   vrc-library-server.exe   本地素材库用的素材库程序（就是 native/ 的 Windows 版，桌面程序在后台启动它）
@@ -9,7 +9,7 @@ $root = $PSScriptRoot
 $go = Join-Path $GoRoot 'bin\go.exe'
 if (-not (Test-Path -LiteralPath $go)) { throw "找不到 Go 编译器：$go" }
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
-$out = Join-Path $root 'build\desktop'
+$out = if ($OutputDir) { [IO.Path]::GetFullPath($OutputDir) } else { Join-Path $root 'build\desktop' }
 New-Item -ItemType Directory -Force $out | Out-Null
 $saved = @{}
 foreach ($name in @('CGO_ENABLED', 'GOTOOLCHAIN', 'GOOS', 'GOARCH')) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }

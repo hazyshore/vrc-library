@@ -21,7 +21,7 @@ func TestPluginInstall(t *testing.T) {
 	if v := installedPluginVersion(project); v == "" || v != pluginVersion() {
 		t.Fatalf("装上的版本应该是桌面版带的：%q %q", v, pluginVersion())
 	}
-	for _, f := range []string{"package.json", "package.json.meta", "Editor.meta", "Editor/PerformanceWindow.cs", "Editor/PerformanceWindow.cs.meta", "Editor/Hazyshore.VrcLibrary.Editor.asmdef"} {
+	for _, f := range []string{"package.json", "package.json.meta", "Editor.meta", "Editor/PerformanceWindow.cs", "Editor/PerformanceWindow.cs.meta", "Editor/AvatarTextureUsage.cs", "Editor/AvatarTextureUsage.cs.meta", "Editor/CleanupDependencyGraph.cs", "Editor/CleanupDependencyGraph.cs.meta", "Editor/CleanupGroupRecycle.cs", "Editor/CleanupGroupRecycle.cs.meta", "Editor/TextureCleanup.cs", "Editor/TextureCleanup.cs.meta", "Editor/TextureCleanupWindow.cs", "Editor/TextureCleanupWindow.cs.meta", "Editor/Hazyshore.VrcLibrary.Editor.asmdef"} {
 		if _, err := os.Stat(filepath.Join(pkgs, pluginName, filepath.FromSlash(f))); err != nil {
 			t.Fatalf("缺文件 %s", f)
 		}

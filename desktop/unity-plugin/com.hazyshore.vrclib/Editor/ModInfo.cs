@@ -5,6 +5,7 @@
 // 也可以手动：菜单「VRC 素材库 → 更新改模信息」。只读场景，不改任何东西；写文件先写临时文件再改名，桌面版不会读到一半。
 // 场景里没有带 VRC Avatar Descriptor 的物体时，退而列出像模型的物体（有人形 Animator 或蒙皮网格的根物体）。
 // 桌面版能请 Unity 打开工程里的某个场景：它写 Library/VrcLibrary/request.json，这里每秒看一次（只接受 Assets 里存在的 .unity）。
+// 也接受打开「工程瘦身」窗口的请求；不接收扫描结果或删除清单。
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -125,7 +126,10 @@ namespace Hazyshore.VrcLibrary.Editor
             DesktopRequest req = null;
             try { req = JsonUtility.FromJson<DesktopRequest>(File.ReadAllText(file)); } catch { /* 写坏了就丢掉 */ }
             try { File.Delete(file); } catch { return; }
-            if (req == null || req.action != "openScene" || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (req == null) return;
+            if (req.action == "textureCleanup") { EditorApplication.delayCall += TextureCleanupWindow.Open; return; }
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (req.action != "openScene") return;
             var scene = req.scene ?? "";
             if (!scene.StartsWith("Assets/") || !scene.EndsWith(".unity") || scene.Contains("..") || AssetDatabase.LoadAssetAtPath<SceneAsset>(scene) == null) return;
             EditorApplication.delayCall += () =>

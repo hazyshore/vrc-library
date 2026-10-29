@@ -25,7 +25,7 @@ namespace Hazyshore.VrcLibrary.Editor
         bool foldersOpen = true, recycleOpen;
         [SerializeField] bool sceneMode = true;
         string[] batches = Array.Empty<string>();
-        static readonly string[] Kinds = { "全部类型", "贴图", "材质", "模型 / 网格", "预制体", "动画", "音频", "视频", "其它内容资源" };
+        static readonly string[] Kinds = { "全部类型", "贴图", "材质", "模型 / 网格", "预制体", "动画", "VRChat 菜单 / 参数", "音频", "视频", "其它内容资源" };
         static readonly string[] ProjectFilters = { "工程候选", "保护 / 已引用", "全部资源" };
         static readonly string[] SceneFilters = { "反选候选", "场景用到", "其它引用 / 保护", "全部资源" };
 

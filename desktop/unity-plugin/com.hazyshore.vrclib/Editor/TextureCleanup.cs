@@ -155,7 +155,10 @@ namespace Hazyshore.VrcLibrary.Editor
             if (typeof(Material).IsAssignableFrom(type)) return "材质";
             if (typeof(Mesh).IsAssignableFrom(type)) return "模型 / 网格";
             if (typeof(GameObject).IsAssignableFrom(type) && Path.GetExtension(path).Equals(".prefab", StringComparison.OrdinalIgnoreCase)) return "预制体";
-            if (typeof(AnimationClip).IsAssignableFrom(type) || typeof(RuntimeAnimatorController).IsAssignableFrom(type) || typeof(AvatarMask).IsAssignableFrom(type) || typeof(Avatar).IsAssignableFrom(type)) return "动画";
+            // 单独存成 .asset 的 BlendTree 也是动画内容：不再当成「不参与清理的配置」把它引用的动画整条留住（0.129.0）
+            if (typeof(AnimationClip).IsAssignableFrom(type) || typeof(RuntimeAnimatorController).IsAssignableFrom(type) || typeof(AvatarMask).IsAssignableFrom(type) || typeof(Avatar).IsAssignableFrom(type) || typeof(UnityEditor.Animations.BlendTree).IsAssignableFrom(type)) return "动画";
+            // VRChat 的 Expression 菜单 / 参数：被 Avatar 或 Modular Avatar 用到的照样由引用保留，没人用的可以回收（按类型名认，不引用 SDK）
+            if (type.FullName == "VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu" || type.FullName == "VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters") return "VRChat 菜单 / 参数";
             if (typeof(AudioClip).IsAssignableFrom(type)) return "音频";
             if (typeof(UnityEngine.Video.VideoClip).IsAssignableFrom(type)) return "视频";
             if (typeof(Texture).IsAssignableFrom(type) || typeof(TerrainData).IsAssignableFrom(type)) return "其它内容资源";
@@ -247,12 +250,31 @@ namespace Hazyshore.VrcLibrary.Editor
                     }
                 }
                 // 补充代码 / 配置里的字面路径与 GUID；拼接出来的动态路径无法穷举，需用保护目录保留。
-                var names = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                // 字符串要像路径才算引用：完整路径、带扩展名的文件名（"Hair.png"），或带目录、不带扩展名的路径
+                // （Resources.Load 式的 "Textures/Hair"）。只是和文件名同名的单词（"Hair"、"normal"、"1"）不算——
+                // 0.129.0 前按不带扩展名的文件名匹配，插件代码里随处可见的单词会把同名资源全留下。
+                var byFile = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                var byTail = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                void Index(Dictionary<string, List<string>> d, string key, string p) { if (!d.TryGetValue(key, out var l)) d[key] = l = new List<string>(); l.Add(p); }
+                string NoExt(string p) { var slash = p.LastIndexOf('/'); var dot = p.LastIndexOf('.'); return dot > slash ? p.Substring(0, dot) : p; }
+                string Tail(string p) { var parts = p.Split('/'); return parts.Length < 2 ? null : parts[parts.Length - 2] + "/" + parts[parts.Length - 1]; }
                 foreach (var p in paths)
                 {
-                    var name = Path.GetFileNameWithoutExtension(p);
-                    if (!names.ContainsKey(name)) names[name] = new List<string>();
-                    names[name].Add(p);
+                    Index(byFile, Path.GetFileName(p), p);
+                    var tail = Tail(NoExt(p));
+                    if (tail != null) Index(byTail, tail, p);
+                }
+                IEnumerable<string> LiteralMatches(string value)
+                {
+                    var file = value.Substring(value.LastIndexOf('/') + 1);
+                    if (file.LastIndexOf('.') > 0)
+                    {
+                        if (!byFile.TryGetValue(file, out var hits)) return Enumerable.Empty<string>();
+                        return value.Contains('/') ? hits.Where(p => p.EndsWith("/" + value, StringComparison.OrdinalIgnoreCase)) : hits;
+                    }
+                    var key = value.Contains('/') ? Tail(value.TrimEnd('/')) : null;
+                    if (key == null || !byTail.TryGetValue(key, out var tails)) return Enumerable.Empty<string>();
+                    return tails.Where(p => NoExt(p).Equals(value, StringComparison.OrdinalIgnoreCase) || NoExt(p).EndsWith("/" + value, StringComparison.OrdinalIgnoreCase));
                 }
                 var scripts = all.Where(p => LiteralFiles.Contains(Path.GetExtension(p))).ToArray();
                 for (int i = 0; i < scripts.Length; i++)
@@ -270,10 +292,7 @@ namespace Hazyshore.VrcLibrary.Editor
                         var value = m.Groups[1].Value.Replace('\\', '/');
                         if (textures.Contains(value)) required.Add(value);
                         if (Regex.IsMatch(value, "^[0-9a-fA-F]{32}$")) required.Add(AssetDatabase.GUIDToAssetPath(value));
-                        var basename = value.Substring(value.LastIndexOf('/') + 1);
-                        var dot = basename.LastIndexOf('.');
-                        if (dot > 0) basename = basename.Substring(0, dot);
-                        if (names.TryGetValue(basename, out var matches)) required.UnionWith(matches);
+                        required.UnionWith(LiteralMatches(value));
                     }
                 }
                 // ProjectSettings 中的图标、启动画面、渲染管线等不属于 Assets 文件表。

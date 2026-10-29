@@ -137,6 +137,37 @@
   .dlg.open { opacity: 1; pointer-events: auto; }
   .dlg-card { box-sizing: border-box; width: min(600px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 24px 26px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 30px 80px rgba(0, 0, 0, .25); transform: translateY(14px) scale(.97); transition: transform .32s cubic-bezier(.2, 1.15, .35, 1); }
   .dlg.open .dlg-card { transform: none; }
+  /* ---------- 工程瘦身：大一点的面板，清单在中间滚动 ---------- */
+  .dlg-card.slim { display: flex; flex-direction: column; width: min(1120px, 100%); height: calc(100vh - 32px); padding: 20px 22px 14px; overflow: hidden; }
+  .slim h2 { gap: 10px; margin-bottom: 10px; }
+  .slim .x { margin-left: auto; }
+  .s-tools, .s-filter, .s-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .s-tools { margin-bottom: 8px; }
+  .s-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; }
+  .s-note.warn { background: var(--warn-soft); }
+  .s-note.bad { background: var(--danger-soft); }
+  .s-sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .s-sum div { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .s-sum small { display: block; color: var(--muted); font-size: 12px; }
+  .s-sum b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .s-seg { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .s-seg button { padding: 4px 11px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .s-seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .s-filter select, .s-filter input { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12.5px; }
+  .s-filter input { flex: 1 1 180px; min-width: 140px; }
+  .s-body { flex: 1; min-height: 0; overflow-y: auto; margin: 10px -6px 0; padding: 0 6px; }
+  .s-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .s-row input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+  .s-row .t { min-width: 0; }
+  .s-row .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .s-row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+  .s-row .m { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .s-row.kept { opacity: .55; }
+  .s-row.held b { color: var(--warn); }
+  .s-pages { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 10px 0; color: var(--muted); font-size: 12.5px; }
+  .s-foot { padding-top: 10px; border-top: 1px solid var(--line); margin-top: 6px; }
+  .s-foot .sel { font-size: 13px; }
+  .s-foot .sel small { display: block; color: var(--muted); font-size: 12px; }
   .dlg h2 { display: flex; align-items: center; margin: 0 0 16px; font-size: 19px; }
   .dlg label.l { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 13px; }
   .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -211,6 +242,7 @@
         <button class="btn sm primary" id="dUpAll" type="button" hidden></button>
         <button class="btn sm danger" id="dRemove" type="button" data-keep title="只从 ALCOM / VCC 的工程列表里拿掉，不删工程文件夹里的任何东西">从列表移除</button>
         <a class="btn sm" id="dInfo" href="/modinfo" title="模型大小、贴图、参数、动骨（Unity 里的插件写出来的）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>改模信息</a>
+        <button class="btn sm" id="dSlim" type="button" title="找出场景用不到的贴图、材质、模型等，选好后在 Unity 里确认回收（可恢复）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>工程瘦身</button>
         <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
         <span class="qbar" id="dQueue" hidden></span>
         <label class="pre" title="版本列表、检查更新、添加时也算预览版（beta / rc）"><input type="checkbox" id="dPre">显示预览版</label>
@@ -238,6 +270,32 @@
 <div class="pop" id="verPop" hidden></div>
 <div class="dlg" id="repoDlg" role="dialog" aria-modal="true" aria-label="VPM 仓库"><div class="dlg-card" id="repoCard"></div></div>
 <div class="dlg" id="newDlg" role="dialog" aria-modal="true" aria-labelledby="newTitle"><div class="dlg-card" id="newCard"></div></div>
+<div class="dlg" id="slimDlg" role="dialog" aria-modal="true" aria-labelledby="slimTitle"><div class="dlg-card slim">
+  <h2 id="slimTitle">工程瘦身 <span class="tag plain" id="slimName"></span>
+    <button class="x" id="slimClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+  <div class="s-tools">
+    <button class="btn sm primary" id="slimScan" type="button">扫描场景并反选</button>
+    <button class="btn sm" id="slimUnity" type="button" title="保护目录、回收记录的恢复在 Unity 的「工程瘦身」窗口里">保护目录 / 恢复（在 Unity 里）</button>
+    <span class="hint" id="slimStatus"></span>
+  </div>
+  <div id="slimNote"></div>
+  <div class="s-sum" id="slimSum"></div>
+  <div class="s-filter" id="slimFilter" hidden>
+    <span class="s-seg" id="slimShow">
+      <button type="button" data-show="cand" aria-pressed="true">可回收候选</button><button type="button" data-show="scene" aria-pressed="false">场景在用</button><button type="button" data-show="kept" aria-pressed="false">其它保留</button><button type="button" data-show="all" aria-pressed="false">全部</button>
+    </span>
+    <select id="slimKind" title="资源类型"></select>
+    <input id="slimQuery" placeholder="按路径搜索" spellcheck="false">
+    <button class="btn sm" id="slimPickAll" type="button" title="勾选当前筛选出来的全部候选">全选候选</button>
+    <button class="btn sm" id="slimPickGroup" type="button" title="把已选项所在关联组里的其它候选也勾上">补全关联组</button>
+    <button class="btn sm" id="slimPickNone" type="button">清空选择</button>
+  </div>
+  <div class="s-body" id="slimList"></div>
+  <div class="s-foot" id="slimFoot" hidden>
+    <span class="sel" id="slimSel"></span><span class="sp"></span>
+    <button class="btn primary" id="slimRecycle" type="button">回收所选…</button>
+  </div>
+</div></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -1111,10 +1169,203 @@ $('dRepos').addEventListener('click', async () => {
 $('dQuery').addEventListener('input', () => { renderResults(); markQueue(); }); // 搜索后排队中的包照样标出来
 $('veil').addEventListener('click', closeManager);
 $('dClose').addEventListener('click', closeManager);
+
+/* ---------- 工程瘦身（texturecleanup.go → Unity 插件 CleanupBridge.cs）----------
+   扫描由 Unity 里的插件做，结果写到工程的 Library/VrcLibrary/cleanup.json，这里读来看、筛选、勾选。
+   回收：把选中的资源编号发给插件，插件在 Unity 里弹确认框，用户在 Unity 里点确定才删（用户定的：桌面版里看和选，Unity 里确认），
+   然后照旧重新扫描、整批备份、核对引用边界。保护目录、恢复回收记录在 Unity 的「工程瘦身」窗口里。 */
+const SLIM_KINDS = ['贴图', '材质', '模型 / 网格', '预制体', '动画', 'VRChat 菜单 / 参数', '音频', '视频', '其它内容资源'];
+const SLIM_PAGE = 200;
+const slim = { path: '', name: '', id: '', data: null, rows: [], sel: new Set(), show: 'cand', kind: '', q: '', page: 0, timer: 0, waiting: '', phase: '', meta: null };
+const slimSize = (n) => n >= 2 ** 30 ? (n / 2 ** 30).toFixed(2) + ' GiB' : n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + ' MiB' : Math.max(1, Math.round(n / 1024)) + ' KiB';
+
+function openSlim() {
+  Object.assign(slim, { path: mgr.path, name: (mgr.project && mgr.project.name) || mgr.path.split(/[\\/]/).pop(), id: '', data: null, rows: [], sel: new Set(), page: 0, waiting: '', meta: null });
+  $('slimName').textContent = slim.name;
+  $('slimKind').innerHTML = '<option value="">全部类型</option>' + SLIM_KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
+  $('slimQuery').value = '';
+  $('slimDlg').classList.add('open');
+  renderSlim();
+  slimPoll(true);
+}
+function closeSlim() {
+  clearTimeout(slim.timer);
+  slim.waiting = '';
+  $('slimDlg').classList.remove('open');
+}
+
+// 读插件写的状态。withRows：要不要带资源清单（几 MB；只在扫描完、刚打开时读一次）
+async function slimPoll(withRows) {
+  clearTimeout(slim.timer);
+  const path = slim.path;
+  let s;
+  try { s = await get('/api/cleanup/state?rows=' + (withRows ? 1 : 0) + '&path=' + encodeURIComponent(path)); } catch (error) { s = { state: 'error', error: error.message }; }
+  if (path !== slim.path || !$('slimDlg').classList.contains('open')) return;
+  slim.meta = s;
+  if (withRows && s.state === 'done' && s.rows) { slim.data = s; slim.rows = s.rows; slim.id = s.id; slim.sel = new Set(); }
+  const busy = slimBusy(s);
+  // 回收时状态文件在插件接到请求前还是扫描完的「done」：等的是回收就不算
+  if (slim.waiting && s.id === slim.waiting && !busy && !(slim.phase === 'recycle' && s.state === 'done')) {
+    // 等的那一步有结果了
+    slim.waiting = '';
+    if (s.state === 'done' && !withRows) { slimPoll(true); return; }
+    if (s.state === 'recycled') {
+      toast(`已回收 ${s.done} 项` + (s.skipped ? `，${s.skipped} 项因引用或文件变化保留` : ''), (s.errors || []).slice(0, 8).join('\n'), Boolean(s.errors && s.errors.length));
+      slim.data = null; slim.rows = []; slim.sel = new Set();
+    } else if (s.state === 'canceled') toast('在 Unity 里取消了，没有回收');
+    else if (s.state === 'error') toast(s.error || '出错了', '', true);
+  }
+  renderSlim();
+  if (slim.waiting || busy) slim.timer = setTimeout(() => slimPoll(false), 1000);
+}
+
+async function slimScan() {
+  try {
+    const r = await post('/api/cleanup/scan', { path: slim.path });
+    slim.waiting = r.id; slim.phase = 'scan'; slim.data = null; slim.rows = []; slim.sel = new Set(); slim.page = 0;
+    slim.meta = { ...(slim.meta || {}), state: 'scanning', id: r.id };
+    renderSlim();
+    slim.timer = setTimeout(() => slimPoll(false), 800);
+  } catch (error) { toast(error.message, '', true); slimPoll(false); }
+}
+
+// 插件正在扫描 / 等确认 / 回收：这边在等它，或者状态是 10 分钟内的（Unity 中途关掉时状态会停在那里，不能一直锁住按钮）
+function slimBusy(s) {
+  if (!['scanning', 'confirming', 'recycling'].includes(s.state)) return false;
+  return s.id === slim.waiting || Date.now() / 1000 - (s.time || 0) < 600;
+}
+
+// 选中的候选里，有多少会因为「没选的候选还引用着它」而保留（和插件回收前 SafeSelection 的算法一样，只看候选之间的引用）
+function slimSafe() {
+  const keep = new Set();
+  const stack = [];
+  slim.rows.forEach((r, i) => { if (r.candidate && !slim.sel.has(i)) stack.push(i); });
+  while (stack.length) {
+    for (const d of slim.rows[stack.pop()].deps || []) if (!keep.has(d)) { keep.add(d); stack.push(d); }
+  }
+  const safe = [...slim.sel].filter((i) => !keep.has(i));
+  return { safe, held: new Set([...slim.sel].filter((i) => keep.has(i))) };
+}
+
+function slimVisible() {
+  const q = slim.q.toLowerCase();
+  const out = [];
+  slim.rows.forEach((r, i) => {
+    const ok = slim.show === 'all' || (slim.show === 'cand' ? r.candidate : slim.show === 'scene' ? r.sceneUsed : !r.candidate && !r.sceneUsed);
+    if (ok && (!slim.kind || r.kind === slim.kind) && (!q || r.path.toLowerCase().includes(q))) out.push(i);
+  });
+  return out;
+}
+
+function renderSlim() {
+  const m = slim.meta || {};
+  const ready = m.unityOpen && m.plugin && !newerVer(m.minPlugin, m.plugin);
+  const busy = slimBusy(m);
+  $('slimScan').disabled = !ready || busy;
+  $('slimScan').textContent = slim.rows.length ? '重新扫描' : '扫描场景并反选';
+  $('slimUnity').disabled = !m.unityOpen;
+  $('slimStatus').textContent = m.state === 'scanning' ? 'Unity 正在扫描（已切到 Unity，那边有进度条；工程大时要一两分钟）…'
+    : m.state === 'confirming' ? '请切到 Unity，在弹出的确认框里点「重新检查并回收」…'
+    : m.state === 'recycling' ? 'Unity 正在备份并回收…' : '';
+  let note = '';
+  if (m.unityOpen === false) note = '<p class="s-note warn">工程瘦身由 Unity 里的插件来扫描和回收：请先在「Unity 工程」页用 Unity 打开这个工程。</p>';
+  else if (m.plugin !== undefined && (!m.plugin || newerVer(m.minPlugin, m.plugin))) note = `<p class="s-note warn">要 Unity 插件 ${esc(m.minPlugin)} 以上（现在${m.plugin ? '是 ' + esc(m.plugin) : '没装'}），在「管理」的「Unity 插件」里${m.plugin ? '更新' : '安装'}。</p>`;
+  else if (m.state === 'error' && !slim.waiting) note = `<p class="s-note bad">${esc(m.error)}</p>`;
+  else if (!slim.rows.length && m.state === 'recycled') note = `<p class="s-note">刚回收了 ${m.done} 项${m.skipped ? `，${m.skipped} 项因为引用或文件变化保留` : ''}，备份在工程外，可以在 Unity 的「工程瘦身」窗口（上面「保护目录 / 恢复」）里整组恢复。点「扫描场景并反选」看最新的情况。</p>`;
+  else if (!slim.rows.length && !busy) note = '<p class="s-note">先在 Unity 里保存场景，再点「扫描场景并反选」：从所有场景、隐藏的模型、天空盒和光照、保护目录、脚本与配置出发追踪引用，追踪不到的贴图、材质、模型、预制体、动画等列为候选。删除前会在 Unity 里确认，先备份到工程外，可以恢复。</p>';
+  $('slimNote').innerHTML = note;
+  const has = slim.rows.length > 0;
+  $('slimFilter').hidden = !has;
+  $('slimFoot').hidden = !has;
+  if (!has) { $('slimSum').innerHTML = ''; $('slimList').innerHTML = ''; return; }
+
+  const cands = slim.rows.filter((r) => r.candidate);
+  const sum = (list) => list.reduce((s, r) => s + r.bytes, 0);
+  const sceneN = slim.rows.filter((r) => r.sceneUsed).length;
+  $('slimSum').innerHTML = `<div><small>可回收候选</small><b>${cands.length}</b> <span class="hint">${slimSize(sum(cands))}</span></div>
+    <div><small>关联组</small><b>${m.groupCount || 0}</b></div>
+    <div><small>场景在用</small><b>${sceneN}</b></div>
+    <div><small>其它保留</small><b>${slim.rows.length - cands.length - sceneN}</b></div>
+    <div title="${esc(m.scenes)}"><small>按场景</small><b style="font-size:13px">${esc(m.scenes || '-')}</b></div>`;
+  document.querySelectorAll('#slimShow [data-show]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.show === slim.show)));
+
+  const { safe, held } = slimSafe();
+  const vis = slimVisible();
+  const pages = Math.max(1, Math.ceil(vis.length / SLIM_PAGE));
+  slim.page = Math.min(slim.page, pages - 1);
+  const rowsHTML = vis.slice(slim.page * SLIM_PAGE, (slim.page + 1) * SLIM_PAGE).map((i) => {
+    const r = slim.rows[i];
+    const slash = r.path.lastIndexOf('/');
+    const meta = [`<span class="tag plain">${esc(r.kind)}</span>`, slimSize(r.bytes)];
+    if (r.candidate && r.groupSize > 1) meta.push(`组 ${r.group}（${r.groupSize} 项）`);
+    return `<label class="s-row${r.candidate ? '' : ' kept'}${held.has(i) ? ' held' : ''}" title="${esc(r.path)}">
+      ${r.candidate ? `<input type="checkbox" data-i="${i}"${slim.sel.has(i) ? ' checked' : ''}>` : '<span></span>'}
+      <span class="t"><b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.path.slice(0, slash))}${r.candidate ? (held.has(i) ? ' · 没选的候选还引用它，这次会保留' : '') : ' · ' + esc(r.reason)}</small></span>
+      <span class="m">${meta.join(' · ')}</span></label>`;
+  }).join('');
+  $('slimList').innerHTML = (rowsHTML || '<p class="hint" style="padding:20px;text-align:center">没有符合筛选的资源</p>')
+    + (pages > 1 ? `<div class="s-pages"><button class="btn sm" type="button" data-page="-1"${slim.page ? '' : ' disabled'}>上一页</button>${slim.page + 1} / ${pages}（${vis.length} 项）<button class="btn sm" type="button" data-page="1"${slim.page + 1 < pages ? '' : ' disabled'}>下一页</button></div>` : '');
+  const selRows = [...slim.sel].map((i) => slim.rows[i]);
+  const safeBytes = safe.reduce((s, i) => s + slim.rows[i].bytes, 0);
+  $('slimSel').innerHTML = slim.sel.size
+    ? `已选 ${slim.sel.size} 项 · ${slimSize(sum(selRows))}<small>按引用边界可回收 ${safe.length} 项 · ${slimSize(safeBytes)}${held.size ? `；${held.size} 项被没选的候选引用，会保留（可以点「补全关联组」）` : ''}。点回收后要在 Unity 里确认。</small>`
+    : '<small>勾选要回收的候选；同一关联组的资源互相引用，最好一起选。</small>';
+  $('slimRecycle').disabled = !safe.length || busy || !ready;
+}
+// 版本比较：a 比 b 新
+function newerVer(a, b) {
+  const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+$('dSlim').addEventListener('click', openSlim);
+$('slimClose').addEventListener('click', closeSlim);
+$('slimScan').addEventListener('click', slimScan);
+$('slimUnity').addEventListener('click', async () => {
+  try { await post('/api/modinfo/texture-cleanup', { path: slim.path }); toast('已在 Unity 里打开「工程瘦身」窗口'); } catch (error) { toast(error.message, '', true); }
+});
+$('slimShow').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-show]');
+  if (b) { slim.show = b.dataset.show; slim.page = 0; renderSlim(); $('slimList').scrollTop = 0; }
+});
+$('slimKind').addEventListener('change', () => { slim.kind = $('slimKind').value; slim.page = 0; renderSlim(); });
+$('slimQuery').addEventListener('input', () => { slim.q = $('slimQuery').value.trim(); slim.page = 0; renderSlim(); });
+$('slimList').addEventListener('change', (event) => {
+  const box = event.target.closest('[data-i]');
+  if (!box) return;
+  const i = Number(box.dataset.i);
+  if (box.checked) slim.sel.add(i); else slim.sel.delete(i);
+  const top = $('slimList').scrollTop;
+  renderSlim();
+  $('slimList').scrollTop = top;
+});
+$('slimList').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-page]');
+  if (b) { slim.page += Number(b.dataset.page); renderSlim(); $('slimList').scrollTop = 0; }
+});
+$('slimPickAll').addEventListener('click', () => { for (const i of slimVisible()) if (slim.rows[i].candidate) slim.sel.add(i); renderSlim(); });
+$('slimPickNone').addEventListener('click', () => { slim.sel.clear(); renderSlim(); });
+$('slimPickGroup').addEventListener('click', () => {
+  const groups = new Set([...slim.sel].map((i) => slim.rows[i].group).filter((g) => g > 0));
+  slim.rows.forEach((r, i) => { if (r.candidate && groups.has(r.group)) slim.sel.add(i); });
+  renderSlim();
+});
+$('slimRecycle').addEventListener('click', async () => {
+  const guids = [...slim.sel].map((i) => slim.rows[i].guid);
+  try {
+    await post('/api/cleanup/recycle', { path: slim.path, id: slim.id, guids });
+    slim.waiting = slim.id; slim.phase = 'recycle';
+    slim.meta = { ...(slim.meta || {}), state: 'confirming', id: slim.id };
+    renderSlim();
+    slim.timer = setTimeout(() => slimPoll(false), 800);
+  } catch (error) { toast(error.message, '', true); }
+});
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (!$('verPop').hidden) { $('verPop').hidden = true; return; }
-  if ($('repoDlg').classList.contains('open')) closeRepos();
+  if ($('slimDlg').classList.contains('open')) closeSlim();
+  else if ($('repoDlg').classList.contains('open')) closeRepos();
   else if ($('newDlg').classList.contains('open')) closeNew();
   else if ($('mgr').className === 'open') closeManager();
 });

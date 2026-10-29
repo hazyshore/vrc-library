@@ -187,6 +187,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 checks += ResourceCleanupProbe.Run();
                 checks += GroupCleanupProbe.Run();
                 checks += PrecisionCleanupProbe.Run();
+                checks += BridgeCleanupProbe.Run();
                 TextureCleanupWindowProbe.Run(checks);
             }
             catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }

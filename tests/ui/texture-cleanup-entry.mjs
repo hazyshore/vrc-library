@@ -1,25 +1,39 @@
-// 只用本机模拟后端验证桌面入口，不启动 Unity、不写 request.json 或用户工程。
+// 只用本机模拟后端验证桌面版「Unity 工程 → 管理 → 工程瘦身」面板，不启动 Unity、不写 request.json 或用户工程。
 import {createServer} from 'node:http';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {launchBrowser,openPage,sleep} from './cdp.mjs';
 
-const html=readFileSync(new URL('../../desktop/modinfo.html',import.meta.url));
+const html=readFileSync(new URL('../../desktop/projects.html',import.meta.url));
+const modinfo=readFileSync(new URL('../../desktop/modinfo.html',import.meta.url),'utf8');
 const project='C:/Temporary Fixture/Avatar';
-let unityOpen=true,oldPlugin=false,calls=[];
+const G=(c)=>c.repeat(32);
+// 候选链：a.prefab → b.mat → c.png（互相引用，同一关联组）；另有场景在用、其它保留各一个
+const rows=[
+  {path:'Assets/Unused/a.prefab',guid:G('a'),kind:'预制体',reason:'场景与保护根不可达',bytes:1000,group:1,groupSize:3,candidate:true,sceneUsed:false,deps:[1]},
+  {path:'Assets/Unused/b.mat',guid:G('b'),kind:'材质',reason:'场景与保护根不可达',bytes:2000,group:1,groupSize:3,candidate:true,sceneUsed:false,deps:[2]},
+  {path:'Assets/Unused/c.png',guid:G('c'),kind:'贴图',reason:'场景与保护根不可达',bytes:3*2**20,group:1,groupSize:3,candidate:true,sceneUsed:false,deps:[]},
+  {path:'Assets/Avatar/body.png',guid:G('d'),kind:'贴图',reason:'场景对象 / 环境引用，禁止清理',bytes:4000,group:0,groupSize:0,candidate:false,sceneUsed:true},
+  {path:'Assets/Avatar/body.psd',guid:G('e'),kind:'贴图',reason:'自动保护：可编辑源文件',bytes:5000,group:0,groupSize:0,candidate:false,sceneUsed:false},
+];
+let unityOpen=true,plugin='0.13.0',state={},calls=[],polls=0;
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(url.pathname==='/modinfo'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
+  if(url.pathname==='/projects'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
   res.setHeader('Content-Type','application/json');
-  if(url.pathname==='/api/mod/projects'){res.end(JSON.stringify({projects:[{Name:'临时验证工程',Path:project}]}));return;}
-  if(url.pathname==='/api/mod/state'){res.end(JSON.stringify({current:{path:project}}));return;}
-  if(url.pathname==='/api/modinfo'){
-    res.end(JSON.stringify({project:{name:'临时验证工程',path:project},unityOpen,plugin:oldPlugin?'0.10.0':'0.11.0',latest:'0.11.0',key:'fixture',report:{scene:'测试场景',time:Math.floor(Date.now()/1000),avatars:[],scenes:[]}}));return;
+  if(url.pathname==='/api/projects'){res.end(JSON.stringify({projects:[{name:'临时验证工程',path:project,exists:true,unity:'2022.3.22f1',kind:'avatars',packages:[]}]}));return;}
+  if(url.pathname==='/api/cleanup/state'){
+    polls++;
+    // 插件接到请求后过一会才更新状态
+    if(state.next&&polls>=state.after){Object.assign(state,state.next);delete state.next;}
+    const out={...state,unityOpen,plugin,minPlugin:'0.13.0'};delete out.next;delete out.after;
+    if(url.searchParams.get('rows')==='0')delete out.rows;
+    res.end(JSON.stringify(out));return;
   }
-  if(url.pathname==='/api/modinfo/texture-cleanup'){
+  if(req.method==='POST'&&url.pathname.startsWith('/api/cleanup/')){
     let body='';for await(const c of req)body+=c;
-    calls.push({method:req.method,header:req.headers['x-vrc-desktop'],body:JSON.parse(body)});
-    if(oldPlugin){res.statusCode=409;res.end(JSON.stringify({error:'请先安装或更新 Unity 插件到 0.11.0 以上'}));return;}
-    res.end('{"ok":true}');return;
+    calls.push({path:url.pathname,header:req.headers['x-vrc-desktop'],body:JSON.parse(body)});
+    if(url.pathname==='/api/cleanup/scan'){state={id:'scan1',state:'done',rows:[{path:'old'}],next:{id:'scan1',state:'done',rows,groupCount:1,scenes:'测试场景'},after:polls+2};res.end('{"id":"scan1"}');return;}
+    if(url.pathname==='/api/cleanup/recycle'){state={...state,next:{id:'scan1',state:'confirming'},after:polls+1};setTimeout(()=>{state={id:'scan1',state:'recycled',done:3,skipped:0,errors:[]};},1500);res.end('{"ok":true}');return;}
   }
   res.statusCode=404;res.end('{}');
 });
@@ -27,27 +41,42 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await launchBrowser(9490+Math.floor(Math.random()*50));
 const page=await openPage(browser.port);
 const check=(v,msg)=>{if(!v)throw new Error(msg);console.log('✓ '+msg);};
+const until=async(js,ms=6000)=>{for(let n=0;n<ms/100;n++){if(await page.eval('return '+js))return true;await sleep(100);}return false;};
 try{
-  await page.device({width:1280,height:800});
-  await page.goto('http://127.0.0.1:'+server.address().port+'/modinfo');
-  for(let n=0;n<30&&await page.eval('return $("textureCleanup").disabled');n++)await sleep(100);
-  check(await page.eval('return !$("textureCleanup").disabled'),'Unity 打开时入口可用');
-  await page.eval('$("textureCleanup").click();return true;');
-  for(let n=0;n<30&&calls.length===0;n++)await sleep(100);
-  check(calls.length===1&&calls[0].header==='1'&&calls[0].body.path===project&&Object.keys(calls[0].body).length===1,'入口只提交打开窗口请求，不提交删除清单');
-  for(let n=0;n<30&&!await page.eval('return $("toast").textContent.includes("工程瘦身")');n++)await sleep(100);
-  check(await page.eval('return $("toast").textContent.includes("工程瘦身")'),'成功后提示到 Unity 窗口操作');
-  oldPlugin=true;
-  await page.eval('$("textureCleanup").click();return true;');
-  for(let n=0;n<30&&!await page.eval('return $("toast").textContent.includes("0.11.0")');n++)await sleep(100);
-  check(await page.eval('return $("toast").textContent.includes("0.11.0")'),'旧插件的更新提示可见');
-  unityOpen=false;
-  await page.eval('await poll();return true;');
-  check(await page.eval('return $("textureCleanup").disabled'),'Unity 未打开时入口禁用');
-  unityOpen=true;oldPlugin=false;
-  await page.eval('await poll();return true;');
-  for(let n=0;n<35&&await page.eval('return $("toast").classList.contains("show")');n++)await sleep(100);
-  check(page.errors.length===0,'页面没有脚本错误');
+  check(!modinfo.includes('id="textureCleanup"'),'改模信息里不再放工程瘦身按钮');
+  await page.device({width:1280,height:860});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/projects');
+  for(let n=0;n<60;n++){try{if(await page.eval('return typeof openSlim==="function"&&!!document.getElementById("dSlim")'))break;}catch{}await sleep(100);}
+  check(await page.eval('return !!$("dSlim")'),'管理抽屉里有「工程瘦身」');
+  await page.eval(`Object.assign(mgr,{path:${JSON.stringify(project)},project:{name:'临时验证工程'}});openSlim();return true;`);
+  check(await until('!$("slimScan").disabled'),'Unity 开着、插件够新时可以扫描');
+  check(await page.eval('return $("slimNote").textContent.includes("扫描场景并反选")'),'还没扫描时说明怎么用');
+  await page.eval('$("slimScan").click();return true;');
+  check(await until('slim.rows.length===5'),'扫描完读到插件写的清单');
+  check(calls[0].path==='/api/cleanup/scan'&&calls[0].header==='1'&&Object.keys(calls[0].body).join()==='path','扫描只发工程路径');
+  check(await page.eval('return $("slimSum").textContent.includes("3")&&$("slimList").querySelectorAll("input[type=checkbox]").length===3'),'默认只列 3 个候选');
+  await page.eval('document.querySelector(\'[data-i="2"]\').click();return true;');
+  check(await page.eval('return $("slimRecycle").disabled&&$("slimSel").textContent.includes("会保留")'),'只选被引用的贴图时，没选的预制体 / 材质还引用它：不能回收并说明原因');
+  await page.eval('$("slimPickGroup").click();return true;');
+  check(await page.eval('return slim.sel.size===3&&!$("slimRecycle").disabled&&$("slimSel").textContent.includes("可回收 3 项")'),'补全关联组后整组可回收');
+  await page.eval('document.querySelector(\'[data-show="scene"]\').click();return true;');
+  check(await page.eval('return $("slimList").textContent.includes("body.png")&&!$("slimList").textContent.includes("c.png")'),'能切换看场景在用的资源');
+  await page.eval('document.querySelector(\'[data-show="cand"]\').click();$("slimRecycle").click();return true;');
+  for(let n=0;n<30&&calls.length<2;n++)await sleep(100);
+  check(calls.length===2,'点回收发出请求');
+  check(calls[1].path==='/api/cleanup/recycle'&&calls[1].body.id==='scan1'&&calls[1].body.guids.length===3&&Object.keys(calls[1].body).sort().join()==='guids,id,path','回收只发扫描编号和选中的资源编号，不发文件路径');
+  check(await until('$("slimStatus").textContent.includes("Unity")'),'提示到 Unity 里确认');
+  check(await until('$("toast").textContent.includes("已回收 3 项")'),'Unity 里确认后显示回收结果');
+  check(await page.eval('return slim.rows.length===0'),'回收后清单作废，要重新扫描');
+  plugin='0.12.0';
+  await page.eval('await slimPoll(false);return true;');
+  check(await page.eval('return $("slimScan").disabled&&$("slimNote").textContent.includes("0.13.0")'),'插件太旧时提示更新、不能扫描');
+  plugin='0.13.0';unityOpen=false;
+  await page.eval('await slimPoll(false);return true;');
+  check(await page.eval('return $("slimScan").disabled&&$("slimNote").textContent.includes("Unity 打开")'),'Unity 没开时提示先打开');
+  check(page.errors.length===0,'页面没有脚本错误：'+page.errors.join(' | '));
+  unityOpen=true;state={id:'scan1',state:'done',rows,groupCount:1,scenes:'测试场景'};
+  await page.eval('await slimPoll(true);document.querySelector(\'[data-i="0"]\').click();return true;');
   mkdirSync(new URL('../../build/texture-cleanup/',import.meta.url),{recursive:true});
-  writeFileSync(new URL('../../build/texture-cleanup/desktop-entry.png',import.meta.url),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  writeFileSync(new URL('../../build/texture-cleanup/desktop-slim.png',import.meta.url),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
 }finally{await page.send('Page.close');page.close();await browser.close();server.close();}

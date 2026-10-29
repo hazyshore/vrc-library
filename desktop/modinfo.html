@@ -122,7 +122,6 @@
     <select id="proj" title="看哪个工程"></select>
     <select id="avatar" title="场景里有几个 Avatar 时选一个" hidden></select>
     <span class="sp"></span>
-    <button type="button" class="btn" id="textureCleanup" title="在 Unity 中追踪资源引用、选择未使用关联组并管理回收记录" disabled>工程瘦身</button>
     <span class="muted live" id="live"><i></i><span id="when"></span></span>
   </div>
   <div id="main"></div>
@@ -193,7 +192,6 @@ const shown = (d) => (d && st.view === 'play' && d.play ? d.play : d && d.report
 
 function renderLive() {
   const d = st.data;
-  $('textureCleanup').disabled = !st.path || !d?.unityOpen;
   const r = shown(d);
   $('live').classList.toggle('on', Boolean(d && d.unityOpen));
   $('when').textContent = !d ? '' : r ? `${r.scene ? 'Unity 场景「' + r.scene + '」' : '未保存的场景'} · ${ago(r.time)}更新${d.unityOpen ? ' · 自动跟着改动刷新' : ' · Unity 没开'}` : d.unityOpen ? 'Unity 开着' : 'Unity 没开';
@@ -397,15 +395,6 @@ function meshes(a) {
       ${a.materials.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.name)}<small>${esc(m.path)}</small></td><td><code>${esc(m.shader)}</code></td><td class="num">${m.users}</td></tr>`).join('')}</table></div>
   </div>`;
 }
-
-// 只打开 Unity 原生窗口，不从网页提交扫描清单或删除指令。
-$('textureCleanup').onclick = async () => {
-  if (!st.path) return;
-  $('textureCleanup').disabled = true;
-  try { await post('/api/modinfo/texture-cleanup', { path: st.path }); toast('请在 Unity 的「工程瘦身」窗口设置保护目录并检查'); }
-  catch (e) { toast(e.message); }
-  finally { renderLive(); }
-};
 
 // ---------- 素材清单 ----------
 // 桌面程序读工程里所有 .meta 的 GUID，凭素材库发的只读凭证交给素材库比对（assetlist.go → 素材库 /desktop-dl/match）。

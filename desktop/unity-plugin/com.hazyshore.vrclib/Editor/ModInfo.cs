@@ -5,7 +5,7 @@
 // 也可以手动：菜单「VRC 素材库 → 更新改模信息」。只读场景，不改任何东西；写文件先写临时文件再改名，桌面版不会读到一半。
 // 场景里没有带 VRC Avatar Descriptor 的物体时，退而列出像模型的物体（有人形 Animator 或蒙皮网格的根物体）。
 // 桌面版能请 Unity 打开工程里的某个场景：它写 Library/VrcLibrary/request.json，这里每秒看一次（只接受 Assets 里存在的 .unity）。
-// 也接受打开「工程瘦身」窗口的请求；不接收扫描结果或删除清单。
+// 也接受打开「工程瘦身」窗口、桌面版发起的瘦身扫描和回收请求（CleanupBridge.cs；回收要用户在 Unity 的确认框里点确定）。
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -31,7 +31,7 @@ namespace Hazyshore.VrcLibrary.Editor
     }
 
     [Serializable] internal sealed class SceneInfo { public string path; public bool loaded, active; }
-    [Serializable] internal sealed class DesktopRequest { public string action = "", scene = ""; }
+    [Serializable] internal sealed class DesktopRequest { public string action = "", scene = "", id = ""; public List<string> guids = new List<string>(); }
 
     [Serializable] internal sealed class AvatarInfo
     {
@@ -118,7 +118,7 @@ namespace Hazyshore.VrcLibrary.Editor
 
         static string RequestPath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Library", "VrcLibrary", "request.json"));
 
-        // 桌面版的请求：现在只有「打开场景」。当前场景有没保存的改动时，Unity 会先问要不要保存（选取消就不换）。
+        // 桌面版的请求：打开场景（当前场景有没保存的改动时，Unity 会先问要不要保存，选取消就不换）、打开工程瘦身窗口、工程瘦身的扫描和回收。
         static void CheckRequest()
         {
             var file = RequestPath;
@@ -128,6 +128,7 @@ namespace Hazyshore.VrcLibrary.Editor
             try { File.Delete(file); } catch { return; }
             if (req == null) return;
             if (req.action == "textureCleanup") { EditorApplication.delayCall += TextureCleanupWindow.Open; return; }
+            if (req.action == "cleanupScan" || req.action == "cleanupRecycle") { CleanupBridge.Handle(req); return; } // 运行模式等由扫描自己报错给桌面版
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (req.action != "openScene") return;
             var scene = req.scene ?? "";

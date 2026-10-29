@@ -64,3 +64,18 @@
 .foot { flex-direction: row; align-items: center; padding-top: 8px; margin-top: 6px; border-top-width: 1px; border-color: var(--unity-colors-default-border); }
 .foot .sel-text { flex-grow: 1; flex-shrink: 1; white-space: normal; }
 .empty { padding: 30px; -unity-text-align: middle-center; opacity: 0.7; white-space: normal; }
+
+/* 左边栏两页：文件夹树 / 设置与恢复（0.132.0） */
+.side { width: 330px; }
+.side-tabs { margin: 10px 10px 0 10px; flex-shrink: 0; }
+.side-tabs Button { flex-grow: 1; }
+.tree-pane { flex-grow: 1; padding: 8px 6px 6px 10px; }
+.tree-tools { flex-shrink: 0; margin-bottom: 6px; }
+.folder-tree { flex-grow: 1; }
+.tree-row { flex-direction: row; align-items: center; flex-grow: 1; padding-right: 6px; }
+.tree-row.none { opacity: 0.45; }
+.tree-check { margin: 0 4px 0 0; }
+.tree-name { flex-grow: 1; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-stat { font-size: 10px; opacity: 0.75; margin-left: 6px; flex-shrink: 0; }
+.folder-bar { display: none; }
+.folder-chip { padding: 2px 10px; border-radius: 6px; background-color: rgba(47, 127, 224, 0.2); margin-right: 6px; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

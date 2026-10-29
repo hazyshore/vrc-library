@@ -155,7 +155,23 @@
   .s-seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
   .s-filter select, .s-filter input { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12.5px; }
   .s-filter input { flex: 1 1 180px; min-width: 140px; }
-  .s-body { flex: 1; min-height: 0; overflow-y: auto; margin: 10px -6px 0; padding: 0 6px; }
+  .s-main { flex: 1; min-height: 0; display: flex; gap: 12px; margin-top: 10px; }
+  .s-body { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; margin: 0 -6px 0 0; padding: 0 6px 0 0; }
+  /* 文件夹树（0.132.0）：勾文件夹 = 勾上里面所有可回收的；点名字 = 只看这个文件夹 */
+  .s-tree { flex: 0 0 290px; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .s-tree-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .s-tree-head label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .s-tree-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; font-size: 13px; }
+  .s-node { display: flex; align-items: center; gap: 4px; height: 26px; padding-right: 8px; white-space: nowrap; }
+  .s-node:hover { background: var(--accent-soft); }
+  .s-node.cur { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  .s-node.none { opacity: .45; }
+  .s-node .car { width: 18px; border: 0; padding: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; flex-shrink: 0; }
+  .s-node input { margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+  .s-node .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .s-node .st { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .s-folder { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  .s-folder span { padding: 2px 10px; border-radius: 8px; background: var(--accent-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .s-row input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
   .s-row .t { min-width: 0; }
@@ -321,7 +337,14 @@
     <button class="btn sm" id="slimPickGroup" type="button" title="把已选项所在关联组里的其它候选也勾上">补全关联组</button>
     <button class="btn sm" id="slimPickNone" type="button">清空选择</button>
   </div>
-  <div class="s-body" id="slimList"></div>
+  <div class="s-folder" id="slimFolder" hidden><span id="slimFolderName"></span><button class="btn sm" type="button" id="slimFolderClear">✕ 看全部文件夹</button></div>
+  <div class="s-main">
+    <aside class="s-tree" id="slimTreeBox" hidden>
+      <div class="s-tree-head"><b>文件夹</b><label><input type="checkbox" id="slimTreeOnly" checked>只显示有可回收的</label></div>
+      <div class="s-tree-list" id="slimTree"></div>
+    </aside>
+    <div class="s-body" id="slimList"></div>
+  </div>
   <div class="s-foot" id="slimFoot" hidden>
     <span class="sel" id="slimSel"></span><span class="sp"></span>
     <button class="btn primary" id="slimRecycle" type="button">回收所选…</button>
@@ -1212,7 +1235,7 @@ $('dClose').addEventListener('click', closeManager);
 const SLIM_KINDS = ['贴图', '材质', '模型 / 网格', '预制体', '动画', 'VRChat 菜单 / 参数', '音频', '视频', '其它内容资源'];
 const SLIM_PAGE = 120;
 const slim = { path: '', name: '', id: '', data: null, rows: [], sel: new Set(), show: 'cand', kind: '', q: '', page: 0, timer: 0, waiting: '', phase: '', meta: null,
-  view: 'grid', tile: 168, thumbTimer: 0, zoom: -1, zoomList: [] };
+  view: 'grid', tile: 168, thumbTimer: 0, zoom: -1, zoomList: [], folder: '', tree: null, open: new Set(), treeOnly: true };
 try {
   slim.view = localStorage.getItem('vrclib.slim.view') === 'list' ? 'list' : 'grid';
   slim.tile = Number(localStorage.getItem('vrclib.slim.tile')) || 168;
@@ -1261,7 +1284,7 @@ async function slimPoll(withRows) {
   try { s = await get('/api/cleanup/state?rows=' + (withRows ? 1 : 0) + '&path=' + encodeURIComponent(path)); } catch (error) { s = { state: 'error', error: error.message }; }
   if (path !== slim.path || !$('slimDlg').classList.contains('open')) return;
   slim.meta = s;
-  if (withRows && s.state === 'done' && s.rows) { slim.data = s; slim.rows = s.rows; slim.id = s.id; slim.sel = new Set(); }
+  if (withRows && s.state === 'done' && s.rows) { slim.data = s; slim.rows = s.rows; slim.id = s.id; slim.sel = new Set(); slim.folder = ''; slim.tree = slimBuildTree(); }
   const busy = slimBusy(s);
   // 回收时状态文件在插件接到请求前还是扫描完的「done」：等的是回收就不算
   if (slim.waiting && s.id === slim.waiting && !busy && !(slim.phase === 'recycle' && s.state === 'done')) {
@@ -1294,6 +1317,53 @@ function slimBusy(s) {
   return s.id === slim.waiting || Date.now() / 1000 - (s.time || 0) < 600;
 }
 
+// ---------- 文件夹树 ----------
+// 从资源路径建：每个文件夹记里面（含子文件夹）可回收的序号和大小、内容资源总数
+function slimBuildTree() {
+  const root = { path: 'Assets', name: 'Assets', kids: new Map(), cand: [], bytes: 0, total: 0 };
+  slim.rows.forEach((r, i) => {
+    if (!r.path.startsWith('Assets/')) return;
+    const parts = r.path.split('/');
+    let node = root;
+    for (let k = 1; k < parts.length - 1; k++) {
+      const path = parts.slice(0, k + 1).join('/');
+      if (!node.kids.has(parts[k])) node.kids.set(parts[k], { path, name: parts[k], kids: new Map(), cand: [], bytes: 0, total: 0 });
+      node = node.kids.get(parts[k]);
+      node.total++;
+      if (r.candidate) { node.cand.push(i); node.bytes += r.bytes; }
+    }
+  });
+  slim.open = new Set();
+  return root;
+}
+function slimRenderTree() {
+  if (!slim.tree) { $('slimTree').innerHTML = ''; return; }
+  const out = [];
+  const walk = (node, depth) => {
+    const kids = [...node.kids.values()].filter((k) => !slim.treeOnly || k.cand.length).sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name));
+    for (const k of kids) {
+      const sel = k.cand.reduce((n, i) => n + (slim.sel.has(i) ? 1 : 0), 0);
+      const hasKids = [...k.kids.values()].some((c) => !slim.treeOnly || c.cand.length);
+      const open = slim.open.has(k.path);
+      out.push(`<div class="s-node${k.cand.length ? '' : ' none'}${slim.folder === k.path ? ' cur' : ''}" style="padding-left:${depth * 14 + 4}px" title="${esc(k.path)}&#10;可回收 ${k.cand.length} 项（${slimSize(k.bytes)}），内容资源共 ${k.total} 项${sel ? `&#10;已选 ${sel} 项` : ''}&#10;勾选：选上里面所有可回收的；点名字：只看这个文件夹">
+        <button class="car" type="button" data-open="${esc(k.path)}"${hasKids ? '' : ' style="visibility:hidden"'}>${open ? '▾' : '▸'}</button>
+        <input type="checkbox" data-pick="${esc(k.path)}"${k.cand.length && sel === k.cand.length ? ' checked' : ''}${k.cand.length ? '' : ' disabled'} data-mixed="${sel > 0 && sel < k.cand.length ? 1 : 0}">
+        <span class="nm" data-folder="${esc(k.path)}">${esc(k.name)}</span><span class="st">${k.cand.length ? `${k.cand.length} · ${slimSize(k.bytes)}` : '—'}</span></div>`);
+      if (open) walk(k, depth + 1);
+    }
+  };
+  walk(slim.tree, 0);
+  const top = $('slimTree').scrollTop;
+  $('slimTree').innerHTML = out.join('') || '<p class="hint" style="padding:12px">没有文件夹</p>';
+  $('slimTree').querySelectorAll('input[data-mixed="1"]').forEach((b) => { b.indeterminate = true; });
+  $('slimTree').scrollTop = top;
+}
+function slimFindNode(path) {
+  let node = slim.tree;
+  for (const part of path.split('/').slice(1)) { node = node && node.kids.get(part); }
+  return node;
+}
+
 // 选中的候选里，有多少会因为「没选的候选还引用着它」而保留（和插件回收前 SafeSelection 的算法一样，只看候选之间的引用）
 function slimSafe() {
   const keep = new Set();
@@ -1311,7 +1381,7 @@ function slimVisible() {
   const out = [];
   slim.rows.forEach((r, i) => {
     const ok = slim.show === 'all' || (slim.show === 'cand' ? r.candidate : slim.show === 'scene' ? r.sceneUsed : !r.candidate && !r.sceneUsed);
-    if (ok && (!slim.kind || r.kind === slim.kind) && (!q || r.path.toLowerCase().includes(q))) out.push(i);
+    if (ok && (!slim.kind || r.kind === slim.kind) && (!q || r.path.toLowerCase().includes(q)) && (!slim.folder || r.path.startsWith(slim.folder + '/'))) out.push(i);
   });
   return out;
 }
@@ -1336,7 +1406,11 @@ function renderSlim() {
   const has = slim.rows.length > 0;
   $('slimFilter').hidden = !has;
   $('slimFoot').hidden = !has;
+  $('slimTreeBox').hidden = !has;
+  $('slimFolder').hidden = !has || !slim.folder;
   if (!has) { $('slimSum').innerHTML = ''; $('slimList').innerHTML = ''; return; }
+  $('slimFolderName').textContent = '只看文件夹：' + slim.folder;
+  slimRenderTree();
 
   const cands = slim.rows.filter((r) => r.candidate);
   const sum = (list) => list.reduce((s, r) => s + r.bytes, 0);
@@ -1429,6 +1503,23 @@ $('slimList').addEventListener('click', (event) => {
   const card = event.target.closest('[data-card]');
   if (card && !event.target.closest('input')) slimFlip(Number(card.dataset.card));
 });
+$('slimTree').addEventListener('click', (event) => {
+  const car = event.target.closest('[data-open]');
+  if (car) { const p = car.dataset.open; if (slim.open.has(p)) slim.open.delete(p); else slim.open.add(p); slimRenderTree(); return; }
+  const f = event.target.closest('[data-folder]');
+  if (f) { slim.folder = slim.folder === f.dataset.folder ? '' : f.dataset.folder; slim.page = 0; renderSlim(); $('slimList').scrollTop = 0; }
+});
+$('slimTree').addEventListener('change', (event) => {
+  const box = event.target.closest('[data-pick]');
+  const node = box && slimFindNode(box.dataset.pick);
+  if (!node) return;
+  for (const i of node.cand) { if (box.checked) slim.sel.add(i); else slim.sel.delete(i); }
+  const top = $('slimList').scrollTop;
+  renderSlim();
+  $('slimList').scrollTop = top;
+});
+$('slimTreeOnly').addEventListener('change', () => { slim.treeOnly = $('slimTreeOnly').checked; slimRenderTree(); });
+$('slimFolderClear').addEventListener('click', () => { slim.folder = ''; slim.page = 0; renderSlim(); });
 $('slimView').addEventListener('click', () => {
   slim.view = slim.view === 'grid' ? 'list' : 'grid';
   try { localStorage.setItem('vrclib.slim.view', slim.view); } catch { /* 记不住就算了 */ }

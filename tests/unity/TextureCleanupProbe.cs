@@ -230,6 +230,13 @@ namespace Hazyshore.VrcLibrary.Editor
                     Invoke(w, "CompleteSelectedGroups");
                     safe = (System.Collections.Generic.HashSet<string>)typeof(TextureCleanupWindow).GetMethod("SafePaths", Flags).Invoke(w, null);
                     Check(selected.Count == 4 && safe.Count == 4, "补全所选关联组后界面预览四项可回收"); checks++;
+                    selected.Clear();
+                    typeof(TextureCleanupWindow).GetMethod("PickFolder", Flags).Invoke(w, new object[] { new TextureCleanupWindow.FolderNode { path = "Assets/GroupFixture" }, true });
+                    Check(selected.Count == report.rows.Count(r => r.candidate && !r.sceneUsed && !r.otherReferenced && r.path.StartsWith("Assets/GroupFixture/")) && selected.Count >= 4, "勾一个文件夹就选上里面所有可回收的"); checks++;
+                    typeof(TextureCleanupWindow).GetMethod("PickFolder", Flags).Invoke(w, new object[] { new TextureCleanupWindow.FolderNode { path = "Assets/GroupFixture" }, false });
+                    Check(selected.Count == 0, "再取消文件夹就全部取消"); checks++;
+                    selected.Add(report.rows.Single(r => r.path == "Assets/GroupFixture/group.png").guid);
+                    Invoke(w, "CompleteSelectedGroups");
                     typeof(TextureCleanupWindow).GetField("kindFilter", Flags).SetValue(w, 2);
                     var visible = (System.Collections.Generic.IEnumerable<TextureCleanupRow>)typeof(TextureCleanupWindow).GetMethod("VisibleRows", Flags).Invoke(w, null);
                     Check(visible.Any() && visible.All(r => r.kind == "材质"), "窗口可以单独筛选材质候选"); checks++;

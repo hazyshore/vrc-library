@@ -91,6 +91,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 var report = TextureCleanup.Scan(settings, !Application.isBatchMode, null, false, true, true, true);
                 if (!report.complete) throw new IOException(report.error);
                 last = report; lastId = id;
+                CleanupMarks.Set(report);
                 s.scenes = report.sceneNames; s.groupCount = report.groupCount;
                 var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 for (int i = 0; i < report.rows.Count; i++) index[report.rows[i].path] = i;

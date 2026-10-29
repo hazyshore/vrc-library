@@ -43,6 +43,17 @@ namespace Hazyshore.VrcLibrary.Editor
         Slider size;
         readonly Dictionary<string, Texture2D> thumbs = new Dictionary<string, Texture2D>();
         readonly Dictionary<string, Image> shown = new Dictionary<string, Image>();
+        // 文件夹树（0.132.0）：勾文件夹 = 勾上里面所有可回收的；点文件夹名 = 网格只看这个文件夹
+        internal sealed class FolderNode { public string path, name; public int cand, total; public long bytes; public List<FolderNode> children = new List<FolderNode>(); }
+        string folderFilter = "";
+        [SerializeField] bool treeOnlyCand = true, sideTree = true;
+        TreeView tree;
+        TextureCleanupReport treeFor;
+        bool treeOnlyFor;
+        VisualElement treePane, settingsPane;
+        Label folderChip, marksLabel;
+        Button folderClear, tabTree, tabSettings;
+        Dictionary<string, int> folderSelected = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         [MenuItem("VRC 素材库/工程瘦身", priority = 3)]
         public static void Open()
@@ -111,6 +122,7 @@ namespace Hazyshore.VrcLibrary.Editor
             try
             {
                 report = TextureCleanup.Scan(settings, true, null, false, sceneMode, true, sceneMode);
+                CleanupMarks.Set(report);
                 message = !report.complete ? "检查未完成：" + report.error : report.rows.Any(r => r.candidate)
                     ? "检查完成。候选默认不勾选，请核对后选择。"
                     : "检查完成，候选为 0。可以切到「全部资源」看每项的保留原因。场景与保护根的完整依赖均保留。";
@@ -143,7 +155,7 @@ namespace Hazyshore.VrcLibrary.Editor
             }
             return safePaths;
         }
-        IEnumerable<TextureCleanupRow> VisibleRows() => report.rows.Where(r => (sceneMode ? filter == 3 || (filter == 0 ? r.candidate : filter == 1 ? r.sceneUsed : !r.candidate && !r.sceneUsed) : filter == 2 || r.candidate == (filter == 0)) && (kindFilter == 0 || r.kind == Kinds[kindFilter]) && (search.Length == 0 || r.path.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0));
+        IEnumerable<TextureCleanupRow> VisibleRows() => report.rows.Where(r => (sceneMode ? filter == 3 || (filter == 0 ? r.candidate : filter == 1 ? r.sceneUsed : !r.candidate && !r.sceneUsed) : filter == 2 || r.candidate == (filter == 0)) && (kindFilter == 0 || r.kind == Kinds[kindFilter]) && (search.Length == 0 || r.path.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0) && (folderFilter.Length == 0 || r.path.StartsWith(folderFilter + "/", StringComparison.OrdinalIgnoreCase)));
         void Recycle()
         {
             int n = report.rows.Count(r => CanSelect(r) && selected.Contains(r.guid));
@@ -185,7 +197,11 @@ namespace Hazyshore.VrcLibrary.Editor
 
             // 左边栏：检查范围、保护文件夹、回收记录
             var sideScroll = new ScrollView(); sideScroll.AddToClassList("side-scroll");
-            side = El("side", sideScroll);
+            tabTree = Btn("文件夹", () => { sideTree = true; Refresh(); }, "");
+            tabSettings = Btn("设置与恢复", () => { sideTree = false; Refresh(); }, "");
+            settingsPane = sideScroll;
+            treePane = BuildTreePane();
+            side = El("side", El("seg side-tabs", tabTree, tabSettings), treePane, sideScroll);
             sideScroll.Add(Text("检查范围", "side-title"));
             modeField = new DropdownField(new List<string> { "场景与保护根不可达（未使用资源组）", "保守检查（只列完全无引用的资源）" }, sceneMode ? 0 : 1);
             modeField.RegisterValueChangedCallback(e =>
@@ -245,6 +261,9 @@ namespace Hazyshore.VrcLibrary.Editor
             groupBtn = Btn("补全关联组", CompleteSelectedGroups);
             clearBtn = Btn("清空选择", () => { selected.Clear(); Refresh(); });
             main.Add(El("bar", segBox, kindField, searchField, size, viewBtn, pickBtn, groupBtn, clearBtn));
+            folderChip = Text("", "folder-chip");
+            folderClear = Btn("✕ 看全部文件夹", () => { folderFilter = ""; tree?.ClearSelection(); page = 0; Refresh(); }, "");
+            main.Add(El("bar folder-bar", folderChip, folderClear));
             var scroll = new ScrollView(); scroll.AddToClassList("content");
             content = scroll;
             main.Add(scroll);
@@ -271,6 +290,12 @@ namespace Hazyshore.VrcLibrary.Editor
             viewBtn.text = grid ? "列表" : "大图";
             RefreshRules();
             RefreshTrash();
+            tabTree.EnableInClassList("on", sideTree); tabSettings.EnableInClassList("on", !sideTree);
+            treePane.style.display = sideTree ? DisplayStyle.Flex : DisplayStyle.None;
+            settingsPane.style.display = sideTree ? DisplayStyle.None : DisplayStyle.Flex;
+            RefreshTree();
+            folderChip.parent.style.display = report != null && report.complete && folderFilter.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            folderChip.text = "只看文件夹：" + folderFilter;
 
             noteBox.Clear();
             if (settingsError != null) noteBox.Add(Note(settingsError, "bad"));
@@ -306,7 +331,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 segBox.Add(b);
             }
             kindField.SetValueWithoutNotify(Kinds[kindFilter]);
-            pickBtn.text = sceneMode && filter == 0 && kindFilter == 0 && search.Length == 0 ? "全选候选" : "全选筛选出的候选";
+            pickBtn.text = sceneMode && filter == 0 && kindFilter == 0 && search.Length == 0 && folderFilter.Length == 0 ? "全选候选" : "全选筛选出的候选";
             groupBtn.style.display = report.grouped ? DisplayStyle.Flex : DisplayStyle.None;
             groupBtn.SetEnabled(picked.Count > 0);
             clearBtn.SetEnabled(selected.Count > 0);
@@ -330,6 +355,106 @@ namespace Hazyshore.VrcLibrary.Editor
             selLabel.text = picked.Count == 0 ? "勾选要回收的候选；同一关联组的资源互相引用，最好一起选。"
                 : "已选 " + picked.Count + " 项 · " + Bytes(picked.Sum(r => r.bytes)) + "\n按引用边界可回收 " + safe.Count + " 项 · " + Bytes(safeBytes) + (held.Count > 0 ? "；" + held.Count + " 项被没选的候选引用，会保留（可以点「补全关联组」）" : "");
             recycleBtn.SetEnabled(safe.Count > 0);
+        }
+
+        VisualElement BuildTreePane()
+        {
+            var only = new Toggle("只显示有可回收的") { value = treeOnlyCand };
+            only.RegisterValueChangedCallback(e => { treeOnlyCand = e.newValue; treeFor = null; Refresh(); });
+            var marks = new Toggle("在 Project 窗口标记未用") { value = CleanupMarks.Enabled, tooltip = "Project 窗口里没用到的文件标「未用」，文件夹标「未用」或「部分 N」（按最近一次扫描）" };
+            marks.RegisterValueChangedCallback(e => { CleanupMarks.Enabled = e.newValue; Refresh(); });
+            marksLabel = Text("", "side-hint");
+            tree = new TreeView { fixedItemHeight = 22, selectionType = SelectionType.Single };
+            tree.AddToClassList("folder-tree");
+            tree.makeItem = () =>
+            {
+                var check = new Toggle(); check.AddToClassList("tree-check");
+                check.RegisterValueChangedCallback(e => { if (check.userData is FolderNode n) PickFolder(n, e.newValue); });
+                var line = El("tree-row", check, Text("", "tree-name"), Text("", "tree-stat"));
+                return line;
+            };
+            tree.bindItem = (e, i) =>
+            {
+                var n = tree.GetItemDataForIndex<FolderNode>(i);
+                var check = e.Q<Toggle>();
+                check.userData = n;
+                folderSelected.TryGetValue(n.path, out var sel);
+                check.SetValueWithoutNotify(n.cand > 0 && sel >= n.cand);
+                check.showMixedValue = sel > 0 && sel < n.cand;
+                check.SetEnabled(n.cand > 0);
+                var labels = e.Query<Label>().ToList();
+                labels[0].text = n.name;
+                labels[1].text = n.cand > 0 ? n.cand + " · " + Bytes(n.bytes) : "—";
+                e.EnableInClassList("none", n.cand == 0);
+                e.tooltip = n.path + "\n可回收 " + n.cand + " 项（" + Bytes(n.bytes) + "），内容资源共 " + n.total + " 项" + (sel > 0 ? "\n已选 " + sel + " 项" : "") + "\n勾选：选上里面所有可回收的；点名字：只看这个文件夹";
+            };
+            tree.selectionChanged += items =>
+            {
+                var n = items.OfType<FolderNode>().FirstOrDefault();
+                folderFilter = n?.path ?? ""; page = 0; Refresh();
+            };
+            var pane = El("tree-pane", El("tree-tools", only, marks, marksLabel, Btn("清除 Project 窗口里的标记", () => { CleanupMarks.Clear(); Refresh(); }, "")), tree);
+            return pane;
+        }
+
+        // 勾 / 取消一个文件夹：里面所有能选的候选一起
+        void PickFolder(FolderNode n, bool on)
+        {
+            if (report == null || !report.complete) return;
+            foreach (var r in report.rows.Where(r => CanSelect(r) && r.path.StartsWith(n.path + "/", StringComparison.OrdinalIgnoreCase)))
+                if (on) selected.Add(r.guid); else selected.Remove(r.guid);
+            Refresh();
+        }
+
+        void RefreshTree()
+        {
+            var ok = report != null && report.complete;
+            marksLabel.text = !CleanupMarks.Has ? "还没有标记（扫描后会有）" : "标记来自 " + DateTimeOffset.FromUnixTimeSeconds(CleanupMarks.Time).ToLocalTime().ToString("MM-dd HH:mm") + " 的扫描；改过工程后重新扫描才准";
+            // 每个文件夹已选了几项（勾选框的全选 / 半选）
+            folderSelected = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (ok)
+                foreach (var r in report.rows)
+                    if (selected.Contains(r.guid) && CanSelect(r))
+                        for (var dir = Dir(r.path); dir != null; dir = Dir(dir)) { folderSelected.TryGetValue(dir, out var c); folderSelected[dir] = c + 1; }
+            if (!ok) { if (treeFor != null) { treeFor = null; tree.SetRootItems(new List<TreeViewItemData<FolderNode>>()); tree.Rebuild(); } return; }
+            if (treeFor == report && treeOnlyFor == treeOnlyCand) { tree.RefreshItems(); return; }
+            treeFor = report; treeOnlyFor = treeOnlyCand;
+            // 从资源路径建文件夹树，统计每个文件夹（含子文件夹）里的可回收数量和大小
+            var nodes = new Dictionary<string, FolderNode>(StringComparer.OrdinalIgnoreCase);
+            var root = new FolderNode { path = "Assets", name = "Assets" };
+            nodes["Assets"] = root;
+            FolderNode Node(string path)
+            {
+                if (nodes.TryGetValue(path, out var n)) return n;
+                n = new FolderNode { path = path, name = path.Substring(path.LastIndexOf('/') + 1) };
+                nodes[path] = n;
+                Node(Dir(path) ?? "Assets").children.Add(n);
+                return n;
+            }
+            foreach (var r in report.rows)
+            {
+                if (!r.path.StartsWith("Assets/")) continue;
+                for (var dir = Dir(r.path); dir != null; dir = Dir(dir))
+                {
+                    var n = Node(dir);
+                    n.total++;
+                    if (CanSelect(r)) { n.cand++; n.bytes += r.bytes; }
+                }
+            }
+            int id = 0;
+            List<TreeViewItemData<FolderNode>> Items(FolderNode n) => n.children.Where(c => !treeOnlyCand || c.cand > 0).OrderByDescending(c => c.bytes).ThenBy(c => c.name)
+                .Select(c => new TreeViewItemData<FolderNode>(++id, c, Items(c))).ToList();
+            var items = Items(root);
+            tree.SetRootItems(items);
+            tree.Rebuild();
+        }
+        // 上一级文件夹（到 Assets 为止，Assets 本身返回 null）
+        static string Dir(string path)
+        {
+            var i = path.LastIndexOf('/');
+            if (i <= 0) return null;
+            var d = path.Substring(0, i);
+            return d == "Assets" ? null : d;
         }
 
         static VisualElement Note(string text, string cls) { var l = Text(text, "note " + cls); return l; }

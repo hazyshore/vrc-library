@@ -40,6 +40,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 Check(prefab >= 0 && s.rows[prefab].candidate && s.rows[material].candidate && s.rows[png].candidate, "整条没人用的链都是候选");
                 Check(s.rows[prefab].deps.Contains(material) && s.rows[material].deps.Contains(png), "写出候选之间的引用，桌面版能算哪些会因为未选的引用者保留");
                 Check(s.rows[prefab].group == s.rows[png].group && s.rows[prefab].group > 0, "同一关联组");
+                Check(CleanupMarks.Has && CleanupMarks.MarkOf(s.rows[png].guid) == "未用" && CleanupMarks.MarkOf(AssetDatabase.AssetPathToGUID(Root.TrimEnd('/'))) == "未用", "扫描后 Project 窗口标出没用到的文件和整个没用到的文件夹");
                 var guids = new List<string> { s.rows[prefab].guid, s.rows[material].guid, s.rows[png].guid };
 
                 Check(!CleanupBridge.PrepareRecycle("old-scan", guids) && Read().state == "error", "扫描编号对不上（Unity 重新加载过、或旧的扫描）就拒绝回收");

@@ -3,6 +3,8 @@ package main
 // 迁移工程（和 ALCOM 一样，交给 vrc-get）：
 //   迁移到 VPM：旧式工程（用 unitypackage 装的 VRChat SDK，没有 Packages/vpm-manifest.json）→ vrc-get migrate vpm
 //   迁移到 Unity 2022：Unity 2019 的工程 → vrc-get migrate unity2022 --unity <2022 的 Unity.exe>（会在后台跑 Unity，要几分钟）
+//   升级 Unity 版本：同一大版本内（2022.3.6 → 2022.3.22），工程要的版本没装时 → 和 ALCOM 的 project_call_unity_for_migration 一样，
+//   用目标版本的 Unity 跑一遍 -quit -batchmode -ignorecompilererrors -logFile - -projectPath <工程>
 // 都是原地改工程，所以先自动备份（和「备份」按钮同一种 zip，放同一个文件夹），备份成功才迁移；Unity 开着这个工程时不迁移。
 // 在后台跑，页面轮询进度和 vrc-get 的输出（最后几十行）。
 
@@ -53,7 +55,7 @@ func (j *migrateJob) logf(line string) {
 	}
 }
 
-// migrationNeeds：这个工程能做哪种迁移（vpm / unity2022 / 空：不用迁移）。
+// migrationNeeds：这个工程能做哪种迁移（vpm / unity2022 / unityVersion / 空：不用迁移）。
 func migrationNeeds(path string) string {
 	if _, err := os.Stat(filepath.Join(path, "Packages", "vpm-manifest.json")); err != nil {
 		// 没有 VPM 清单、但有旧式 SDK（Assets/VRCSDK）才算旧式 VRChat 工程
@@ -62,8 +64,12 @@ func migrationNeeds(path string) string {
 		}
 		return ""
 	}
-	if v, err := projectUnityVersion(path); err == nil && strings.HasPrefix(v, "2019.") {
+	v, err := projectUnityVersion(path)
+	if err == nil && strings.HasPrefix(v, "2019.") {
 		return "unity2022"
+	}
+	if err == nil && unityUpgradeTarget(v, unityEditors()) != "" {
+		return "unityVersion"
 	}
 	return ""
 }
@@ -108,7 +114,21 @@ func runMigration(job *migrateJob, project string) error {
 		args = append(args, "--unity", exe)
 	}
 	exePath, _ := os.Executable()
-	cmd := exec.Command(filepath.Join(filepath.Dir(exePath), vrcGetExe), args...)
+	program := filepath.Join(filepath.Dir(exePath), vrcGetExe)
+	target := ""
+	if job.Kind == "unityVersion" {
+		version, err := projectUnityVersion(project)
+		if err != nil {
+			return err
+		}
+		editors := unityEditors()
+		if target = unityUpgradeTarget(version, editors); target == "" {
+			return errors.New("这台电脑上没有可以升级到的 Unity 版本")
+		}
+		job.logf("用 Unity " + target + " 升级（会在后台打开 Unity，要几分钟）")
+		program, args = editors[target], []string{"-quit", "-batchmode", "-ignorecompilererrors", "-logFile", "-", "-projectPath", project}
+	}
+	cmd := exec.Command(program, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	pr, pw := io.Pipe()
@@ -133,6 +153,11 @@ func runMigration(job *migrateJob, project string) error {
 	if err != nil {
 		return errors.New("迁移没成功（工程可以用刚才的备份恢复）：" + err.Error())
 	}
+	if target != "" {
+		if now, err := projectUnityVersion(project); err != nil || now != target {
+			return errors.New("Unity 跑完了，但工程版本不是 " + target + "（工程可以用刚才的备份恢复）")
+		}
+	}
 	return nil
 }
 
@@ -148,6 +173,9 @@ func handleMigrateAPI(w http.ResponseWriter, r *http.Request) bool {
 		resp := map[string]any{"needs": migrationNeeds(path)}
 		if v, _ := unity2022Exe(); v != "" {
 			resp["unity2022"] = v
+		}
+		if v, err := projectUnityVersion(path); err == nil {
+			resp["unity"], resp["unityVersion"] = v, unityUpgradeTarget(v, unityEditors())
 		}
 		migrateJobsMu.Lock()
 		job := migrateJobs[path]

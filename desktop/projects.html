@@ -40,6 +40,8 @@
   .tag.plain { background: var(--line); color: var(--muted); }
   .tag.warn { background: var(--warn-soft); color: var(--warn); }
   .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  button.tag { border: 0; font-family: inherit; cursor: pointer; }
+  button.tag:hover { filter: brightness(.96); }
   .btn.launching { animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 5px var(--accent-soft); border-color: var(--accent); } }
   .path { margin: 2px 0 10px; color: var(--muted); font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; word-break: break-all; }
@@ -425,6 +427,7 @@ function render() {
         ${isCur ? `<span class="tag cur" title="${esc(modCurrent.avatar ? '素体：' + modCurrent.avatar : '素材库里「导入到当前工程」导入到这里')}">当前改模</span>` : ''}
         ${p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : ''}
         ${p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : ''}
+        ${p.unityUpgrade && !p.open ? `<button class="tag warn" type="button" data-unity-up="${n}" title="这台电脑没有装 Unity ${esc(p.unity)}">版本低 · 升级到 ${esc(p.unityUpgrade)}</button>` : ''}
         ${p.packages ? `<span class="tag plain">${p.packages.length} 个包</span>` : ''}
         <span class="sp"></span>
         ${p.exists && !p.error ? (p.open ? '<span class="tag ok">Unity 已打开</span>'
@@ -880,6 +883,7 @@ const mig = { path: '', data: null, armed: false, timer: 0 };
 const MIG_INFO = {
   vpm: { title: '这是旧式工程', desc: '用 unitypackage 装的 VRChat SDK。迁移到 VPM 后才能在这里管理软件包。', btn: '迁移到 VPM' },
   unity2022: { title: '这是 Unity 2019 的工程', desc: 'VRChat 现在要求 Unity 2022。迁移会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。', btn: '迁移到 Unity 2022' },
+  unityVersion: { title: '工程的 Unity 版本低', desc: '', btn: '升级 Unity 版本' },
 };
 
 async function refreshMigration() {
@@ -922,11 +926,13 @@ function renderMigration() {
     return;
   }
   if (!d.needs) { $('dMig').innerHTML = ''; return; }
-  const info = MIG_INFO[d.needs];
+  const info = d.needs === 'unityVersion'
+    ? { ...MIG_INFO.unityVersion, desc: `工程用的是 Unity ${esc(d.unity)}，这台电脑没有装。可以升级到已安装的 ${esc(d.unityVersion)}，会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。升级后不能再用旧版本打开。`, btn: `升级到 ${esc(d.unityVersion)}` }
+    : MIG_INFO[d.needs];
   const noUnity = d.needs === 'unity2022' && !d.unity2022;
   $('dMig').innerHTML = `<div class="mig"><b>${info.title}</b><p>${info.desc}${noUnity ? '<br>这台电脑上还没有 Unity 2022.3，先在 Unity Hub 里装 2022.3.22f1。' : ''}</p>
-    ${mig.armed ? '<p>会先自动备份整个工程，再原地迁移。确定吗？</p>' : ''}
-    <button class="btn sm ${mig.armed ? 'confirm' : 'primary'}" type="button" id="migGo" data-keep${noUnity ? ' disabled' : ''}>${mig.armed ? '确认迁移' : info.btn}</button></div>`;
+    ${mig.armed ? `<p>会先自动备份整个工程，再原地${d.needs === 'unityVersion' ? '升级' : '迁移'}。确定吗？</p>` : ''}
+    <button class="btn sm ${mig.armed ? 'confirm' : 'primary'}" type="button" id="migGo" data-keep${noUnity ? ' disabled' : ''}>${mig.armed ? '确认' : info.btn}</button></div>`;
 }
 
 $('dMig').addEventListener('click', async (event) => {
@@ -1104,6 +1110,7 @@ $('newBtn').addEventListener('click', openNew);
 /* ---------- 在 Unity 中打开、添加现有工程、从列表移除 ---------- */
 async function openInUnity(p) {
   if (launching[p.path]) return;
+  if (p.unityUpgrade) { openManager(p); toast(`这台电脑没有 Unity ${p.unity}，在管理面板里升级到 ${p.unityUpgrade}`); return; } // 升级走迁移流程，和 ALCOM 一样
   try {
     const r = await post('/api/project/open', { path: p.path });
     launching[p.path] = Date.now();
@@ -1161,6 +1168,8 @@ $('dRemove').addEventListener('click', removeFromList);
 $('list').addEventListener('click', (event) => {
   const b = event.target.closest('[data-open]');
   if (b) openInUnity(projects[Number(b.dataset.open)]);
+  const up = event.target.closest('[data-unity-up]');
+  if (up) openManager(projects[Number(up.dataset.unityUp)]);
 });
 $('newDlg').addEventListener('click', async (event) => {
   if (event.target === $('newDlg') || event.target.closest('[data-new-close]')) { closeNew(); return; }

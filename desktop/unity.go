@@ -20,6 +20,8 @@ import (
 	"strings"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"regexp"
+	"strconv"
 )
 
 // projectUnityVersion：工程要的 Unity 版本（ProjectVersion.txt 的 m_EditorVersion）。
@@ -36,6 +38,32 @@ func projectUnityVersion(project string) (string, error) {
 		}
 	}
 	return "", errors.New("ProjectVersion.txt 里没有 Unity 版本")
+}
+
+var unityRelease = regexp.MustCompile(`^(\d+\.\d+)\.(\d+)f(\d+)$`)
+
+// unityUpgradeTarget：工程要的版本没装时，能安全升到的版本：同一大版本里（2022.3.x）已安装的最新正式版，而且要比工程新。
+// 跨大版本要走迁移，这里不给；工程要的版本装了就不用升。
+func unityUpgradeTarget(version string, editors map[string]string) string {
+	if editors[version] != "" {
+		return ""
+	}
+	from := unityRelease.FindStringSubmatch(version)
+	if from == nil {
+		return ""
+	}
+	rank := func(m []string) int {
+		patch, _ := strconv.Atoi(m[2])
+		build, _ := strconv.Atoi(m[3])
+		return patch*1000 + build
+	}
+	best, bestRank := "", rank(from)
+	for candidate := range editors {
+		if m := unityRelease.FindStringSubmatch(candidate); m != nil && m[1] == from[1] && rank(m) > bestRank {
+			best, bestRank = candidate, rank(m)
+		}
+	}
+	return best
 }
 
 // unityEditors：本机装了的 Unity，版本 → Unity.exe。

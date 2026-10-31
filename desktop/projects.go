@@ -36,6 +36,8 @@ type unityProject struct {
 	Packages []projectPackage `json:"packages,omitempty"`
 	Error    string           `json:"error,omitempty"`
 	Open     bool             `json:"open,omitempty"` // Unity 正开着这个工程
+	// 工程要的 Unity 没装时，可以升到的已安装版本（unityUpgradeTarget）
+	UnityUpgrade string `json:"unityUpgrade,omitempty"`
 }
 
 // vccSettingsPath：VCC 和 ALCOM 共用的设置文件。
@@ -87,6 +89,12 @@ func listProjects(ctx context.Context) ([]unityProject, error) {
 		}(&out[i])
 	}
 	wg.Wait()
+	editors := unityEditors()
+	for i := range out {
+		if out[i].Unity != "" {
+			out[i].UnityUpgrade = unityUpgradeTarget(out[i].Unity, editors)
+		}
+	}
 	return out, nil
 }
 

@@ -3,14 +3,224 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+type brokenBody struct{ sent bool }
+
+func (b *brokenBody) Read(p []byte) (int, error) {
+	if b.sent {
+		return 0, io.ErrUnexpectedEOF
+	}
+	b.sent = true
+	return copy(p, "partial"), nil
+}
+
+func TestUploadChunkInterruptedIsRetryable(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "Uploads/existing.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/api/upload/start", strings.NewReader(`{"target":"0/Uploads","name":"a.zip","size":100}`)))
+	var begin map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &begin)
+	id, _ := begin["id"].(string)
+	url := "/api/upload/chunk?id=" + id + "&offset=0"
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("PUT", url, &brokenBody{}))
+	if w.Code != 408 {
+		t.Fatalf("interrupted chunk must tell the page to retry: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("PUT", url, strings.NewReader(strings.Repeat("x", 101))))
+	if w.Code != 400 {
+		t.Fatalf("oversized chunk is not retryable: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("PUT", url, strings.NewReader(strings.Repeat("x", 100))))
+	if w.Code != 200 {
+		t.Fatalf("retry after interruption must start from the same offset: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestUploadCancelAndNextFileWhileRequestBodyIsStalled(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "Uploads/existing.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	call := func(method, url, body string) (int, map[string]any) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, url, strings.NewReader(body)))
+		var data map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &data)
+		return w.Code, data
+	}
+	start := func(name string, size int) string {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"target": "0/Uploads", "name": name, "size": size})
+		code, data := call("POST", "/api/upload/start", string(body))
+		if code != 200 {
+			t.Fatalf("start: %d %v", code, data)
+		}
+		return data["id"].(string)
+	}
+	stalled := start("stalled.zip", 100)
+	reader, writer := io.Pipe()
+	t.Cleanup(func() { writer.Close(); reader.Close() })
+	chunkDone := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("PUT", "/api/upload/chunk?id="+stalled+"&offset=0", reader))
+		chunkDone <- w.Code
+	}()
+	if _, err := writer.Write([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	// The canceled network request is deliberately kept open. The next file must
+	// still start, transfer and finish instead of waiting on the previous reader.
+	finished := make(chan error, 1)
+	go func() {
+		if code, _ := call("POST", "/api/upload/cancel", `{"id":"`+stalled+`"}`); code != 200 {
+			finished <- fmt.Errorf("cancel: %d", code)
+			return
+		}
+		body := `{"target":"0/Uploads","name":"next.zip","size":4}`
+		code, data := call("POST", "/api/upload/start", body)
+		if code != 200 {
+			finished <- fmt.Errorf("next start: %d", code)
+			return
+		}
+		next := data["id"].(string)
+		if code, _ = call("PUT", "/api/upload/chunk?id="+next+"&offset=0", "next"); code != 200 {
+			finished <- fmt.Errorf("next chunk: %d", code)
+			return
+		}
+		if code, _ = call("POST", "/api/upload/finish", `{"id":"`+next+`"}`); code != 200 {
+			finished <- fmt.Errorf("next finish: %d", code)
+			return
+		}
+		finished <- nil
+	}()
+	select {
+	case err := <-finished:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("stalled request blocked cancel or the next upload")
+	}
+	if _, err := os.Stat(filepath.Join(root, uploadDirName, stalled)); !os.IsNotExist(err) {
+		t.Fatal("cancel did not remove its own session")
+	}
+	if _, err := writer.Write([]byte("late bytes")); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	select {
+	case code := <-chunkDone:
+		if code != 404 {
+			t.Fatalf("late canceled chunk: %d", code)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("canceled reader did not finish")
+	}
+	if fileExists(root, "Uploads/stalled.zip") || string(mustRead(t, filepath.Join(root, "Uploads/next.zip"))) != "next" {
+		t.Fatal("canceled upload resurfaced or next upload lost")
+	}
+}
+
+func TestUploadCompletionIsIdempotentAndLateCancelPreservesPublishedFile(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "Uploads/existing.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	call := func(method, url, body string) (int, map[string]any) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, url, strings.NewReader(body)))
+		var data map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &data)
+		return w.Code, data
+	}
+	_, data := call("POST", "/api/upload/start", `{"target":"0/Uploads","name":"done.zip","size":4}`)
+	id := data["id"].(string)
+	if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=0", "done"); code != 200 {
+		t.Fatal(code)
+	}
+	for i := 0; i < 2; i++ {
+		if code, data := call("POST", "/api/upload/finish", `{"id":"`+id+`"}`); code != 200 || data["completed"] != true || data["name"] != "done.zip" {
+			t.Fatalf("finish receipt: %d %v", code, data)
+		}
+	}
+	if code, data := call("POST", "/api/upload/cancel", `{"id":"`+id+`"}`); code != 200 || data["completed"] != true {
+		t.Fatalf("late cancel must report completion: %d %v", code, data)
+	}
+	if string(mustRead(t, filepath.Join(root, "Uploads/done.zip"))) != "done" || fileExists(root, "Uploads/done (2).zip") {
+		t.Fatal("published data deleted or duplicated")
+	}
+	if _, ok := lib.completedUpload(id, "another-user"); ok {
+		t.Fatal("completion receipt exposed to another user")
+	}
+	if code, _ := call("GET", "/api/upload/cancel", `{"id":"`+id+`"}`); code != 405 {
+		t.Fatal("GET must not mutate uploads")
+	}
+}
+
+func TestUploadConcurrentFinishDoesNotOverwrite(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "Uploads/existing.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	call := func(method, url, body string) (int, map[string]any) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, url, strings.NewReader(body)))
+		var data map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &data)
+		return w.Code, data
+	}
+	var ids []string
+	for _, value := range []string{"aaaa", "bbbbb"} {
+		_, data := call("POST", "/api/upload/start", fmt.Sprintf(`{"target":"0/Uploads","name":"same.zip","size":%d}`, len(value)))
+		id := data["id"].(string)
+		ids = append(ids, id)
+		if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=0", value); code != 200 {
+			t.Fatal(code)
+		}
+	}
+	var wg sync.WaitGroup
+	gate := make(chan struct{})
+	results := make(chan int, 2)
+	for _, id := range ids {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			<-gate
+			code, _ := call("POST", "/api/upload/finish", `{"id":"`+id+`"}`)
+			results <- code
+		}(id)
+	}
+	close(gate)
+	wg.Wait()
+	close(results)
+	for code := range results {
+		if code != 200 {
+			t.Fatal(code)
+		}
+	}
+	a, b := string(mustRead(t, filepath.Join(root, "Uploads/same.zip"))), string(mustRead(t, filepath.Join(root, "Uploads/same (2).zip")))
+	if !((a == "aaaa" && b == "bbbbb") || (a == "bbbbb" && b == "aaaa")) {
+		t.Fatalf("concurrent uploads overwritten: %q %q", a, b)
+	}
+}
 
 func TestUploadAllowed(t *testing.T) {
 	for name, ok := range map[string]bool{

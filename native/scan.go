@@ -20,6 +20,7 @@ import (
 //  1. 同名配对：X.zip / X.rar / X.7z 与 X.jpg / X.png / X.webp 放在同一层；
 //  2. 素材文件夹：叶子文件夹内放若干压缩包和预览图（RipperStore 扩展按帖子标题建的文件夹也是这种）；
 //  3. 分类文件夹：只用来分层，里面是子文件夹或多组同名配对。
+// 名称明确带 BOOTH 号的文件夹优先作为一个商品，不受顶层分类和整体识别开关限制。
 
 var (
 	// 资源素材文件：压缩包、Unity 安装包，以及 VRChat 的模型 / 世界文件（.vrca / .vrcw）。都按同名配对、素材文件夹识别，可以下载。
@@ -310,7 +311,7 @@ var (
 
 func isInternalDir(name string) bool { return internalDirs[strings.ToLower(strings.TrimSpace(name))] }
 
-// fixedCategory：顶层分类、「单模型适配 Single」下的模型文件夹及其下的资源种类文件夹，永远按分类处理。
+// fixedCategory：默认分类角色。明确带 BOOTH 号的产品边界在 classify 中优先处理。
 func fixedCategory(n *dirNode) bool {
 	if n.depth <= 1 {
 		return true
@@ -456,12 +457,34 @@ func (s *scanner) classify(root int, n *dirNode) {
 		if isAvatarFolder(n) {
 			dir = n.rel
 		}
-		s.addProduct(root, n, dir, productKind(n))
+		kind := productKind(n)
+		if boothFromName(n.name) != "" && n.subArch > 0 {
+			kind = "folder"
+		}
+		s.addProduct(root, n, dir, kind)
+		if boothFromName(n.name) != "" {
+			s.watchProduct(root, n)
+		}
 		return
 	}
 	ownDir := parentDir
 	if underAvatar(n) {
 		ownDir = n.rel
+	}
+	// 带 BOOTH 号的文件夹是明确的商品边界：在库顶层、或各版本自带压缩包和预览图时也一样。
+	// 两种扫描模式都按这条走，只有手动指定为分类时例外。
+	if n.rel != "" && mode != "category" && boothBoundary(n) {
+		dir := ownDir
+		if isAvatarFolder(n) {
+			dir = n.rel
+		}
+		kind := "folder"
+		if n.subArch == 0 && (n.sig || n.subImages > 0) {
+			kind = productKind(n) // 解压工程和图片包保持原来的显示方式
+		}
+		s.addProduct(root, n, dir, kind)
+		s.watchProduct(root, n)
+		return
 	}
 	if n.rel != "" && mode != "category" && s.merge {
 		switch {
@@ -526,6 +549,35 @@ func (s *scanner) classify(root int, n *dirNode) {
 		if !consumed[child] {
 			s.classify(root, child)
 		}
+	}
+}
+
+// boothBoundary：名称带商品号的文件夹默认整体算一个商品。两种例外仍按分类处理：
+// 里面还有带别的商品号的文件夹（合集、用商品号命名的分类），带子文件夹的模型文件夹（下面放着各种适配素材）。
+func boothBoundary(n *dirNode) bool {
+	id := boothFromName(n.name)
+	if id == "" || n.count == 0 || (isAvatarFolder(n) && len(n.children) > 0) {
+		return false
+	}
+	var otherProduct func(*dirNode) bool
+	otherProduct = func(c *dirNode) bool {
+		for _, child := range c.children {
+			if other := boothFromName(child.name); (other != "" && other != id) || otherProduct(child) {
+				return true
+			}
+		}
+		return false
+	}
+	return !otherProduct(n)
+}
+
+func (s *scanner) watchProduct(root int, n *dirNode) {
+	if !s.collect {
+		return
+	}
+	s.watch[treePath(root, n.rel)] = n.dirMTime
+	for _, child := range n.children {
+		s.watchProduct(root, child)
 	}
 }
 
@@ -672,11 +724,13 @@ func (s *scanner) addProduct(root int, n *dirNode, dir, kind string) {
 	if kind == "pack" {
 		images = allImages
 	}
-	for _, f := range append(archives, unity...) {
-		if len(item.Files) >= maxProductFiles {
+	// 文件夹型商品的压缩包要全部能下载；工程文件和图片只用来展示，照常限量。
+	for i, f := range append(archives, unity...) {
+		if len(item.Files) >= maxProductFiles && (kind != "folder" || i >= len(archives)) {
 			break
 		}
 		item.Files = append(item.Files, FileEntry{f.name, f.size, strings.TrimPrefix(f.ext, ".")})
+		item.fileMTime = max(item.fileMTime, f.mtime)
 	}
 	for _, f := range images {
 		if len(item.Images) >= maxProductImages {

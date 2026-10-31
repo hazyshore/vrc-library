@@ -6,7 +6,7 @@
 // 一次可以传很多个素材：选的散文件按名字配对（同名的压缩包、预览图、下载说明算一个素材，规则和扫描一样），
 // 选的或拖进来的文件夹整个算一个素材（里面的子文件夹原样保留）；每个素材可以各填一个 BOOTH 链接。
 // 传的过程中还可以接着添加，排在后面。
-const upload = { files: [], groups: [], target: '', running: false, chunk: 8 << 20 };
+const upload = { files: [], groups: [], target: '', running: false, chunk: 8 << 20, stallTimeout: 90000, controlTimeout: 30000, cancelTimeout: 10000 };
 
 // 散文件能传的类型（和服务器 uploadExts 一致）；文件夹里另外允许 Unity 工程文件和常见贴图（解压开的商品）
 const UPLOAD_EXTS = new Set(['.zip', '.rar', '.7z', '.unitypackage', '.vrca', '.vrcw', '.gz', '.tgz', '.tar', '.xz',
@@ -120,7 +120,12 @@ function addUploadFiles(list) {
       skipped.set(why, (skipped.get(why) || 0) + 1);
       continue;
     }
-    if (upload.files.some((f) => f.dir === dir && f.file.name === file.name && f.file.size === file.size && f.status !== 'done' && f.status !== 'cancel')) continue;
+    const same = (f) => f.dir === dir && f.file.name === file.name && f.file.size === file.size;
+    if (upload.files.some((f) => same(f) && f.status !== 'done' && f.status !== 'cancel')) continue;
+    if (upload.files.some((f) => same(f) && f.status === 'cancel' && (f.cancelPending || f.cancelError))) {
+      toast(`「${file.name}」仍在确认取消，请稍后添加；未确认时可点「重试取消」`);
+      continue;
+    }
     const key = dir ? 'd:' + parts[0] : 'f:' + uploadStem(file.name).toLowerCase();
     let group = upload.groups.find((g) => g.key === key && g.files.some((f) => f.status === 'wait' || f.status === 'error'));
     if (!group) {
@@ -151,7 +156,7 @@ function groupStatus(g) {
 function groupProgress(g) {
   const files = g.files.filter((f) => f.status !== 'cancel');
   const total = files.reduce((sum, f) => sum + f.file.size, 0);
-  const sent = files.reduce((sum, f) => sum + (f.status === 'done' ? f.file.size : f.received), 0);
+  const sent = files.reduce((sum, f) => sum + (f.status === 'done' ? f.file.size : Math.min(f.file.size, f.received + (f.sending || 0))), 0);
   return { total, sent, pct: total ? Math.min(100, Math.floor((sent / total) * 100)) : 100 };
 }
 
@@ -161,15 +166,21 @@ function groupStateLabel(g) {
   if (st === 'run') return `${groupProgress(g).pct}%`;
   if (st === 'error') return errors.length === 1 ? errors[0].error : `${errors.length} 个文件失败：${errors[0].error}`;
   if (st === 'done') {
+    if (g.files.some(f => f.cancelTooLate)) return '完成（取消前已上传）';
     const renamed = g.files.filter((f) => f.renamed);
     const existed = g.files.filter((f) => f.existed).length;
     return `完成${existed ? `（${existed} 个已在 NAS 上，跳过）` : ''}${renamed.length === 1 && g.files.length === 1 ? `（改名为 ${renamed[0].renamed}）` : renamed.length ? `（${renamed.length} 个同名改名）` : ''}`;
   }
+  if (st === 'cancel' && g.files.some((f) => f.cancelPending)) return '取消中…';
+  if (st === 'cancel' && g.files.some((f) => f.cancelError)) return '已停止，取消待确认';
   return { wait: '等待', cancel: '已取消' }[st];
 }
 
 function fileStateLabel(f) {
-  const pct = f.file.size ? Math.floor((f.received / f.file.size) * 100) : 100;
+  const pct = f.file.size ? Math.min(100, Math.floor(((f.received + (f.sending || 0)) / f.file.size) * 100)) : 100;
+  if (f.status === 'cancel' && f.cancelPending) return '取消中…';
+  if (f.status === 'cancel' && f.cancelError) return '已停止，取消待确认';
+  if (f.status === 'done' && f.cancelTooLate) return '已完成（取消前已上传）';
   return { wait: '等待', run: `${pct}%`, done: f.existed ? '已存在，跳过' : f.renamed ? `完成（改名为 ${f.renamed}）` : '完成', error: f.error, cancel: '已取消' }[f.status];
 }
 
@@ -186,16 +197,17 @@ function renderUploadList() {
     const st = groupStatus(g);
     const { total, pct } = groupProgress(g);
     const editable = st === 'wait' || st === 'error';
-    const files = g.files.filter((f) => f.status !== 'cancel' || st === 'cancel');
+    const files = g.files;
     const many = files.length > 1;
+    const displaySize = files.reduce((sum, f) => sum + f.file.size, 0);
     return `<li class="upload-row upload-group ${st}" data-group-index="${i}">
       <span class="name" title="${esc(g.folder ? g.title + '/' : g.title)}">${g.folder ? ICON.folder : ''}${esc(g.title)}</span>
-      <span class="size">${many ? `${files.length} 个文件 · ` : ''}${formatSize(total)}</span>
+      <span class="size">${many ? `${files.length} 个文件 · ` : ''}${formatSize(displaySize)}</span>
       <span class="state" data-group-state="${i}">${esc(groupStateLabel(g))}</span>
-      ${editable && !g.files.some((f) => f.status === 'run' || f.status === 'done') ? `<button class="text-btn" type="button" data-upload-remove="${i}">移除</button>` : ''}
+      ${editable && !g.files.some((f) => f.status === 'run' || f.status === 'done') ? `<button class="text-btn" type="button" data-upload-remove="${i}">移除</button>` : files.some(f => uploadCancelable(f) || f.cancelError) ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-group="${i}">${st === 'cancel' ? '重试取消' : many ? '取消此素材' : '取消此项'}</button>` : ''}
       <span class="bar"><i data-group-bar="${i}" style="width:${st === 'done' ? 100 : pct}%"></i></span>
       ${editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
-      ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span></li>`).join('')}</ul></details>` : ''}
+      ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span>${uploadCancelable(f) || f.cancelError ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-file="${upload.files.indexOf(f)}" aria-label="取消 ${esc(f.file.name)}">${f.cancelError ? '重试取消' : '取消'}</button>` : '<span></span>'}</li>`).join('')}</ul></details>` : ''}
     </li>`;
   }).join('') || '<li class="upload-empty">还没有选文件</li>';
   if (focusKey !== null) {
@@ -205,6 +217,7 @@ function renderUploadList() {
   const waiting = upload.groups.filter((g) => ['wait', 'error'].includes(groupStatus(g))).length;
   $('uploadStart').disabled = upload.running || !waiting;
   $('uploadStart').textContent = upload.running ? '上传中…' : waiting ? `开始上传 ${waiting} 个素材` : '开始上传';
+  $('uploadCancel').disabled = !upload.files.some(f => uploadCancelable(f) || f.cancelError);
   renderUploadProgress();
 }
 
@@ -227,7 +240,7 @@ function renderUploadProgress() {
   const float = $('uploadFloat');
   const batch = upload.files.filter((f) => f.inRun && f.status !== 'cancel');
   const total = batch.reduce((sum, f) => sum + f.file.size, 0);
-  const sent = batch.reduce((sum, f) => sum + (f.status === 'done' ? f.file.size : f.received), 0);
+  const sent = batch.reduce((sum, f) => sum + (f.status === 'done' ? f.file.size : Math.min(f.file.size, f.received + (f.sending || 0))), 0);
   const pct = total ? Math.min(100, Math.floor((sent / total) * 100)) : 0;
   const failed = upload.files.filter((f) => f.status === 'error').length;
   const finished = batch.filter((f) => f.status === 'done').length;
@@ -260,41 +273,142 @@ function renderUploadProgress() {
   document.title = mode === 'uploading' ? `↑${pct}% ${renderUploadProgress.title}` : renderUploadProgress.title;
 }
 
-async function uploadPost(path, body) {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error || `请求失败（${response.status}）`), { status: response.status, data });
-  return data;
+function uploadCancelable(f) { return ['wait', 'run', 'error'].includes(f.status); }
+function uploadAborted() { return new DOMException('已取消', 'AbortError'); }
+function uploadCheck(f) { if (f.status === 'cancel' || f.controller?.signal.aborted) throw uploadAborted(); }
+function uploadAbortable(work, signal) {
+  if (signal?.aborted) return Promise.reject(uploadAborted());
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(uploadAborted());
+    signal.addEventListener('abort', abort, { once: true });
+    Promise.resolve(work).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+function uploadDelay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(uploadAborted()); return; }
+    const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(uploadAborted()); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+async function uploadPost(path, body, signal, timeout = upload.controlTimeout) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  let expired = false;
+  const timer = setTimeout(() => { expired = true; controller.abort(); }, timeout);
+  try {
+    if (signal?.aborted) controller.abort();
+    const work = (async () => {
+      const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Object.assign(new Error(data.error || `请求失败（${response.status}）`), { status: response.status, data });
+      return data;
+    })();
+    return await uploadAbortable(work, controller.signal);
+  } catch (error) {
+    if (signal?.aborted) throw uploadAborted();
+    if (expired) throw new Error('上传请求长时间没有响应，稍后可重试');
+    throw error;
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+}
+function uploadRetryable(error) { return !error.status || error.status === 409 || error.status === 408 || error.status === 429 || (error.status >= 500 && error.status !== 507); } // 507 空间不够，重试没有用
+async function uploadControl(f, path, body) {
+  for (let failures = 0; ; failures++) {
+    uploadCheck(f);
+    try { return await uploadPost(path, body, f.controller.signal); }
+    catch (error) {
+      uploadCheck(f);
+      if (!uploadRetryable(error) || failures >= 5) throw error;
+      await uploadDelay(1000 * (failures + 1), f.controller.signal);
+    }
+  }
+}
+// 看实际上传进度判断卡住，而不是给慢速网络定一个总时限。
+function uploadChunk(f, blob) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest(), signal = f.controller.signal;
+    let timer, settled = false, stalled = false;
+    const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); f.sending = 0; };
+    const end = (error, value) => { if (settled) return; settled = true; cleanup(); error ? reject(error) : resolve(value); };
+    const abort = () => { xhr.abort(); end(uploadAborted()); };
+    const activity = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; xhr.abort(); end(new Error('上传长时间没有进展，稍后可重试')); }, upload.stallTimeout); };
+    if (signal.aborted) { end(uploadAborted()); return; }
+    xhr.open('PUT', `api/upload/chunk?id=${encodeURIComponent(f.id)}&offset=${f.received}`);
+    xhr.setRequestHeader('X-VRC-Request', '1');
+    xhr.upload.onprogress = (event) => { f.sending = Math.min(blob.size, event.loaded); activity(); renderUploadRow(f); };
+    xhr.onprogress = activity;
+    xhr.onload = () => {
+      if (xhr.status === 401) location.href = 'login';
+      let data = {}; try { data = JSON.parse(xhr.responseText); } catch {}
+      end(null, { ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+    };
+    xhr.onerror = () => end(new Error('上传连接中断'));
+    xhr.onabort = () => end(signal.aborted ? uploadAborted() : new Error(stalled ? '上传长时间没有进展，稍后可重试' : '上传连接中断'));
+    signal.addEventListener('abort', abort, { once: true });
+    activity(); xhr.send(blob);
+  });
 }
 
-// 传一个文件：开始（或接着上次的进度）→ 分块 → 完成
+// 传一个文件：开始（或接着上次的进度）→ 分块 → 完成。开始、分块、完成和重试等待共用这个文件的取消信号。
 async function uploadOne(f, booth) {
   const { file } = f;
-  const begin = await uploadPost('api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth });
-  if (begin.exists) { f.existed = true; return; } // NAS 上同一位置已有同名、同样大小的文件：不再传
-  f.id = begin.id;
+  const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth });
+  if (begin.id) f.id = begin.id;
+  uploadCheck(f);
+  if (begin.exists) { f.existed = true; f.committed = true; return; }
   f.received = begin.received || 0;
   let failures = 0;
   while (f.received < file.size) {
-    if (f.status === 'cancel') throw new Error('已取消');
+    uploadCheck(f);
     const end = Math.min(file.size, f.received + upload.chunk);
     try {
-      const response = await fetch(`api/upload/chunk?id=${encodeURIComponent(f.id)}&offset=${f.received}`, { method: 'PUT', body: file.slice(f.received, end) });
-      const data = await response.json().catch(() => ({}));
-      if (response.status === 413 && upload.chunk > (512 << 10)) { upload.chunk = Math.floor(upload.chunk / 2); continue; } // 反向代理嫌块太大
-      if (response.status === 409 && typeof data.received === 'number') { f.received = data.received; continue; } // 以服务器为准
-      if (!response.ok) throw new Error(data.error || `上传失败（${response.status}）`);
+      const response = await uploadChunk(f, file.slice(f.received, end));
+      uploadCheck(f);
+      const data = response.data;
+      if (response.status === 413 && upload.chunk > (512 << 10)) { upload.chunk = Math.floor(upload.chunk / 2); continue; }
+      if (response.status === 409 && Number.isSafeInteger(data.received) && data.received >= 0 && data.received <= file.size && data.received !== f.received) { f.received = data.received; continue; }
+      if (!response.ok) throw Object.assign(new Error(data.error || `上传失败（${response.status}）`), { status: response.status });
+      if (!Number.isSafeInteger(data.received) || data.received <= f.received || data.received > file.size) throw new Error('服务器没有确认上传进度');
       f.received = data.received;
       failures = 0;
     } catch (error) {
-      if (++failures > 5) throw error;
-      await new Promise((r) => setTimeout(r, 1000 * failures)); // 网络不稳：等一会儿接着传
+      uploadCheck(f);
+      if (!uploadRetryable(error) || ++failures > 5) throw error;
+      await uploadDelay(1000 * failures, f.controller.signal);
     }
     renderUploadRow(f);
   }
-  const done = await uploadPost('api/upload/finish', { id: f.id });
+  uploadCheck(f);
+  const done = await uploadControl(f, 'api/upload/finish', { id: f.id });
+  f.committed = true;
   f.renamed = done.renamed ? done.name : '';
 }
+
+async function cleanupCanceledUpload(f) {
+  if (!f.id) { f.cancelPending = false; return; }
+  f.cancelPending = true; f.cancelError = '';
+  try {
+    const result = await uploadPost('api/upload/cancel', { id: f.id }, null, upload.cancelTimeout);
+    if (result.completed && f.status === 'cancel') {
+      f.status = 'done'; f.committed = true; f.cancelTooLate = true; f.received = f.file.size;
+      f.renamed = result.renamed ? result.name : '';
+      lastState = { ...(lastState || {}), scanning: true }; // 没算进这批的完成数，单独刷新一次列表
+      setTimeout(refreshState, 4000);
+    }
+  } catch (error) { f.cancelError = error.message; }
+  finally { f.cancelPending = false; renderUploadList(); }
+}
+function cancelUploadFile(f) {
+  if (!f || (!uploadCancelable(f) && !f.cancelError)) return;
+  f.status = 'cancel'; f.error = ''; f.sending = 0;
+  f.controller?.abort();
+  if (!upload.running && !upload.files.some(x => x.status === 'error' || x.status === 'done')) upload.notice = false;
+  void cleanupCanceledUpload(f); // 不等取消确认，后面的队列继续传
+}
+function cancelUploadGroup(group) { if (!group) return; for (const f of group.files) cancelUploadFile(f); renderUploadList(); }
 
 async function startUpload() {
   if (upload.running) return;
@@ -316,21 +430,25 @@ async function startUpload() {
   for (let f; (f = upload.files.find((x) => x.status === 'wait'));) {
     f.status = 'run';
     f.error = '';
+    f.controller = new AbortController();
+    f.committed = false; f.cancelError = ''; f.cancelPending = false;
     renderUploadList();
     try {
       await uploadOne(f, f.group.booth.trim());
+      if (f.status === 'cancel' && !f.committed) continue;
       f.status = 'done';
       ok++;
       groups.add(f.group);
       if (f.group.booth.trim()) booths++;
     } catch (error) {
-      if (f.status !== 'cancel') { f.status = 'error'; f.error = error.message; }
+      if (f.committed) f.status = 'done';
+      else if (f.status !== 'cancel') { f.status = 'error'; f.error = error.message; }
     }
     renderUploadList();
   }
   upload.running = false;
   // 传完的状态在按钮上留一会儿；有失败的一直留着，直到打开窗口
-  upload.notice = true;
+  upload.notice = ok > 0 || upload.files.some((f) => f.status === 'error');
   clearTimeout(upload.noticeTimer);
   if (!upload.files.some((f) => f.status === 'error')) upload.noticeTimer = setTimeout(() => { upload.notice = false; renderUploadProgress(); }, 6000);
   renderUploadTarget();
@@ -342,14 +460,8 @@ async function startUpload() {
   }
 }
 
-async function cancelUploads() {
-  for (const f of upload.files) {
-    if (f.status === 'run' || f.status === 'wait') {
-      const wasRunning = f.status === 'run';
-      f.status = 'cancel';
-      if (wasRunning && f.id) uploadPost('api/upload/cancel', { id: f.id }).catch(() => {});
-    }
-  }
+function cancelUploads() {
+  for (const f of upload.files) cancelUploadFile(f);
   renderUploadList();
 }
 
@@ -398,10 +510,15 @@ function bindUpload() {
     const remove = event.target.closest('[data-upload-remove]');
     if (remove) {
       const g = upload.groups[Number(remove.dataset.uploadRemove)];
+      cancelUploadGroup(g);
       upload.groups = upload.groups.filter((x) => x !== g);
       upload.files = upload.files.filter((f) => f.group !== g);
       renderUploadList();
     }
+    const cancelFile = event.target.closest('[data-upload-cancel-file]');
+    if (cancelFile) { cancelUploadFile(upload.files[Number(cancelFile.dataset.uploadCancelFile)]); renderUploadList(); }
+    const cancelGroup = event.target.closest('[data-upload-cancel-group]');
+    if (cancelGroup) cancelUploadGroup(upload.groups[Number(cancelGroup.dataset.uploadCancelGroup)]);
   });
   $('uploadList').addEventListener('input', (event) => {
     const input = event.target.closest('[data-group-booth]');

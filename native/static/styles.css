@@ -468,7 +468,9 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-files { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .upload-files summary { cursor: pointer; color: var(--accent); width: max-content; }
 .upload-files ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
-.upload-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto 7em; gap: 10px; }
+.upload-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 7em) auto; align-items: center; gap: 6px; }
+.upload-stop { color: var(--danger); font-size: 12px; white-space: nowrap; padding: 2px 4px; }
+@media (hover: hover) { .upload-stop:hover { background: var(--sunken); } }
 .upload-files li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-files li .size, .upload-files li .state { color: var(--faint); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upload-files li.error .state { color: var(--danger); }

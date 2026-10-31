@@ -10,6 +10,7 @@ import uuid
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--unity', type=Path, required=True, help='已安装 Unity 的 Editor/Unity.exe')
+    parser.add_argument('--suite', choices=['cleanup', 'workspace'], default='cleanup', help='临时工程测试套件')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     build = root / 'build' / 'texture-cleanup'
@@ -37,14 +38,16 @@ def main():
     subprocess.run([str(data / 'NetCoreRuntime' / 'dotnet.exe'), str(data / 'DotNetSdkRoslyn' / 'csc.dll'), '/noconfig', '@' + str(rsp)], check=True)
     log = project / 'unity-test.log'
     print('临时测试工程：' + str(project), flush=True)
-    result = subprocess.run([str(args.unity), '-batchmode', '-nographics', '-projectPath', str(project), '-executeMethod', 'Hazyshore.VrcLibrary.Editor.TextureCleanupProbe.Run', '-logFile', str(log)], timeout=600)
-    report = project / 'cleanup-test-result.json'
+    entry = 'Hazyshore.VrcLibrary.Editor.' + ('WorkspaceAppearanceProbe' if args.suite == 'workspace' else 'TextureCleanupProbe') + '.Run'
+    mode = [] if args.suite == 'workspace' else ['-batchmode', '-nographics']
+    result = subprocess.run([str(args.unity)] + mode + ['-projectPath', str(project), '-executeMethod', entry, '-logFile', str(log)], timeout=600)
+    report = project / ('workspace-test-result.json' if args.suite == 'workspace' else 'cleanup-test-result.json')
     if result.returncode != 0 or not report.exists():
         if log.exists():
             lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
-            relevant = [l for l in lines if any(k in l for k in ['CLEANUP_CHECK', 'Exception:', 'error CS', 'executeMethod', 'Cannot load', 'Could not'])]
+            relevant = [l for l in lines if any(k in l for k in ['CLEANUP_CHECK', 'WORKSPACE_CHECK', 'WORKSPACE_PARITY', 'Exception:', 'error CS', 'executeMethod', 'Cannot load', 'Could not'])]
             print('\n'.join(relevant[-35:]))
-        raise SystemExit('Unity 贴图清理测试失败，日志：' + str(log))
+        raise SystemExit('Unity 临时工程测试失败，日志：' + str(log))
     print(json.dumps(json.loads(report.read_text(encoding='utf-8-sig')), ensure_ascii=False))
     (build / 'last-test-project.txt').write_text(str(project), encoding='utf-8')
 

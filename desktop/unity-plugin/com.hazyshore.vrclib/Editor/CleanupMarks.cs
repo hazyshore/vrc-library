@@ -32,6 +32,13 @@ namespace Hazyshore.VrcLibrary.Editor
             EditorApplication.projectWindowItemOnGUI += Draw;
         }
 
+        // 外观装饰先绘制，扫描标记最后叠上，避免文件夹图标盖住「未用」标签。
+        internal static void DrawAfterDecorations()
+        {
+            EditorApplication.projectWindowItemOnGUI -= Draw;
+            EditorApplication.projectWindowItemOnGUI += Draw;
+        }
+
         [MenuItem(Menu, priority = 4)] static void ToggleMenu() => Enabled = !Enabled;
         [MenuItem(Menu, true)] static bool ToggleCheck() { UnityEditor.Menu.SetChecked(Menu, Enabled); return true; }
 

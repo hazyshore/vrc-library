@@ -127,7 +127,9 @@ func TestMergeAvatarBodyAndOverrides(t *testing.T) {
 
 func TestPreviewComparesRules(t *testing.T) {
 	root := t.TempDir()
-	base := "FullSet/Hair/4897805 Fluffy/"
+	// Unnumbered products still use the opt-in unpacked-folder preview. An explicit
+	// BOOTH directory is now a product boundary in both modes.
+	base := "FullSet/Hair/Fluffy/"
 	touch(t, root, base+"Texture/a.png", base+"Texture/b.png", base+"Texture/c.png", base+"x.fbx", "Matcap/m.png")
 	index := scanLibrary([]string{root}, nil, nil)
 	p := index.Preview

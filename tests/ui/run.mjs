@@ -3,13 +3,13 @@
 //   node tests/ui/run.mjs [预览程序路径]
 // 只写临时目录，不碰真实资源库。失败时退出码为 1。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, openPage, sleep } from './cdp.mjs';
-import { buildLibrary } from './fixture.mjs';
+import { buildLibrary, makeZip } from './fixture.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const exe = resolve(process.argv[2] || join(here, '../../build/vrc-library-preview.exe'));
@@ -121,12 +121,12 @@ try {
 
   // 登录：在登录页里调用登录接口，浏览器记住会话 Cookie
   const login = async (who) => {
-    await page.goto(base + 'login');
+    if (!await page.eval(`return location.origin === ${JSON.stringify(new URL(base).origin)}`)) await page.goto(base + 'login');
     const r = await page.eval(`const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
       body: JSON.stringify(${JSON.stringify({ name: who.name, password: who.password })}) }); return r.status;`);
     if (r !== 200) throw new Error(`${who.name} 登录失败：${r}`);
   };
-  const logout = async () => { await page.goto(base + 'login'); await page.eval(`await fetch('api/logout', { method: 'POST', headers: { 'X-VRC-Request': '1' } }); return true`); };
+  const logout = async () => { await page.eval(`await fetch('api/logout', { method: 'POST', headers: { 'X-VRC-Request': '1' } }); return true`); await page.goto(base + 'login'); };
 
   console.log('账号与登录');
   await page.device({ width: 1280, height: 800 });
@@ -157,6 +157,7 @@ try {
   });
   await test('桌面版：地址带 #vrc-desktop 才显示「切换素材库」和半透明底色，浏览器里不显示', async () => {
     const plain = await page.eval(`return { btn: document.getElementById('desktopSwitchBtn').hidden, cls: document.documentElement.classList.contains('desktop') }`);
+    await logout(); // A signed-in login page redirects home; exercise the actual signed-out page.
     await logout(); // 登录页对已登录的账号会直接跳回首页
     // 带个查询参数：退出登录后页面可能已经在 /login 上，只改 # 不会重新载入页面，登录页的脚本就不会处理这个标记
     await page.goto(base + 'login?from=test#vrc-desktop');
@@ -1259,6 +1260,193 @@ try {
     expect(existsSync(zip) && statSync(zip).size === 30000, '文件应完整传到「未整理」');
     expect(r.items.length === 1 && r.items[0].includes('|pair|'), '压缩包和图片应配成一个素材：' + r.items.join(' / '));
   });
+  await test('上传：单独取消卡住的当前文件，同素材的其余文件和后续素材继续上传', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realOpen = XMLHttpRequest.prototype.open, realSend = XMLHttpRequest.prototype.send, realAbort = XMLHttpRequest.prototype.abort;
+      let blocked = null, aborted = 0;
+      XMLHttpRequest.prototype.open = function(method, url, ...args) { this.__fixtureURL = String(url); return realOpen.call(this, method, url, ...args); };
+      XMLHttpRequest.prototype.send = function(body) {
+        if (this.__fixtureURL?.startsWith('api/upload/chunk') && upload.files.find(f => f.status === 'run')?.file.name === 'Stuck.zip') { blocked = this; return; }
+        return realSend.call(this, body);
+      };
+      XMLHttpRequest.prototype.abort = function() { if (this === blocked) aborted++; return realAbort.call(this); };
+      try {
+        openUpload([
+          { file: new File(['blocked'], 'Stuck.zip'), rel: 'Cancel Folder/Stuck.zip' },
+          { file: new File(['remaining'], 'Remaining.zip'), rel: 'Cancel Folder/Remaining.zip' },
+          new File(['following'], 'Following.zip')
+        ], '0/未整理');
+        upload.groups[0].open = true;
+        const run = startUpload();
+        await __t.until(() => blocked && upload.files[0].id, 5000, '卡住的上传请求');
+        const button = document.querySelector('[data-upload-cancel-file="0"]');
+        const singleButton = !!button;
+        const started = performance.now(); button.click();
+        await __t.until(() => upload.files[1].status === 'done', 4000, '下一文件继续');
+        const elapsed = performance.now() - started;
+        await run;
+        await __t.until(() => !upload.files[0].cancelPending, 4000, '当前文件取消确认');
+        const states = upload.files.map(f => f.status), canceled = document.querySelector('[data-file-state="0"]')?.textContent;
+        const signal = upload.files[0].controller.signal.aborted;
+        closeUpload(); return { states, singleButton, canceled, aborted, signal, elapsed, running: upload.running };
+      } finally { XMLHttpRequest.prototype.open = realOpen; XMLHttpRequest.prototype.send = realSend; XMLHttpRequest.prototype.abort = realAbort; }
+    `, 20000);
+    expect(result.singleButton && result.signal && result.aborted > 0 && result.states.join(',') === 'cancel,done,done' && result.canceled === '已取消' && !result.running && result.elapsed < 4000, JSON.stringify(result));
+    expect(!existsSync(join(libRoot, '未整理/Cancel Folder/Stuck.zip')), '取消文件不应成为已上传素材');
+    expect(readFileSync(join(libRoot, '未整理/Cancel Folder/Remaining.zip'), 'utf8') === 'remaining' && readFileSync(join(libRoot, '未整理/Following.zip'), 'utf8') === 'following', '剩余队列应正常保存');
+  });
+  await test('上传：开始请求没有响应时可取消当前素材，后续队列继续', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realFetch = window.fetch; let pendingSignal = null;
+      window.fetch = (url, init) => {
+        if (String(url) === 'api/upload/start' && JSON.parse(init.body).name === 'StartStuck.zip') {
+          pendingSignal = init.signal;
+          return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true }));
+        }
+        return realFetch(url, init);
+      };
+      try {
+        openUpload([new File(['first'], 'StartStuck.zip'), new File(['next'], 'AfterStartCancel.zip')], '0/未整理');
+        const run = startUpload();
+        await __t.until(() => pendingSignal, 4000, '开始请求');
+        document.querySelector('[data-upload-cancel-group="0"]').click();
+        await run;
+        const result = { aborted: pendingSignal.aborted, states: upload.files.map(f => f.status), running: upload.running };
+        closeUpload(); return result;
+      } finally { window.fetch = realFetch; }
+    `, 15000);
+    expect(result.aborted && result.states.join(',') === 'cancel,done' && !result.running, JSON.stringify(result));
+  });
+  await test('上传：重试等待中取消一个素材，只取消该组并立即继续后续素材', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realOpen = XMLHttpRequest.prototype.open, realSend = XMLHttpRequest.prototype.send;
+      let failures = 0;
+      XMLHttpRequest.prototype.open = function(method, url, ...args) { this.__fixtureURL = String(url); return realOpen.call(this, method, url, ...args); };
+      XMLHttpRequest.prototype.send = function(body) {
+        if (this.__fixtureURL?.startsWith('api/upload/chunk') && upload.files.find(f => f.status === 'run')?.file.name === 'Backoff.zip') { failures++; setTimeout(() => this.onerror?.(new Event('error')), 0); return; }
+        return realSend.call(this, body);
+      };
+      try {
+        openUpload([
+          { file: new File(['broken'], 'Backoff.zip'), rel: 'Cancel Group/Backoff.zip' },
+          { file: new File(['skip'], 'Skipped.zip'), rel: 'Cancel Group/Skipped.zip' },
+          new File(['continue'], 'AfterGroupCancel.zip')
+        ], '0/未整理');
+        const run = startUpload();
+        await __t.until(() => failures === 1, 4000, '第一次网络失败'); await __t.wait(30);
+        const started = performance.now(); document.querySelector('[data-upload-cancel-group="0"]').click();
+        await run;
+        const result = { states: upload.files.map(f => f.status), failures, elapsed: performance.now()-started };
+        closeUpload(); return result;
+      } finally { XMLHttpRequest.prototype.open = realOpen; XMLHttpRequest.prototype.send = realSend; }
+    `, 15000);
+    expect(result.states.join(',') === 'cancel,cancel,done' && result.failures === 1 && result.elapsed < 1000, JSON.stringify(result));
+  });
+  await test('上传：已提交但完成回复卡住时，取消不会删掉成品或误报为失败', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realFetch = window.fetch; let committed = false;
+      window.fetch = async (url, init) => {
+        if (String(url) === 'api/upload/finish' && JSON.parse(init.body).id === upload.files[0]?.id) {
+          const response = await realFetch(url, init); await response.clone().json(); committed = true;
+          return new Promise((_, reject) => {
+            if (init.signal.aborted) reject(new DOMException('aborted', 'AbortError'));
+            else init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+          });
+        }
+        return realFetch(url, init);
+      };
+      try {
+        openUpload([new File(['committed'], 'CommittedCancel.zip'), new File(['after'], 'AfterFinishCancel.zip')], '0/未整理');
+        const run = startUpload(); await __t.until(() => committed, 5000, '服务端已完成');
+        document.querySelector('[data-upload-cancel-group="0"]').click(); await run;
+        await __t.until(() => !upload.files[0].cancelPending, 5000, '完成回执');
+        const result = { states: upload.files.map(f => f.status), late: upload.files[0].cancelTooLate, label: fileStateLabel(upload.files[0]) };
+        closeUpload(); return result;
+      } finally { window.fetch = realFetch; }
+    `, 20000);
+    expect(result.states.join(',') === 'done,done' && result.late && result.label.includes('取消前已上传'), JSON.stringify(result));
+    expect(readFileSync(join(libRoot, '未整理/CommittedCancel.zip'), 'utf8') === 'committed' && !existsSync(join(libRoot, '未整理/CommittedCancel (2).zip')), '成品必须保留且不能重复提交');
+  });
+  await test('上传：全部取消会中断当前请求和等待项，并解除离开页面提示', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realSend = XMLHttpRequest.prototype.send; let blocked = false;
+      XMLHttpRequest.prototype.send = function(body) { blocked = true; };
+      try {
+        openUpload([new File(['stop'], 'AllStop.zip'), new File(['waiting'], 'AllWait.zip')], '0/未整理');
+        const run = startUpload(); await __t.until(() => blocked, 4000, '当前块');
+        $('uploadCancel').click(); await run;
+        const leave = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leave);
+        const result = { states: upload.files.map(f => f.status), aborted: upload.files[0].controller.signal.aborted, running: upload.running, leaveBlocked: leave.defaultPrevented };
+        closeUpload(); return result;
+      } finally { XMLHttpRequest.prototype.send = realSend; }
+    `, 10000);
+    expect(result.states.join(',') === 'cancel,cancel' && result.aborted && !result.running && !result.leaveBlocked, JSON.stringify(result));
+  });
+  await test('上传：长时间无进展自动重试，达到次数后保留失败项并继续下一个', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realSend = XMLHttpRequest.prototype.send, timeout = upload.stallTimeout; let attempts = 0;
+      XMLHttpRequest.prototype.send = function(body) {
+        if (upload.files.find(f => f.status === 'run')?.file.name === 'AutoTimeout.zip') { attempts++; return; }
+        return realSend.call(this, body);
+      };
+      upload.stallTimeout = 30;
+      try {
+        openUpload([new File(['timeout'], 'AutoTimeout.zip'), new File(['next'], 'AfterTimeout.zip')], '0/未整理');
+        await startUpload();
+        const result = { states: upload.files.map(f => f.status), attempts, error: upload.files[0].error };
+        cancelUploadFile(upload.files[0]); closeUpload(); return result;
+      } finally { XMLHttpRequest.prototype.send = realSend; upload.stallTimeout = timeout; }
+    `, 30000);
+    expect(result.states.join(',') === 'error,done' && result.attempts === 6 && result.error.includes('没有进展'), JSON.stringify(result));
+  });
+  await test('上传：空间不够不重试，直接显示失败并继续下一个', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realFetch = window.fetch; let starts = 0;
+      window.fetch = (url, init) => {
+        if (String(url) === 'api/upload/start' && init.body.includes('NoSpace.zip')) { starts++; return Promise.resolve(new Response(JSON.stringify({ error: '存储空间不够' }), { status: 507 })); }
+        return realFetch(url, init);
+      };
+      try {
+        openUpload([new File(['full'], 'NoSpace.zip'), new File(['next'], 'AfterFull.zip')], '0/未整理');
+        const begun = Date.now();
+        await startUpload();
+        const state = { states: upload.files.map(f => f.status), starts, ms: Date.now() - begun, error: upload.files[0].error };
+        cancelUploadFile(upload.files[0]); closeUpload(); return state;
+      } finally { window.fetch = realFetch; }
+    `, 15000);
+    expect(result.states.join(',') === 'error,done' && result.starts === 1 && result.ms < 900 && result.error.includes('空间'), JSON.stringify(result));
+  });
+  await test('上传：取消确认接口卡住也不阻塞队列，提示待确认并可单独重试取消', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const realSend = XMLHttpRequest.prototype.send, realFetch = window.fetch, timeout = upload.cancelTimeout;
+      let blocked = false;
+      XMLHttpRequest.prototype.send = function(body) {
+        if (upload.files.find(f => f.status === 'run')?.file.name === 'CancelAckStuck.zip') { blocked = true; return; }
+        return realSend.call(this, body);
+      };
+      window.fetch = (url, init) => String(url) === 'api/upload/cancel' ? new Promise(() => {}) : realFetch(url, init);
+      upload.cancelTimeout = 250;
+      try {
+        openUpload([new File(['cancel'], 'CancelAckStuck.zip'), new File(['after'], 'AfterCancelAck.zip')], '0/未整理');
+        const run = startUpload(); await __t.until(() => blocked, 4000, '当前上传');
+        document.querySelector('[data-upload-cancel-group="0"]').click(); await run;
+        const continued = upload.files[1].status === 'done';
+        await __t.until(() => upload.files[0].cancelError, 2000, '取消待确认提示');
+        const button = document.querySelector('[data-upload-cancel-group="0"]'); const retry = button?.textContent === '重试取消';
+        window.fetch = realFetch; button.click(); await __t.until(() => !upload.files[0].cancelPending, 2000, '取消重试');
+        const result = { continued, retry, states: upload.files.map(f => f.status), error: upload.files[0].cancelError }; closeUpload(); return result;
+      } finally { XMLHttpRequest.prototype.send = realSend; window.fetch = realFetch; upload.cancelTimeout = timeout; }
+    `, 15000);
+    expect(result.continued && result.retry && result.states.join(',') === 'cancel,done' && !result.error, JSON.stringify(result));
+  });
   await test('成员：看不到删除和管理员设置，调删除接口也被拒绝；收藏和管理员分开', async () => {
     await logout();
     await login(MEMBER);
@@ -1576,6 +1764,35 @@ try {
   await load(page, '', true);
   await test('触摸长按照样能拖到左侧分类', () => dragToTree('iPad Trackpad Test', '夏装'));
   await test('平板上没有脚本错误', async () => { expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | ')); });
+
+  await test('BOOTH 号文件夹自动成为单个素材：按文件夹号搜索只有一张卡，详情保留多个版本文件', async () => {
+    await login(ADMIN);
+    await page.device({ width: 1440, height: 1000, mobile: false, touch: false });
+    await load(page, '', true);
+    await page.eval(`await fetch('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' }, body: JSON.stringify({ boothEnabled: false }) }); return true`);
+    const single = join(libRoot, '8568028 光る蝶のタトゥー');
+    const multi = join(libRoot, '9048449 黒装のエクソシスト');
+    mkdirSync(single); mkdirSync(multi);
+    writeFileSync(join(single, 'KAGE_GUIDE_.pdf'), 'guide fixture');
+    writeFileSync(join(single, 'MAT_KAGE.unitypackage'), 'package fixture');
+    writeFileSync(join(multi, 'Kokusou_For_Airi_v1.01.zip'), makeZip(['Airi/outfit.prefab']));
+    writeFileSync(join(multi, 'Kokusou_For_Airi_v1.01(1).zip'), makeZip(['Airi/outfit.prefab']));
+    const result = await page.eval(`
+      await fetch('api/rescan', { method: 'POST', headers: { 'X-VRC-Request': '1' } });
+      await __t.idle(60000);
+      Object.assign(state, { dir: '', q: '9048449', kind: '', avatar: '', tag: '', shop: '' });
+      await reload(); await __t.idle();
+      const item = state.items[0];
+      const grouped = { total: state.total, cards: document.querySelectorAll('.card[data-index]').length, title: item?.title, booth: item?.booth, files: item?.files.length };
+      await openDetail(item); await __t.until(() => document.querySelectorAll('#detailFiles .file').length === 2, 5000, '同一素材的两个文件');
+      const detail = $('detailFiles').textContent;
+      closeDetail();
+      state.q = '8568028'; await reload(); await __t.idle();
+      return { grouped, detail, single: { total: state.total, booth: state.items[0]?.booth, files: state.items[0]?.files.length } };`);
+    expect(result.grouped.total === 1 && result.grouped.cards === 1 && result.grouped.booth === '9048449' && result.grouped.files === 2, JSON.stringify(result));
+    expect(result.detail.includes('Kokusou_For_Airi_v1.01.zip') && result.detail.includes('Kokusou_For_Airi_v1.01(1).zip'), JSON.stringify(result));
+    expect(result.single.total === 1 && result.single.booth === '8568028' && result.single.files === 1, JSON.stringify(result));
+  });
 
   page.close();
 } catch (error) {

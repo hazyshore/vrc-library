@@ -46,19 +46,27 @@ export async function openPage(port) {
   let seq = 0;
   const pending = new Map();
   const listeners = [];
+  const loadedDocuments = new Map();
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
+    if (msg.method === 'Page.lifecycleEvent' && msg.params.name === 'load') loadedDocuments.set(msg.params.loaderId, Date.now());
     if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
+      const { resolve, reject, timer } = pending.get(msg.id);
+      clearTimeout(timer);
       pending.delete(msg.id);
       if (msg.error) reject(new Error(msg.error.message)); else resolve(msg.result);
     } else if (msg.method) {
       for (const l of listeners) l(msg);
     }
   };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
+  ws.onclose = () => {
+    for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(new Error('CDP connection closed')); }
+    pending.clear();
+  };
+  const send = (method, params = {}, timeout = 45000) => new Promise((resolve, reject) => {
     const id = ++seq;
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP request timed out: ' + method)); }, timeout);
+    pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({ id, method, params }));
   });
   const page = {
@@ -79,10 +87,30 @@ export async function openPage(port) {
       return result.result.value;
     },
     async goto(url) {
-      await send('Page.navigate', { url });
+      const requestedAt = Date.now();
+      let navigation;
+      try { navigation = await send('Page.navigate', { url }, 5000); }
+      catch (error) {
+        // Session-expiry redirects can finish the requested navigation while
+        // Chromium leaves the overlapping Page.navigate command unanswered.
+        // Recover only when the actual target document is already complete.
+        if (!error.message.includes('timed out')) throw error;
+        const frame = (await send('Page.getFrameTree')).frameTree.frame;
+        const actual = new URL(frame.url), expected = new URL(url);
+        const arrived = actual.origin === expected.origin &&
+          ((actual.pathname === expected.pathname && actual.search === expected.search) ||
+           (expected.pathname === '/' && actual.pathname === '/login'));
+        if (!arrived || await page.eval('return document.readyState') !== 'complete') throw error;
+        navigation = { loaderId: frame.loaderId };
+      }
+      if (navigation.errorText) throw new Error('页面导航失败：' + navigation.errorText);
       for (let i = 0; i < 100; i++) {
         await sleep(100);
         try {
+          if (navigation.loaderId && !loadedDocuments.has(navigation.loaderId)) {
+            const current = (await send('Page.getFrameTree')).frameTree.frame;
+            if ((loadedDocuments.get(current.loaderId) || 0) < requestedAt) continue;
+          }
           if (await page.eval('return document.readyState') === 'complete') return;
         } catch { /* 正在跳转 */ }
       }
@@ -139,6 +167,7 @@ export async function openPage(port) {
     close() { ws.close(); },
   };
   await send('Page.enable');
+  await send('Page.setLifecycleEventsEnabled', { enabled: true });
   await send('Runtime.enable');
   page.on((msg) => {
     if (msg.method === 'Runtime.exceptionThrown') {

@@ -58,5 +58,7 @@ if ((Get-FileHash -LiteralPath $vrcGetCache -Algorithm SHA256).Hash.ToLower() -n
 Copy-Item -LiteralPath $vrcGetCache (Join-Path $out 'vrc-get.exe') -Force
 $license = Get-Content -LiteralPath (Join-Path $root 'desktop\third_party\vrc-get-LICENSE.txt') -Raw
 $notice = "VRC 素材库桌面版附带的第三方程序`r`n`r`nvrc-get.exe $vrcGetVersion`r`n来源：https://github.com/vrc-get/vrc-get （未修改的官方发布程序）`r`n许可：MIT`r`n`r`n" + ($license -replace "(?<!`r)`n", "`r`n")
+$ratsLicense = [IO.File]::ReadAllText((Join-Path $root 'desktop\unity-plugin\com.hazyshore.vrclib\ThirdParty-RATS-LICENSE.txt'))
+$notice += "`r`n`r`nRATS Animator 信息显示代码（已改编）`r`n来源：https://github.com/rrazgriz/RATS`r`n版本：1.3.2，commit 384b3f3bc1d5b8389ed8c27fb3268b19593a5c9d`r`n改编范围：节点内标签、图层 WD、参数类型显示；接入 VRC 素材库原生图回调。`r`n`r`n" + ($ratsLicense -replace "(?<!`r)`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $out 'THIRD-PARTY-NOTICES.txt'), $notice, [Text.UTF8Encoding]::new($true))
 Write-Output "已编译：$out（vrc-library-desktop.exe、vrc-library-server.exe、vrc-get.exe 放在一起）"

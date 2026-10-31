@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,7 +65,86 @@ type uploadMeta struct {
 	Received int64  `json:"received"`
 }
 
-var uploadMu sync.Mutex // 同一时间只处理一块，简单可靠（瓶颈在网络）
+var uploadMu sync.Mutex // 只串行化新建 / 接续查找，绝不在读网络数据时持有
+
+type uploadLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+var uploadLocks = struct {
+	sync.Mutex
+	byDir map[string]*uploadLock
+}{byDir: map[string]*uploadLock{}}
+
+// 各上传独立提交：一个卡住的请求不能锁住别的上传。
+func lockUpload(dir string, wait bool) (func(), bool) {
+	uploadLocks.Lock()
+	entry := uploadLocks.byDir[dir]
+	if entry == nil {
+		entry = &uploadLock{}
+		uploadLocks.byDir[dir] = entry
+	}
+	entry.refs++
+	uploadLocks.Unlock()
+	drop := func() {
+		uploadLocks.Lock()
+		entry.refs--
+		if entry.refs == 0 {
+			delete(uploadLocks.byDir, dir)
+		}
+		uploadLocks.Unlock()
+	}
+	if wait {
+		entry.mu.Lock()
+	} else if !entry.mu.TryLock() {
+		drop()
+		return nil, false
+	}
+	return func() { entry.mu.Unlock(); drop() }, true
+}
+
+type uploadReceipt struct {
+	user, name, path string
+	renamed          bool
+	at               time.Time
+}
+type uploadReceiptKey struct {
+	lib *library
+	id  string
+}
+
+var uploadReceipts = struct {
+	sync.Mutex
+	rows map[uploadReceiptKey]uploadReceipt
+}{rows: map[uploadReceiptKey]uploadReceipt{}}
+
+func (lib *library) completedUpload(id, user string) (uploadReceipt, bool) {
+	uploadReceipts.Lock()
+	defer uploadReceipts.Unlock()
+	key := uploadReceiptKey{lib, id}
+	value, ok := uploadReceipts.rows[key]
+	if ok && time.Since(value.at) > uploadStale {
+		delete(uploadReceipts.rows, key)
+		return uploadReceipt{}, false
+	}
+	return value, ok && value.user == user
+}
+
+func (lib *library) rememberUpload(id string, value uploadReceipt) {
+	uploadReceipts.Lock()
+	defer uploadReceipts.Unlock()
+	for key, old := range uploadReceipts.rows {
+		if time.Since(old.at) > uploadStale {
+			delete(uploadReceipts.rows, key)
+		}
+	}
+	uploadReceipts.rows[uploadReceiptKey{lib, id}] = value
+}
+
+func (value uploadReceipt) response() map[string]any {
+	return map[string]any{"ok": true, "completed": true, "name": value.name, "renamed": value.renamed, "path": value.path}
+}
 
 // uploadAllowed：文件名能不能传。分卷（.7z.001、.part1.rar）的扩展名是数字时看前一段。
 func uploadAllowed(name string, inFolder ...bool) error {
@@ -167,10 +247,21 @@ func (lib *library) cleanStaleUploads() {
 		}
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
+			if !e.IsDir() { // 分块暂存在会话旁边，取消时才能马上删掉自己的会话文件夹
+				if info, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), ".chunk-") && time.Since(info.ModTime()) > uploadStale {
+					_ = os.Remove(dir)
+				}
+				continue
+			}
+			unlock, ok := lockUpload(dir, false)
+			if !ok {
+				continue
+			}
 			m, err := readUploadMeta(dir)
 			if err != nil || time.Since(time.Unix(m.Updated, 0)) > uploadStale {
 				_ = os.RemoveAll(dir)
 			}
+			unlock()
 		}
 		_ = os.Remove(base) // 只有空了才删得掉
 	}
@@ -255,6 +346,18 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
 			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size {
+				unlock, ok := lockUpload(dir, false)
+				if !ok {
+					writeJSON(w, 409, map[string]string{"error": "这个文件正在提交上传块，请稍后重试"})
+					return
+				}
+				if _, current, err := lib.findUpload(m.ID, user); err != nil {
+					unlock()
+					continue
+				} else {
+					m = current
+				}
+				defer unlock()
 				if info, err := os.Stat(filepath.Join(dir, "data")); err == nil {
 					m.Received, m.Booth, m.Updated = info.Size(), booth, time.Now().Unix()
 					_ = writeUploadMeta(dir, m)
@@ -267,6 +370,9 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth,
 		Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
+	// meta.json 写好之前别的请求的 cleanStaleUploads 会把它当坏数据清掉，先占住这个会话。
+	unlock, _ := lockUpload(dir, true)
+	defer unlock()
 	if err := os.MkdirAll(dir, 0o775); err != nil {
 		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, body.Name).Error()})
 		return
@@ -295,13 +401,53 @@ func (lib *library) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "offset 不对"})
 		return
 	}
-	dir, m, err := lib.findUpload(r.URL.Query().Get("id"), uploadUser(r))
+	id, user := r.URL.Query().Get("id"), uploadUser(r)
+	dir, m, err := lib.findUpload(id, user)
 	if err != nil {
 		writeJSON(w, 404, map[string]string{"error": err.Error()})
 		return
 	}
-	uploadMu.Lock()
-	defer uploadMu.Unlock()
+	limit := min(int64(uploadMaxChunk), m.Size-offset)
+	if limit <= 0 {
+		writeJSON(w, 400, map[string]string{"error": "超出了文件大小"})
+		return
+	}
+	// 接收网络数据时不持有任何锁。暂存文件放在会话旁边，会话被取消删除后它还在；
+	// 不进索引，也只有重新核对会话之后才会写进上传数据。
+	chunk, err := os.CreateTemp(filepath.Dir(dir), ".chunk-")
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "无法接收上传块：" + err.Error()})
+		return
+	}
+	defer func() { chunk.Close(); _ = os.Remove(chunk.Name()); _ = os.Remove(filepath.Dir(dir)) }()
+	n, err := io.Copy(chunk, io.LimitReader(r.Body, limit+1))
+	if err == nil && n > limit {
+		writeJSON(w, 400, map[string]string{"error": "这一块太大，或超出了文件大小"})
+		return
+	}
+	if err == nil {
+		err = r.Context().Err()
+	}
+	if err != nil {
+		// 408：连接中断，页面可以重传这一块；400 是不会重试的
+		writeJSON(w, 408, map[string]string{"error": "这一块没传完：" + err.Error()})
+		return
+	}
+	if _, err = chunk.Seek(0, io.SeekStart); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	unlock, _ := lockUpload(dir, true)
+	defer unlock()
+	// 接收期间会话可能已被取消
+	if _, m, err = lib.findUpload(id, user); err != nil {
+		writeJSON(w, 404, map[string]string{"error": "上传已取消或失效"})
+		return
+	}
+	if err := r.Context().Err(); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "上传请求已中止"})
+		return
+	}
 	data := filepath.Join(dir, "data")
 	info, err := os.Stat(data)
 	if err != nil {
@@ -309,7 +455,6 @@ func (lib *library) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if offset != info.Size() {
-		// 页面以为的进度和实际不一致（比如上一块其实已经写进去了）：告诉它从哪接着传
 		writeJSON(w, 409, map[string]any{"error": "进度不一致", "received": info.Size()})
 		return
 	}
@@ -318,22 +463,21 @@ func (lib *library) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	limit := min(int64(uploadMaxChunk), m.Size-offset)
-	n, copyErr := io.Copy(f, io.LimitReader(r.Body, limit+1))
+	_, copyErr := io.Copy(f, chunk)
 	closeErr := f.Close()
-	if copyErr == nil && n > limit {
-		copyErr = errors.New("这一块太大，或超出了文件大小")
-	}
 	if copyErr == nil {
 		copyErr = closeErr
 	}
 	if copyErr != nil {
-		_ = os.Truncate(data, offset) // 写了一半的块不要，下次从 offset 重传
-		writeJSON(w, 400, map[string]string{"error": "这一块没传完：" + copyErr.Error()})
+		_ = os.Truncate(data, offset)
+		writeJSON(w, 500, map[string]string{"error": "保存上传块失败：" + copyErr.Error()})
 		return
 	}
 	m.Received, m.Updated = offset+n, time.Now().Unix()
-	_ = writeUploadMeta(dir, m)
+	if err := writeUploadMeta(dir, m); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
 	writeJSON(w, 200, map[string]any{"received": m.Received})
 }
 
@@ -352,11 +496,25 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	dir, m, err := lib.findUpload(body.ID, uploadUser(r))
 	if err != nil {
+		if done, ok := lib.completedUpload(body.ID, uploadUser(r)); ok {
+			writeJSON(w, 200, done.response())
+			return
+		}
 		writeJSON(w, 404, map[string]string{"error": err.Error()})
 		return
 	}
-	uploadMu.Lock()
-	defer uploadMu.Unlock()
+	unlock, _ := lockUpload(dir, true)
+	defer unlock()
+	if _, current, err := lib.findUpload(body.ID, uploadUser(r)); err != nil {
+		if done, ok := lib.completedUpload(body.ID, uploadUser(r)); ok {
+			writeJSON(w, 200, done.response())
+		} else {
+			writeJSON(w, 404, map[string]string{"error": "上传已取消或失效"})
+		}
+		return
+	} else {
+		m = current
+	}
 	data := filepath.Join(dir, "data")
 	info, err := os.Stat(data)
 	if err != nil || info.Size() != m.Size {
@@ -381,16 +539,24 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	// 上传文件夹：在目标文件夹下按原样建好子文件夹
 	destDir := filepath.Join(targetDir, filepath.FromSlash(m.Dir))
 	name := m.Name
+	destKey := filepath.Clean(destDir)
+	if runtime.GOOS == "windows" {
+		destKey = strings.ToLower(destKey)
+	}
+	unlockDest, _ := lockUpload("destination:"+destKey, true)
 	beginOwnWrite()
 	if err = os.MkdirAll(destDir, 0o775); err == nil {
 		name = freeName(destDir, m.Name)
 		err = os.Rename(data, filepath.Join(destDir, name))
 	}
 	endOwnWrite()
+	unlockDest()
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, m.Name).Error()})
 		return
 	}
+	result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(m.Target, m.Dir, name)), at: time.Now()}
+	lib.rememberUpload(body.ID, result)
 	_ = os.RemoveAll(dir)
 	_ = os.Remove(filepath.Dir(dir)) // 临时文件夹空了就删
 	log.Printf("上传：%s 传入 %s（%s）", m.User, path.Join(m.Target, m.Dir, name), formatBytes(m.Size))
@@ -406,11 +572,15 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	if listableOrArchive(name) { // 预览图、说明文字不单独计分
 		lib.contrib(r, "upload", "上传 "+name, lib.contribs.pts("upload"), []string{fmt.Sprintf("up:%s:%d", m.Name, m.Size)}, nil)
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "name": name, "renamed": name != m.Name, "path": treePath(m.Root, path.Join(m.Target, m.Dir, name))})
+	writeJSON(w, 200, result.response())
 }
 
 // handleUploadCancel：POST /api/upload/cancel {id}
 func (lib *library) handleUploadCancel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
 	var body struct {
 		ID string `json:"id"`
 	}
@@ -420,10 +590,20 @@ func (lib *library) handleUploadCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	dir, _, err := lib.findUpload(body.ID, uploadUser(r))
 	if err == nil {
-		uploadMu.Lock()
-		_ = os.RemoveAll(dir)
+		unlock, _ := lockUpload(dir, true)
+		defer unlock()
+		if done, ok := lib.completedUpload(body.ID, uploadUser(r)); ok {
+			writeJSON(w, 200, done.response())
+			return
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "清理取消的上传失败：" + err.Error()})
+			return
+		}
 		_ = os.Remove(filepath.Dir(dir))
-		uploadMu.Unlock()
+	} else if done, ok := lib.completedUpload(body.ID, uploadUser(r)); ok {
+		writeJSON(w, 200, done.response())
+		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

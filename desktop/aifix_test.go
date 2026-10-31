@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -471,5 +472,113 @@ func TestAIModelList(t *testing.T) {
 	}
 	if _, _, err := a.aiModelList(context.Background(), "nope"); err == nil {
 		t.Fatal("没有这个服务商时要报错")
+	}
+}
+
+func TestToolTitle(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		args  map[string]any
+		title string
+		verb  string
+	}{
+		{"read_packages", nil, "查看工程装了哪些包", "read"},
+		{"edit_script", map[string]any{"file": "Assets/Scripts/A.cs"}, "修改脚本 A.cs", "write"},
+		{"manage_asset", map[string]any{"action": "search", "searchPattern": "Hair"}, "搜索资源 Hair", "read"},
+		{"manage_gameobject", map[string]any{"action": "delete", "target": "Old"}, "删除物体 Old", "danger"},
+		{"manage_components", map[string]any{"action": "add", "componentType": "BoxCollider"}, "添加组件 BoxCollider", "write"},
+		{"manage_material", map[string]any{"action": "set_material_color", "materialPath": "Assets/M.mat"}, "修改材质颜色 M.mat", "write"},
+	} {
+		if title, verb := toolTitle(c.name, c.args); title != c.title || verb != c.verb {
+			t.Errorf("%s：%s %s", c.name, title, verb)
+		}
+	}
+}
+
+func TestReadPackages(t *testing.T) {
+	project := aiProject(t, map[string]string{"Packages/vpm-manifest.json": `{"locked":{"a.b":{"version":"1.2.3"}}}`, "ProjectSettings/ProjectVersion.txt": "m_EditorVersion: 2022.3.22f1\n"})
+	out, err := readPackages(project)
+	if err != nil || !strings.Contains(out, `"a.b":"1.2.3"`) || !strings.Contains(out, "2022.3.22f1") {
+		t.Fatalf("读不到包：%s %v", out, err)
+	}
+}
+
+// AI 反复做同一个调用时要让它停下，不能空转到步数上限。
+func TestAgentStopsRepeatedCalls(t *testing.T) {
+	project := aiProject(t, map[string]string{"Packages/vpm-manifest.json": `{"locked":{}}`})
+	j := &aiJob{status: "running", decide: make(chan bool, 1)}
+	a := &desktopApp{dataDir: t.TempDir()}
+	last := ""
+	for i := 0; i < 6; i++ {
+		last = a.runCall(context.Background(), j, project, aiCall{Name: "read_packages", Args: "{}"})
+	}
+	if !strings.Contains(last, "重复多次") {
+		t.Fatalf("没有拦下重复调用：%s", last)
+	}
+	if other := a.runCall(context.Background(), j, project, aiCall{Name: "read_compile_errors", Args: "{}"}); strings.Contains(other, "重复多次") {
+		t.Fatalf("换别的调用要放行：%s", other)
+	}
+}
+
+func TestDeepSeekStream(t *testing.T) {
+	stream := strings.Join([]string{
+		`: keep-alive`,
+		`data: {"choices":[{"delta":{"reasoning_content":"想"}}]}`,
+		`data: {"choices":[{"delta":{"reasoning_content":"一想"}}]}`,
+		`data: {"choices":[{"delta":{"content":"我看看"}}]}`,
+		`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read_console","arguments":"{\"act"}}]}}]}`,
+		`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ion\":\"get\"}"}}]}}]}`,
+		`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`,
+		`data: [DONE]`, ``}, "\n")
+	reply, err := readDeepSeekStream(strings.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.Text != "我看看" || len(reply.Calls) != 1 || reply.Calls[0].ID != "c1" || reply.Calls[0].Name != "read_console" || reply.Calls[0].Args != `{"action":"get"}` {
+		t.Fatalf("拼回来不对：%+v", reply)
+	}
+	if !strings.Contains(string(reply.Raw), `"reasoning_content":"想一想"`) || !strings.Contains(string(reply.Raw), `"tool_calls"`) {
+		t.Fatalf("下一轮要原样带回：%s", reply.Raw)
+	}
+	var netErr *aiNetError
+	if _, err := readDeepSeekStream(strings.NewReader(`data: {"choices":[{"delta":{"content":"半"}}]}` + "\n")); !errors.As(err, &netErr) {
+		t.Fatalf("没收到结束就断了，要算网络问题：%v", err)
+	}
+}
+
+func TestAITurnRetriesNetworkErrors(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "text/event-stream")
+		if calls < 3 {
+			_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"半"}}]}`+"\n")
+			return
+		}
+		_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"好了"},"finish_reason":"stop"}]}`+"\n")
+	}))
+	defer server.Close()
+	oldBase, oldDelay := aiDeepSeekBase, aiRetryDelay
+	aiDeepSeekBase, aiRetryDelay = server.URL, time.Millisecond
+	defer func() { aiDeepSeekBase, aiRetryDelay = oldBase, oldDelay }()
+	reply, err := aiTurn(context.Background(), aiProviderRuntime{id: "deepseek", key: "k", model: "m"}, []aiMsg{{Role: "user", Text: "x"}})
+	if err != nil || reply.Text != "好了" || calls != 3 {
+		t.Fatalf("断线要重试：%v %+v %d 次", err, reply, calls)
+	}
+	calls = -100
+	if _, err := aiTurn(context.Background(), aiProviderRuntime{id: "deepseek", key: "k", model: "m"}, nil); err == nil || !strings.Contains(err.Error(), "中途断开") {
+		t.Fatalf("重试完还不行要说清原因：%v", err)
+	}
+	if calls != -97 {
+		t.Fatalf("最多试 3 次：%d", calls)
+	}
+}
+
+func TestStatusIsNotAChange(t *testing.T) {
+	if !readOnlyCall("manage_packages", map[string]any{"action": "status"}) {
+		t.Fatal("查询结果不算改动")
+	}
+	if readOnlyCall("manage_packages", map[string]any{"action": "add_package"}) {
+		t.Fatal("装包算改动")
 	}
 }

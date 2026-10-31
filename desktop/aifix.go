@@ -303,7 +303,11 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if after >= 0 && after < len(j.events) {
 			events = append(events, j.events[after:]...)
 		}
-		writeJSON(w, 200, map[string]any{"status": j.status, "pending": j.pending, "events": events})
+		out := map[string]any{"status": j.status, "pending": j.pending, "events": events}
+		if j.status == "running" {
+			out["doing"], out["seconds"] = j.doing, int(time.Since(j.since).Seconds())
+		}
+		writeJSON(w, 200, out)
 		j.mu.Unlock()
 	case "POST decide":
 		if !aiReady(w, body.Path) {

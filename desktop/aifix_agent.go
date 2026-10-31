@@ -4,6 +4,7 @@ package main
 // 任务在后台 goroutine 里跑，页面轮询事件；需要确认的操作停下来等用户。
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,8 @@ type aiEvent struct {
 	Text   string `json:"text"`
 	Detail string `json:"detail,omitempty"`
 	Tier   string `json:"tier,omitempty"` // auto | confirm
+	Verb   string `json:"verb,omitempty"` // read | write | danger
+	Ms     int64  `json:"ms,omitempty"`   // 这一步用了多久
 	Failed bool   `json:"failed,omitempty"`
 	Change bool   `json:"change,omitempty"` // 改了东西
 }
@@ -63,6 +66,16 @@ type aiJob struct {
 	decide  chan bool
 	cancel  context.CancelFunc
 	history []aiMsg
+	doing   string // 现在在做什么，页面显示
+	since   time.Time
+	last    string // 上一次调用，防止 AI 反复查同一个东西
+	repeats int
+}
+
+func (j *aiJob) activity(text string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.doing, j.since = text, time.Now()
 }
 
 func (j *aiJob) add(e aiEvent) {
@@ -124,6 +137,7 @@ func (a *desktopApp) runAgent(ctx context.Context, j *aiJob, p aiProviderRuntime
 		j.mu.Lock()
 		history := append([]aiMsg(nil), j.history...)
 		j.mu.Unlock()
+		j.activity("AI 正在思考")
 		reply, err := aiTurn(ctx, p, history)
 		if err != nil {
 			return err
@@ -166,10 +180,22 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 		args = map[string]any{}
 	}
 	tier := classifyTool(call.Name, args)
-	summary := toolSummary(call.Name, args)
+	summary, verb := toolTitle(call.Name, args)
 	if tier == "deny" {
-		j.add(aiEvent{Kind: "tool", Text: "已拒绝：" + call.Name, Failed: true})
+		j.add(aiEvent{Kind: "tool", Text: "已拒绝：" + call.Name, Verb: "danger", Failed: true})
 		return `{"error":"这个工具不开放"}`
+	}
+	j.mu.Lock()
+	if key := call.Name + "\x00" + call.Args; key == j.last {
+		j.repeats++
+	} else {
+		j.last, j.repeats = key, 0
+	}
+	stuck := j.repeats >= 4
+	j.mu.Unlock()
+	if stuck {
+		j.add(aiEvent{Kind: "tool", Text: summary, Detail: "同样的操作已经重复多次，没有再执行", Verb: verb, Failed: true})
+		return `{"error":"这个调用已经重复多次，结果不会变。换别的办法，或者直接告诉用户现在的情况"}`
 	}
 	if tier == "confirm" {
 		j.mu.Lock()
@@ -189,28 +215,30 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 		j.status, j.pending = "running", nil
 		j.mu.Unlock()
 		if !allow {
-			j.add(aiEvent{Kind: "tool", Text: summary, Detail: "你拒绝了这一步", Tier: tier, Failed: true})
+			j.add(aiEvent{Kind: "tool", Text: summary, Detail: "你拒绝了这一步", Tier: tier, Verb: verb, Failed: true})
 			return `{"error":"用户拒绝了这一步，换别的办法或说明情况"}`
 		}
 	}
+	j.activity(summary)
+	started := time.Now()
 	result, err := a.execTool(project, call.Name, args)
 	failed := err != nil || strings.Contains(result, `"success":false`) || strings.Contains(result, `"status":"error"`)
 	if err != nil {
 		result = fmt.Sprintf(`{"error":%q}`, err.Error())
 	}
 	changed := !failed && !readOnlyCall(call.Name, args)
-	j.add(aiEvent{Kind: "tool", Text: summary, Detail: clipResult(result, 2000), Tier: tier, Failed: failed, Change: changed})
+	j.add(aiEvent{Kind: "tool", Text: summary, Detail: clipResult(result, 2000), Tier: tier, Verb: verb, Ms: time.Since(started).Milliseconds(), Failed: failed, Change: changed})
 	return result
 }
 
 // readOnlyCall：只是查看的调用不算改动，不进「改了什么」。
 func readOnlyCall(name string, args map[string]any) bool {
 	switch name {
-	case "read_compile_errors", "read_file", "read_console", "find_gameobjects", "get_test_job", "refresh_unity", "run_tests":
+	case "read_compile_errors", "read_packages", "read_file", "read_console", "find_gameobjects", "get_test_job", "refresh_unity", "run_tests":
 		return true
 	}
 	action, _ := args["action"].(string)
-	return strings.HasPrefix(action, "get") || action == "search" || action == "validate" || action == "list_packages"
+	return strings.HasPrefix(action, "get") || action == "search" || action == "validate" || action == "list_packages" || action == "status"
 }
 
 func (a *desktopApp) execTool(project, name string, args map[string]any) (string, error) {
@@ -227,6 +255,8 @@ func (a *desktopApp) execTool(project, name string, args map[string]any) (string
 	}
 	str := func(key string) string { s, _ := args[key].(string); return s }
 	switch name {
+	case "read_packages":
+		return readPackages(project)
 	case "read_compile_errors":
 		issues := editorLogIssues(project, readEditorLog())
 		data, _ := json.Marshal(map[string]any{"errors": issues})
@@ -256,8 +286,43 @@ func (a *desktopApp) execTool(project, name string, args map[string]any) (string
 
 // ---------- 两家的工具调用 ----------
 
+// aiNetError：网络问题，可以重试；服务商明确拒绝（Key、余额）的不算。
+type aiNetError struct {
+	name string
+	err  error
+}
+
+func (e *aiNetError) Error() string {
+	reason := "网络不通"
+	var timeout interface{ Timeout() bool }
+	if errors.Is(e.err, context.DeadlineExceeded) || (errors.As(e.err, &timeout) && timeout.Timeout()) {
+		reason = "等太久超时了"
+	} else if strings.Contains(e.err.Error(), "中途断开") || errors.Is(e.err, io.EOF) || errors.Is(e.err, io.ErrUnexpectedEOF) {
+		reason = "连接中途断开"
+	}
+	return "连不上 " + e.name + "（" + reason + "）。可以说「接着做」继续"
+}
+
+// aiRetryDelay：断线后等多久再试，变量是为了测试时不用真等。
+var aiRetryDelay = 3 * time.Second
+
 func aiTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	for attempt := 0; ; attempt++ {
+		reply, err := aiTurnOnce(ctx, p, history)
+		var netErr *aiNetError
+		if err == nil || !errors.As(err, &netErr) || attempt >= 2 || ctx.Err() != nil {
+			return reply, err
+		}
+		select {
+		case <-ctx.Done():
+			return reply, err
+		case <-time.After(time.Duration(attempt+1) * aiRetryDelay):
+		}
+	}
+}
+
+func aiTurnOnce(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	if p.id == "gpt" {
 		return gptTurn(ctx, p, history)
@@ -281,40 +346,124 @@ func deepSeekTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (ai
 	for _, t := range aiTools {
 		tools = append(tools, map[string]any{"type": "function", "function": map[string]any{"name": t.Name, "description": t.Description, "parameters": toolSchema(t)}})
 	}
-	res, err := aiPost(ctx, aiDeepSeekBase+"/chat/completions", p.key, map[string]any{"model": p.model, "messages": messages, "tools": tools, "max_tokens": 8000, "stream": false})
+	// 用流式：模型思考时服务器会持续发数据，非流式请求长时间没有字节，连接可能被中途断开。
+	res, err := aiPost(ctx, aiDeepSeekBase+"/chat/completions", p.key, map[string]any{"model": p.model, "messages": messages, "tools": tools, "max_tokens": 8000, "stream": true})
 	if err != nil {
-		return aiMsg{}, errors.New("连不上 DeepSeek")
+		return aiMsg{}, &aiNetError{name: "DeepSeek", err: err}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
 		return aiMsg{}, aiHTTPError("DeepSeek", res)
 	}
-	var out struct {
-		Choices []struct {
-			Message json.RawMessage `json:"message"`
-		} `json:"choices"`
+	if !strings.Contains(res.Header.Get("Content-Type"), "text/event-stream") {
+		var out struct {
+			Choices []struct {
+				Message json.RawMessage `json:"message"`
+			} `json:"choices"`
+		}
+		if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out) != nil || len(out.Choices) == 0 {
+			return aiMsg{}, errors.New("DeepSeek 返回的内容看不懂")
+		}
+		return deepSeekMessage(out.Choices[0].Message)
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out) != nil || len(out.Choices) == 0 {
-		return aiMsg{}, errors.New("DeepSeek 返回的内容看不懂")
-	}
+	return readDeepSeekStream(res.Body)
+}
+
+type deepSeekCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+func deepSeekMessage(raw json.RawMessage) (aiMsg, error) {
 	var msg struct {
-		Content   string `json:"content"`
-		ToolCalls []struct {
-			ID       string `json:"id"`
-			Function struct {
-				Name      string `json:"name"`
-				Arguments string `json:"arguments"`
-			} `json:"function"`
-		} `json:"tool_calls"`
+		Content   string         `json:"content"`
+		ToolCalls []deepSeekCall `json:"tool_calls"`
 	}
-	if json.Unmarshal(out.Choices[0].Message, &msg) != nil {
+	if json.Unmarshal(raw, &msg) != nil {
 		return aiMsg{}, errors.New("DeepSeek 返回的内容看不懂")
 	}
-	reply := aiMsg{Role: "assistant", Text: msg.Content, Raw: out.Choices[0].Message}
+	reply := aiMsg{Role: "assistant", Text: msg.Content, Raw: raw}
 	for _, c := range msg.ToolCalls {
 		reply.Calls = append(reply.Calls, aiCall{ID: c.ID, Name: c.Function.Name, Args: c.Function.Arguments})
 	}
 	return reply, nil
+}
+
+// readDeepSeekStream：把分段发来的内容拼回一条完整的 assistant 消息，思考内容也要留着，下一轮要原样带回。
+func readDeepSeekStream(body io.Reader) (aiMsg, error) {
+	scan := bufio.NewScanner(io.LimitReader(body, 8<<20))
+	scan.Buffer(make([]byte, 4096), 4<<20)
+	var content, reasoning strings.Builder
+	calls := []deepSeekCall{}
+	finished := false
+	for scan.Scan() {
+		line := scan.Text()
+		if !strings.HasPrefix(line, "data:") {
+			continue // 保活注释行
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			finished = true
+			break
+		}
+		var event struct {
+			Choices []struct {
+				FinishReason string `json:"finish_reason"`
+				Delta        struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					ToolCalls        []struct {
+						Index    int    `json:"index"`
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		if json.Unmarshal([]byte(data), &event) != nil || len(event.Choices) == 0 {
+			continue
+		}
+		choice := event.Choices[0]
+		content.WriteString(choice.Delta.Content)
+		reasoning.WriteString(choice.Delta.ReasoningContent)
+		for _, c := range choice.Delta.ToolCalls {
+			if c.Index < 0 || c.Index > 64 {
+				continue
+			}
+			for len(calls) <= c.Index {
+				calls = append(calls, deepSeekCall{Type: "function"})
+			}
+			if c.ID != "" {
+				calls[c.Index].ID = c.ID
+			}
+			if c.Function.Name != "" {
+				calls[c.Index].Function.Name = c.Function.Name
+			}
+			calls[c.Index].Function.Arguments += c.Function.Arguments
+		}
+		if choice.FinishReason != "" {
+			finished = true
+		}
+	}
+	if !finished {
+		return aiMsg{}, &aiNetError{name: "DeepSeek", err: errors.New("回答中途断开")}
+	}
+	msg := map[string]any{"role": "assistant", "content": content.String()}
+	if reasoning.Len() > 0 {
+		msg["reasoning_content"] = reasoning.String()
+	}
+	if len(calls) > 0 {
+		msg["tool_calls"] = calls
+	}
+	raw, _ := json.Marshal(msg)
+	return deepSeekMessage(raw)
 }
 
 func gptTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, error) {
@@ -340,7 +489,7 @@ func gptTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, 
 	}
 	res, err := aiPost(ctx, aiGPTBase+"/responses", p.key, map[string]any{"model": p.model, "store": false, "stream": true, "instructions": aiAgentPrompt, "input": input, "tools": tools})
 	if err != nil {
-		return aiMsg{}, errors.New("连不上 HeyRoute")
+		return aiMsg{}, &aiNetError{name: "HeyRoute", err: err}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {

@@ -15,7 +15,13 @@
   html, body { margin: 0; min-height: 100%; }
   [hidden] { display: none !important; }
   body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
-  .wrap { box-sizing: border-box; width: min(1180px, 100%); margin: 0 auto; padding: 28px 24px 40px; }
+  /* 对话页撑满窗口：对话区占掉剩下的高度，内容多了在里面滚动 */
+  .wrap { box-sizing: border-box; display: flex; flex-direction: column; width: min(1180px, 100%); min-height: 100vh; margin: 0 auto; padding: 28px 24px 24px; }
+  .wrap > * { flex-shrink: 0; }
+  #chatPage { display: flex; flex-direction: column; flex: 1 1 0; min-height: 420px; }
+  #chatPage > .card { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; margin-bottom: 0; }
+  #historyBox { margin-top: 12px; margin-bottom: 0; }
+  #history { max-height: 150px; overflow: auto; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
   h1 { margin: 0; font-size: 22px; font-weight: 600; }
   h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; word-break: break-word; }
@@ -56,21 +62,43 @@
   .seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--code); margin-bottom: 12px; }
   .seg button { padding: 6px 16px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .seg button.on { background: var(--accent); color: var(--accent-ink); }
-  .chat { display: flex; flex-direction: column; gap: 8px; min-height: 180px; max-height: calc(100vh - 300px); overflow: auto; padding: 4px 2px; }
+  .chat { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; overflow: auto; padding: 4px 2px; }
+  .chat .empty { margin: auto; }
+  .chat > * { flex-shrink: 0; }
   .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
   .msg.user { align-self: flex-end; background: rgba(47, 127, 224, .16); border-color: transparent; }
   .msg.error { border-color: transparent; background: rgba(214, 69, 69, .14); }
-  .step { font-size: 12.5px; color: var(--muted); padding: 1px 4px; }
-  .step summary { cursor: pointer; }
-  .step .ok { color: var(--good); } .step .no { color: var(--bad); }
-  .ask { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--warn); background: rgba(224, 150, 40, .12); }
-  .compose { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
+  /* 一轮操作合成一张卡；读取、修改、有风险用颜色区分 */
+  .acts { align-self: flex-start; box-sizing: border-box; width: min(86%, 620px); border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+  .acts-head { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 8px 12px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+  .acts-head svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+  .acts.open .acts-head svg { transform: rotate(90deg); }
+  .acts-list { display: none; padding: 0 6px 6px; }
+  .acts.open .acts-list { display: block; }
+  .act { border-radius: 8px; }
+  .act summary { display: flex; align-items: center; gap: 8px; padding: 5px 6px; font-size: 13px; list-style: none; cursor: pointer; border-radius: 8px; }
+  .act summary::-webkit-details-marker { display: none; }
+  .act summary:hover { background: var(--code); }
+  .act .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .act .ms { flex-shrink: 0; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .act pre { margin: 2px 6px 6px; max-height: 180px; }
+  .verb { flex-shrink: 0; min-width: 30px; padding: 0 6px; border-radius: 6px; font-size: 11.5px; line-height: 19px; text-align: center; }
+  .verb.read { background: rgba(47, 127, 224, .13); color: var(--accent); }
+  .verb.write { background: rgba(46, 165, 103, .16); color: var(--good); }
+  .verb.danger { background: rgba(224, 150, 40, .18); color: var(--warn); }
+  .verb.fail { background: rgba(214, 69, 69, .16); color: var(--bad); }
+  .live { display: flex; align-items: center; gap: 9px; align-self: flex-start; padding: 6px 10px; color: var(--muted); font-size: 13px; }
+  .live i { width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  .live b { color: var(--ink); font-weight: 500; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ask { flex-shrink: 0; margin-top: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--warn); background: rgba(224, 150, 40, .12); }
+  .compose { display: flex; flex-shrink: 0; gap: 8px; margin-top: 10px; align-items: flex-end; }
   textarea { flex: 1; box-sizing: border-box; min-height: 42px; max-height: 140px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font: inherit; resize: vertical; }
   .changes { margin-top: 8px; font-size: 13px; }
   .changes li { word-break: break-word; }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--field); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.on { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } .btn:active { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #toast, .acts-head svg { transition: none; } .btn:active { transform: none; } .live i { animation-duration: 3s; } }
 </style>
 </head>
 <body>
@@ -311,19 +339,46 @@ $('toolInstall').onclick = async () => {
   catch (error) { toast(error.message); }
   $('toolInstall').disabled = false;
 };
+const VERB = { read: '读取', write: '修改', danger: '确认' };
+const prettyDetail = (text) => { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; } };
+// 连续的操作进同一张卡，头上写总数，点开看每一步；AI 说话后再开新卡
+function actsCard(box) {
+  const last = box.querySelector('.live') ? box.querySelector('.live').previousElementSibling : box.lastElementChild;
+  if (last?.classList.contains('acts')) return last;
+  const card = document.createElement('div'); card.className = 'acts open'; card.dataset.done = 0; card.dataset.fail = 0; card.dataset.change = 0;
+  card.innerHTML = '<button class="acts-head" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span></span></button><div class="acts-list"></div>';
+  card.firstChild.onclick = () => card.classList.toggle('open');
+  box.insertBefore(card, box.querySelector('.live'));
+  return card;
+}
 function addEvent(e) {
   const box = $('chat'); box.querySelector('.empty')?.remove();
   const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
-  const el = document.createElement(e.kind === 'tool' ? 'details' : 'div');
   if (e.kind === 'tool') {
-    el.className = 'step';
-    el.innerHTML = `<summary><span class="${e.failed ? 'no' : 'ok'}">${e.failed ? '✕' : '✓'}</span> ${esc(e.text)}${e.tier === 'confirm' ? '（你确认过）' : ''}</summary>${e.detail ? `<pre>${esc(e.detail)}</pre>` : ''}`;
-    if (e.change) chat.changes.push(e.text);
+    const card = actsCard(box), row = document.createElement('details');
+    const verb = e.failed ? 'fail' : e.verb || 'read';
+    row.className = 'act';
+    row.innerHTML = `<summary><span class="verb ${verb}">${e.failed ? '失败' : VERB[e.verb] || '读取'}</span><span class="name" title="${esc(e.text)}">${esc(e.text)}</span>${e.ms ? `<span class="ms">${e.ms < 1000 ? e.ms + ' ms' : (e.ms / 1000).toFixed(1) + ' 秒'}</span>` : ''}</summary>${e.detail ? `<pre>${esc(prettyDetail(e.detail))}</pre>` : ''}`;
+    card.querySelector('.acts-list').appendChild(row);
+    card.dataset.done = Number(card.dataset.done) + 1;
+    if (e.failed) card.dataset.fail = Number(card.dataset.fail) + 1;
+    if (e.change) { card.dataset.change = Number(card.dataset.change) + 1; chat.changes.push(e.text); }
+    card.querySelector('.acts-head span').textContent = `执行了 ${card.dataset.done} 步` + (Number(card.dataset.change) ? `，改动 ${card.dataset.change} 处` : '') + (Number(card.dataset.fail) ? `，${card.dataset.fail} 步失败` : '');
   } else {
+    box.querySelectorAll('.acts.open').forEach((card) => card.classList.remove('open')); // 新消息来了，上一轮收起来
+    const el = document.createElement('div');
     el.className = 'msg ' + e.kind; el.textContent = e.text;
+    box.insertBefore(el, box.querySelector('.live'));
   }
-  box.appendChild(el);
   if (stick) box.scrollTop = box.scrollHeight;
+}
+function showLive(d) {
+  const box = $('chat');
+  let live = box.querySelector('.live');
+  if (d.status !== 'running' || !d.doing) { live?.remove(); return; }
+  if (!live) { live = document.createElement('div'); live.className = 'live'; live.setAttribute('role', 'status'); live.innerHTML = '<i></i><b></b><span></span>'; box.appendChild(live); box.scrollTop = box.scrollHeight; }
+  live.querySelector('b').textContent = d.doing;
+  live.querySelector('span').textContent = d.seconds >= 3 ? `${d.seconds} 秒` : '';
 }
 function showChanges() {
   if (!chat.changes.length) return;
@@ -339,6 +394,7 @@ async function pollJob() {
   try { d = await get('/api/ai/job?' + q() + '&after=' + chat.seen); } catch { chat.timer = setTimeout(pollJob, 2000); return; }
   if (path !== st.path) return;
   for (const e of d.events) { addEvent(e); chat.seen = e.seq; }
+  showLive(d);
   const was = chat.status; chat.status = d.status;
   $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
   $('ask').hidden = !d.pending;

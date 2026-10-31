@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -113,6 +114,7 @@ func set(names ...string) map[string]bool {
 
 var aiTools = []aiTool{
 	{Name: "read_compile_errors", Label: "读编译错误", Local: true, AllAuto: true, Description: "读 Unity 日志里的编译错误。Unity 没开、连不上或在安全模式时也能用。"},
+	{Name: "read_packages", Label: "查看包", Local: true, AllAuto: true, Description: "查看工程装了哪些 VPM 包和版本，以及 Unity 版本。问工程装了什么时用这个。"},
 	{Name: "read_file", Label: "读脚本", Local: true, AllAuto: true, Description: "读工程里的脚本或着色器。", Props: map[string]string{"file": "工程相对路径，如 Assets/Scripts/A.cs"}},
 	{Name: "edit_script", Label: "改脚本", Local: true, AllAuto: true, Description: "替换脚本或着色器里的一段文本，改之前自动备份。find 必须逐字存在且只出现一次。改完要调用 refresh_unity 让 Unity 重新编译。",
 		Props: map[string]string{"file": "工程相对路径", "find": "要替换的原文", "replace": "替换后的文本", "why": "为什么这样改"}},
@@ -136,7 +138,7 @@ var aiTools = []aiTool{
 	{Name: "run_tests", Label: "运行测试", AllAuto: true, Description: "运行 Unity 测试，返回任务号，用 get_test_job 查结果。", Props: map[string]string{"mode": "EditMode 或 PlayMode"}},
 	{Name: "get_test_job", Label: "查测试结果", AllAuto: true, Description: "查询测试结果。", Props: map[string]string{"job_id": "任务号"}},
 	{Name: "execute_menu_item", Label: "执行菜单", Description: "执行 Unity 菜单项。", Props: map[string]string{"menuPath": "菜单路径，如 GameObject/Align With View"}},
-	{Name: "manage_packages", Label: "管理包", Actions: []string{"list_packages", "status", "add_package", "remove_package"}, Auto: set("list_packages", "status"), Description: "查看和安装 Unity 包。list_packages 返回任务号，用 status 查结果。", Props: map[string]string{"package": "包名", "job_id": "任务号"}},
+	{Name: "manage_packages", Label: "管理包", Actions: []string{"add_package", "remove_package", "status"}, Auto: set("status"), Description: "安装或卸载 Unity 包。查看已装的包用 read_packages。add_package 返回 job_id，用 status 带上 job_id 查一次结果。", Props: map[string]string{"package": "包名", "job_id": "任务号"}},
 	{Name: "manage_build", Label: "打包构建", Description: "打包构建。", Props: map[string]string{"target": "目标平台"}},
 }
 
@@ -169,18 +171,86 @@ func classifyTool(name string, args map[string]any) string {
 	return "auto"
 }
 
-func toolSummary(name string, args map[string]any) string {
-	tool := findTool(name)
-	if tool == nil {
-		return name
-	}
-	parts := []string{tool.Label}
-	for _, key := range []string{"action", "target", "file", "path", "name", "componentType", "menuPath", "package", "searchTerm"} {
+// toolTitle：给人看的步骤名和类别（read 读取 / write 修改 / danger 有风险）。
+func toolTitle(name string, args map[string]any) (string, string) {
+	str := func(key string) string {
 		if v, ok := args[key]; ok {
-			parts = append(parts, fmt.Sprint(v))
+			return fmt.Sprint(v)
 		}
+		return ""
 	}
-	return strings.Join(parts, " · ")
+	base := func(key string) string { return path.Base(strings.ReplaceAll(str(key), `\\`, "/")) }
+	join := func(text, value string) string {
+		if value == "" {
+			return text
+		}
+		return text + " " + value
+	}
+	action := strings.ToLower(str("action"))
+	titles := map[string]map[string][2]string{
+		"manage_scene":      {"get_hierarchy": {"read", "查看场景层级"}, "get_active": {"read", "查看当前场景"}, "get_loaded_scenes": {"read", "查看已打开的场景"}, "get_build_settings": {"read", "查看构建设置"}, "validate": {"read", "检查场景"}, "save": {"danger", "保存场景"}, "load": {"danger", join("打开场景", str("path"))}},
+		"manage_gameobject": {"create": {"write", join("创建物体", str("name"))}, "modify": {"write", join("修改物体", str("target"))}, "duplicate": {"write", join("复制物体", str("target"))}, "move_relative": {"write", join("移动物体", str("target"))}, "look_at": {"write", join("调整朝向", str("target"))}, "delete": {"danger", join("删除物体", str("target"))}},
+		"manage_components": {"add": {"write", join("添加组件", str("componentType"))}, "set_property": {"write", join("修改组件", str("componentType"))}, "remove": {"danger", join("移除组件", str("componentType"))}},
+		"manage_material":   {"get_material_info": {"read", join("查看材质", base("materialPath"))}, "create": {"write", join("创建材质", base("materialPath"))}, "set_material_shader_property": {"write", join("修改材质", base("materialPath"))}, "set_material_color": {"write", join("修改材质颜色", base("materialPath"))}, "assign_material_to_renderer": {"write", join("更换材质", base("materialPath"))}, "set_renderer_color": {"write", join("修改颜色", str("target"))}},
+		"manage_asset":      {"search": {"read", join("搜索资源", str("searchPattern"))}, "get_info": {"read", join("查看资源", base("path"))}, "get_components": {"read", join("查看资源组件", base("path"))}, "create_folder": {"write", join("新建文件夹", base("path"))}, "import": {"danger", join("重新导入", base("path"))}, "modify": {"danger", join("修改资源", base("path"))}, "duplicate": {"danger", join("复制资源", base("path"))}, "move": {"danger", join("移动资源", base("path"))}, "rename": {"danger", join("重命名资源", base("path"))}, "delete": {"danger", join("删除资源", base("path"))}},
+		"manage_prefabs":    {"get_info": {"read", join("查看 Prefab", base("prefabPath"))}, "get_hierarchy": {"read", join("查看 Prefab 层级", base("prefabPath"))}},
+		"manage_packages":   {"status": {"read", "查询包操作结果"}, "add_package": {"danger", join("安装包", str("package"))}, "remove_package": {"danger", join("卸载包", str("package"))}},
+	}
+	if t, ok := titles[name][action]; ok {
+		return t[1], t[0]
+	}
+	switch name {
+	case "read_compile_errors":
+		return "读取编译错误", "read"
+	case "read_packages":
+		return "查看工程装了哪些包", "read"
+	case "read_file":
+		return join("读取脚本", base("file")), "read"
+	case "edit_script":
+		return join("修改脚本", base("file")), "write"
+	case "read_console":
+		return "读取 Console", "read"
+	case "refresh_unity":
+		return "让 Unity 重新编译", "read"
+	case "find_gameobjects":
+		return join("查找物体", str("searchTerm")), "read"
+	case "run_tests":
+		return "运行测试", "read"
+	case "get_test_job":
+		return "查询测试结果", "read"
+	case "execute_menu_item":
+		return join("执行菜单", str("menuPath")), "danger"
+	case "manage_build":
+		return "打包构建", "danger"
+	case "manage_prefabs":
+		return join("修改 Prefab", base("prefabPath")), "danger"
+	}
+	if tool := findTool(name); tool != nil {
+		return strings.TrimSpace(tool.Label + " " + action), "danger"
+	}
+	return name, "danger"
+}
+
+// readPackages：工程装了哪些包。读 VPM 清单就够，不用走 MCP 那边要轮询的异步查询。
+func readPackages(project string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(project, "Packages", "vpm-manifest.json"))
+	if err != nil {
+		return "", errors.New("这个工程没有 VPM 清单")
+	}
+	var manifest struct {
+		Locked map[string]struct {
+			Version string `json:"version"`
+		} `json:"locked"`
+	}
+	if json.Unmarshal(data, &manifest) != nil {
+		return "", errors.New("VPM 清单读不懂")
+	}
+	packages := map[string]string{}
+	for name, p := range manifest.Locked {
+		packages[name] = p.Version
+	}
+	out, _ := json.Marshal(map[string]any{"packages": packages, "unity": func() string { v, _ := projectUnityVersion(project); return v }()})
+	return string(out), nil
 }
 
 func toolSchema(t aiTool) map[string]any {

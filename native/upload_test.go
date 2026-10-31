@@ -53,6 +53,46 @@ func TestUploadChunkInterruptedIsRetryable(t *testing.T) {
 	}
 }
 
+// 点取消后队列马上开始下一个文件，开始时会读所有会话的 meta.json，Windows 上正在读的文件删不掉。
+func TestUploadCancelWhileNextStartReadsSessions(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "Uploads/existing.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	post := func(url, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", url, strings.NewReader(body)))
+		return w
+	}
+	for i := 0; i < 200; i++ {
+		var begin map[string]any
+		_ = json.Unmarshal(post("/api/upload/start", `{"target":"0/Uploads","name":"a.zip","size":100}`).Body.Bytes(), &begin)
+		id, _ := begin["id"].(string)
+		dir, _, err := lib.findUpload(id, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop, done := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(done)
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_, _ = readUploadMeta(dir)
+				}
+			}
+		}()
+		w := post("/api/upload/cancel", `{"id":"`+id+`"}`)
+		close(stop)
+		<-done
+		if w.Code != 200 {
+			t.Fatalf("round %d: cancel must survive a concurrent session scan: %d %s", i, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestUploadCancelAndNextFileWhileRequestBodyIsStalled(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "Uploads/existing.zip")

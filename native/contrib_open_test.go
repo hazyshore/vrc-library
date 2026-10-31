@@ -96,6 +96,77 @@ func TestContribOpenToAll(t *testing.T) {
 	}
 }
 
+// 已注销的账号不进排行（得分记录保留）；可用积分管理员能看每个人的，成员只看到自己的。
+func TestContribBoardAccountsAndBalance(t *testing.T) {
+	lib := newTestLibrary(t, t.TempDir())
+	lib.contribs = loadContrib(filepath.Join(t.TempDir(), "contrib.json"))
+	lib.accounts = loadAccounts(t.TempDir())
+	lib.accounts.bootstrap("boss", "boss-password", nil)
+	lib.accounts.adminAction("boss", "create", "kid", "kid-password", "member")
+	lib.accounts.adminAction("boss", "create", "gone", "gone-password", "member")
+	lib.contribs.award("kid", "bind", "绑定 Hat", 30, []string{"b"}, nil)
+	lib.contribs.award("gone", "bind", "绑定 Cap", 9, []string{"c"}, nil)
+	lib.contribs.award("kid", "upkeep", "每日维持", -4, []string{"u"}, nil)
+	if err := lib.accounts.adminAction("boss", "delete", "gone", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	h := lib.routes()
+	login := func(name, pass string) string {
+		r := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"name":"`+name+`","password":"`+pass+`"}`))
+		r.Header.Set(csrfHeader, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		for _, c := range w.Result().Cookies() {
+			if c.Name == sessionCookie {
+				return c.Value
+			}
+		}
+		t.Fatalf("%s 登录失败：%s", name, w.Body.String())
+		return ""
+	}
+	type row struct {
+		User            string
+		Balance, Earned int
+	}
+	var v struct {
+		Me    row   `json:"me"`
+		Board []row `json:"board"`
+		Daily []struct{ Points int }
+	}
+	get := func(cookie string) map[string]row {
+		r := httptest.NewRequest("GET", "/api/contrib?trend=", nil)
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		v.Board = nil
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]row{}
+		for _, b := range v.Board {
+			out[b.User] = b
+		}
+		return out
+	}
+	admin := get(login("boss", "boss-password"))
+	if len(admin) != 2 || admin["gone"].User != "" {
+		t.Fatalf("已注销的账号不进排行：%+v", admin)
+	}
+	if admin["kid"].Balance != 26 || admin["kid"].Earned != 30 {
+		t.Fatalf("管理员看到的是扣分后的实际积分：%+v", admin["kid"])
+	}
+	if v.Daily[len(v.Daily)-1].Points != 39 {
+		t.Fatalf("注销账号的得分仍算在合计趋势里：%+v", v.Daily[len(v.Daily)-1])
+	}
+	member := get(login("kid", "kid-password"))
+	if member["kid"].Balance != 0 || member["kid"].Earned != 30 || member["boss"].Balance != 0 {
+		t.Fatalf("排行里不给成员看可用积分：%+v", member)
+	}
+	if v.Me.Balance != 26 {
+		t.Fatalf("成员自己的可用积分不能被一起清掉：%+v", v.Me)
+	}
+}
+
 // 改动类请求得的分会放进响应头 X-VRC-Points（没得分就没有这个头）。
 func TestContribPointsHeader(t *testing.T) {
 	lib := &library{contribs: loadContrib(filepath.Join(t.TempDir(), "contrib.json"))}

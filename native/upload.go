@@ -146,6 +146,16 @@ func (value uploadReceipt) response() map[string]any {
 	return map[string]any{"ok": true, "completed": true, "name": value.name, "renamed": value.renamed, "path": value.path}
 }
 
+// removeUploadDir：Windows 上别的请求正在读 meta.json 时删不掉（排队的下一个文件开始时会读所有会话），稍等重试。
+func removeUploadDir(dir string) error {
+	err := os.RemoveAll(dir)
+	for i := 1; err != nil && i <= 8; i++ {
+		time.Sleep(time.Duration(i) * 10 * time.Millisecond)
+		err = os.RemoveAll(dir)
+	}
+	return err
+}
+
 // uploadAllowed：文件名能不能传。分卷（.7z.001、.part1.rar）的扩展名是数字时看前一段。
 func uploadAllowed(name string, inFolder ...bool) error {
 	if name == "" || utf8.RuneCountInString(name) > 200 {
@@ -557,7 +567,7 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(m.Target, m.Dir, name)), at: time.Now()}
 	lib.rememberUpload(body.ID, result)
-	_ = os.RemoveAll(dir)
+	_ = removeUploadDir(dir)
 	_ = os.Remove(filepath.Dir(dir)) // 临时文件夹空了就删
 	log.Printf("上传：%s 传入 %s（%s）", m.User, path.Join(m.Target, m.Dir, name), formatBytes(m.Size))
 	if m.Booth != "" && listableOrArchive(name) {
@@ -596,7 +606,7 @@ func (lib *library) handleUploadCancel(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, done.response())
 			return
 		}
-		if err := os.RemoveAll(dir); err != nil {
+		if err := removeUploadDir(dir); err != nil {
 			writeJSON(w, 500, map[string]string{"error": "清理取消的上传失败：" + err.Error()})
 			return
 		}

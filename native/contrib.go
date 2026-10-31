@@ -445,14 +445,13 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	if q := r.URL.Query(); q.Has("trend") {
 		trend = q.Get("trend")
 	}
-	// 访客不会得分，不进排行
-	guests := map[string]bool{}
+	// 访客不会得分，不进排行；已注销的账号也不进排行（得分记录保留，合计趋势不变）
+	onBoard := map[string]bool{}
 	var names []string
 	if lib.accounts != nil {
 		for _, name := range lib.accounts.names() {
-			if a := lib.accounts.userByName(name); a != nil && a.Role == roleGuest {
-				guests[strings.ToLower(name)] = true
-			} else {
+			if a := lib.accounts.userByName(name); a == nil || a.Role != roleGuest {
+				onBoard[strings.ToLower(name)] = true
 				names = append(names, name)
 			}
 		}
@@ -461,7 +460,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	stats := s.statsLocked()
 	board := []*contribStat{}
 	for k, st := range stats {
-		if !guests[k] {
+		if lib.accounts == nil || onBoard[k] {
 			board = append(board, st)
 		}
 	}
@@ -494,6 +493,11 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	for i, st := range board {
 		if strings.EqualFold(st.User, me) {
 			rank = i + 1
+		}
+		if !isAdmin(r) { // 别人的可用积分只给管理员看；复制一份，mine 还要用自己的
+			hidden := *st
+			hidden.Balance = 0
+			board[i] = &hidden
 		}
 	}
 	rate := s.rate()

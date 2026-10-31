@@ -268,9 +268,11 @@ try {
       $('upkeepDaily').value = '1'; $('upkeepSave').click();
       await __t.until(async () => (await api('api/contrib')).upkeep.daily === 1, 5000, '恢复');
       const adminNote = $('contribUpkeepNote').hidden; // 管理员不扣分，不显示提醒
+      const heads = [...$('contribBoard').querySelectorAll('thead th')].map((th) => th.textContent);
+      const cells = $('contribBoard').querySelector('tbody tr').children.length;
       closeSettings();
-      return { shown, adminNote };`);
-    expect(r.shown === '1,7,7' && r.adminNote, JSON.stringify(r));
+      return { shown, adminNote, heads, cells };`);
+    expect(r.shown === '1,7,7' && r.adminNote && r.heads[5] === '可用积分' && r.cells === r.heads.length, JSON.stringify(r));
   });
 
   await test('空的子分类标签和其他标签一样大（不套用「没有素材」提示框的样式）', async () => {
@@ -1404,6 +1406,13 @@ try {
       } finally { XMLHttpRequest.prototype.send = realSend; upload.stallTimeout = timeout; }
     `, 30000);
     expect(result.states.join(',') === 'error,done' && result.attempts === 6 && result.error.includes('没有进展'), JSON.stringify(result));
+  });
+  await test('账号最近在线：应用重启后只有 lastSeen 时也显示相对时间', async () => {
+    const result = await page.eval(`
+      const now = Date.now() / 1000;
+      return [{ lastSeen: now - 5 * 3600 }, { active: now - 600, lastSeen: now - 86400 }, { lastSeen: now - 1.4 * 86400 }, { lastSeen: now - 3 * 86400 }, { lastSeen: now - 40 * 86400 }, {}].map(onlineText);
+    `);
+    expect(result[0] === '离线 · 最近 5 小时前' && result[1] === '离线 · 最近 10 分钟前' && result[2] === '离线 · 最近 1 天前' && result[3] === '离线 · 最近 3 天前' && !result[4].includes('天前') && result[5] === '从未登录', JSON.stringify(result));
   });
   await test('上传：空间不够不重试，直接显示失败并继续下一个', async () => {
     const result = await page.eval(`

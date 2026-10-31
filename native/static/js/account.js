@@ -158,20 +158,22 @@ async function refreshOnline() {
   refreshOnline.timer = setTimeout(refreshOnline, 15000);
 }
 
-// 在线：现在开着素材库页面的设备数（实时，关页面立即算离线）；离线时写最近一次活动（应用重启前的只有日期）
+// 在线：现在开着素材库页面的设备数（实时，关页面立即算离线）；离线时写最近一次活动。
+// active 只在内存里，应用重启后清空，这时用存在账号里的 lastSeen（每小时更新一次，所以最多差一小时）。
 function onlineText(a) {
   const recent = a.recent > a.online ? ` · 5 分钟内用过 ${a.recent} 台` : '';
   if (a.online) return `<span class="online-text">在线 · ${a.online} 台设备</span>${recent}`;
   if (a.recent) return `离线${recent}`;
   const last = a.active || a.lastSeen;
   if (!last) return '从未登录';
-  return `离线 · 最近 ${esc(a.active ? timeAgo(a.active) : new Date(last * 1000).toLocaleDateString())}`;
+  return `离线 · 最近 ${esc(timeAgo(last))}`;
 }
 
 function timeAgo(sec) {
   const d = Date.now() / 1000 - sec;
   if (d < 3600) return `${Math.max(1, Math.round(d / 60))} 分钟前`;
-  if (d < 86400) return `${Math.round(d / 3600)} 小时前`;
+  if (d < 82800) return `${Math.round(d / 3600)} 小时前`; // 23 小时以上算一天，不显示「24 小时前」
+  if (d < 30 * 86400) return `${Math.max(1, Math.round(d / 86400))} 天前`;
   return new Date(sec * 1000).toLocaleDateString();
 }
 

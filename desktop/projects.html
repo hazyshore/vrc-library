@@ -82,7 +82,8 @@
   .row.done { border-color: var(--ok); background: var(--ok-soft); }
   .row.fail { border-color: var(--danger); background: var(--danger-soft); }
   .row.queued { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-  .btn.queued { border-style: dashed; color: var(--accent); }
+  .btn.queued, .btn.primary.queued { border-style: dashed; border-color: var(--accent); background: transparent; color: var(--accent); }
+  .row .t .why { white-space: normal; overflow-wrap: anywhere; color: var(--danger); }
   .qbar { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
   .qbar i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   .search { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -730,8 +731,8 @@ async function drainQueue() {
       queue.state[key] = { s: 'done', op: j.op };
       ok++;
     } catch (error) {
-      queue.state[key] = { s: 'fail', op: j.op };
-      failed.push(`${displayName(j.name)}：${error.message.split('\n')[0]}`);
+      queue.state[key] = { s: 'fail', op: j.op, error: error.message };
+      failed.push({ key, name: j.name, path: j.path, text: `${displayName(j.name)}：${error.message.split('\n')[0]}` });
     }
     queue.done++;
     paths.add(j.path);
@@ -739,12 +740,17 @@ async function drainQueue() {
   }
   queue.running = false;
   const doneKeys = Object.keys(queue.state).filter((k) => queue.state[k].s === 'done');
-  if (paths.has(mgr.path)) await refreshProject(false);
+  const refreshed = paths.has(mgr.path) && await refreshProject(false);
   doneKeys.forEach((k) => delete queue.state[k]);
+  // 升级失败、但重新读工程后已经不需要升级：比如它是别的包的依赖，被一起升上去了
+  const rescued = refreshed ? failed.filter((f) => f.path === mgr.path && queue.state[f.key]?.op === 'upgrade' && !mgr.outdated.some((o) => o.package_name === f.name)) : [];
+  rescued.forEach((f) => delete queue.state[f.key]);
+  const left = failed.filter((f) => !rescued.includes(f));
   queue.done = queue.total = 0;
   renderManager();
-  if (failed.length) toast(`完成 ${ok} 个，${failed.length} 个没成功`, failed.join('\n'), true);
-  else toast(`完成 ${ok} 个`);
+  const note = rescued.length ? `${rescued.map((f) => displayName(f.name)).join('、')} 已经是最新版本` : '';
+  if (left.length) toast(`完成 ${ok + rescued.length} 个，${left.length} 个没成功`, left.map((f) => f.text).join('\n'), true);
+  else toast(`完成 ${ok + rescued.length} 个`, note);
 }
 
 // 把队列状态画到对应的行和按钮上（重画面板后也要再调一次）
@@ -760,6 +766,14 @@ function markQueue() {
       row.classList.toggle('busy', st.s === 'run');
       row.classList.toggle('done', st.s === 'done');
       row.classList.toggle('fail', st.s === 'fail');
+      // 失败原因留在行里：提示条几秒就消失了
+      const info = row.querySelector('.t');
+      info?.querySelector('.why')?.remove();
+      if (st.s === 'fail' && info) {
+        const why = document.createElement('small');
+        why.className = 'why'; why.textContent = '没成功：' + st.error.split('\n').slice(0, 3).join(' '); why.title = st.error;
+        info.appendChild(why);
+      }
       const b = row.querySelector(`[data-op="${st.op}"]`) || row.querySelector('[data-op]');
       if (!b) return;
       b.dataset.label = b.dataset.label || b.textContent;

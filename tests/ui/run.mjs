@@ -720,7 +720,7 @@ try {
     expect(r.btn && r.refused && r.asked && r.closed && r.status === 'done' && r.label.includes('回收站') && r.cover && r.same && r.trash, JSON.stringify(r));
   });
 
-  await test('公告板：管理员发布、修改、删除；有新公告时按钮带红点、列表上方提示，看过就消失，改公告不再提示', async () => {
+  await test('公告板：管理员发布、修改、删除；页面开着时有红点和提示；打开页面时没看过的弹出一次，修改后也提醒', async () => {
     const r = await page.eval(`
       const res = {};
       $('noticeBtn').click();
@@ -739,7 +739,7 @@ try {
       await refreshState();
       res.selfQuiet = $('noticeBar').hidden && $('noticeDot').hidden;
       const seen = store.get('noticeSeen', 0);
-      store.set('noticeSeen', seen - 1);
+      store.set('noticeSeen', seen - 1, true);
       await refreshState();
       await __t.until(() => !$('noticeBar').hidden, 5000, '新公告提示');
       res.bar = $('noticeBarText').textContent.includes('维护通知') && !$('noticeDot').hidden;
@@ -753,13 +753,30 @@ try {
       await __t.until(() => $('noticeList').textContent.includes('维护通知（改）'), 5000, '修改后的公告');
       await refreshState();
       res.editQuiet = $('noticeBar').hidden;
+      closeNotices();
+      const at = store.get('noticeSeen', 0);
+      store.set('noticeSeen', at - 1, true);
+      await refreshState();
+      await __t.until(() => !$('noticeBar').hidden, 5000, '修改后的提示');
+      res.editBar = $('noticeBarText').textContent.includes('公告有更新') && $('noticeDialog').hidden;
+      await fetch('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: { noticeSeen: at - 1 } }) });
+      return res;`);
+    await load(page);
+    const popup = await page.eval(`await __t.until(() => !$('noticeDialog').hidden && $('noticeList').querySelector('.notice-new'), 5000, '打开页面时弹出');
+      return { label: $('noticeList').querySelector('.notice-new').textContent, read: store.get('noticeSeen', 0) };`);
+    await page.eval(`await __t.wait(300); return true`);
+    await load(page);
+    const again = await page.eval(`await __t.wait(500);
+      const res = { shut: $('noticeDialog').hidden };
+      $('noticeBtn').click();
+      await __t.until(() => $('noticeList').querySelector('.notice-item'), 5000, '公告列表');
       const confirm0 = window.confirm; window.confirm = () => true;
       $('noticeList').querySelector('[data-notice-delete]').click();
       await __t.until(() => !$('noticeList').querySelector('.notice-item'), 5000, '删除后为空');
       window.confirm = confirm0;
       closeNotices();
       return res;`);
-    expect(Object.keys(r).length === 8 && Object.values(r).every(Boolean), JSON.stringify(r));
+    expect(Object.keys(r).length === 9 && Object.values(r).every(Boolean) && popup.label === '有更新' && again.shut, JSON.stringify({ r, popup, again }));
   });
 
   await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {

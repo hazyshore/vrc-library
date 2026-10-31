@@ -54,7 +54,10 @@ func TestNoticesPublishEditDelete(t *testing.T) {
 	}
 	got = list()
 	if got[1].Title != "第一条（改）" || got[1].Created != created || got[1].Updated == 0 {
-		t.Fatalf("修改不算新公告，发布时间不变：%+v", got[1])
+		t.Fatalf("修改后发布时间不变：%+v", got[1])
+	}
+	if lib.noticeLatest() != got[1].Updated || got[1].Updated <= got[0].Created {
+		t.Fatalf("修改要算没看过：%d %+v", lib.noticeLatest(), got)
 	}
 	if code, _ := post(`{"id":"nope","title":"x"}`); code != 404 {
 		t.Fatal("改不存在的公告")

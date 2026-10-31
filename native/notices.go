@@ -13,9 +13,9 @@ import (
 
 // 公告板（js/notice.js）：管理员发布，所有账号（含访客）都能看。存在 notices.json，一条一条的文字，不带图片和附件。
 //   GET  /api/notices                         {notices}：置顶的在前，其余新的在前
-//   POST /api/notices {title, body, pinned}   发布；带 id 时修改（只改内容，不算新公告）
+//   POST /api/notices {title, body, pinned}   发布；带 id 时修改（也会提醒，见 noticeLatest）
 //   POST /api/notices {delete: id}            删除
-// 页面靠 /api/state 的 noticeAt（最新一条的发布时间）判断有没有新公告，看过到哪里记在账号的显示偏好里。
+// 页面靠 /api/state 的 noticeAt（最新一次发布或修改的时间）判断有没有没看过的，看过到哪里记在账号的显示偏好里。
 
 const (
 	noticeMaxTitle = 80
@@ -50,14 +50,16 @@ func (lib *library) noticesLoad() {
 	}
 }
 
-// noticeLatest：最新一条公告的发布时间，没有时为 0。
+func (n *notice) changedAt() int64 { return max(n.Created, n.Updated) }
+
+// noticeLatest：最新一次发布或修改的时间，没有公告时为 0。
 func (lib *library) noticeLatest() int64 {
 	lib.notices.Lock()
 	defer lib.notices.Unlock()
 	lib.noticesLoad()
 	var at int64
 	for _, n := range lib.notices.list {
-		at = max(at, n.Created)
+		at = max(at, n.changedAt())
 	}
 	return at
 }
@@ -151,7 +153,8 @@ func (lib *library) noticePost(w http.ResponseWriter, r *http.Request, id, title
 	for _, n := range lib.notices.list {
 		if n.ID == id {
 			changed := *n
-			changed.Title, changed.Body, changed.Pinned, changed.Updated = title, text, pinned, now
+			// 时间只精确到秒：同一秒里发布又修改，也要比之前晚，才算没看过
+			changed.Title, changed.Body, changed.Pinned, changed.Updated = title, text, pinned, max(now, n.changedAt()+1)
 			n, found = &changed, true
 		}
 		list = append(list, n)

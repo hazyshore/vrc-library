@@ -1,33 +1,44 @@
 'use strict';
-// 公告板（native/notices.go）：管理员发布，所有账号都能看。有没看过的公告时，「公告板」按钮带红点、列表上方有一条提示。
-// 看过到哪里记在 noticeSeen（发布时间），跟着账号走。修改公告不算新公告，不再提示。
+// 公告板（native/notices.go）：管理员发布，所有账号都能看。发布和修改都算没看过：打开页面时有没看过的就弹出来，看过不再弹；
+// 页面开着时才出现的，只给「公告板」按钮加红点、列表上方加一条提示，不打断正在做的事。
+// 看过到哪里记在 noticeSeen（最后一次发布或修改的时间），跟着账号走。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
-const noticeBoard = { list: [], editing: null, barAt: 0 };
+const noticeBoard = { list: [], editing: null, barAt: 0, ticked: false };
 const NOTICE_CHECK_MS = 5 * 60 * 1000; // 页面一直开着时多久看一次有没有新公告
 
 const noticeSeen = () => Number(store.get('noticeSeen', 0)) || 0;
+const noticeAt = (n) => Math.max(n.created, n.updated || 0);
 
 // noticeTick：refreshState 拿到新状态后调用。公告的标题要另外取，同一条只取一次。
 async function noticeTick(s) {
   const at = Number(s.noticeAt) || 0;
+  const first = !noticeBoard.ticked; // 这次打开页面后的第一次
+  noticeBoard.ticked = true;
   const unread = at > noticeSeen();
   $('noticeDot').hidden = !unread;
   if (!unread) { $('noticeBar').hidden = true; return; }
+  if (first && !/[?&](item|board)=/.test(location.search)) { openNotices(); return; } // 带着素材链接进来的要打开别的窗口，只留提示
   if (noticeBoard.barAt === at) return;
   noticeBoard.barAt = at;
   try {
     const { notices } = await api('api/notices');
-    const fresh = notices.filter((n) => n.created > noticeSeen()).sort((a, b) => b.created - a.created);
+    const seen = noticeSeen();
+    const fresh = notices.filter((n) => noticeAt(n) > seen).sort((a, b) => noticeAt(b) - noticeAt(a));
     if (!fresh.length) return;
-    $('noticeBarText').textContent = fresh.length > 1 ? `有 ${fresh.length} 条新公告：${fresh[0].title}` : `新公告：${fresh[0].title}`;
+    const label = fresh.length > 1 ? `有 ${fresh.length} 条公告没看过` : fresh[0].created > seen ? '新公告' : '公告有更新';
+    $('noticeBarText').textContent = `${label}：${fresh[0].title}`;
     $('noticeBar').hidden = false;
   } catch { noticeBoard.barAt = 0; /* 下次再试 */ }
 }
 
 function noticeMarkRead() {
-  const at = noticeBoard.list.reduce((most, n) => Math.max(most, n.created), noticeSeen());
-  store.set('noticeSeen', at);
+  const at = noticeBoard.list.reduce((most, n) => Math.max(most, noticeAt(n)), noticeSeen());
+  if (at !== noticeSeen()) {
+    store.set('noticeSeen', at, true);
+    // 马上存到账号上：弹出来看一眼就关页面时，下次登录不能再弹
+    fetch('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: { noticeSeen: at } }) }).catch(() => {});
+  }
   $('noticeDot').hidden = true;
   $('noticeBar').hidden = true;
 }
@@ -38,7 +49,7 @@ function renderNotices() {
   $('noticeForm').hidden = !noticeBoard.editing;
   const seen = noticeBoard.seen;
   $('noticeList').innerHTML = noticeBoard.list.map((n) => `<li class="notice-item${n.pinned ? ' pinned' : ''}">
-      <h3>${n.pinned ? '<span class="chip accent">置顶</span>' : ''}${n.created > seen ? '<span class="chip notice-new">新</span>' : ''}<span>${esc(n.title)}</span></h3>
+      <h3>${n.pinned ? '<span class="chip accent">置顶</span>' : ''}${noticeAt(n) > seen ? `<span class="chip notice-new">${n.created > seen ? '新' : '有更新'}</span>` : ''}<span>${esc(n.title)}</span></h3>
       <p class="notice-meta">${esc([n.author, new Date(n.created * 1000).toLocaleString(), n.updated ? '改过' : ''].filter(Boolean).join(' · '))}</p>
       ${n.body ? `<p class="notice-text">${linkify(n.body)}</p>` : ''}
       ${admin ? `<div class="notice-acts"><button class="text-btn" type="button" data-notice-edit="${esc(n.id)}">修改</button><button class="text-btn danger-text" type="button" data-notice-delete="${esc(n.id)}">删除</button></div>` : ''}

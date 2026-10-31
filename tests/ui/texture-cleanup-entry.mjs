@@ -21,6 +21,9 @@ const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/projects'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
+  if(url.pathname==='/modinfo'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(modinfo);return;}
+  if(url.pathname==='/api/mod/projects'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({projects:[{Path:project,Name:'临时验证工程'}]}));return;}
+  if(url.pathname==='/api/modinfo/assets'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({server:'http://nas.test/',files:9,items:[{id:'a1',title:'衣服',booth:'123',shop:'店A',price:'¥ 500',hits:9},{id:'b&2',title:'头发',shop:'店B',price:'¥ 0',hits:1},{id:'c3',title:'鞋',imported:true}]}));return;}
   res.setHeader('Content-Type','application/json');
   if(url.pathname==='/api/projects'){res.end(JSON.stringify({projects:[{name:'临时验证工程',path:project,exists:true,unity:'2022.3.22f1',kind:'avatars',packages:[]}]}));return;}
   if(url.pathname==='/api/cleanup/state'){
@@ -50,6 +53,11 @@ const until=async(js,ms=6000)=>{for(let n=0;n<ms/100;n++){if(await page.eval('re
 try{
   check(!modinfo.includes('id="textureCleanup"'),'改模信息里不再放工程瘦身按钮');
   await page.device({width:1280,height:860});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/modinfo?page=assets&path='+encodeURIComponent(project));
+  check(await until('document.querySelectorAll(".agrid .acard").length===3'),'素材清单是卡片网格');
+  check(await page.eval(`return $('aBoard').disabled&&!$('aCopy').disabled&&creditsText().includes('头发');`),'没选时不能发送，署名含全部');
+  check(await page.eval(`document.querySelectorAll('.acover input')[1].click();const n=$('aBoard').textContent,u=new URL(boardLink());return n==='发送到搭配图（1）'&&u.searchParams.getAll('board').join()==='b&2'&&u.hash==='#vrc-desktop'&&!creditsText().includes('衣服')&&csvText().split('\\r\\n').length===3;`),'选中后只发送选中的，署名和 CSV 跟着变');
+  check(await page.eval(`$('aAll').click();const all=picked().length===3&&$('aAll').textContent==='全不选';$('aAll').click();return all&&!picked().length&&$('aBoard').disabled;`),'全选和全不选');
   await page.goto('http://127.0.0.1:'+server.address().port+'/projects');
   for(let n=0;n<60;n++){try{if(await page.eval('return typeof openSlim==="function"&&!!document.getElementById("dSlim")'))break;}catch{}await sleep(100);}
   check(await page.eval('return !!$("dSlim")'),'管理抽屉里有「工程瘦身」');

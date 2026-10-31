@@ -671,6 +671,97 @@ try {
     expect(r.upload && r.empty && r.fav && r.all && r.refs && r.badRef && r.cards === 1 && r.row === 1 && r.zoom && r.pin && r.pan && r.reset && r.tree && r.inside && r.size === '600x800' && r.saved === '前髪' && r.themes === true && r.fold && r.list && r.qr && r.listQR && r.one && r.showId && r.repair && r.state === '已保存' && r.cleared && r.reopened && r.closed, JSON.stringify(r));
   });
 
+  await test('桌面版素材清单发来的素材放进搭配图，地址清掉，刷新不重复加', async () => {
+    const id = await page.eval(`return (await api('api/items?limit=1')).items[0].id`);
+    await page.goto(base + '?board=' + encodeURIComponent(id) + '&board=nope');
+    let r;
+    for (let n = 0; n < 80; n++) {
+      r = await page.eval(`return { open: !document.getElementById('boardDialog').hidden, cards: typeof board === 'object' ? board.cards.length : 0, search: location.search }`).catch(() => null);
+      if (r && r.cards) break;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    await page.eval(`localStorage.removeItem('vrc-board'); return true`);
+    await load(page);
+    expect(r && r.open && r.cards === 1 && r.search === '', JSON.stringify(r));
+  });
+
+  await test('上传新版本：详情里有入口，确认后进上传队列，传完旧文件进回收站、新文件顶替，配对的预览图跟着改名', async () => {
+    const r = await page.eval(`
+      const set = (allow) => api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowDelete: allow }) });
+      await set(true);
+      await refreshState();
+      const all = (await api('api/items?limit=500')).items;
+      const item = all.find((i) => i.kind === 'pair' && i.files.length === 1 && i.cover && i.cover.startsWith(i.title));
+      await openDetail(item);
+      await __t.until(() => document.querySelector('#detailActions [data-replace-file]'), 5000, '上传新版本按钮');
+      const res = { btn: document.querySelector('#detailActions [data-replace-file]').dataset.replaceFile === item.files[0].n };
+      const toasts = [], realToast = window.toast; window.toast = (t) => toasts.push(t);
+      startReplace(item, item.files[0].n, new File(['x'], 'bad.png'));
+      res.refused = toasts.some((t) => t.includes('压缩包'));
+      window.toast = realToast;
+      const confirm0 = window.confirm; let asked = ''; window.confirm = (t) => { asked = t; return true; };
+      startReplace(item, item.files[0].n, new File(['new version'], 'ReplaceTest v2.0.zip'));
+      window.confirm = confirm0;
+      res.asked = asked.includes('回收站') && asked.includes('ReplaceTest v2.0.zip');
+      res.closed = $('detail').hidden;
+      await __t.until(() => upload.files.some((f) => f.item && f.status !== 'wait' && f.status !== 'run'), 15000, '替换完成');
+      const f = upload.files.find((x) => x.item);
+      res.status = f.status; res.error = f.error; res.label = groupStateLabel(f.group);
+      await __t.until(async () => (await api('api/items?q=' + encodeURIComponent('ReplaceTest v2.0'))).items.length, 15000, '新版本出现在列表里');
+      const now = (await api('api/items?q=' + encodeURIComponent('ReplaceTest v2.0'))).items[0];
+      res.cover = now.cover?.startsWith('ReplaceTest v2.0');
+      res.same = (await api('api/item?id=' + encodeURIComponent(item.id))).item.id === now.id;
+      res.trash = (await api('api/trash')).batches.some((b) => b.items.some((i) => i.title.includes('旧版本')));
+      closeUpload();
+      upload.files = upload.files.filter((x) => !x.item); upload.groups = upload.groups.filter((g) => !g.replace);
+      await set(false);
+      await refreshState();
+      return res;`);
+    expect(r.btn && r.refused && r.asked && r.closed && r.status === 'done' && r.label.includes('回收站') && r.cover && r.same && r.trash, JSON.stringify(r));
+  });
+
+  await test('公告板：管理员发布、修改、删除；有新公告时按钮带红点、列表上方提示，看过就消失，改公告不再提示', async () => {
+    const r = await page.eval(`
+      const res = {};
+      $('noticeBtn').click();
+      await __t.until(() => !$('noticeDialog').hidden && $('noticeList').textContent.includes('还没有公告'), 5000, '空的公告板');
+      res.admin = !$('noticeNew').hidden;
+      $('noticeNew').click();
+      $('noticeTitleInput').value = '维护通知';
+      $('noticeBodyInput').value = '周六停机 https://example.com/a <b>不是标签</b>';
+      $('noticePinned').checked = true;
+      $('noticeSave').click();
+      await __t.until(() => $('noticeList').querySelector('.notice-item'), 5000, '发布后的公告');
+      const li = $('noticeList').querySelector('.notice-item');
+      res.safe = !li.querySelector('b') && li.textContent.includes('<b>') && li.querySelector('a').href === 'https://example.com/a';
+      res.pinned = li.classList.contains('pinned');
+      closeNotices();
+      await refreshState();
+      res.selfQuiet = $('noticeBar').hidden && $('noticeDot').hidden;
+      const seen = store.get('noticeSeen', 0);
+      store.set('noticeSeen', seen - 1);
+      await refreshState();
+      await __t.until(() => !$('noticeBar').hidden, 5000, '新公告提示');
+      res.bar = $('noticeBarText').textContent.includes('维护通知') && !$('noticeDot').hidden;
+      $('noticeBarBtn').click();
+      await __t.until(() => !$('noticeDialog').hidden && $('noticeList').querySelector('.notice-new'), 5000, '打开后标「新」');
+      res.read = $('noticeBar').hidden && $('noticeDot').hidden && store.get('noticeSeen', 0) === seen;
+      $('noticeList').querySelector('[data-notice-edit]').click();
+      res.filled = $('noticeTitleInput').value === '维护通知' && $('noticePinned').checked;
+      $('noticeTitleInput').value = '维护通知（改）';
+      $('noticeSave').click();
+      await __t.until(() => $('noticeList').textContent.includes('维护通知（改）'), 5000, '修改后的公告');
+      await refreshState();
+      res.editQuiet = $('noticeBar').hidden;
+      const confirm0 = window.confirm; window.confirm = () => true;
+      $('noticeList').querySelector('[data-notice-delete]').click();
+      await __t.until(() => !$('noticeList').querySelector('.notice-item'), 5000, '删除后为空');
+      window.confirm = confirm0;
+      closeNotices();
+      return res;`);
+    expect(Object.keys(r).length === 8 && Object.values(r).every(Boolean), JSON.stringify(r));
+  });
+
   await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {
     const r = await page.eval(`
       $('ownedBtn').click();

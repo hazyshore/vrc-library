@@ -16,6 +16,7 @@ async function refreshState() {
     const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
     lastState = s;
     if (deleteChanged) applyDeleteUI();
+    noticeTick(s);
     const analyzing = s.analysis && (s.analysis.running || (s.analysis.booth && s.analysis.booth.running));
     renderProgress();
     if (wasAnalyzing && !analyzing) {

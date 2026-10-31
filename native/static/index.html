@@ -130,6 +130,9 @@
   </header>
 
   <aside class="sidebar" id="sidebar" aria-label="分类">
+    <button class="tag-page-btn" id="noticeBtn" type="button" title="管理员发布的公告">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h3l9 4V5L8 9H5a1 1 0 0 0-1 1z"/><path d="M8 15l1.5 5h3L11 16.3M20 10v4"/></svg>公告板<span class="notice-dot" id="noticeDot" hidden></span>
+    </button>
     <button class="tag-page-btn" id="tagPageBtn" type="button" title="按标签、店铺浏览，或看每个模型各类素材有多少">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>浏览（标签 · 店铺 · 模型）
     </button>
@@ -184,6 +187,7 @@
       <button class="text-btn" id="scanBarAction" type="button" hidden></button>
     </div>
     <div class="notice" id="notice" hidden></div>
+    <div class="notice batch-bar" id="noticeBar" hidden><span id="noticeBarText"></span><button class="btn" id="noticeBarBtn" type="button">查看</button></div>
     <div class="temp-notice" id="tempNotice" hidden></div>
     <div class="notice batch-bar" id="renameBar" hidden><span id="renameBarText"></span><button class="btn" id="renameAllBtn" type="button">全部统一文件名</button></div>
     <div class="notice batch-bar" id="strayBar" hidden><span id="strayBarText"></span><button class="btn" id="strayJoinBtn" type="button">全部并回素材</button><button class="btn danger-text" id="strayDeleteBtn" type="button">删除这些图片</button></div>
@@ -269,6 +273,7 @@
         <p class="update-note" id="updateNote"></p>
         <div class="update-acts">
           <a class="btn" id="updateOpen" target="_blank" rel="noopener noreferrer">在 BOOTH 查看</a>
+          <button class="btn" id="updateReplace" type="button" hidden>上传新版本</button>
           <button class="btn" id="updateIgnore" type="button">忽略此更新</button>
         </div>
       </section>
@@ -1090,6 +1095,28 @@
   </article>
 </div>
 
+<div class="detail" id="noticeDialog" hidden role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+  <div class="detail-backdrop" data-close-notice></div>
+  <article class="move-panel notice-panel">
+    <header class="settings-head">
+      <h2 id="noticeTitle">公告板</h2>
+      <button class="icon-btn" type="button" data-close-notice aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="notice-scroll">
+      <button class="btn primary" id="noticeNew" type="button" hidden>发布公告</button>
+      <div class="notice-form" id="noticeForm" hidden>
+        <input id="noticeTitleInput" type="text" maxlength="80" placeholder="标题" aria-label="公告标题">
+        <textarea id="noticeBodyInput" rows="6" maxlength="5000" placeholder="内容（可以不写；网址会变成链接）" aria-label="公告内容"></textarea>
+        <label class="notice-pin"><input id="noticePinned" type="checkbox">置顶</label>
+        <div class="notice-acts"><button class="btn primary" id="noticeSave" type="button">保存</button><button class="btn" id="noticeCancel" type="button">取消</button></div>
+      </div>
+      <ul class="notice-list" id="noticeList"></ul>
+    </div>
+  </article>
+</div>
+
 <div class="detail" id="uploadDialog" hidden role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
   <div class="detail-backdrop" data-close-upload></div>
   <article class="move-panel upload-panel">
@@ -1120,6 +1147,7 @@
         <small>一次可以选很多个：同名的压缩包、预览图、下载说明自动配成一个素材；一个文件夹整个算一个素材，里面的子文件夹原样保留。每个素材可以各填一个 BOOTH 链接。大文件分块传，断了会接着传；NAS 上同一位置已有一模一样的文件会跳过。</small>
         <input id="uploadInput" type="file" multiple hidden>
         <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
+        <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
       </div>
       <ul class="upload-list" id="uploadList"></ul>
     </div>
@@ -1568,6 +1596,7 @@
 <script src="js/spell.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/board.js"></script>
+<script src="js/notice.js"></script>
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
     <section class="store-panel">
       <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn" id="shopClose" type="button">关闭</button></header>

@@ -56,6 +56,7 @@ type library struct {
 	rescanQueued bool
 	https        *httpsManager     // 外网访问用的 HTTPS 端口（https.go）
 	rescanTimer  *time.Timer       // 移动后延迟扫描（scanflow.go rescanSoon）
+	notices      noticeBoard       // 公告板（notices.go），有自己的锁
 	idAlias      map[string]string // 移动前的旧 ID → 扫描后的新 ID（fileops.go aliasLocked），受 mu 保护
 	rescanWait   bool              // 有一次延迟扫描在等着
 	scanRound    int
@@ -443,6 +444,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/store-catalog", lib.handleStoreCatalog)
 	mux.HandleFunc("/api/store-browser-config", lib.handleStoreBrowserConfig)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
+	mux.HandleFunc("/api/notices", lib.handleNotices)
 	mux.HandleFunc("/api/merge", lib.handleMerge)
 	mux.HandleFunc("/api/trash", lib.handleTrash)
 	mux.HandleFunc("/api/trash-file", lib.handleTrashFile)
@@ -556,6 +558,7 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 		"error":       lib.scanErr,
 		"ready":       lib.index != nil,
 		"allowDelete": lib.settings.AllowDelete,
+		"noticeAt":    lib.noticeLatest(),
 	}
 	if lib.index != nil {
 		state["count"] = len(lib.index.Items)

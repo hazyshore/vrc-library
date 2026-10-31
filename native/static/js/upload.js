@@ -71,6 +71,40 @@ function openUpload(files, target) {
   renderUploadList();
 }
 
+// 上传新版本（replace.go）：只选一个压缩包，不能传文件夹；进上传队列，进度、取消、重试都和普通上传一样。
+function canReplace(item) {
+  return can('upload') && deleteOn() && !isGuestUser() && !(item.parts && item.parts.length) && !['extracted', 'pack', 'image'].includes(item.kind) && Boolean(item.files?.length);
+}
+
+function pickReplace(item, name) {
+  if (!name) { toast('这个素材有多个压缩包：在下面的文件列表里点要换的那个'); return; }
+  upload.replacing = { item, name };
+  $('replaceInput').click();
+}
+
+function replaceProblem(file) {
+  if (!file.size) return '这是个空文件';
+  if (/\.(part\d+\.rar|(7z|zip|rar)\.\d{3})$/i.test(file.name)) return '分卷压缩包不能用「上传新版本」：请先合成一个文件，或走普通上传';
+  if (!/\.(zip|rar|7z|unitypackage|vrca|vrcw|gz|tgz|tar|xz)$/i.test(file.name)) return '新版本要是压缩包或 unitypackage';
+  return '';
+}
+
+function startReplace(item, name, file) {
+  const problem = replaceProblem(file);
+  if (problem) { toast(problem); return; }
+  const volume = /\.(part\d+\.rar|(7z|zip|rar)\.\d{3})$/i.test(name) ? '（同一组分卷一起换）' : '';
+  if (!confirm(`用「${file.name}」替换「${name}」${volume}？\n\n旧文件进回收站，可以恢复。收藏和 BOOTH 绑定会保留，这个素材会排到最新入库。`)) return;
+  closeDetail();
+  openUpload();
+  const group = { key: 'r:' + item.id, title: shownTitle(item), folder: false, booth: '', hint: '', replace: name, files: [] };
+  const f = { file, dir: '', group, status: 'wait', received: 0, error: '', inRun: upload.running, item: item.id, oldFile: name };
+  group.files.push(f);
+  upload.groups.push(group);
+  upload.files.push(f);
+  renderUploadList();
+  if (!upload.running) startUpload();
+}
+
 function closeUpload() {
   $('uploadDialog').hidden = true;
   if (!upload.running) {
@@ -167,6 +201,7 @@ function groupStateLabel(g) {
   if (st === 'error') return errors.length === 1 ? errors[0].error : `${errors.length} 个文件失败：${errors[0].error}`;
   if (st === 'done') {
     if (g.files.some(f => f.cancelTooLate)) return '完成（取消前已上传）';
+    if (g.replace) return '完成，旧文件已进回收站';
     const renamed = g.files.filter((f) => f.renamed);
     const existed = g.files.filter((f) => f.existed).length;
     return `完成${existed ? `（${existed} 个已在 NAS 上，跳过）` : ''}${renamed.length === 1 && g.files.length === 1 ? `（改名为 ${renamed[0].renamed}）` : renamed.length ? `（${renamed.length} 个同名改名）` : ''}`;
@@ -206,7 +241,7 @@ function renderUploadList() {
       <span class="state" data-group-state="${i}">${esc(groupStateLabel(g))}</span>
       ${editable && !g.files.some((f) => f.status === 'run' || f.status === 'done') ? `<button class="text-btn" type="button" data-upload-remove="${i}">移除</button>` : files.some(f => uploadCancelable(f) || f.cancelError) ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-group="${i}">${st === 'cancel' ? '重试取消' : many ? '取消此素材' : '取消此项'}</button>` : ''}
       <span class="bar"><i data-group-bar="${i}" style="width:${st === 'done' ? 100 : pct}%"></i></span>
-      ${editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
+      ${g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
       ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span>${uploadCancelable(f) || f.cancelError ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-file="${upload.files.indexOf(f)}" aria-label="取消 ${esc(f.file.name)}">${f.cancelError ? '重试取消' : '取消'}</button>` : '<span></span>'}</li>`).join('')}</ul></details>` : ''}
     </li>`;
   }).join('') || '<li class="upload-empty">还没有选文件</li>';
@@ -355,7 +390,7 @@ function uploadChunk(f, blob) {
 // 传一个文件：开始（或接着上次的进度）→ 分块 → 完成。开始、分块、完成和重试等待共用这个文件的取消信号。
 async function uploadOne(f, booth) {
   const { file } = f;
-  const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth });
+  const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth, item: f.item, file: f.oldFile });
   if (begin.id) f.id = begin.id;
   uploadCheck(f);
   if (begin.exists) { f.existed = true; f.committed = true; return; }
@@ -533,6 +568,15 @@ function bindUpload() {
   $('uploadInput').addEventListener('change', (event) => { addUploadFiles(event.target.files); event.target.value = ''; });
   $('uploadFolderInput').addEventListener('change', (event) => { addUploadFiles(event.target.files); event.target.value = ''; });
   $('uploadStart').addEventListener('click', startUpload);
+  $('detail').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-replace-file]');
+    if (btn && state.detail) pickReplace(state.detail, btn.dataset.replaceFile);
+  });
+  $('replaceInput').addEventListener('change', (event) => {
+    const file = event.target.files[0], pick = upload.replacing;
+    event.target.value = '';
+    if (file && pick) startReplace(pick.item, pick.name, file);
+  });
   $('uploadCancel').addEventListener('click', cancelUploads);
   $('uploadTargetChange').addEventListener('click', () => {
     $('uploadPicker').hidden = false;

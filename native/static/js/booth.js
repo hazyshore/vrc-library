@@ -213,6 +213,8 @@ function renderUpdate(item) {
   $('updateOpen').href = boothURL(item.booth);
   $('updateOpen').hidden = Boolean(item.gone);
   $('updateIgnore').hidden = Boolean(item.gone);
+  $('updateReplace').hidden = Boolean(item.gone) || !canReplace(item);
+  $('updateReplace').dataset.replaceFile = item.files?.length === 1 ? item.files[0].n : '';
 }
 
 function renderHealth(item) {

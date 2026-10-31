@@ -116,6 +116,7 @@ func guestAllowed(method, path string) bool {
 		return true
 	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan", "/api/tags", "/api/shops", "/api/gap", // 标签页（按可见范围统计）
 		"/api/contrib",                         // 贡献排行和趋势（只给分数，不给记录）
+		"/api/notices",                         // 公告板：能看，发布只有管理员
 		"/api/board-booth", "/api/board-image": // 搭配图贴 BOOTH 链接：查商品名和商品图（库里的素材按可见范围过滤）；保存搭配 /api/boards 不开放
 		return method == http.MethodGet || method == http.MethodHead
 	}
@@ -125,7 +126,7 @@ func guestAllowed(method, path string) bool {
 // guestState：访客的状态只给页面要用的几项，不带 NAS 路径和各项检查统计。调用方持有读锁。
 func (lib *library) guestState(v *visibility) map[string]any {
 	state := map[string]any{"version": version, "scanning": lib.scanning, "settling": lib.settling, "pending": lib.rescanWait,
-		"ready": lib.index != nil, "roots": []string{}, "allowDelete": false}
+		"ready": lib.index != nil, "roots": []string{}, "allowDelete": false, "noticeAt": lib.noticeLatest()}
 	if lib.index != nil {
 		n := 0
 		for _, item := range lib.index.Items {

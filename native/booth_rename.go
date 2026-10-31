@@ -244,7 +244,7 @@ func (lib *library) renameForBooth(reqs []boothRenameReq) ([]boothRenameDone, []
 	return done, skipped, nil
 }
 
-// carryKeys：改名后，BOOTH 绑定和各人的收藏也认新名字（旧的保留，撤销改名后照样认得）。
+// carryKeys：改名后，BOOTH 绑定、成人标记和各人的收藏、咒语解锁也认新名字（旧的保留，撤销改名后照样认得）。
 func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 	lib.mu.Lock()
 	if lib.settings.BoothBinds == nil {
@@ -256,6 +256,9 @@ func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 		}
 		if reason := lib.settings.NoSource[d.oldKey]; reason != "" && d.newKey != "" {
 			lib.settings.NoSource[d.newKey] = reason // 有原因说明 map 已存在
+		}
+		if mark := lib.settings.AdultMarks[d.oldKey]; mark != "" && d.newKey != "" {
+			lib.settings.AdultMarks[d.newKey] = mark // 手动标的成人素材换了名字也不能露给访客
 		}
 		if id := booth[d.ID]; id != "" {
 			lib.settings.BoothBinds[d.oldKey] = id
@@ -276,6 +279,10 @@ func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 		for _, d := range done {
 			if d.newKey != "" && containsString(a.Favorites, d.oldKey) && !containsString(a.Favorites, d.newKey) {
 				a.Favorites = append(a.Favorites, d.newKey)
+				changed = true
+			}
+			if until, ok := a.Unlocks[d.oldKey]; ok && d.newKey != "" {
+				a.Unlocks[d.newKey] = until
 				changed = true
 			}
 		}

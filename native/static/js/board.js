@@ -44,7 +44,7 @@ function openBoard() {
   document.body.style.overflow = 'hidden';
   if (!board.loaded) {
     board.loaded = true;
-    loadBoardDraft();
+    board.draftReady = loadBoardDraft();
   }
   renderBoardSide();
   renderBoardTree();
@@ -52,6 +52,18 @@ function openBoard() {
   boardSearch();
   loadBoardList();
   requestAnimationFrame(layoutBoard);
+}
+
+// addBoardFromLink：桌面版「改模信息 → 素材清单」选好发来的（?board=ID&board=ID）。放进正在编辑的草稿；当前账号看不到的跳过。
+async function addBoardFromLink(ids) {
+  history.replaceState(null, '', location.pathname); // 刷新时不再加一遍
+  openBoard();
+  await board.draftReady; // 等照片恢复：卡片的位置按照片比例算
+  const items = await Promise.all(ids.slice(0, 100).map((id) => api('api/item?id=' + encodeURIComponent(id)).then((data) => data.item, () => null)));
+  const fresh = items.filter((item) => item && !board.cards.some((c) => c.id === item.id));
+  for (const item of fresh) addBoardCard(item);
+  const missed = items.filter((item) => !item).length;
+  toast(`已放到搭配图 ${fresh.length} 件${missed ? `，${missed} 件打不开` : ''}${items.length - missed > fresh.length ? '，其余已经在图上了' : ''}`);
 }
 
 function closeBoard() {

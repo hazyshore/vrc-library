@@ -169,6 +169,7 @@ function bind() {
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (!$('ownedDialog').hidden) { if (event.key === 'Escape' && $('detail').hidden) closeOwned(); return; }
     if (!$('boardDialog').hidden) { if (event.key === 'Escape') closeBoard(); return; }
+    if (!$('noticeDialog').hidden) { if (event.key === 'Escape') closeNotices(); return; }
     if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
     if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }
     if (event.key === 'Escape' && !$('avatarPop').hidden) { closeAvatarPop(); $('avatarBtn').focus(); return; }
@@ -246,6 +247,7 @@ async function init() {
   bindStoreBrowser();
   bindSpell();
   bindBoard();
+  bindNotices();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });
@@ -282,6 +284,9 @@ async function init() {
       await openDetail(data.item);
     } catch (error) { toast(error.message); }
   }
+  // 桌面版素材清单选好发来的素材
+  const boardIds = new URLSearchParams(location.search).getAll('board');
+  if (boardIds.length) await addBoardFromLink(boardIds);
 }
 
 init();

@@ -89,16 +89,21 @@
   .scene button:disabled { opacity: .6; cursor: default; }
   /* 素材清单 */
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-  .alist { list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px; }
-  .alist label { display: grid; grid-template-columns: 16px 52px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 2px; padding: 6px 10px; border-radius: 10px; cursor: pointer; animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 18ms); transition: background .15s, opacity .15s; }
-  .alist label:hover { background: var(--accent-soft); }
-  .alist label:has(input:not(:checked)) { opacity: .45; }
-  .alist input { grid-row: 1 / 3; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-  .alist img, .alist .noimg { grid-row: 1 / 3; width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: var(--line); }
-  .alist .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .alist .t a { color: inherit; text-decoration: none; }
-  .alist .t a:hover { color: var(--accent); text-decoration: underline; }
-  .alist .why { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 12px; }
+  /* 和素材库的卡片一样：方形封面在上，名字两行，下面是店铺和标签。点卡片选中 */
+  .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px 14px; }
+  .acard { display: flex; flex-direction: column; gap: 6px; min-width: 0; cursor: pointer; animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 18ms); }
+  .acover { position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; background: var(--line); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .15s; }
+  .acover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
+  .acover .noimg { display: block; width: 100%; height: 100%; }
+  .acard:hover .acover img { transform: scale(1.03); }
+  .acard:hover .acover { box-shadow: 0 0 0 2px var(--accent); }
+  .acard:has(input:checked) .acover { box-shadow: 0 0 0 3px var(--accent); }
+  .acover input { appearance: none; position: absolute; top: 8px; right: 8px; box-sizing: border-box; width: 22px; height: 22px; margin: 0; border: 2px solid #fff; border-radius: 6px; background: rgba(10, 16, 22, .35); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
+  .acover input:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 16px no-repeat; }
+  .atitle { display: -webkit-box; min-height: 2.8em; overflow: hidden; color: inherit; font-size: 13px; font-weight: 600; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .atitle:hover { color: var(--accent); text-decoration: underline; }
+  .ameta { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .achips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chip { display: inline-flex; padding: 0 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; line-height: 19px; white-space: nowrap; }
   .chip.weak { background: var(--line); color: var(--muted); }
   .chip.free { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
@@ -117,7 +122,7 @@
     <h1>改模信息</h1>
     <div class="seg" id="pages" role="tablist">
       <button type="button" role="tab" data-page="info">模型信息</button>
-      <button type="button" role="tab" data-page="assets" title="这个工程用了素材库里的哪些素材：复制署名、存成 CSV">素材清单</button>
+      <button type="button" role="tab" data-page="assets" title="这个工程用了素材库里的哪些素材：复制署名、存成 CSV、发送到搭配图">素材清单</button>
     </div>
     <select id="proj" title="看哪个工程"></select>
     <select id="avatar" title="场景里有几个 Avatar 时选一个" hidden></select>
@@ -398,17 +403,25 @@ function meshes(a) {
 
 // ---------- 素材清单 ----------
 // 桌面程序读工程里所有 .meta 的 GUID，凭素材库发的只读凭证交给素材库比对（assetlist.go → 素材库 /desktop-dl/match）。
-// 素材库第一次要在后台把所有 unitypackage 读一遍：没读完时 building，每 3 秒再问。勾掉的不写进署名和 CSV。
-const as = { path: '', data: null, off: new Set(), timer: 0 };
+// 素材库第一次要在后台把所有 unitypackage 读一遍：没读完时 building，每 3 秒再问。
+// 点卡片选中：发送到搭配图只发选中的；署名和 CSV 选了就只含选中的，一个没选时含全部。
+const as = { path: '', data: null, on: new Set(), timer: 0 };
 const isFree = (m) => /^\D*0\D*$/.test(String(m.price || '').trim());
 const boothLink = (m) => (m.booth ? 'https://booth.pm/ja/items/' + m.booth : '');
 const titleOf = (m) => m.display || m.title;
-const chosen = () => ((as.data && as.data.items) || []).filter((m) => !as.off.has(m.id));
+const picked = () => ((as.data && as.data.items) || []).filter((m) => as.on.has(m.id));
+const chosen = () => (as.on.size && picked().length ? picked() : (as.data && as.data.items) || []);
+// 发送到搭配图：带着选中的素材 ID 打开素材库，素材库放进搭配图（native/static/js/board.js 的 addBoardFromLink）
+function boardLink() {
+  const q = new URLSearchParams();
+  for (const m of picked()) q.append('board', m.id);
+  return `${as.data.server}?${q}#vrc-desktop`;
+}
 
 async function loadAssets() {
   clearTimeout(as.timer);
   if (st.page !== 'assets' || !st.path) return;
-  if (as.path !== st.path) { as.path = st.path; as.data = null; as.off = new Set(); renderAssets(); }
+  if (as.path !== st.path) { as.path = st.path; as.data = null; as.on = new Set(); renderAssets(); }
   const path = st.path;
   let d;
   try { d = await get('/api/modinfo/assets?path=' + encodeURIComponent(path)); } catch (e) { d = { error: e.message }; }
@@ -447,23 +460,36 @@ function renderAssets(animate = true) {
     if (m.imported) chips.push('<span class="chip">导入记录</span>');
     if (m.price && isFree(m)) chips.push('<span class="chip free">免费鸡蛋</span>');
     const meta = [m.shop ? esc(m.shop) : '', m.price && !isFree(m) ? esc(m.price) : '', m.booth ? '' : '没有 BOOTH 链接'].filter(Boolean).join(' · ');
-    return `<li><label style="--n:${animate ? Math.min(i, 30) : 0}${animate ? '' : ';animation:none'}">
-      <input type="checkbox" data-aid="${esc(m.id)}"${as.off.has(m.id) ? '' : ' checked'}>
-      ${m.cover ? `<img src="/api/modinfo/assets/thumb?id=${encodeURIComponent(m.id)}&n=${encodeURIComponent(m.cover)}" alt="" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;noimg&quot;&gt;&lt;/div&gt;'">` : '<div class="noimg"></div>'}
-      <span class="t"><a href="${esc(d.server + '?item=' + encodeURIComponent(m.id) + '#vrc-desktop')}" title="在素材库里打开">${esc(titleOf(m))}</a></span>
-      <span class="why">${meta}${chips.join('')}</span></label></li>`;
+    return `<label class="acard" style="--n:${animate ? Math.min(i, 30) : 0}${animate ? '' : ';animation:none'}">
+      <span class="acover">${m.cover ? `<img src="/api/modinfo/assets/thumb?id=${encodeURIComponent(m.id)}&n=${encodeURIComponent(m.cover)}" alt="" loading="lazy" onerror="this.outerHTML='&lt;span class=&quot;noimg&quot;&gt;&lt;/span&gt;'">` : '<span class="noimg"></span>'}<input type="checkbox" data-aid="${esc(m.id)}" aria-label="选中 ${esc(titleOf(m))}"${as.on.has(m.id) ? ' checked' : ''}></span>
+      <a class="atitle" href="${esc(d.server + '?item=' + encodeURIComponent(m.id) + '#vrc-desktop')}" title="在素材库里打开：${esc(titleOf(m))}">${esc(titleOf(m))}</a>
+      <span class="ameta" title="${meta}">${meta || '&nbsp;'}</span>
+      <span class="achips">${chips.join('')}</span></label>`;
   }).join('');
-  main.innerHTML = `<p class="note">${esc(note)} 勾掉的不会写进署名和 CSV。</p>
-    <div class="tools"><button class="btn" type="button" id="aCopy">复制署名</button><button class="btn" type="button" id="aTxt">存成署名文本</button><button class="btn primary" type="button" id="aCsv">存成 CSV</button><span class="sp"></span><span class="muted">素材库：${esc(d.server)}</span></div>
-    ${items.length ? `<div class="panel"><ul class="alist">${rows}</ul></div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>素材库里的 unitypackage 和工程里的文件都对不上。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
-  const sync = () => { const n = chosen().length; for (const id of ['aCopy', 'aTxt', 'aCsv']) $(id).disabled = n === 0; };
+  main.innerHTML = `<p class="note">${esc(note)} 点卡片选中，选好后发送到搭配图；署名和 CSV 选了就只含选中的，一个没选时含全部。</p>
+    <div class="tools"><button class="btn primary" type="button" id="aBoard">发送到搭配图</button><button class="btn" type="button" id="aAll">全选</button><button class="btn" type="button" id="aCopy">复制署名</button><button class="btn" type="button" id="aTxt">存成署名文本</button><button class="btn" type="button" id="aCsv">存成 CSV</button><span class="sp"></span><span class="muted">素材库：${esc(d.server)}</span></div>
+    ${items.length ? `<div class="agrid">${rows}</div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>素材库里的 unitypackage 和工程里的文件都对不上。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
+  const sync = () => {
+    const on = picked().length;
+    for (const id of ['aCopy', 'aTxt', 'aCsv']) $(id).disabled = chosen().length === 0;
+    $('aBoard').disabled = on === 0;
+    $('aBoard').textContent = on ? `发送到搭配图（${on}）` : '发送到搭配图';
+    $('aAll').disabled = !items.length;
+    $('aAll').textContent = on && on === items.length ? '全不选' : '全选';
+  };
   sync();
-  main.querySelector('.alist')?.addEventListener('change', (e) => {
+  main.querySelector('.agrid')?.addEventListener('change', (e) => {
     const box = e.target.closest('[data-aid]');
     if (!box) return;
-    if (box.checked) as.off.delete(box.dataset.aid); else as.off.add(box.dataset.aid);
+    if (box.checked) as.on.add(box.dataset.aid); else as.on.delete(box.dataset.aid);
     sync();
   });
+  $('aAll').onclick = () => {
+    as.on = picked().length === items.length ? new Set() : new Set(items.map((m) => m.id));
+    main.querySelectorAll('[data-aid]').forEach((box) => { box.checked = as.on.has(box.dataset.aid); });
+    sync();
+  };
+  $('aBoard').onclick = () => { location.href = boardLink(); };
   $('aCopy').onclick = () => copy(creditsText());
   $('aTxt').onclick = () => saveAs('txt');
   $('aCsv').onclick = () => saveAs('csv');

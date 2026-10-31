@@ -60,6 +60,8 @@ type uploadMeta struct {
 	Name     string `json:"name"`
 	Size     int64  `json:"size"`
 	Booth    string `json:"booth,omitempty"`
+	Item     string `json:"item,omitempty"` // 上传新版本：替换哪个素材的哪个文件（replace.go）
+	File     string `json:"file,omitempty"`
 	Created  int64  `json:"created"`
 	Updated  int64  `json:"updated"`
 	Received int64  `json:"received"`
@@ -284,7 +286,7 @@ func uploadUser(r *http.Request) string {
 	return "" // 没有账号系统时（只在测试里）
 }
 
-// handleUploadStart：POST /api/upload/start {target, name, size, booth}
+// handleUploadStart：POST /api/upload/start {target, name, size, booth}；上传新版本时是 {item, file, name, size}
 // 同一个人往同一个位置传同名、同大小的文件时接着上次的进度。
 func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -297,6 +299,8 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
 		Booth  string `json:"booth"`
+		Item   string `json:"item"`
+		File   string `json:"file"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -314,6 +318,25 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if body.Size <= 0 || body.Size > uploadMaxSize {
 		writeJSON(w, 400, map[string]string{"error": "文件大小不对（单个文件最大 64 GB）"})
 		return
+	}
+	if body.Item != "" { // 上传新版本：传到旧文件旁边，权限和文件在传之前先查一遍，完成时再查（replace.go）
+		item, code, err := lib.replaceCheck(r, body.Item, body.File)
+		if err == nil {
+			err = replaceNameAllowed(body.Name)
+			code = 400
+		}
+		if err != nil {
+			writeJSON(w, code, map[string]string{"error": err.Error()})
+			return
+		}
+		for _, f := range item.Files {
+			if f.Name == body.File && strings.EqualFold(path.Base(f.Name), body.Name) && f.Size == body.Size {
+				writeJSON(w, 400, map[string]string{"error": "名字和大小都和现在的文件一样，不用更新"})
+				return
+			}
+		}
+		sub, body.Booth = "", ""
+		body.Target = treePath(item.Root, path.Dir(path.Join(item.Base, body.File)))
 	}
 	booth := ""
 	if strings.TrimSpace(body.Booth) != "" {
@@ -338,7 +361,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 同一位置已经有同名、同样大小的文件：当作已经传过，不再传
-	if info, err := os.Stat(filepath.Join(displayPath(rootDir, rel), filepath.FromSlash(sub), body.Name)); err == nil && info.Mode().IsRegular() && info.Size() == body.Size {
+	if info, err := os.Stat(filepath.Join(displayPath(rootDir, rel), filepath.FromSlash(sub), body.Name)); err == nil && body.Item == "" && info.Mode().IsRegular() && info.Size() == body.Size {
 		writeJSON(w, 200, map[string]any{"exists": true})
 		return
 	}
@@ -355,7 +378,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if entries, err := os.ReadDir(base); err == nil {
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
-			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size {
+			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Item == body.Item && m.File == body.File {
 				unlock, ok := lockUpload(dir, false)
 				if !ok {
 					writeJSON(w, 409, map[string]string{"error": "这个文件正在提交上传块，请稍后重试"})
@@ -377,7 +400,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth,
+	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth, Item: body.Item, File: body.File,
 		Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
 	// meta.json 写好之前别的请求的 cleanStaleUploads 会把它当坏数据清掉，先占住这个会话。
@@ -533,6 +556,20 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 			got = info.Size()
 		}
 		writeJSON(w, 409, map[string]any{"error": "文件还没传完", "received": got})
+		return
+	}
+	if m.Item != "" {
+		name, code, err := lib.replaceFile(r, m, data)
+		if err != nil {
+			writeJSON(w, code, map[string]string{"error": err.Error()})
+			return
+		}
+		result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(m.Target, name)), at: time.Now()}
+		lib.rememberUpload(body.ID, result)
+		_ = removeUploadDir(dir)
+		_ = os.Remove(filepath.Dir(dir))
+		lib.scheduleUploadRescan()
+		writeJSON(w, 200, result.response())
 		return
 	}
 	lib.mu.RLock()

@@ -34,6 +34,9 @@ var version = "dev"
 //go:embed home.html
 var homePage []byte
 
+//go:embed ai.html
+var aiPage []byte
+
 //go:embed projects.html
 var projectsPage []byte
 
@@ -49,6 +52,8 @@ type config struct {
 	Current *modProject `json:"current,omitempty"` // 当前改模工程（modding.go）
 	// 各素材库发的素材清单凭证（素材库地址 → 凭证，assetlist.go）
 	MatchTokens map[string]*matchCred `json:"matchTokens,omitempty"`
+	// AI 改模的服务商设置（aifix_provider.go），Key 是 DPAPI 加密后的
+	AI map[string]*aiProviderConfig `json:"ai,omitempty"`
 }
 
 type desktopApp struct {
@@ -58,6 +63,7 @@ type desktopApp struct {
 	cfg     config
 	current string // 窗口正在用的素材库地址（「在浏览器中打开」用）
 	local   localServer
+	aiJobs  map[string]*aiJob // AI 改模的任务，按工程
 }
 
 func main() {
@@ -143,6 +149,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）；/api/mod/match-token、/api/modinfo/assets*：工程素材清单（assetlist.go）
 //	/api/plugin、/api/plugin/install、/api/plugin/remove：我们自己的 Unity 插件（plugin.go）
 //	/modinfo、/api/modinfo：改模信息（modinfo.go，读插件写的 Library/VrcLibrary/modinfo.json）
+//	/ai、/api/ai/*：AI 改模 · 报错检查（aifix.go）
 //	所有 POST 都要带 X-VRC-Desktop: 1
 //	GET  /config      {mode, server, root, created, version}
 //	POST /server      {server}：检查、保存，返回 {url}（页面先试通不通再跳过去）
@@ -172,7 +179,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
-	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleTextureCleanupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
+	if handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleAIAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleTextureCleanupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {

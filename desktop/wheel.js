@@ -13,7 +13,7 @@
     { id: 'modinfo', label: '改模信息', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2', go: HOME + 'modinfo' },
     { id: 'library', label: '回到素材库', icon: 'M4 11.5 12 5l8 6.5M6 10v9h12v-9M10 19v-5h4v5', go: HOME },
     { id: 'switch', label: '切换素材库', icon: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5', go: HOME + '?switch=1' },
-    { id: 'ai', label: 'AI改模', icon: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', soon: true },
+    { id: 'ai', label: 'AI改模', icon: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', go: HOME + 'ai' },
   ];
   const N = ITEMS.length, STEP = 360 / N;
   const R_IN = 58, R_OUT = 150, GAP = 2.2; // 内外半径（px）、格与格之间的缝（度）

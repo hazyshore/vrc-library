@@ -129,6 +129,8 @@ namespace Hazyshore.VrcLibrary.Editor
             if (req == null) return;
             if (req.action == "textureCleanup") { EditorApplication.delayCall += TextureCleanupWindow.Open; return; }
             if (req.action == "cleanupScan" || req.action == "cleanupRecycle") { CleanupBridge.Handle(req); return; } // 运行模式等由扫描自己报错给桌面版
+            if (req.action == "aiScan") { AiDiagnostics.Scan(req.id); return; }
+            if (req.action == "aiRefresh") { if (!EditorApplication.isPlayingOrWillChangePlaymode) AssetDatabase.Refresh(); return; }
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (req.action != "openScene") return;
             var scene = req.scene ?? "";

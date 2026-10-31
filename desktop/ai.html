@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 改模</title>
+<style>
+  /* 和改模信息（modinfo.html）同一套样子：窗口是 Mica 背景，页面底色透明 */
+  :root { --ink: #1d2128; --muted: #6b7280; --line: rgba(29, 33, 40, .12); --card: rgba(255, 255, 255, .62); --field: rgba(255, 255, 255, .8);
+    --accent: #2f7fe0; --accent-ink: #fff; --good: #2ea567; --warn: #c99a1c; --bad: #d64545; --code: rgba(0, 0, 0, .05); }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --card: rgba(30, 31, 36, .6); --field: rgba(20, 21, 24, .7);
+      --accent: #6db0fb; --accent-ink: #10131a; --good: #5fd08f; --warn: #f0c75a; --bad: #f07272; --code: rgba(255, 255, 255, .06); }
+  }
+  html, body { margin: 0; min-height: 100%; }
+  [hidden] { display: none !important; }
+  body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .wrap { box-sizing: border-box; width: min(1180px, 100%); margin: 0 auto; padding: 28px 24px 40px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; word-break: break-word; }
+  h3 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .sp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+  .btn.small { padding: 4px 10px; font-size: 12.5px; }
+  select, input { box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; min-width: 0; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); margin-bottom: 12px; }
+  .note { padding: 8px 12px; border-radius: 10px; background: rgba(47, 127, 224, .12); margin-bottom: 12px; font-size: 13px; }
+  .note.warn { background: rgba(224, 150, 40, .16); }
+  .note.bad { background: rgba(214, 69, 69, .16); }
+  .cols { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; align-items: start; }
+  @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  .list { max-height: calc(100vh - 210px); overflow: auto; padding: 4px; }
+  .item { display: block; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .item:hover { background: var(--code); }
+  .item.on { background: rgba(47, 127, 224, .16); }
+  .item b { display: block; font-weight: 500; font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .tag { display: inline-block; padding: 0 7px; border-radius: 6px; font-size: 11.5px; background: var(--code); color: var(--muted); }
+  .tag.compile, .tag.low { background: rgba(214, 69, 69, .16); color: var(--bad); }
+  .tag.high { background: rgba(46, 165, 103, .16); color: var(--good); }
+  .tag.medium { background: rgba(201, 154, 28, .18); color: var(--warn); }
+  pre { margin: 6px 0; padding: 8px 10px; border-radius: 9px; background: var(--code); font: 12.5px/1.5 Consolas, "Microsoft YaHei UI", monospace; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; }
+  pre.del { background: rgba(214, 69, 69, .13); }
+  pre.add { background: rgba(46, 165, 103, .14); }
+  .edit { padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; margin-top: 8px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .empty { padding: 36px 16px; text-align: center; color: var(--muted); }
+  .empty b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .set { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 180px) auto auto; gap: 8px; align-items: center; margin-top: 8px; }
+  @media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } }
+  .seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--code); margin-bottom: 12px; }
+  .seg button { padding: 6px 16px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
+  .chat { display: flex; flex-direction: column; gap: 8px; min-height: 180px; max-height: calc(100vh - 300px); overflow: auto; padding: 4px 2px; }
+  .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: rgba(47, 127, 224, .16); border-color: transparent; }
+  .msg.error { border-color: transparent; background: rgba(214, 69, 69, .14); }
+  .step { font-size: 12.5px; color: var(--muted); padding: 1px 4px; }
+  .step summary { cursor: pointer; }
+  .step .ok { color: var(--good); } .step .no { color: var(--bad); }
+  .ask { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--warn); background: rgba(224, 150, 40, .12); }
+  .compose { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
+  textarea { flex: 1; box-sizing: border-box; min-height: 42px; max-height: 140px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font: inherit; resize: vertical; }
+  .changes { margin-top: 8px; font-size: 13px; }
+  .changes li { word-break: break-word; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--field); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } .btn:active { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <h1>AI 改模</h1><span class="muted">报错检查与修复</span><span class="sp"></span>
+    <select id="proj" aria-label="Unity 工程" hidden></select>
+    <select id="model" aria-label="AI 模型"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
+    <button class="btn" id="settings" type="button">AI 设置</button>
+  </div>
+  <div class="card" id="setBox" hidden>
+    <b>AI 设置</b>
+    <p class="muted" style="margin:4px 0 0">Key 加密保存在这台电脑上，不经过素材库，也不会显示出来。分析时，报错内容和相关脚本会发给你选的服务商，工程的绝对路径会隐去。</p>
+    <div id="setRows"></div>
+  </div>
+  <div class="seg" role="tablist"><button type="button" id="tabChat" class="on">让 AI 动手</button><button type="button" id="tabCheck">报错检查</button></div>
+  <section id="chatPage">
+    <div class="note warn row" id="toolNote" hidden><span id="toolText" style="flex:1"></span><button class="btn small primary" type="button" id="toolInstall">安装 AI 工具</button></div>
+    <div class="card">
+      <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」</div></div>
+      <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
+        <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
+      <div class="compose"><textarea id="prompt" rows="1" placeholder="告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）" aria-label="告诉 AI 要做什么"></textarea><button class="btn primary" type="button" id="send">发送</button><button class="btn" type="button" id="stop" hidden>停止</button></div>
+      <p class="muted" style="margin:8px 0 0">读取和可撤销的修改会自动做，改脚本前自动备份；删除、装包、执行菜单、打包等每次问你。工程不会被自动保存。Unity 的 Ctrl+Z 可以撤销物体和材质的修改。</p>
+    </div>
+  </section>
+  <section id="checkPage" hidden>
+  <div class="bar"><span class="muted">Unity 进了安全模式或连不上时，也可以在这里修编译错误。</span><span class="sp"></span><button class="btn primary" id="scan" type="button">检查报错</button></div>
+  <div class="note warn" id="hint" hidden></div>
+  <div class="cols" id="main">
+    <div class="card list" id="list"></div>
+    <div id="detail"></div>
+  </div>
+  </section>
+  <div class="card" id="historyBox" hidden><b>脚本改动记录</b><div id="history"></div></div>
+</div>
+<div id="toast" role="status"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const st = { path: '', issues: [], cur: '', results: {}, busy: '', providers: {}, source: '' };
+const KIND = { compile: '编译错误', console: '运行报错', scene: '场景问题' };
+const LEVEL = { high: '把握大', medium: '有一定把握', low: '把握小' };
+
+async function get(path) {
+  const res = await fetch(path, { cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  return data;
+}
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  return data;
+}
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2800);
+}
+const q = () => 'path=' + encodeURIComponent(st.path);
+
+async function loadProjects() {
+  const list = (await get('/api/mod/projects')).projects || [];
+  const s = await get('/api/mod/state').catch(() => ({}));
+  const cur = s.current && s.current.path;
+  st.path = st.path || cur || (list[0] && list[0].Path) || '';
+  $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}</option>`).join('');
+  $('proj').hidden = !list.length;
+}
+async function loadProviders() {
+  st.providers = (await get('/api/ai/config')).providers || {};
+  renderSettings();
+  const has = Object.keys(st.providers).filter((id) => st.providers[id].hasKey);
+  if (!has.length) $('setBox').hidden = false;
+  else if (!st.providers[$('model').value]?.hasKey) $('model').value = has[0];
+}
+function renderSettings() {
+  const names = { deepseek: 'DeepSeek', gpt: 'GPT（HeyRoute）' };
+  $('setRows').innerHTML = Object.keys(names).map((id) => {
+    const p = st.providers[id] || {};
+    return `<div class="set"><span>${names[id]}</span>
+      <input type="password" id="key-${id}" autocomplete="off" placeholder="${p.hasKey ? '已保存，留空不改' : '粘贴 API Key'}" aria-label="${names[id]} API Key">
+      <input id="model-${id}" value="${esc(p.model)}" aria-label="${names[id]} 模型名" spellcheck="false">
+      <button class="btn small" type="button" data-save="${id}">保存</button>
+      <button class="btn small" type="button" data-clear="${id}"${p.hasKey ? '' : ' disabled'}>清除</button></div>`;
+  }).join('');
+}
+$('setRows').onclick = async (e) => {
+  const save = e.target.dataset.save, clear = e.target.dataset.clear;
+  if (!save && !clear) return;
+  try {
+    const body = clear ? { provider: clear, clear: true } : { provider: save, key: $('key-' + save).value, model: $('model-' + save).value };
+    st.providers = (await post('/api/ai/config', body)).providers;
+    renderSettings(); toast(clear ? '已清除' : '已保存');
+  } catch (error) { toast(error.message); }
+};
+
+function setHint(text) { $('hint').textContent = text || ''; $('hint').hidden = !text; }
+function hintFor(d, responded) {
+  if (d.source === 'unity') return '';
+  if (!d.unityOpen) return d.issues.length ? '这些是 Unity 上次留在日志里的编译错误。用 Unity 打开工程后再检查，结果更全。' : '用 Unity 打开这个工程后再检查。Unity 没开时只能读上次日志里的编译错误。';
+  if (!d.plugin || d.plugin.localeCompare(d.pluginMin, undefined, { numeric: true }) < 0) return `插件要 ${d.pluginMin} 以上，到「Unity 工程 → 管理」更新。现在只能读日志里的编译错误。`;
+  return responded ? 'Unity 没有回应（可能在安全模式或正忙），这里显示的是日志里的编译错误。' : '';
+}
+async function scan() {
+  if (st.busy) return;
+  st.busy = 'scan'; $('scan').disabled = true; $('scan').textContent = '检查中…'; setHint('');
+  try {
+    const begin = await post('/api/ai/scan', { path: st.path });
+    let d;
+    for (let i = 0; i < (begin.scan ? 24 : 1); i++) {
+      if (i) await new Promise((r) => setTimeout(r, 500));
+      d = await get('/api/ai/state?' + q() + '&scan=' + encodeURIComponent(begin.scan || ''));
+      if (d.done) break;
+    }
+    st.issues = d.issues; st.source = d.source;
+    setHint(hintFor(d, Boolean(begin.scan)));
+    if (!st.issues.some((i) => i.id === st.cur)) st.cur = st.issues[0]?.id || '';
+    renderList(); renderDetail();
+  } catch (error) { setHint(error.message); }
+  st.busy = ''; $('scan').disabled = false; $('scan').textContent = '检查报错';
+}
+function renderList() {
+  $('list').innerHTML = st.issues.length ? st.issues.map((i) => `<button class="item${i.id === st.cur ? ' on' : ''}" type="button" data-id="${esc(i.id)}">
+    <b>${esc(i.message)}</b><span class="tag ${esc(i.kind)}">${KIND[i.kind] || esc(i.kind)}</span> <span class="muted">${esc(i.object || i.file || '')}</span></button>`).join('')
+    : `<div class="empty"><b>${st.scanned ? '没有发现报错' : '还没有检查'}</b>点右上角「检查报错」</div>`;
+  $('main').style.gridTemplateColumns = st.issues.length ? '' : 'minmax(0, 1fr)';
+  $('detail').hidden = !st.issues.length;
+}
+$('list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { st.cur = b.dataset.id; renderList(); renderDetail(); } };
+
+function renderDetail() {
+  const i = st.issues.find((x) => x.id === st.cur);
+  if (!i) { $('detail').innerHTML = ''; return; }
+  const r = st.results[i.id];
+  const busy = st.busy === 'ai';
+  $('detail').innerHTML = `<div class="card"><h2>${esc(i.message)}</h2>
+    <div class="row"><span class="tag ${esc(i.kind)}">${KIND[i.kind] || esc(i.kind)}</span>${i.file ? `<span class="muted">${esc(i.file)}${i.line ? ' 第 ' + i.line + ' 行' : ''}</span>` : ''}${i.object ? `<span class="muted">${esc(i.object)}</span>` : ''}</div>
+    ${i.stack ? `<details><summary class="muted">调用栈</summary><pre>${esc(i.stack)}</pre></details>` : ''}
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="analyze" type="button"${busy ? ' disabled' : ''}>${busy ? '分析中，可能要一两分钟…' : r ? '重新分析' : '让 AI 分析'}</button>
+    <button class="btn" id="fixInChat" type="button">让 AI 直接修</button><span class="muted">报错内容和相关脚本会发给所选的服务商</span></div></div>
+    ${r ? resultHTML(r) : ''}`;
+  $('analyze').onclick = () => analyze(i);
+  $('fixInChat').onclick = () => { showPage('chat'); $('prompt').value = '修复这条报错，修完确认它不再出现：\n' + i.message; $('prompt').focus(); };
+}
+function resultHTML(r) {
+  return `<div class="card"><div class="row"><b>${esc(r.cause)}</b><span class="tag ${esc(r.confidence)}">${LEVEL[r.confidence] || esc(r.confidence)}</span><span class="muted">${esc(r.provider)} · ${esc(r.model)}</span></div>
+    ${r.explanation ? `<p style="margin:6px 0 0">${esc(r.explanation)}</p>` : ''}
+    ${r.steps?.length ? `<h3>需要你在 Unity 里做</h3><ol style="margin:0;padding-left:20px">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    ${r.edits?.length ? `<h3>建议的改动，逐项确认后才会写入，写入前自动备份</h3>${r.edits.map((e, n) => `<div class="edit"><div class="row"><b style="font-weight:500;word-break:break-all">${esc(e.file)}</b><span class="sp"></span>
+      ${e.done ? '<span class="tag high">已应用</span>' : e.problem ? `<span class="tag low">${esc(e.problem)}</span>` : `<button class="btn small primary" type="button" data-apply="${n}">确认修改</button>`}</div>
+      ${e.why ? `<div class="muted">${esc(e.why)}</div>` : ''}<pre class="del">${esc(e.find)}</pre><pre class="add">${esc(e.replace)}</pre></div>`).join('')}` : ''}</div>`;
+}
+$('detail').onclick = async (e) => {
+  const n = e.target.dataset.apply; if (n === undefined) return;
+  const issue = st.cur, edit = st.results[issue].edits[Number(n)];
+  e.target.disabled = true;
+  try {
+    await post('/api/ai/apply', { path: st.path, issue, file: edit.file, find: edit.find, replace: edit.replace, why: edit.why });
+    edit.done = true; toast('已修改并备份，Unity 正在重新编译'); renderDetail(); loadHistory();
+  } catch (error) { edit.problem = error.message; renderDetail(); }
+};
+async function analyze(issue) {
+  if (st.busy) return;
+  if (!st.providers[$('model').value]?.hasKey) { $('setBox').hidden = false; toast('先填这个服务商的 API Key'); return; }
+  st.busy = 'ai'; renderDetail();
+  try { st.results[issue.id] = await post('/api/ai/analyze', { path: st.path, issue: issue.id, provider: $('model').value }); }
+  catch (error) { toast(error.message); }
+  st.busy = ''; renderDetail();
+}
+async function loadHistory() {
+  const list = st.path ? (await get('/api/ai/backups?' + q()).catch(() => ({}))).backups || [] : [];
+  $('historyBox').hidden = !list.length;
+  $('history').innerHTML = list.slice(0, 30).map((b) => `<div class="row" style="margin-top:8px"><span style="word-break:break-all">${esc(b.file)}</span><span class="muted">${esc(new Date(b.time * 1000).toLocaleString())}</span><span class="sp"></span><button class="btn small" type="button" data-restore="${esc(b.id)}">恢复</button></div>${b.why ? `<div class="muted">${esc(b.why)}</div>` : ''}`).join('');
+}
+$('history').onclick = async (e) => {
+  const id = e.target.dataset.restore; if (!id) return;
+  try { await post('/api/ai/restore', { path: st.path, id }); toast('已恢复'); loadHistory(); }
+  catch (error) { toast(error.message); }
+};
+$('settings').onclick = () => { $('setBox').hidden = !$('setBox').hidden; };
+$('scan').onclick = async () => { await scan(); st.scanned = true; renderList(); };
+$('proj').onchange = () => { st.path = $('proj').value; st.issues = []; st.results = {}; st.cur = ''; st.scanned = false; setHint(''); renderList(); renderDetail(); loadHistory(); loadTools();
+  chat.seen = 0; chat.status = 'idle'; chat.changes = []; $('chat').innerHTML = ''; pollJob(); };
+
+// ---------- 让 AI 动手 ----------
+const chat = { seen: 0, status: 'idle', timer: 0, changes: [] };
+function showPage(page) {
+  $('chatPage').hidden = page !== 'chat'; $('checkPage').hidden = page === 'chat';
+  $('tabChat').classList.toggle('on', page === 'chat'); $('tabCheck').classList.toggle('on', page !== 'chat');
+}
+$('tabChat').onclick = () => showPage('chat');
+$('tabCheck').onclick = () => showPage('check');
+async function loadTools() {
+  if (!st.path) return;
+  const t = await get('/api/ai/tools?' + q()).catch(() => null);
+  if (!t) return;
+  $('toolNote').hidden = t.installed && t.connected;
+  $('toolInstall').hidden = t.installed;
+  $('toolText').textContent = !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
+}
+$('toolInstall').onclick = async () => {
+  $('toolInstall').disabled = true;
+  try { await post('/api/ai/tools', { path: st.path }); toast('已安装，Unity 会自动导入'); await loadTools(); }
+  catch (error) { toast(error.message); }
+  $('toolInstall').disabled = false;
+};
+function addEvent(e) {
+  const box = $('chat'); box.querySelector('.empty')?.remove();
+  const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+  const el = document.createElement(e.kind === 'tool' ? 'details' : 'div');
+  if (e.kind === 'tool') {
+    el.className = 'step';
+    el.innerHTML = `<summary><span class="${e.failed ? 'no' : 'ok'}">${e.failed ? '✕' : '✓'}</span> ${esc(e.text)}${e.tier === 'confirm' ? '（你确认过）' : ''}</summary>${e.detail ? `<pre>${esc(e.detail)}</pre>` : ''}`;
+    if (e.change) chat.changes.push(e.text);
+  } else {
+    el.className = 'msg ' + e.kind; el.textContent = e.text;
+  }
+  box.appendChild(el);
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+function showChanges() {
+  if (!chat.changes.length) return;
+  const el = document.createElement('div'); el.className = 'msg changes';
+  el.innerHTML = `<b>这次改了 ${chat.changes.length} 处</b><ul style="margin:4px 0 0;padding-left:18px">${chat.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
+  $('chat').appendChild(el); $('chat').scrollTop = $('chat').scrollHeight; chat.changes = [];
+}
+async function pollJob() {
+  clearTimeout(chat.timer);
+  if (!st.path) return;
+  const path = st.path;
+  let d;
+  try { d = await get('/api/ai/job?' + q() + '&after=' + chat.seen); } catch { chat.timer = setTimeout(pollJob, 2000); return; }
+  if (path !== st.path) return;
+  for (const e of d.events) { addEvent(e); chat.seen = e.seq; }
+  const was = chat.status; chat.status = d.status;
+  $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
+  $('ask').hidden = !d.pending;
+  if (d.pending) { $('askText').textContent = d.pending.summary; $('askArgs').textContent = d.pending.args; }
+  if (d.status !== 'idle') chat.timer = setTimeout(pollJob, 700);
+  else if (was !== 'idle') { showChanges(); loadHistory(); loadTools(); }
+}
+async function send() {
+  const text = $('prompt').value.trim();
+  if (!text || chat.status !== 'idle') return;
+  const provider = $('model').value;
+  if (!st.providers[provider]?.hasKey) { $('setBox').hidden = false; toast('先填这个服务商的 API Key'); return; }
+  try { await post('/api/ai/chat', { path: st.path, provider, text }); $('prompt').value = ''; chat.status = 'running'; pollJob(); }
+  catch (error) { toast(error.message); }
+}
+$('send').onclick = send;
+$('prompt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+$('stop').onclick = () => post('/api/ai/stop', { path: st.path }).catch((error) => toast(error.message));
+const decide = (allow) => async () => {
+  $('ask').hidden = true;
+  try { await post('/api/ai/decide', { path: st.path, allow }); pollJob(); } catch (error) { toast(error.message); }
+};
+$('askYes').onclick = decide(true);
+$('askNo').onclick = decide(false);
+
+renderList();
+loadProjects().then(() => { loadHistory(); loadTools(); pollJob(); if (!st.path) { setHint('还没有工程。先在「Unity 工程」里添加。'); $('scan').disabled = true; } }).catch((error) => setHint(error.message));
+loadProviders().catch((error) => setHint(error.message));
+</script>
+</body>
+</html>

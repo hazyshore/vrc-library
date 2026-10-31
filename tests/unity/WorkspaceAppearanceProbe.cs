@@ -259,6 +259,14 @@ namespace Hazyshore.VrcLibrary.Editor
             Check(WorkspaceHierarchyInsight.ShortCount(70123) == "70.1k" && WorkspaceHierarchyInsight.ShortCount(999) == "999", "面数缩写");
             broken.GetComponent<MeshFilter>().sharedMesh = cube.GetComponent<MeshFilter>().sharedMesh; WorkspaceHierarchyInsight.Clear();
             Check(!WorkspaceHierarchyInsight.Get(broken).problem.Contains("Mesh"), "修好后问题消失");
+            broken.GetComponent<MeshRenderer>().sharedMaterials = new Material[] { null }; WorkspaceHierarchyInsight.Clear();
+            Debug.LogError("AI_DIAGNOSTICS_PROBE first line\nsecond (at Assets/Probe.cs:12)");
+            var aiIssues = new System.Collections.Generic.List<AiIssue>(); AiDiagnostics.Console(aiIssues); AiDiagnostics.Scenes(aiIssues);
+            var logged = aiIssues.FirstOrDefault(i => i.message == "AI_DIAGNOSTICS_PROBE first line");
+            Check(logged != null && logged.kind == "console" && logged.stack.Contains("Assets/Probe.cs:12"), "AI 检查读到 Console 的错误和调用栈");
+            Check(aiIssues.Any(i => i.kind == "scene" && i.@object.EndsWith("InsightRoot/Cube/Broken") && i.message.Contains("丢失的材质")), "AI 检查读到场景问题和物体路径");
+            AiDiagnostics.Scan("probe-scan"); var aiFile = JsonUtility.FromJson<AiIssueFile>(File.ReadAllText("Library/VrcLibrary/ai-issues.json"));
+            Check(aiFile.scan == "probe-scan" && aiFile.issues.Count > 0, "AI 检查写出结果文件");
             UnityEngine.Object.DestroyImmediate(root); WorkspaceHierarchyInsight.Clear();
 
             Directory.CreateDirectory("Assets/InsightSize/Sub"); File.WriteAllBytes("Assets/InsightSize/a.bin", new byte[1000]); File.WriteAllBytes("Assets/InsightSize/Sub/b.bin", new byte[500]); File.WriteAllBytes("Assets/InsightSize/Sub/b.bin.meta", new byte[9000]);

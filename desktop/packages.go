@@ -94,7 +94,8 @@ func unityHasProjectOpen(path string) bool {
 }
 
 // requiredBy：工程里哪些包依赖哪个包（读 Packages/vpm-manifest.json 的 locked）。
-// vrc-get remove 带 -y 时会照删被依赖的包（比如删掉 VRChat SDK Base，Avatars 就坏了），所以卸载前自己先查。
+// vrc-get remove 带 -y 时会照删被依赖的包（比如删掉 VRChat SDK Base，Avatars 就坏了），所以卸载前自己先查，
+// 用户在页面上确认过才带 force 卸。卸了以后「缺依赖」那一栏可以补装。
 func requiredBy(path string) map[string][]string {
 	out, _ := dependencyInfo(path)
 	return out
@@ -366,6 +367,7 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 		var body struct {
 			Path, Op, Name, Version string
 			Pre                     bool // 「显示预览版」开着：升级、检查更新也算预览版
+			Force                   bool
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
@@ -391,11 +393,13 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 				args = append(args, body.Version)
 			}
 		case "remove":
-			if deps := requiredBy(body.Path)[body.Name]; len(deps) > 0 {
-				writeJSON(w, 409, map[string]string{"error": "这个包被 " + strings.Join(deps, "、") + " 依赖，要先卸载它们"})
+			if deps := requiredBy(body.Path)[body.Name]; len(deps) > 0 && !body.Force {
+				writeJSON(w, 409, map[string]string{"error": "这个包被 " + strings.Join(deps, "、") + " 依赖，要确认后才能卸载"})
 				return true
 			}
 			args = []string{"remove", "-p", body.Path, "-y", body.Name}
+		case "reinstall":
+			args = []string{"reinstall", "-p", body.Path, "-y", body.Name}
 		case "upgrade":
 			args = []string{"upgrade", "-p", body.Path, "-y", body.Name}
 			if body.Version != "" {

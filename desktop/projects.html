@@ -591,13 +591,13 @@ function renderManager(flash) {
   $('dInstalled').innerHTML = missing + (!mgr.project ? '<div class="skel row"></div><div class="skel row"></div><div class="skel row"></div>'
     : pkgs.map((x, n) => {
       const confirming = mgr.confirm === x.name;
-      const deps = mgr.requiredBy[x.name] || []; // 被别的包依赖的不能单独卸（vrc-get -y 会照删，工程就坏了）
+      const deps = mgr.requiredBy[x.name] || []; // 被依赖的也能卸（包坏了时要用），但要说清楚谁会受影响
       return `<div class="row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
         <div class="t"><b>${esc(displayName(x.name))}</b><small><code>${esc(x.name)}</code></small></div>
         <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(x.name)}" data-cur="${esc(x.installed || x.locked || '')}" title="选择别的版本（升级或降级）">${esc(x.installed || x.locked || '?')}</button>
           ${newer[x.name] ? `<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
-          ${deps.length ? `<button class="btn sm" type="button" disabled data-keep title="${esc('被 ' + deps.map(displayName).join('、') + ' 依赖，要先卸载它们')}">被依赖</button>`
-            : `<button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}">${confirming ? '确认卸载？' : '卸载'}</button>`}</div>
+          <button class="btn sm" type="button" data-op="reinstall" data-name="${esc(x.name)}" title="重新下载并安装这个版本，包出问题时用。对包里文件的改动会丢失">重装</button>
+          <button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}"${deps.length ? ` title="${esc('被 ' + deps.map(displayName).join('、') + ' 依赖，卸载后它们会出错，之后可以补装')}"` : ''}>${confirming ? (deps.length ? '仍要卸载？' : '确认卸载？') : '卸载'}</button></div>
       </div>`;
     }).join('') || '<div class="hint">还没有装任何 VPM 包。</div>');
   renderResults(flash);
@@ -694,12 +694,12 @@ async function startBackup() {
   } catch (error) { toast(error.message, '', true); }
 }
 
-const OP_TEXT = { install: '添加', remove: '卸载', upgrade: '升级', downgrade: '降级', 'upgrade-all': '全部升级' };
+const OP_TEXT = { install: '添加', remove: '卸载', upgrade: '升级', downgrade: '降级', reinstall: '重装', 'upgrade-all': '全部升级' };
 // 单个包的添加、卸载、升级、降级都排进队列：可以连着点十几个「添加」，后台按顺序一个个交给 vrc-get
 // （vrc-get 同一时间只能改一个工程）。排队中的再点一下就取消。整个队列做完才重新读一次工程。
 const queue = { jobs: [], running: false, state: {}, done: 0, total: 0 };
 const qKey = (path, name) => path + '\n' + name;
-const RUN_TEXT = { install: '安装中…', remove: '卸载中…', upgrade: '升级中…', downgrade: '降级中…' };
+const RUN_TEXT = { install: '安装中…', remove: '卸载中…', upgrade: '升级中…', downgrade: '降级中…', reinstall: '重装中…' };
 
 function enqueue(op, name, version) {
   const key = qKey(mgr.path, name);
@@ -712,7 +712,7 @@ function enqueue(op, name, version) {
     return;
   }
   if (st && st.s === 'run') return;
-  queue.jobs.push({ op, name, version: version || '', path: mgr.path, pre: mgr.pre });
+  queue.jobs.push({ op, name, version: version || '', path: mgr.path, pre: mgr.pre, force: op === 'remove' }); // 走到这里已经确认过了
   queue.state[key] = { s: 'wait', op };
   queue.total++;
   markQueue();
@@ -730,7 +730,7 @@ async function drainQueue() {
     queue.state[key] = { s: 'run', op: j.op };
     markQueue();
     try {
-      await post('/api/project/op', { path: j.path, op: j.op, name: j.name, version: j.version, pre: j.pre });
+      await post('/api/project/op', { path: j.path, op: j.op, name: j.name, version: j.version, pre: j.pre, force: j.force });
       queue.state[key] = { s: 'done', op: j.op };
       ok++;
     } catch (error) {
@@ -791,11 +791,13 @@ function markQueue() {
 
 async function runOp(op, name, version) {
   if (mgr.busy) return;
-  // 卸载要点两下：第一下变成「确认卸载？」，3 秒内再点才卸
+  // 卸载要点两下：第一下变成「确认卸载？」，6 秒内再点才卸
   if (op === 'remove' && mgr.confirm !== name) {
     mgr.confirm = name;
     renderManager();
-    setTimeout(() => { if (mgr.confirm === name) { mgr.confirm = ''; renderManager(); } }, 3000);
+    const deps = mgr.requiredBy[name] || [];
+    if (deps.length) toast(`${deps.map(displayName).join('、')} 依赖这个包`, '卸载后它们会出错。包出问题时建议先试「重装」', true);
+    setTimeout(() => { if (mgr.confirm === name) { mgr.confirm = ''; renderManager(); } }, 6000);
     return;
   }
   mgr.confirm = '';
@@ -916,13 +918,23 @@ function renderMigration() {
       const cls = st === key ? 'now' : (order.indexOf(st) > order.indexOf(key) || st === 'done') ? 'ok' : '';
       return `<span class="${cls}">${text}</span>`;
     };
-    $('dMig').innerHTML = `<div class="mig${job.error ? ' bad' : st === 'done' ? ' ok' : ''}">
-      <b>${job.running ? '正在' + MIG_INFO[job.kind].btn : job.error ? '迁移没成功' : '迁移完成'}</b>
-      <div class="steps">${pill('backup', '① 备份')}${pill('migrate', '② 迁移')}</div>
-      ${job.error ? `<p>${esc(job.error)}</p>` : ''}${job.backup ? `<p>备份：${esc(job.backup)}</p>` : ''}
-      <pre id="migLog">${esc((job.log || []).join('\n'))}</pre></div>`;
-    const log = $('migLog');
-    log.scrollTop = log.scrollHeight;
+    // 每秒刷新一次：只改变了的内容，整块重建会重播入场和脉冲动画，看起来一直在闪，日志也会跳回去
+    let box = $('dMig').querySelector('.mig-job');
+    if (!box) {
+      $('dMig').innerHTML = '<div class="mig mig-job"><b></b><div class="steps"></div><div class="notes"></div><pre id="migLog"></pre></div>';
+      box = $('dMig').querySelector('.mig-job');
+    }
+    box.className = `mig mig-job${job.error ? ' bad' : st === 'done' ? ' ok' : ''}`;
+    const put = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };
+    put(box.querySelector('b'), esc(job.running ? '正在' + MIG_INFO[job.kind].btn : job.error ? '迁移没成功' : '迁移完成'));
+    put(box.querySelector('.steps'), pill('backup', '① 备份') + pill('migrate', '② 迁移'));
+    put(box.querySelector('.notes'), (job.error ? `<p>${esc(job.error)}</p>` : '') + (job.backup ? `<p>备份：${esc(job.backup)}</p>` : ''));
+    const log = $('migLog'), text = (job.log || []).join('\n');
+    if (log.textContent !== text) {
+      const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+      log.textContent = text;
+      if (stick) log.scrollTop = log.scrollHeight;
+    }
     return;
   }
   if (!d.needs) { $('dMig').innerHTML = ''; return; }

@@ -10,6 +10,7 @@ package main
 //	GET  /ai                                  页面
 //	GET  /api/ai/config                       {providers: {gpt: {hasKey, model}, deepseek: {...}}}（不返回 Key）
 //	POST /api/ai/config {provider, key, model, clear}
+//	GET  /api/ai/models?provider=             {models, current}（向服务商查，查不到用内置列表）
 //	POST /api/ai/scan {path}                  请插件重新收集；返回 {scan, plugin}
 //	GET  /api/ai/state?path=&scan=            {issues, source, done, unityOpen, plugin}
 //	POST /api/ai/analyze {path, issue, provider}   {cause, confidence, explanation, steps, edits}
@@ -168,6 +169,13 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}
 	switch r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/ai/") {
+	case "GET models":
+		list, current, err := a.aiModelList(r.Context(), r.URL.Query().Get("provider"))
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"models": list, "current": current})
 	case "GET config":
 		writeJSON(w, 200, map[string]any{"providers": a.aiProviders()})
 	case "POST config":

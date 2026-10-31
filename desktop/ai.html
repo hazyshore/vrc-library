@@ -51,7 +51,7 @@
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .empty { padding: 36px 16px; text-align: center; color: var(--muted); }
   .empty b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; margin-bottom: 4px; }
-  .set { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 180px) auto auto; gap: 8px; align-items: center; margin-top: 8px; }
+  .set { display: grid; grid-template-columns: 150px minmax(0, 1fr) 210px auto auto; gap: 8px; align-items: center; margin-top: 8px; }
   @media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } }
   .seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--code); margin-bottom: 12px; }
   .seg button { padding: 6px 16px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -78,13 +78,21 @@
   <div class="bar">
     <h1>AI 改模</h1><span class="muted">报错检查与修复</span><span class="sp"></span>
     <select id="proj" aria-label="Unity 工程" hidden></select>
-    <select id="model" aria-label="AI 模型"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
+    <select id="model" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
+    <select id="version" aria-label="模型版本"></select>
     <button class="btn" id="settings" type="button">AI 设置</button>
   </div>
   <div class="card" id="setBox" hidden>
     <b>AI 设置</b>
     <p class="muted" style="margin:4px 0 0">Key 加密保存在这台电脑上，不经过素材库，也不会显示出来。分析时，报错内容和相关脚本会发给你选的服务商，工程的绝对路径会隐去。</p>
-    <div id="setRows"></div>
+    <div class="set">
+      <select id="setProvider" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT（HeyRoute）</option></select>
+      <input type="password" id="setKey" autocomplete="off" aria-label="API Key">
+      <select id="setVersion" aria-label="模型版本"></select>
+      <button class="btn small" type="button" id="setSave">保存</button>
+      <button class="btn small" type="button" id="setClear">清除</button>
+    </div>
+    <div class="row" id="setCustomRow" style="margin-top:8px" hidden><span class="muted">模型名</span><input id="setCustom" spellcheck="false" aria-label="自定义模型名" style="flex:1"></div>
   </div>
   <div class="seg" role="tablist"><button type="button" id="tabChat" class="on">让 AI 动手</button><button type="button" id="tabCheck">报错检查</button></div>
   <section id="chatPage">
@@ -111,7 +119,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const st = { path: '', issues: [], cur: '', results: {}, busy: '', providers: {}, source: '' };
+const st = { path: '', issues: [], cur: '', results: {}, busy: '', providers: {}, models: {}, source: '' };
 const KIND = { compile: '编译错误', console: '运行报错', scene: '场景问题' };
 const LEVEL = { high: '把握大', medium: '有一定把握', low: '把握小' };
 
@@ -143,30 +151,54 @@ async function loadProjects() {
 }
 async function loadProviders() {
   st.providers = (await get('/api/ai/config')).providers || {};
-  renderSettings();
   const has = Object.keys(st.providers).filter((id) => st.providers[id].hasKey);
   if (!has.length) $('setBox').hidden = false;
-  else if (!st.providers[$('model').value]?.hasKey) $('model').value = has[0];
+  chooseProvider(has.includes($('model').value) || !has.length ? $('model').value : has[0]);
+}
+const OTHER = '__other__';
+function fillVersions(select, id, withOther) {
+  const list = st.models[id]?.list || [st.providers[id]?.model].filter(Boolean), current = st.providers[id]?.model;
+  const names = current && !list.includes(current) ? [...list, current] : list;
+  select.innerHTML = names.map((n) => `<option value="${esc(n)}"${n === current ? ' selected' : ''}>${esc(n)}</option>`).join('') + (withOther ? `<option value="${OTHER}">其他…（手动填写）</option>` : '');
+}
+function renderVersions() {
+  fillVersions($('version'), $('model').value, false);
+  fillVersions($('setVersion'), $('setProvider').value, true);
+  $('setCustomRow').hidden = true;
 }
 function renderSettings() {
-  const names = { deepseek: 'DeepSeek', gpt: 'GPT（HeyRoute）' };
-  $('setRows').innerHTML = Object.keys(names).map((id) => {
-    const p = st.providers[id] || {};
-    return `<div class="set"><span>${names[id]}</span>
-      <input type="password" id="key-${id}" autocomplete="off" placeholder="${p.hasKey ? '已保存，留空不改' : '粘贴 API Key'}" aria-label="${names[id]} API Key">
-      <input id="model-${id}" value="${esc(p.model)}" aria-label="${names[id]} 模型名" spellcheck="false">
-      <button class="btn small" type="button" data-save="${id}">保存</button>
-      <button class="btn small" type="button" data-clear="${id}"${p.hasKey ? '' : ' disabled'}>清除</button></div>`;
-  }).join('');
+  const p = st.providers[$('setProvider').value] || {};
+  $('setKey').value = ''; $('setKey').placeholder = p.hasKey ? '已保存，留空不改' : '粘贴 API Key';
+  $('setClear').disabled = !p.hasKey;
+  renderVersions();
 }
-$('setRows').onclick = async (e) => {
-  const save = e.target.dataset.save, clear = e.target.dataset.clear;
-  if (!save && !clear) return;
+async function loadModels(id) {
+  try { const d = await get('/api/ai/models?provider=' + id); st.models[id] = { list: d.models }; if (st.providers[id]) st.providers[id].model = d.current; }
+  catch { /* 查不到就用当前的 */ }
+  renderVersions();
+}
+async function saveProvider(body) {
+  st.providers = (await post('/api/ai/config', body)).providers;
+  renderSettings();
+}
+const chooseProvider = (id) => { $('model').value = id; $('setProvider').value = id; renderSettings(); loadModels(id); };
+$('model').onchange = () => chooseProvider($('model').value);
+$('setProvider').onchange = () => chooseProvider($('setProvider').value);
+$('version').onchange = () => saveProvider({ provider: $('model').value, model: $('version').value }).catch((error) => toast(error.message));
+$('setVersion').onchange = () => {
+  $('setCustomRow').hidden = $('setVersion').value !== OTHER;
+  if ($('setVersion').value === OTHER) { $('setCustom').value = ''; $('setCustom').focus(); }
+};
+$('setSave').onclick = async () => {
+  const provider = $('setProvider').value, picked = $('setVersion').value, key = $('setKey').value;
   try {
-    const body = clear ? { provider: clear, clear: true } : { provider: save, key: $('key-' + save).value, model: $('model-' + save).value };
-    st.providers = (await post('/api/ai/config', body)).providers;
-    renderSettings(); toast(clear ? '已清除' : '已保存');
+    await saveProvider({ provider, key, model: picked === OTHER ? $('setCustom').value : picked });
+    toast('已保存'); if (key) loadModels(provider);
   } catch (error) { toast(error.message); }
+};
+$('setClear').onclick = async () => {
+  try { await saveProvider({ provider: $('setProvider').value, clear: true }); toast('已清除'); }
+  catch (error) { toast(error.message); }
 };
 
 function setHint(text) { $('hint').textContent = text || ''; $('hint').hidden = !text; }

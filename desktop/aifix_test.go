@@ -445,3 +445,31 @@ func TestAgentStopAndGPTCalls(t *testing.T) {
 		t.Fatal("失败事件要报错")
 	}
 }
+
+func TestAIModelList(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" || r.Header.Get("Authorization") != "Bearer sk-abcdefghijklmnop" {
+			w.WriteHeader(401)
+			return
+		}
+		_, _ = io.WriteString(w, `{"object":"list","data":[{"id":"deepseek-v5-pro"},{"id":"deepseek-flash"},{"id":"claude-x"},{"id":"bad model deepseek"}]}`)
+	}))
+	defer server.Close()
+	old := aiDeepSeekBase
+	aiDeepSeekBase = server.URL
+	defer func() { aiDeepSeekBase = old }()
+	a := &desktopApp{dataDir: t.TempDir()}
+	if list, current, err := a.aiModelList(context.Background(), "deepseek"); err != nil || current != "deepseek-v4-pro" || strings.Join(list, ",") != "deepseek-flash,deepseek-v4-pro" {
+		t.Fatalf("没填 Key 时用内置列表：%v %s %v", list, current, err)
+	}
+	if err := a.saveAIProvider("deepseek", "sk-abcdefghijklmnop", "custom-model", false); err != nil {
+		t.Fatal(err)
+	}
+	list, current, err := a.aiModelList(context.Background(), "deepseek")
+	if err != nil || current != "custom-model" || strings.Join(list, ",") != "custom-model,deepseek-flash,deepseek-v4-pro,deepseek-v5-pro" {
+		t.Fatalf("要合并服务商的列表、只留这家的模型、保留当前选的：%v %s %v", list, current, err)
+	}
+	if _, _, err := a.aiModelList(context.Background(), "nope"); err == nil {
+		t.Fatal("没有这个服务商时要报错")
+	}
+}

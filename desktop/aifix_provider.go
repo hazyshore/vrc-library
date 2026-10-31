@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unsafe"
@@ -84,6 +85,59 @@ func (a *desktopApp) aiProviders() map[string]any {
 		out[id] = map[string]any{"hasKey": c != nil && c.Key != "", "model": model}
 	}
 	return out
+}
+
+// aiFallbackModels：查不到服务商的列表时用（没填 Key、断网）。
+var aiFallbackModels = map[string][]string{"gpt": {"gpt-6.1-sol"}, "deepseek": {"deepseek-v4-pro", "deepseek-flash"}}
+
+// aiModelList：向服务商查当前可用的模型。HeyRoute 还有别家的模型，这里只列 GPT。
+func (a *desktopApp) aiModelList(ctx context.Context, id string) ([]string, string, error) {
+	if _, ok := aiDefaultModel[id]; !ok {
+		return nil, "", errors.New("没有这个 AI 服务商")
+	}
+	current := aiDefaultModel[id]
+	a.mu.Lock()
+	if c := a.cfg.AI[id]; c != nil && c.Model != "" {
+		current = c.Model
+	}
+	a.mu.Unlock()
+	names := map[string]bool{current: true}
+	for _, name := range aiFallbackModels[id] {
+		names[name] = true
+	}
+	if p, err := a.aiProvider(id); err == nil {
+		base, want := aiDeepSeekBase, "deepseek"
+		if id == "gpt" {
+			base, want = aiGPTBase, "gpt"
+		}
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", nil)
+		if err == nil {
+			req.Header.Set("Authorization", "Bearer "+p.key)
+			if res, err := aiClient.Do(req); err == nil {
+				defer res.Body.Close()
+				var out struct {
+					Data []struct {
+						ID string `json:"id"`
+					} `json:"data"`
+				}
+				if res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&out) == nil {
+					for _, m := range out.Data {
+						if aiModelName.MatchString(m.ID) && strings.Contains(strings.ToLower(m.ID), want) {
+							names[m.ID] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	list := make([]string, 0, len(names))
+	for name := range names {
+		list = append(list, name)
+	}
+	sort.Strings(list)
+	return list, current, nil
 }
 
 func (a *desktopApp) saveAIProvider(id, key, model string, clear bool) error {

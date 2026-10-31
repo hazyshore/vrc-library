@@ -377,7 +377,7 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 404, map[string]string{"error": "ALCOM / VCC 的工程清单里没有这个工程"})
 			return true
 		}
-		if body.Op != "upgrade-all" && !packageName.MatchString(body.Name) {
+		if !packageName.MatchString(body.Name) {
 			writeJSON(w, 400, map[string]string{"error": "包名格式不对"})
 			return true
 		}
@@ -411,8 +411,6 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 				return true
 			}
 			args = []string{"downgrade", "-p", body.Path, "-y", body.Name, body.Version}
-		case "upgrade-all":
-			args = []string{"upgrade", "-p", body.Path, "-y"}
 		default:
 			writeJSON(w, 400, map[string]string{"error": "不支持的操作"})
 			return true

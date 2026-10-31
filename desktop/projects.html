@@ -694,7 +694,6 @@ async function startBackup() {
   } catch (error) { toast(error.message, '', true); }
 }
 
-const OP_TEXT = { install: '添加', remove: '卸载', upgrade: '升级', downgrade: '降级', reinstall: '重装', 'upgrade-all': '全部升级' };
 // 单个包的添加、卸载、升级、降级都排进队列：可以连着点十几个「添加」，后台按顺序一个个交给 vrc-get
 // （vrc-get 同一时间只能改一个工程）。排队中的再点一下就取消。整个队列做完才重新读一次工程。
 const queue = { jobs: [], running: false, state: {}, done: 0, total: 0 };
@@ -801,25 +800,7 @@ async function runOp(op, name, version) {
     return;
   }
   mgr.confirm = '';
-  if (op !== 'upgrade-all') { enqueue(op, name, version); return; }
-  if (queue.running) return;
-  mgr.busy = true;
-  renderManager();
-  const row = name && document.querySelector(`[data-row="${CSS.escape(name)}"]`);
-  if (row) row.classList.add('busy');
-  try {
-    await post('/api/project/op', { path: mgr.path, op, name, version: version || '', pre: mgr.pre });
-    mgr.busy = false;
-    await refreshProject(false);
-    renderManager(op === 'remove' ? '' : name);
-    toast(`${OP_TEXT[op]}完成${name ? '：' + displayName(name) : ''}${version ? ' ' + version : ''}`);
-  } catch (error) {
-    mgr.busy = false;
-    renderManager();
-    const failed = name && document.querySelector(`[data-row="${CSS.escape(name)}"]`);
-    if (failed) failed.classList.add('fail');
-    toast(`${OP_TEXT[op]}失败`, error.message, true);
-  }
+  enqueue(op, name, version);
 }
 
 /* ---------- 版本选择：点版本号弹出这个包的所有版本，选新的升级、旧的降级 ---------- */
@@ -1232,7 +1213,8 @@ $('mgr').addEventListener('click', (event) => {
   const b = event.target.closest('[data-op]');
   if (b) runOp(b.dataset.op, b.dataset.name);
 });
-$('dUpAll').addEventListener('click', () => runOp('upgrade-all', ''));
+// 逐个放进队列：vrc-get upgrade 不带包名时，只要有一个包查不到版本就整批失败，也不说是哪个
+$('dUpAll').addEventListener('click', () => { for (const o of [...mgr.outdated]) enqueue('upgrade', o.package_name); });
 $('dBackup').addEventListener('click', startBackup);
 $('mgr').addEventListener('click', async (event) => {
   const b = event.target.closest('[data-bk]');

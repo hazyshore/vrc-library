@@ -93,6 +93,7 @@ namespace Hazyshore.VrcLibrary.Editor
         public bool minimap = true, backgrounds = true, minimal, activation = true, sceneSelector = true, foldersFirst;
         public bool expand = true, isolate = true, collapse = true, active = true, focus = true, delete = true, defaultParent = true;
         public bool animate = true;
+        public bool problems = true, meshStats = true, folderSize = true, sources = true;
         public bool oneColumnHistory, forceCompact, forceNoCompact;
     }
 

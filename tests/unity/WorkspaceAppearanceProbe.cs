@@ -165,6 +165,11 @@ namespace Hazyshore.VrcLibrary.Editor
                 Check(((System.Collections.Generic.IEnumerable<int>)WorkspaceTreeCommands.Call(data, "GetExpandedIDs")).All(id => new[] { "", "Assets", "Packages" }.Contains(AssetDatabase.GetAssetPath(id))), "Project 全部收起保留 Assets 和 Packages 根");
                 foreach (var icon in WorkspaceAppearanceStore.Icons.Where(x => x.Length > 0)) Check(EditorGUIUtility.IconContent(icon).image, "内置图标可用：" + icon);
                 WorkspaceNavigator.Open();
+                InsightChecks();
+                var workspaceWindow = EditorWindow.GetWindow<WorkspaceNavigator>(); workspaceWindow.EnsureBuilt();
+                for (int page = 0; page < 4; page++) { workspaceWindow.ShowPage(page); Check(workspaceWindow.PageItems > 0, "工作区窗口第 " + page + " 页有内容"); }
+                workspaceWindow.ShowPage(0); Selection.activeObject = null; workspaceWindow.ShowPage(0);
+                Check(UnityEngine.UIElements.UQueryExtensions.Query<UnityEngine.UIElements.Label>(workspaceWindow.rootVisualElement).ToList().Any(l => l.text == "还没有选中内容"), "工作区窗口没选中时显示空状态");
                 typeof(WorkspaceNavigation).GetField("nextUpdate", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, 0d);
                 typeof(WorkspaceNavigation).GetMethod("Update", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
                 Check(hierarchyWindow.rootVisualElement.Children().Any(x => x.name == "vrclib-workspace-navigation"), "Hierarchy 原生导航栏已挂载");
@@ -240,6 +245,42 @@ namespace Hazyshore.VrcLibrary.Editor
         {
             GuardFixture(); var go = SceneManager.GetActiveScene().GetRootGameObjects().First(g => g.name.Contains("Avatar"));
             WorkspaceComponentPopup.Open(go.GetComponent<AudioSource>());
+        }
+        static void InsightChecks()
+        {
+            var root = new GameObject("InsightRoot"); var cube = GameObject.CreatePrimitive(PrimitiveType.Cube); cube.transform.SetParent(root.transform);
+            var broken = new GameObject("Broken"); broken.transform.SetParent(cube.transform); broken.AddComponent<MeshFilter>(); broken.AddComponent<MeshRenderer>().sharedMaterials = new Material[] { null };
+            WorkspaceHierarchyInsight.Clear();
+            var rootRow = WorkspaceHierarchyInsight.Get(root); var cubeRow = WorkspaceHierarchyInsight.Get(cube); var brokenRow = WorkspaceHierarchyInsight.Get(broken);
+            Check(cubeRow.triangles == 12 && cubeRow.materials == 1 && cubeRow.Stats == "12 · 1 材质", "Mesh 行显示面数和材质数：" + cubeRow.Stats);
+            Check(rootRow.Stats == "共 12", "根物体显示总面数：" + rootRow.Stats);
+            Check(brokenRow.problem.Contains("没有 Mesh") && brokenRow.problem.Contains("丢失的材质"), "空 Mesh 和丢失材质标问题：" + brokenRow.problem);
+            Check(cubeRow.problem.Length == 0 && cubeRow.childProblem.Contains("Broken") && rootRow.childProblem.Length > 0, "问题冒泡到所有父物体");
+            Check(WorkspaceHierarchyInsight.ShortCount(70123) == "70.1k" && WorkspaceHierarchyInsight.ShortCount(999) == "999", "面数缩写");
+            broken.GetComponent<MeshFilter>().sharedMesh = cube.GetComponent<MeshFilter>().sharedMesh; WorkspaceHierarchyInsight.Clear();
+            Check(!WorkspaceHierarchyInsight.Get(broken).problem.Contains("Mesh"), "修好后问题消失");
+            UnityEngine.Object.DestroyImmediate(root); WorkspaceHierarchyInsight.Clear();
+
+            Directory.CreateDirectory("Assets/InsightSize/Sub"); File.WriteAllBytes("Assets/InsightSize/a.bin", new byte[1000]); File.WriteAllBytes("Assets/InsightSize/Sub/b.bin", new byte[500]); File.WriteAllBytes("Assets/InsightSize/Sub/b.bin.meta", new byte[9000]);
+            Directory.CreateDirectory("Assets/InsightSize/Hidden~"); File.WriteAllBytes("Assets/InsightSize/Hidden~/c.bin", new byte[7000]);
+            var sizes = WorkspaceFolderSizes.Scan(Directory.GetCurrentDirectory());
+            Check(sizes["Assets/InsightSize/Sub"] == 500 && sizes["Assets/InsightSize"] == 1500, "文件夹大小含子文件夹，不算 meta 和隐藏文件夹");
+            Check(WorkspaceFolderSizes.Format(1536) == "2 KB" && WorkspaceFolderSizes.Format(3L << 30) == "3 GB", "大小格式");
+            Directory.Delete("Assets/InsightSize", true); File.Delete("Assets/InsightSize.meta");
+
+            AssetDatabase.CreateFolder("Assets", "InsightPack"); AssetDatabase.CreateFolder("Assets/InsightPack", "Textures"); AssetDatabase.CreateFolder("Assets", "InsightLoose");
+            File.WriteAllText("Assets/InsightLoose/l.txt", "x"); AssetDatabase.ImportAsset("Assets/InsightLoose/l.txt");
+            string Id(string p) => AssetDatabase.AssetPathToGUID(p);
+            Directory.CreateDirectory(Path.Combine("Library", "VrcLibrary"));
+            File.WriteAllText(Path.Combine("Library", "VrcLibrary", "sources.json"), "{\"server\":\"http://nas:1/\",\"time\":1,\"items\":[{\"id\":\"item 1\",\"title\":\"Dress\",\"booth\":\"123\",\"guids\":[\"" + Id("Assets/InsightPack") + "\",\"" + Id("Assets/InsightPack/Textures") + "\"]},{\"id\":\"item2\",\"title\":\"Loose\",\"guids\":[\"" + Id("Assets/InsightLoose/l.txt") + "\"]}]}");
+            WorkspaceSources.Reload();
+            Check(WorkspaceSources.Of(Id("Assets/InsightPack"))?[0].title == "Dress", "素材来源标在最上层文件夹");
+            Check(WorkspaceSources.Of(Id("Assets/InsightPack/Textures")) == null, "子文件夹不重复标来源");
+            Check(WorkspaceSources.Of(Id("Assets/InsightLoose"))?[0].title == "Loose", "没有文件夹条目时用共同父文件夹");
+            Check(WorkspaceSources.Url(WorkspaceSources.Of(Id("Assets/InsightPack"))[0]) == "http://nas:1/?item=item%201", "来源链接打开素材库详情");
+            File.Delete(Path.Combine("Library", "VrcLibrary", "sources.json")); WorkspaceSources.Reload();
+            Check(WorkspaceSources.Of(Id("Assets/InsightPack")) == null, "删掉来源文件后标记消失");
+            AssetDatabase.DeleteAsset("Assets/InsightPack"); AssetDatabase.DeleteAsset("Assets/InsightLoose");
         }
         [MenuItem("VRC 素材库/临时工程验证/层级调色板")]
         public static void InspectFixturePalette()

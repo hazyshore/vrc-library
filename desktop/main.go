@@ -85,7 +85,7 @@ func main() {
 		MinHeight:        600,
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 0}, // 透明：露出 Mica
 		AssetServer:      &assetserver.Options{Handler: app},
-		OnStartup:        func(ctx context.Context) { app.ctx = ctx; app.startHotkeys() },
+		OnStartup:        func(ctx context.Context) { app.ctx = ctx; app.startHotkeys(); go app.sourcesLoop(ctx) },
 		OnShutdown:       func(context.Context) { app.stopLocal() },
 		// 再双击图标时不开第二个（两个进程会同时写本地素材库的数据），把已开的窗口提到前面
 		SingleInstanceLock: &options.SingleInstanceLock{

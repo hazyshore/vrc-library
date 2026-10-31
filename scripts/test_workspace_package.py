@@ -28,7 +28,11 @@ def main():
     result = subprocess.run([str(args.unity), '-projectPath', str(project), '-executeMethod', 'WorkspacePackageFixture.Run', '-logFile', str(log)], timeout=420)
     report_path = project / 'workspace-package-result.json'
     report = json.loads(report_path.read_text(encoding='utf-8')) if report_path.exists() else None
-    if result.returncode or not report or report.get('error'):
+    # USS 语法错误不影响编译，但整张样式表都不生效，只有导入日志里看得到
+    bad_style = [l for l in log.read_text(encoding='utf-8', errors='replace').splitlines() if '.uss (' in l and ('错误' in l or 'error' in l.lower())] if log.exists() else []
+    if bad_style:
+        print(chr(10).join(bad_style))
+    if result.returncode or not report or report.get('error') or bad_style:
         if log.exists():
             lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
             print('\n'.join(line for line in lines if any(word in line for word in ['PACKAGE_CHECK', 'Exception:', 'error CS', 'GUI Error', 'executeMethod']))[-10000:])

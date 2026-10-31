@@ -325,7 +325,8 @@ type matchedItem struct {
 // projectMatch：guids 是工程里所有 .meta 的 GUID；ids 是桌面版导入记录里的素材 ID（也一起返回资料）。
 // 返回 {items, building, done, total}：对照表还在建时 building = true，页面过一会再问。
 // r 带着请求的账号（看得到哪些素材按它算）。
-func (lib *library) projectMatch(r *http.Request, guids, ids []string) map[string]any {
+// links 为真时结果多一项 links {素材 ID: [工程里属于它的 GUID]}：桌面版写给 Unity 插件，标出 Project 里的素材来源。
+func (lib *library) projectMatch(r *http.Request, guids, ids []string, links bool) map[string]any {
 	body := struct{ GUIDs, IDs []string }{guids, ids}
 	lib.guidRefresh()
 
@@ -333,9 +334,13 @@ func (lib *library) projectMatch(r *http.Request, guids, ids []string) map[strin
 	guidIdx.Lock()
 	inv := lib.guidInverted()
 	hits := map[string]int{}
+	owned := map[string][]string{}
 	for _, g := range body.GUIDs {
 		for _, id := range inv[strings.ToLower(g)] {
 			hits[id]++
+			if links {
+				owned[id] = append(owned[id], g)
+			}
 		}
 	}
 	sample, full := map[string]int{}, map[string]bool{}
@@ -391,5 +396,15 @@ func (lib *library) projectMatch(r *http.Request, guids, ids []string) map[strin
 		}
 		return out[i].Title < out[j].Title
 	})
-	return map[string]any{"items": out, "building": building, "done": done, "total": total}
+	result := map[string]any{"items": out, "building": building, "done": done, "total": total}
+	if links {
+		visible := map[string][]string{} // 只给看得到的素材
+		for _, m := range out {
+			if g := owned[m.ID]; len(g) > 0 {
+				visible[m.ID] = g
+			}
+		}
+		result["links"] = visible
+	}
+	return result
 }

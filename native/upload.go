@@ -149,8 +149,8 @@ func (value uploadReceipt) response() map[string]any {
 // removeUploadDir：Windows 上别的请求正在读 meta.json 时删不掉（排队的下一个文件开始时会读所有会话），稍等重试。
 func removeUploadDir(dir string) error {
 	err := os.RemoveAll(dir)
-	for i := 1; err != nil && i <= 8; i++ {
-		time.Sleep(time.Duration(i) * 10 * time.Millisecond)
+	for i := 0; err != nil && i < 30; i++ { // 占用都很短，多试几次比等得久有用
+		time.Sleep(5 * time.Millisecond)
 		err = os.RemoveAll(dir)
 	}
 	return err

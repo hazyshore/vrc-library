@@ -59,19 +59,21 @@ namespace Hazyshore.VrcLibrary.Editor
             folderMarks.Clear(); ClearObjects(); EditorApplication.RepaintProjectWindow(); EditorApplication.RepaintHierarchyWindow(); WorkspaceNavigator.RepaintAll();
         }
         static void OnUndo() { WorkspaceTeamStorage.RestoreUndo(); WorkspaceAppearanceData.instance.Persist(); }
-        static void Clear() { folderCache.Clear(); pending.Clear(); queued.Clear(); Refresh(); }
-        static void ClearObjects() { components.Clear(); objectMarks.Clear(); }
+        static void Clear() { folderCache.Clear(); pending.Clear(); queued.Clear(); WorkspaceFolderSizes.MarkDirty(); WorkspaceSources.Forget(); Refresh(); }
+        static void ClearObjects() { components.Clear(); objectMarks.Clear(); WorkspaceHierarchyInsight.Clear(); }
         static void ObjectsChanged(ref ObjectChangeEventStream stream)
         {
             for (int i = 0; i < stream.length; i++)
-                if (stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectStructure || stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectParent || stream.GetEventType(i) == ObjectChangeKind.UpdatePrefabInstances) { ClearObjects(); break; }
+                if (stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectOrComponentProperties) WorkspaceHierarchyInsight.MarkDirty();
+                else if (stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectStructure || stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectParent || stream.GetEventType(i) == ObjectChangeKind.UpdatePrefabInstances) { ClearObjects(); break; }
         }
         static void Update()
         {
             if (EditorApplication.timeSinceStartup < nextWork || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
             nextWork = EditorApplication.timeSinceStartup + .1;
+            if (WorkspaceAppearanceData.instance.Options(false).folderSize) WorkspaceFolderSizes.Tick();
             if (EditorApplication.timeSinceStartup >= nextDetection)
-            { nextDetection = EditorApplication.timeSinceStartup + 1; if (originalFolders != WorkspaceAppearanceStore.OriginalActive(false) || originalHierarchy != WorkspaceAppearanceStore.OriginalActive(true)) Refresh(); }
+            { nextDetection = EditorApplication.timeSinceStartup + 1; WorkspaceSources.Tick(); if (originalFolders != WorkspaceAppearanceStore.OriginalActive(false) || originalHierarchy != WorkspaceAppearanceStore.OriginalActive(true)) Refresh(); }
             double stop = EditorApplication.timeSinceStartup + .02;
             while (pending.Count > 0 && EditorApplication.timeSinceStartup < stop)
             {
@@ -288,6 +290,11 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (AltGesture(window,id,rect,targets.Select(g => AssetDatabase.LoadMainAssetAtPath(AssetDatabase.GUIDToAssetPath(g))).Where(o => o).ToArray(),() => WorkspacePalette.ShowFolders(rect,targets))) return;
             }
             var data = WorkspaceAppearanceData.instance; var options = data.Options(false);
+            if (folder && !grid && options.sources && e.type == EventType.MouseDown && e.button == 0 && !e.alt)
+            {
+                var sources = WorkspaceSources.Of(guid); float end = rect.xMax-(CleanupMarks.MarkOf(guid).Length>0 ? 61 : 4);
+                if (sources != null && SourceChip(end,rect,sources,Path.GetFileName(path),out _).Contains(e.mousePosition)) { WorkspaceSources.Open(sources); e.Use(); return; }
+            }
             if (e.type != EventType.Repaint) return;
             bool twoColumns = Convert.ToInt32(WorkspaceTreeCommands.Member(window,"m_ViewMode") ?? 0) == 1;
             bool listArea = grid || twoColumns && (!folder || Math.Abs(rect.x-14)<.1f);
@@ -330,16 +337,53 @@ namespace Hazyshore.VrcLibrary.Editor
                     var children = WorkspaceTreeCommands.Member(treeItem,"children") as System.Collections.IList;
                     if (painted) Foldout(rect,id,children?.Count>0,window,false);
                 }
+                float labelEnd = rect.x+20+EditorStyles.label.CalcSize(new GUIContent(name)).x;
+                float right = rect.xMax-(CleanupMarks.MarkOf(guid).Length>0 ? 61 : 4);
+                if (folder && options.sources)
+                {
+                    var sources = WorkspaceSources.Of(guid);
+                    if (sources != null)
+                    {
+                        var chip = SourceChip(right,rect,sources,name,out var text);
+                        var tip = string.Join("\n",sources.Select(s => s.title + (string.IsNullOrEmpty(s.booth) ? "" : " · BOOTH " + s.booth)));
+                        EditorGUI.DrawRect(chip,new Color(.13f,.5f,.46f));
+                        GUI.Label(chip,new GUIContent(text,"来自素材库：\n" + tip + "\n点击打开"),ChipStyle); right = chip.x-4;
+                    }
+                }
+                if (folder && options.folderSize)
+                {
+                    long size = WorkspaceFolderSizes.Get(path);
+                    if (size > 0)
+                    {
+                        var label = new GUIContent(WorkspaceFolderSizes.Format(size)); float width = EditorStyles.miniLabel.CalcSize(label).x;
+                        if (right-width >= labelEnd+6)
+                        {
+                            var style = size >= 1L << 30 ? LargeSizeStyle : SizeStyle;
+                            GUI.Label(new Rect(right-width,rect.y,width,rect.height),label,style); right -= width+4;
+                        }
+                    }
+                }
                 if (folder && options.minimap && !listArea && info != null)
                 {
-                    float labelEnd = rect.x+20+EditorStyles.label.CalcSize(new GUIContent(name)).x;
-                    float right = rect.xMax-(CleanupMarks.MarkOf(guid).Length>0 ? 61 : 4);
                     foreach (var content in info.contents) { if (right-13<labelEnd+8) break; right-=13; WorkspaceIcons.Draw(new Rect(right,rect.y+2,12,12),content,new Color(1,1,1,.55f)); }
                 }
                 if (!listArea) Zebra(rect,options,selected);
             }
             if (grid && options.twoLineNames) TwoLineName(rect,folder ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path),selected,window);
             WorkspaceReveals.Draw(id,rect);
+        }
+        static GUIStyle chipStyle, sizeStyle, largeSizeStyle, statsStyle;
+        static GUIStyle ChipStyle => chipStyle ?? (chipStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, fontSize = 9, padding = new RectOffset(4,4,0,0), normal = { textColor = Color.white } });
+        static GUIStyle SizeStyle => sizeStyle ?? (sizeStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, normal = { textColor = EditorGUIUtility.isProSkin ? new Color(1,1,1,.45f) : new Color(0,0,0,.5f) } });
+        static GUIStyle LargeSizeStyle => largeSizeStyle ?? (largeSizeStyle = new GUIStyle(SizeStyle) { normal = { textColor = new Color(.88f,.59f,.16f) } });
+        static GUIStyle StatsStyle => statsStyle ?? (statsStyle = new GUIStyle(SizeStyle));
+        // 来源标签：写素材名前几个字；放不下时只写「库」，完整名字在提示里。
+        static Rect SourceChip(float right, Rect row, List<WorkspaceSources.Source> sources, string name, out string text)
+        {
+            var title = sources[0].title ?? ""; text = (title.Length > 10 ? title.Substring(0,10) + "…" : title) + (sources.Count > 1 ? " +" + (sources.Count-1) : "");
+            float labelEnd = row.x+20+EditorStyles.label.CalcSize(new GUIContent(name)).x, width = ChipStyle.CalcSize(new GUIContent(text)).x;
+            if (right-width < labelEnd+6) { text = "库"; width = ChipStyle.CalcSize(new GUIContent(text)).x; }
+            return new Rect(right-width,row.y+(row.height-13)/2,width,13);
         }
         static void TwoLineName(Rect rect, string name, bool selected, EditorWindow window)
         {
@@ -385,18 +429,29 @@ namespace Hazyshore.VrcLibrary.Editor
             if (options.lines) Lines(rect,id,window,true);
             NameAndIcon(rect,id,go.name,PrefabUtility.IsPartOfPrefabInstance(go) ? "Prefab Icon" : "GameObject Icon",mark,options.minimal,selected,window,go.activeInHierarchy,PrefabUtility.IsPartOfPrefabInstance(go),painted,WorkspaceTreeCommands.DefaultParent == go);
             if (painted) Foldout(rect,id,go.transform.childCount>0,window,true);
-            if (options.minimap)
+            var insight = options.problems || options.meshStats ? WorkspaceHierarchyInsight.Get(go) : null;
+            string stats = options.meshStats ? insight?.Stats : null;
+            float nameEnd = rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + 20;
+            bool flagged = options.problems && insight != null && insight.problem.Length + insight.childProblem.Length > 0;
+            if (flagged && e.type == EventType.Repaint) ProblemMark(new Rect(nameEnd,rect.y+2,12,12),insight);
+            if (options.minimap || stats != null)
             {
-                if (!components.TryGetValue(id,out var list)) components[id] = list = go.GetComponents<Component>();
                 var item = WorkspaceTreeCommands.Call(WorkspaceTreeCommands.Tree(window,true),"FindItem",id);
                 bool prefabButton = WorkspaceTreeCommands.Member(item,"showPrefabModeButton") is bool show ? show : PrefabUtility.IsAnyPrefabInstanceRoot(go) && !PrefabUtility.IsPartOfModelPrefab(go);
-                float right = rect.xMax-2-(prefabButton ? prefabColumn : 0), labelEnd = rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + 30;
-                foreach (var component in list)
+                float right = rect.xMax-2-(prefabButton ? prefabColumn : 0), labelEnd = nameEnd + 10 + (flagged ? 14 : 0);
+                float statsWidth = stats != null ? EditorStyles.miniLabel.CalcSize(new GUIContent(stats)).x : 0;
+                if (options.minimap)
                 {
-                    if (component is Transform) continue; if (right - 13 < labelEnd) break; right -= 13;
-                    ComponentButton(new Rect(right,rect.y + 1,13,14),component,rect);
+                    if (!components.TryGetValue(id,out var list)) components[id] = list = go.GetComponents<Component>();
+                    foreach (var component in list)
+                    {
+                        if (component is Transform) continue; if (right - 13 < labelEnd + statsWidth) break; right -= 13;
+                        ComponentButton(new Rect(right,rect.y + 1,13,14),component,rect);
+                    }
+                    if (hovered && e.alt) ComponentButton(new Rect(1,rect.y + 1,15,14),go.transform,rect);
                 }
-                if (hovered && e.alt) ComponentButton(new Rect(1,rect.y + 1,15,14),go.transform,rect);
+                if (stats != null && e.type == EventType.Repaint && right-statsWidth-4 >= labelEnd)
+                    GUI.Label(new Rect(right-statsWidth-4,rect.y,statsWidth,rect.height),stats,StatsStyle);
             }
             if (options.activation) WorkspaceHierarchyActivation.Collect(window,go,rect);
             if (WorkspaceTreeCommands.DefaultParent == go)
@@ -409,6 +464,17 @@ namespace Hazyshore.VrcLibrary.Editor
             AltGesture(window,id,rect,targets.Cast<UnityEngine.Object>().ToArray(),() => WorkspacePalette.ShowObjects(rect,targets));
             Zebra(rect,options,selected);
             WorkspaceReveals.Draw(id,new Rect(0,rect.y,rect.xMax,rect.height));
+        }
+        static void ProblemMark(Rect rect, WorkspaceHierarchyInsight.Row insight)
+        {
+            if (insight.problem.Length > 0)
+            {
+                WorkspaceIcons.Draw(rect,"console.erroricon.sml",Color.white);
+                GUI.Label(rect,new GUIContent("",insight.problem + (insight.childProblem.Length > 0 ? "\n子物体：\n" + insight.childProblem : "")));
+                return;
+            }
+            var dot = new Rect(rect.x+3,rect.y+3,6,6); EditorGUI.DrawRect(dot,new Color(.9f,.3f,.27f));
+            GUI.Label(rect,new GUIContent("","子物体有问题：\n" + insight.childProblem));
         }
         static void ComponentButton(Rect rect, Component component, Rect row)
         {

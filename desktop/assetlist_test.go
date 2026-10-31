@@ -14,6 +14,41 @@ import (
 	"time"
 )
 
+// 素材来源：只写看得到 links 的素材，优先用 BOOTH 名；旧版素材库和没有插件目录的工程不写。
+func TestWriteSources(t *testing.T) {
+	project := t.TempDir()
+	out := map[string]any{
+		"items": []any{map[string]any{"id": "a", "title": "dir", "boothName": "Dress", "booth": "123"}, map[string]any{"id": "b", "title": "Imported Only"}},
+		"links": map[string]any{"a": []any{"g1", "g2"}},
+	}
+	writeSources(project, "http://nas/", out)
+	if _, err := os.Stat(sourcesPath(project)); err == nil {
+		t.Fatal("工程没有 Library/VrcLibrary 时不该写")
+	}
+	if err := os.MkdirAll(filepath.Dir(sourcesPath(project)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeSources(project, "http://nas/", map[string]any{"items": out["items"]})
+	if _, err := os.Stat(sourcesPath(project)); err == nil {
+		t.Fatal("旧版素材库没有 links 时不该写")
+	}
+	writeSources(project, "http://nas/", out)
+	data, err := os.ReadFile(sourcesPath(project))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Server string
+		Items  []sourceItem
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Server != "http://nas/" || len(got.Items) != 1 || got.Items[0].Title != "Dress" || len(got.Items[0].GUIDs) != 2 {
+		t.Fatalf("内容不对：%s", data)
+	}
+}
+
 // 工程素材清单：读 Assets、Packages 里的 .meta；不看 Library/PackageCache、我们自己的插件、隐藏文件夹；重复的 GUID 只算一次
 func TestUsedGUIDs(t *testing.T) {
 	dir := t.TempDir()

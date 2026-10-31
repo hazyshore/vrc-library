@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -100,6 +101,30 @@ func cachedUsedGUIDs(project string) ([]string, int) {
 
 var nasClient = &http.Client{Timeout: 60 * time.Second}
 
+// postMatch：把工程的 GUID 和导入记录交给素材库比对。
+func (a *desktopApp) postMatch(ctx context.Context, project, base string, cred *matchCred) (*http.Response, []importRecord, int, error) {
+	guids, files := cachedUsedGUIDs(project)
+	historyMu.Lock()
+	hist := a.readHistory()[strings.ToLower(project)]
+	historyMu.Unlock()
+	imports, ids := []importRecord{}, []string{}
+	for _, rec := range hist {
+		if rec.Server == base {
+			imports = append(imports, rec)
+			ids = append(ids, rec.Item)
+		}
+	}
+	if guids == nil {
+		guids = []string{}
+	}
+	payload, _ := json.Marshal(map[string]any{"guids": guids, "ids": ids, "links": true})
+	req, _ := http.NewRequestWithContext(ctx, "POST", base+"desktop-dl/match", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cred.Token)
+	res, err := nasClient.Do(req)
+	return res, imports, files, err
+}
+
 // handleAssetsAPI：
 //
 //	GET  /api/mod/match-token?base=           素材库页面问：这个素材库的凭证有没有、哪天过期 {has, expires}
@@ -170,25 +195,7 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 			writeJSON(w, 200, map[string]any{"needToken": true})
 			return true
 		}
-		guids, files := cachedUsedGUIDs(project)
-		historyMu.Lock()
-		hist := a.readHistory()[strings.ToLower(project)]
-		historyMu.Unlock()
-		imports, ids := []importRecord{}, []string{}
-		for _, rec := range hist {
-			if rec.Server == base {
-				imports = append(imports, rec)
-				ids = append(ids, rec.Item)
-			}
-		}
-		if guids == nil {
-			guids = []string{}
-		}
-		payload, _ := json.Marshal(map[string]any{"guids": guids, "ids": ids})
-		req, _ := http.NewRequestWithContext(r.Context(), "POST", base+"desktop-dl/match", bytes.NewReader(payload))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+cred.Token)
-		res, err := nasClient.Do(req)
+		res, imports, files, err := a.postMatch(r.Context(), project, base, cred)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": "连不上素材库（" + base + "）"})
 			return true
@@ -211,6 +218,8 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 			writeJSON(w, 502, map[string]string{"error": "素材库返回的内容看不懂"})
 			return true
 		}
+		writeSources(project, base, out) // 顺便更新 Unity 里的素材来源标记
+		delete(out, "links")
 		out["server"], out["files"], out["imports"] = base, files, imports
 		writeJSON(w, 200, out)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/modinfo/assets/thumb":

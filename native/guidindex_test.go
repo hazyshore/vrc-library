@@ -159,6 +159,24 @@ func TestProjectMatch(t *testing.T) {
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &list) != nil || len(list.Tokens) != 1 {
 		t.Fatalf("应列出 1 张凭证：%d %s", w.Code, w.Body.String())
 	}
+	// links 只有要求时才给：素材 ID → 工程里属于它的 GUID（桌面版写给 Unity 插件标来源）
+	var plain, linked struct {
+		Items []struct{ ID string }
+		Links map[string][]string
+	}
+	_ = json.Unmarshal(post(tok.Token, body).Body.Bytes(), &plain)
+	if plain.Links != nil {
+		t.Fatalf("没要 links 不该返回：%v", plain.Links)
+	}
+	w = post(tok.Token, strings.Replace(body, `{"guids"`, `{"links":true,"guids"`, 1))
+	if json.Unmarshal(w.Body.Bytes(), &linked) != nil || len(linked.Links) == 0 {
+		t.Fatalf("links 没返回：%s", w.Body.String())
+	}
+	for id, guids := range linked.Links {
+		if len(guids) == 0 || id == other.ID {
+			t.Fatalf("links 不对：%v", linked.Links)
+		}
+	}
 	if w = withCookie("POST", "/api/desktop-match-token", boss, `{"revoke":"`+list.Tokens[0].ID+`"}`); w.Code != 200 {
 		t.Fatalf("撤销失败：%d %s", w.Code, w.Body.String())
 	}

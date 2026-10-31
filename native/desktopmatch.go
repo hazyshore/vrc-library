@@ -211,12 +211,13 @@ func (lib *library) handleDesktopMatch(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			GUIDs []string `json:"guids"`
 			IDs   []string `json:"ids"`
+			Links bool     `json:"links"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
 			return
 		}
-		writeJSON(w, 200, lib.projectMatch(r, body.GUIDs, body.IDs))
+		writeJSON(w, 200, lib.projectMatch(r, body.GUIDs, body.IDs, body.Links))
 	case "thumb":
 		lib.handleThumb(w, r)
 	default:

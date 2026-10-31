@@ -46,12 +46,6 @@ namespace Hazyshore.VrcLibrary.Editor
             }
             window.Repaint();
         }
-        internal static void DrawBar(bool hierarchy)
-        {
-            var window = WorkspaceTreeCommands.FindWindow(hierarchy);
-            var rect = GUILayoutUtility.GetRect(100,26,GUILayout.ExpandWidth(true));
-            if (window) DrawNativeBar(rect,window,hierarchy);
-        }
         internal static void DrawNativeBar(Rect rect, EditorWindow window, bool hierarchy)
         {
             var options = WorkspaceAppearanceData.instance.Options(hierarchy); int id = window.GetInstanceID();
@@ -174,18 +168,10 @@ namespace Hazyshore.VrcLibrary.Editor
             if (!go) return false; Navigate(go); return true;
         }
         internal static bool OpenScene(string path, bool additive) => WorkspaceSceneSelector.OpenScene(path,additive);
-        internal static void SceneMenu()
-        {
-            var point = Event.current != null ? new Rect(Event.current.mousePosition,Vector2.one) : Rect.zero;
-            WorkspaceSceneSelector.Open(point,SceneManager.GetActiveScene());
-        }
     }
 
-    internal sealed class WorkspaceNavigator : EditorWindow
+    internal sealed partial class WorkspaceNavigator : EditorWindow
     {
-        Vector2 scroll;
-        int tab;
-        string notice;
         [MenuItem("VRC 素材库/工作区增强/设置与书签", priority = 20)]
         internal static void Open() { var w = GetWindow<WorkspaceNavigator>("工作区增强"); w.minSize = new Vector2(380, 440); }
         [MenuItem("VRC 素材库/工作区增强/设置选中文件夹外观", priority = 21)]
@@ -198,65 +184,6 @@ namespace Hazyshore.VrcLibrary.Editor
         [MenuItem("VRC 素材库/工作区增强/设置选中物体外观", true)] static bool HasObjects() => Selection.gameObjects.Any(g => !EditorUtility.IsPersistent(g));
         [MenuItem("GameObject/VRC 素材库/颜色与图标", priority = 49)] static void GameObjectPalette() => ObjectPalette();
         [MenuItem("GameObject/VRC 素材库/颜色与图标", true)] static bool ObjectPaletteCheck() => HasObjects();
-        internal static void RepaintAll() { foreach (var w in Resources.FindObjectsOfTypeAll<WorkspaceNavigator>()) w.Repaint(); }
-        void OnGUI()
-        {
-            GUILayout.Space(8); GUILayout.Label("工作区增强", EditorStyles.boldLabel);
-            GUILayout.Label("Project 文件夹 · Hierarchy 物体 · 导航与书签", EditorStyles.miniLabel);
-            tab = GUILayout.Toolbar(tab, new[] { "文件夹", "层级", "书签", "设置" });
-            scroll = EditorGUILayout.BeginScrollView(scroll);
-            if (!string.IsNullOrEmpty(notice)) EditorGUILayout.HelpBox(notice, MessageType.Info);
-            if (tab == 3) Settings(); else if (tab == 2) Bookmarks(); else SelectionPanel(tab == 1);
-            EditorGUILayout.EndScrollView();
-        }
-        void SelectionPanel(bool hierarchy)
-        {
-            WorkspaceNavigation.DrawBar(hierarchy);
-            EditorGUILayout.HelpBox(hierarchy ? "Alt + 单击 Hierarchy 条目设置颜色和图标；Alt + 单击右侧组件图标可检查，浮窗支持固定、拖动、调整大小和原生组件菜单。" : "Alt + 单击 Project 文件夹设置颜色、图标和子项继承。右侧小图标表示直属文件类型，不代表整个目录的内容。", MessageType.Info);
-            if (WorkspaceAppearanceStore.OriginalActive(hierarchy)) EditorGUILayout.HelpBox("检测到原 " + (hierarchy ? "vHierarchy" : "vFolders") + " 仍启用：我们对应的行绘制、原生导航栏和快捷键已暂停。在原插件菜单选择 Disable 后会自动启用。", MessageType.Warning);
-            if (hierarchy ? HasObjects() : HasFolders())
-            {
-                if (GUILayout.Button("设置选中项的颜色与图标")) { if (hierarchy) ObjectPalette(); else FolderPalette(); }
-                if (GUILayout.Button("加入 / 移除书签")) foreach (var obj in Selection.objects) WorkspaceAppearanceStore.ToggleBookmark(obj);
-            }
-            else GUILayout.Label(hierarchy ? "先选中场景中的物体。" : "先选中 Project 中的文件夹。", EditorStyles.wordWrappedLabel);
-            GUILayout.Space(14);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button("展开 / 收起")) WorkspaceTreeCommands.Expand(hierarchy, "toggle");
-                if (GUILayout.Button("隔离展开")) WorkspaceTreeCommands.Expand(hierarchy, "isolate");
-                if (GUILayout.Button("全部收起")) WorkspaceTreeCommands.Expand(hierarchy, "collapse");
-            }
-            if (hierarchy)
-            {
-                if (GUILayout.Button("切换场景 / 叠加加载 / 光照设置")) WorkspaceNavigation.SceneMenu();
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button("设为默认父物体") && Selection.activeGameObject) EditorUtility.SetDefaultParentObject(Selection.activeGameObject);
-                    if (GUILayout.Button("清除默认父物体")) EditorUtility.SetDefaultParentObject(null);
-                }
-                EditorGUILayout.HelpBox("A 启用 / 停用 · F 聚焦 · X 删除（可撤销）· D 默认父物体 · Shift+D 清除\nE 展开 / 收起 · Shift+E 隔离展开 · Ctrl+Shift+E 全部收起\n操作鼠标悬停的条目；输入文字时不会触发。", MessageType.None);
-            }
-            else EditorGUILayout.HelpBox("E 展开 / 收起 · Shift+E 隔离展开 · Ctrl+Shift+E 全部收起\n拖资源到导航栏添加书签。", MessageType.None);
-        }
-        void Bookmarks()
-        {
-            var data = WorkspaceAppearanceData.instance;
-            EditorGUILayout.HelpBox("按 GUID 跟随资源移动。物体书签会在需要时打开对应场景，切换前询问是否保存。", MessageType.None);
-            if (GUILayout.Button("收藏 / 取消收藏当前选中项")) foreach (var obj in Selection.objects) WorkspaceAppearanceStore.ToggleBookmark(obj);
-            for (int i = 0; i < data.bookmarks.Count; i++)
-            {
-                var mark = data.bookmarks[i];
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button(new GUIContent((mark.hierarchy ? "物体 · " : "资源 · ") + mark.label, mark.scene), EditorStyles.miniButtonLeft))
-                        notice = WorkspaceNavigation.OpenBookmark(mark) ? "" : "未打开：书签目标已丢失，或场景切换已取消。";
-                    using (new EditorGUI.DisabledScope(i == 0)) if (GUILayout.Button("↑", EditorStyles.miniButtonMid, GUILayout.Width(24))) { data.Changed("移动书签"); data.bookmarks.RemoveAt(i); data.bookmarks.Insert(i - 1, mark); data.Persist(); GUIUtility.ExitGUI(); }
-                    using (new EditorGUI.DisabledScope(i == data.bookmarks.Count - 1)) if (GUILayout.Button("↓", EditorStyles.miniButtonMid, GUILayout.Width(24))) { data.Changed("移动书签"); data.bookmarks.RemoveAt(i); data.bookmarks.Insert(i + 1, mark); data.Persist(); GUIUtility.ExitGUI(); }
-                    if (GUILayout.Button("×", EditorStyles.miniButtonRight, GUILayout.Width(24))) { data.Changed("移除书签"); data.bookmarks.RemoveAt(i); data.Persist(); GUIUtility.ExitGUI(); }
-                }
-            }
-        }
-        static void Settings() => WorkspaceSettingsGUI.Draw();
+        internal static void RepaintAll() { foreach (var w in Resources.FindObjectsOfTypeAll<WorkspaceNavigator>()) w.QueueRebuild(); }
     }
 }

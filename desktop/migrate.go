@@ -2,7 +2,8 @@ package main
 
 // 迁移工程（和 ALCOM 一样，交给 vrc-get）：
 //   迁移到 VPM：旧式工程（用 unitypackage 装的 VRChat SDK，没有 Packages/vpm-manifest.json）→ vrc-get migrate vpm
-//   迁移到 Unity 2022：Unity 2019 的工程 → vrc-get migrate unity2022 --unity <2022 的 Unity.exe>（会在后台跑 Unity，要几分钟）
+//   迁移到 Unity 2022：Unity 2019 的工程 → vrc-get migrate unity2022 --unity <2022 的 Unity.exe>（会在后台跑 Unity，要几分钟）；
+//   包不兼容时它会停在编译错误，这时按 ALCOM 的参数忽略编译错误跑完
 //   升级 Unity 版本：同一大版本内（2022.3.6 → 2022.3.22），工程要的版本没装时 → 和 ALCOM 的 project_call_unity_for_migration 一样，
 //   用目标版本的 Unity 跑一遍 -quit -batchmode -ignorecompilererrors -logFile - -projectPath <工程>
 // 都是原地改工程，所以先自动备份（和「备份」按钮同一种 zip，放同一个文件夹），备份成功才迁移；Unity 开着这个工程时不迁移。
@@ -35,7 +36,14 @@ type migrateJob struct {
 	Error    string   `json:"error,omitempty"`
 	Backup   string   `json:"backup,omitempty"`
 	Finished int64    `json:"finished,omitempty"`
+
+	manifestDone bool // vrc-get 已经改好工程清单，后面只差 Unity 跑一遍
 }
+
+const (
+	migrateTimeout = 3 * time.Hour // 大工程 Unity 重新导入要很久；不设上限的话卡住后包操作的锁一直占着
+	migrateAnswers = "y\ny\ny\n"
+)
 
 var (
 	migrateJobs   = map[string]*migrateJob{}
@@ -49,6 +57,7 @@ func (j *migrateJob) logf(line string) {
 	if line == "" {
 		return
 	}
+	j.manifestDone = j.manifestDone || strings.Contains(line, "Updating manifest file finished successfully")
 	j.Log = append(j.Log, line)
 	if len(j.Log) > 60 {
 		j.Log = j.Log[len(j.Log)-60:]
@@ -126,15 +135,51 @@ func runMigration(job *migrateJob, project string) error {
 			return errors.New("这台电脑上没有可以升级到的 Unity 版本")
 		}
 		job.logf("用 Unity " + target + " 升级（会在后台打开 Unity，要几分钟）")
-		program, args = editors[target], []string{"-quit", "-batchmode", "-ignorecompilererrors", "-logFile", "-", "-projectPath", project}
+		program, args = editors[target], unityMigrationArgs(project)
 	}
-	cmd := exec.Command(program, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), migrateTimeout)
+	defer cancel()
+	vrcGetBusy.Lock()
+	defer vrcGetBusy.Unlock()
+	err := job.run(ctx, program, args)
+	// vrc-get 自己启动 Unity 时不带 -ignorecompilererrors，包和 Unity 2022 还不兼容就会停在这里，工程版本也没改。
+	// 清单已经改好了，后面和 ALCOM 一样：用目标 Unity 忽略编译错误跑完，不兼容的包之后由用户处理。
+	if job.Kind == "unity2022" && job.manifestDone {
+		if now, verr := projectUnityVersion(project); verr == nil && !strings.HasPrefix(now, "2022.") && ctx.Err() == nil {
+			v, exe := unity2022Exe()
+			job.logf("工程里有和 Unity 2022 不兼容的包，改用和 ALCOM 相同的方式完成（忽略编译错误）")
+			err, target = job.run(ctx, exe, unityMigrationArgs(project)), v
+		}
+	}
+	if ctx.Err() != nil {
+		return errors.New("迁移超时，已经停止（工程可以用刚才的备份恢复）")
+	}
+	if err != nil {
+		return errors.New("迁移没成功（工程可以用刚才的备份恢复）：" + err.Error())
+	}
+	if target != "" {
+		if now, err := projectUnityVersion(project); err != nil || now != target {
+			return errors.New("Unity 跑完了，但工程版本不是 " + target + "（工程可以用刚才的备份恢复）")
+		}
+		job.logf("完成。这一步会忽略编译错误，请用 Unity 打开检查；有不兼容的包就在这里升级")
+	}
+	return nil
+}
+
+// unityMigrationArgs：和 ALCOM 的 project_call_unity_for_migration 相同的参数。
+func unityMigrationArgs(project string) []string {
+	return []string{"-quit", "-batchmode", "-ignorecompilererrors", "-logFile", "-", "-projectPath", project}
+}
+
+// run：跑一个程序，输出进日志。vrc-get migrate 没有 -y，会问 Do you want to continue? [y/n]：用户在页面上确认过，
+// 这里替他回答；不给输入的话它读到 EOF 会一直重复问，永远不结束。
+func (j *migrateJob) run(ctx context.Context, program string, args []string) error {
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Stdin = strings.NewReader(migrateAnswers)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
-	vrcGetBusy.Lock()
-	defer vrcGetBusy.Unlock()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -143,22 +188,15 @@ func runMigration(job *migrateJob, project string) error {
 		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 64<<10), 1<<20)
 		for sc.Scan() {
-			job.logf(sc.Text())
+			j.logf(sc.Text())
 		}
+		_, _ = io.Copy(io.Discard, pr) // 行太长 Scanner 会停，继续读完，否则程序写满管道后卡死
 		close(done)
 	}()
 	err := cmd.Wait()
 	pw.Close()
 	<-done
-	if err != nil {
-		return errors.New("迁移没成功（工程可以用刚才的备份恢复）：" + err.Error())
-	}
-	if target != "" {
-		if now, err := projectUnityVersion(project); err != nil || now != target {
-			return errors.New("Unity 跑完了，但工程版本不是 " + target + "（工程可以用刚才的备份恢复）")
-		}
-	}
-	return nil
+	return err
 }
 
 // handleMigrateAPI：/api/project/migrate（POST {path, kind} 开始）、/api/project/migrate/status（GET）。

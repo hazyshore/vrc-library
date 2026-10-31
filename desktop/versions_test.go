@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +48,17 @@ func TestMigrationNeeds(t *testing.T) {
 	}
 	if got := migrationNeeds(t.TempDir()); got != "" {
 		t.Errorf("空文件夹：%q", got)
+	}
+}
+
+// vrc-get migrate 会问 [y/n]：要替用户回答，否则读到 EOF 后一直重复问。
+func TestMigrateAnswersPrompt(t *testing.T) {
+	job := &migrateJob{}
+	cmd := []string{"/c", "set /p a=continue? & call echo got=%a% & echo i: Updating manifest file finished successfully"}
+	if err := job.run(context.Background(), os.Getenv("ComSpec"), cmd); err != nil {
+		t.Fatal(err)
+	}
+	if text := strings.Join(job.Log, "\n"); !strings.Contains(text, "got=y") || !job.manifestDone {
+		t.Fatalf("没有回答确认：%q", text)
 	}
 }

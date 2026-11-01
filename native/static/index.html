@@ -395,6 +395,10 @@
           <div class="set-block">
             <h3>外观</h3>
             <div class="set-line">
+              <div><span>Live2D 看板娘 · 大肥鱼</span><p class="set-help">在窗口内陪你浏览素材，可以拖动、调大小和切换表情。只在这台设备保存，关闭后释放图形资源。</p></div>
+              <label class="switch" for="companionToggle"><input id="companionToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示 Live2D 看板娘</span></label>
+            </div>
+            <div class="set-line">
               <label for="themeSelect">主题</label>
               <select id="themeSelect" aria-label="主题">
                 <option value="light">浅色</option>
@@ -775,7 +779,7 @@
           </div>
           <div class="set-block no-guest" id="matchTokenBlock" hidden>
             <h3>桌面版素材清单凭证</h3>
-            <p class="set-help">在桌面版里打开素材库时，会自动交给桌面版一张凭证，桌面版「改模信息 → 素材清单」用它来查工程用了哪些素材。它只能查清单和封面，不能下载文件、不能改任何东西；30 天过期，改密码后全部失效。撤销后，下次在桌面版里打开素材库会换一张新的。</p>
+            <p class="set-help">在桌面版里打开素材库时，会自动交给桌面版一张凭证，桌面版「改模信息 → 素材清单」用它来查工程用了哪些素材，桌面版的 AI 用它查素材库。它只能查清单、封面和素材资料，不能下载文件、不能改任何东西；30 天过期，改密码后全部失效。撤销后，下次在桌面版里打开素材库会换一张新的。</p>
             <ul class="account-list" id="matchTokenList"></ul>
           </div>
           <div class="set-block admin-only">
@@ -980,6 +984,10 @@
             <div class="net-proxy-row"><input id="botBase" readonly aria-label="内网服务地址"><button class="btn" id="botBaseCopy" type="button">复制</button></div>
             <p class="set-help" id="botLanMore"></p>
             <p class="set-help" id="botInfo"></p>
+            <h3>MCP（给 AI 客户端用）</h3>
+            <p class="set-help">Claude Code 这类支持 MCP 的 AI 客户端可以用它查询素材库：搜索素材、看详情、列分类、模型和店铺，只读。用上面新建的 Token，要有「查素材」权限（统计要「查数量和容量」）；能看到的范围和 Token 绑定的账号一样，不能下载文件，也不能改东西。</p>
+            <div class="net-proxy-row"><input id="mcpUrl" readonly aria-label="MCP 地址"><button class="btn" id="mcpUrlCopy" type="button">复制</button></div>
+            <p class="set-help">在素材库外面用时要走 HTTPS，否则 Token 是明文传的。</p>
           </div>
           <div class="set-block">
             <h3>最近发出的文件、咒语和免费鸡蛋下载</h3>
@@ -1644,6 +1652,7 @@
 <script src="js/store-catalog.js"></script>
 <script src="js/spotlight.js"></script>
 <script src="js/desktop.js"></script>
+<script src="js/companion.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

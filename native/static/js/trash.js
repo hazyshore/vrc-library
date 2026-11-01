@@ -89,6 +89,7 @@ async function deleteItems(ids) {
     toast(error.message);
     return;
   }
+  companionReact('deleted');
   const fromDetail = !$('detail').hidden && state.detail && ids.length === 1 && ids[0] === state.detail.id;
   if (!$('detail').hidden && !fromDetail) closeDetail();
   setSelecting(false);

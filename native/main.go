@@ -415,6 +415,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/extension-settings", lib.handleExtensionSettings)
 	mux.HandleFunc(botPrefix, lib.handleBot)
 	mux.HandleFunc(botDownloadPath, lib.handleBotDownload)
+	mux.HandleFunc(mcpPath, lib.handleMCP)
 	mux.HandleFunc("/api/bot-admin", lib.handleBotAdmin)
 	mux.HandleFunc("/api/booth-owned", lib.handleBoothOwned)
 	mux.HandleFunc("/api/board-booth", lib.handleBoardBooth)

@@ -66,6 +66,7 @@ type desktopApp struct {
 	current string // 窗口正在用的素材库地址（「在浏览器中打开」用）
 	local   localServer
 	aiJobs  map[string]*aiJob // AI 改模的任务，按工程
+	chat    companionChat     // 看板娘聊天（companion.go）
 }
 
 func main() {
@@ -149,6 +150,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove、/api/project/order：打开 Unity、添加 / 移除工程、排序（unity.go）
 //	/api/repos、/api/repos/add、/api/repos/remove：VPM 仓库（repos.go）；/api/project/migrate、/api/project/migrate/status：迁移（migrate.go）
 //	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）；/api/mod/match-token、/api/modinfo/assets*：工程素材清单（assetlist.go）
+//	/api/mod/companion/*：看板娘聊天（companion.go）
 //	/api/plugin、/api/plugin/install、/api/plugin/remove：我们自己的 Unity 插件（plugin.go）
 //	/modinfo、/api/modinfo：改模信息（modinfo.go，读插件写的 Library/VrcLibrary/modinfo.json）
 //	/ai、/api/ai/*：AI 改模 · 报错检查（aifix.go）

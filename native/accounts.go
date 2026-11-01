@@ -548,7 +548,7 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// QQ 机器人接口：只认 Bearer Token（botapi.go 里逐个请求检查），不看 Cookie、不要 CSRF 头；
 		// 这里不放行别的东西——handler 自己验证，没有凭据一律 401
-		if strings.HasPrefix(r.URL.Path, botPrefix) || strings.HasPrefix(r.URL.Path, botDownloadPath) {
+		if strings.HasPrefix(r.URL.Path, botPrefix) || strings.HasPrefix(r.URL.Path, botDownloadPath) || r.URL.Path == mcpPath {
 			if lib.bot == nil {
 				botErr(w, 404, "not_found", "机器人接口没有启用")
 				return

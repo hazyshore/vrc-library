@@ -17,6 +17,7 @@ async function refreshState() {
     lastState = s;
     if (deleteChanged) applyDeleteUI();
     noticeTick(s);
+    companionBusy(Boolean(s.scanning || s.settling));
     const analyzing = s.analysis && (s.analysis.running || (s.analysis.booth && s.analysis.booth.running));
     renderProgress();
     if (wasAnalyzing && !analyzing) {

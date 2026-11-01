@@ -67,7 +67,11 @@ function bind() {
   let searchTimer = 0;
   $('searchInput').addEventListener('input', (event) => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { state.q = event.target.value.trim(); reload(); }, 220);
+    searchTimer = setTimeout(() => {
+      state.q = event.target.value.trim();
+      if (state.q) companionNote(`搜索「${state.q}」`, 'search');
+      reload();
+    }, 220);
   });
 
   $('kindGroup').addEventListener('click', (event) => {
@@ -248,6 +252,7 @@ async function init() {
   bindSpell();
   bindBoard();
   bindNotices();
+  bindCompanion();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();
   loadPlanRules().then(() => { renderTree(); if (state.tree) renderLocation((state.dir ? findNode(state.dir) : state.tree)?.children || []); });

@@ -7,6 +7,7 @@
 async function openDetail(item, attempt) {
   if (!item) return;
   updateItemNav(item);
+  if (!attempt && state.detail?.id !== item.id) companionViewing(item);
   item.images = item.images || [];
   item.files = item.files || [];
   state.detail = item;
@@ -421,6 +422,7 @@ function showImage(index) {
 }
 
 function closeDetail() {
+  companionViewing(null);
   closeViewer();
   $('detail').hidden = true;
   document.body.style.overflow = '';

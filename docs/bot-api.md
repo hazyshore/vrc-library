@@ -18,7 +18,7 @@
 - **search**：`query` 是商品链接或商品号时，只认 Booth 号 / 已确认来源对得上的素材（`match: "source"`）；否则所有词都要出现在素材名、分类路径、店铺、商品名、标签里（`match: "keyword"`，不做模糊匹配）。按入库时间新到旧。`category` 用 facets 返回的 id（树路径，如 `0/单模型适配 Single/Maya`），也接受不带根编号的相对路径。游标绑定 Token 和筛选条件，换了条件 400 `bad_cursor`。索引没建好 503 `index_not_ready`。
 - **素材编号**：items/:id、shares、spells 的 itemId 除了素材库内部编号（搜索结果里的 id），也接受 BOOTH 商品号——正好对上一个看得到的素材（Booth 号或已确认的 BOOTH 来源）才用，对上多个 409 `ambiguous`。spells 返回的 itemId 原样给回请求里的值。
 - **items/:id**：只读已有索引和应用数据目录里缓存的 BOOTH 介绍；不联网、不补图、不写说明、不读压缩包。介绍截到 2400 字，文件最多 20 条（文件 id 为 `f0`、`f1`…，只是序号）。
-- **facets**：categories 的 id 是树路径（`根编号/相对路径`，不含 NAS 绝对路径），label 是「A / B / C」；数量只算当前可见的素材。按数量多到少。
+- **facets**：`kind` 是 avatars、categories 或 shops（0.145.0，只算对上商品来源的素材）。categories 的 id 是树路径（`根编号/相对路径`，不含 NAS 绝对路径），label 是「A / B / C」；数量只算当前可见的素材。按数量多到少。
 - **stats**：sizeBytes = 可见素材的文件条目（授权根 + 素材目录 + 文件名）去重后的大小之和；不含预览图；不是磁盘占用。
 - **freebies**：复用「浏览免费鸡蛋」（BOOTH 上 VRChat 标签、价格上限 0、最新排序），同一页缓存 10 分钟。
   - 时区 **Asia/Tokyo**（BOOTH 的限时免费都按日本时间写）。`today` → `dateMeaning: available_checked_on_date`（今天检查时还免费，不是今天新上架）；缓存跨过日本时间零点会重读。`latest` → `dateMeaning: latest`。

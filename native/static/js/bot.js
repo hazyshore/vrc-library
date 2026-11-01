@@ -37,6 +37,7 @@ function renderBotAdmin(d) {
   // 内网 HTTP 地址（服务器按本机网卡和监听端口给出）；找不到时提示手动填
   const lan = d.lanUrls || [];
   $('botBase').value = lan[0] || '';
+  $('mcpUrl').value = new URL('mcp', location.href).href.split('?')[0];
   $('botBase').placeholder = lan.length ? '' : '请手动填 http://NAS内网IP:端口/';
   $('botLanMore').textContent = d.lanNote || (lan.length > 1 ? `这台 NAS 还有这些内网地址，填哪个都行（选机器人容器能访问到的）：${lan.slice(1).join('、')}` : '');
   $('botInfo').textContent = `协议版本 1 · 素材库 ${d.version} · 接口 api/coopanion/v1/（info、search、items、facets、stats、freebies、shares、spells）· 免费鸡蛋的「今天」按日本时间算`;
@@ -73,6 +74,7 @@ function bindBotAdmin() {
     });
   });
   $('botSecretCopy').addEventListener('click', () => copyText($('botSecretValue').value, ' Token'));
+  $('mcpUrlCopy').addEventListener('click', () => copyText($('mcpUrl').value, ' MCP 地址'));
   $('botSecretHide').addEventListener('click', () => { $('botSecretValue').value = ''; $('botSecret').hidden = true; });
   $('botBaseCopy').addEventListener('click', () => copyText($('botBase').value, '服务地址'));
   $('botIdemGo').addEventListener('click', async () => {

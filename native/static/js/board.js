@@ -1583,6 +1583,7 @@ async function exportBoard() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    companionReact('boardDone');
   } catch (error) {
     toast(error.message);
   }

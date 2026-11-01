@@ -444,7 +444,7 @@ function renderAssets(animate = true) {
   if (!d) { main.innerHTML = '<div class="empty"><p>正在读工程里的文件…</p></div>'; return; }
   if (d.error) { main.innerHTML = `<div class="empty"><b>读不了</b><p>${esc(d.error)}</p><button class="btn" type="button" id="aRetry">再试一次</button></div>`; $('aRetry').onclick = () => { as.data = null; loadAssets(); }; return; }
   if (d.needToken) {
-    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开素材库（登录成员或管理员账号），素材库会自动交给桌面版一张只能查清单的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
+    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开素材库（登录成员或管理员账号），素材库会自动交给桌面版一张只能查素材的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
     return;
   }
   if (d.oldServer) { main.innerHTML = `<div class="empty"><b>素材库版本太旧</b><p>素材清单要素材库 0.122.0 以上（${esc(d.server)}）。升级素材库后再打开。</p></div>`; return; }

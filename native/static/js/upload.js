@@ -488,6 +488,7 @@ async function startUpload() {
   if (!upload.files.some((f) => f.status === 'error')) upload.noticeTimer = setTimeout(() => { upload.notice = false; renderUploadProgress(); }, 6000);
   renderUploadTarget();
   renderUploadList();
+  companionReact(upload.files.some((f) => f.status === 'error') ? 'uploadFail' : ok ? 'uploadDone' : '');
   if (ok) {
     toast(`已上传 ${groups.size} 个素材（${ok} 个文件），稍后出现在列表里${booths ? '，BOOTH 资料随后补上' : ''}`);
     lastState = { ...(lastState || {}), scanning: true };

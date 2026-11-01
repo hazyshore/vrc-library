@@ -17,7 +17,7 @@ package main
 //	POST /api/ai/apply {path, issue, file, find, replace, why}   备份后写入一处改动
 //	GET  /api/ai/backups?path=                改动记录
 //	POST /api/ai/restore {path, id}           恢复一处改动
-//	GET  /api/ai/tools?path=                  {installed, connected}；POST /api/ai/tools {path, remove}：安装 / 移除 AI 工具
+//	GET  /api/ai/tools?path=                  {installed, connected, library}；POST /api/ai/tools {path, remove}：安装 / 移除 AI 工具
 //	POST /api/ai/chat {path, provider, text}  让 AI 动手（aifix_agent.go）
 //	GET  /api/ai/job?path=&after=             {status, pending, events}
 //	POST /api/ai/decide {path, allow}         回答需要确认的一步；POST /api/ai/stop {path}：停止
@@ -261,7 +261,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		_, online := mcpPort(project)
-		writeJSON(w, 200, map[string]any{"installed": mcpInstalled(project), "connected": online && unityHasProjectOpen(project)})
+		writeJSON(w, 200, map[string]any{"installed": mcpInstalled(project), "connected": online && unityHasProjectOpen(project), "library": a.libraryConnect(r.Context()) != nil})
 	case "POST tools":
 		if !aiReady(w, body.Path) {
 			return true

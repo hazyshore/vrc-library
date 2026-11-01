@@ -1,0 +1,18 @@
+DeepSeek-chan（大肥鱼）
+原画及拆分：神宫凉子
+Live2D 建模：霓虹猫_NeonNeko
+模型来源：神宫凉子免费配布模型
+模型由用户提供并确认获得授权。原配布包使用须知见 deepseek-v1/MODEL-NOTICE.txt。
+运行贴图已等比缩小至最大边长 2048；不附带原始 PSD。
+
+Live2D Cubism SDK for Web R4 (5-r.4)
+Copyright(c) Live2D Inc. All rights reserved.
+Official source: https://www.live2d.com/en/sdk/download/web/
+Cubism Core: Live2D Proprietary Software License Agreement
+https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html
+Cubism Framework / shaders: Live2D Open Software License Agreement
+https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html
+SDK publication license: https://www.live2d.com/en/sdk/license/
+The SDK is not covered by this project's own source-code license.
+See also SDK-LICENSE.md, CORE-LICENSE.md, FRAMEWORK-LICENSE.md.
+Full agreements are included in PROPRIETARY-SOFTWARE-LICENSE.html and OPEN-SOFTWARE-LICENSE.html.

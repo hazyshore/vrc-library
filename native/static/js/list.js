@@ -352,7 +352,10 @@ function emptyHTML() {
   if (lastState && !lastState.ready) return `<div class="empty">${mascotHTML('busy')}<strong>正在建立素材索引</strong>首次扫描完成后会自动显示。</div>`;
   if (lastState && (!lastState.roots || lastState.roots.length === 0)) return `<div class="empty">${mascotHTML('empty')}<strong>还没有授权资源库目录</strong>在飞牛「应用中心 → VRC 素材库 → 应用设置 → 授权目录」中添加 VRChat Resource Library，保存后重启应用。</div>`;
   if (state.avatar) return `<div class="empty">${mascotHTML('search')}<strong>这里没有识别到适配 ${esc(state.avatar)} 的素材</strong>压缩包读取或 BOOTH 补充还在进行时，结果会继续增加；也可以取消模型筛选或换个分类。</div>`;
-  if (state.q) return `<div class="empty">${mascotHTML('search')}<strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
+  if (state.q) {
+    companionReact('searchEmpty');
+    return `<div class="empty">${mascotHTML('search')}<strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
+  }
   return `<div class="empty">${mascotHTML('empty')}<strong>这个文件夹里没有素材</strong>可以从左侧选择其他分类。</div>`;
 }
 
@@ -361,6 +364,7 @@ function go(dir) {
   const update = () => {
     state.dir = dir;
     state.direct = false;
+    if (dir) companionNote(`进入分类「${pathLabel(dir)}」`, 'dir');
     if (dir) expandTo(dir + '/x');
     store.set('dir', dir);
     closeSidebar();

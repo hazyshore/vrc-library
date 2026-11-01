@@ -102,6 +102,7 @@ type aiTool struct {
 	AllAuto                  bool              // 没有 action 的工具
 	Props                    map[string]string // 参数说明
 	Local                    bool              // 桌面版自己执行
+	Schema                   map[string]any    // 素材库的工具（librarymcp.go）：参数定义由素材库给
 }
 
 func set(names ...string) map[string]bool {
@@ -254,6 +255,9 @@ func readPackages(project string) (string, error) {
 }
 
 func toolSchema(t aiTool) map[string]any {
+	if t.Schema != nil {
+		return t.Schema
+	}
 	props := map[string]any{}
 	for name, desc := range t.Props {
 		props[name] = map[string]string{"description": desc}

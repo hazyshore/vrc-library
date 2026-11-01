@@ -125,6 +125,7 @@
   <div class="seg" role="tablist"><button type="button" id="tabChat" class="on">让 AI 动手</button><button type="button" id="tabCheck">报错检查</button></div>
   <section id="chatPage">
     <div class="note warn row" id="toolNote" hidden><span id="toolText" style="flex:1"></span><button class="btn small primary" type="button" id="toolInstall">安装 AI 工具</button></div>
+    <div class="note" id="libNote" hidden></div>
     <div class="card">
       <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」</div></div>
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
@@ -330,6 +331,8 @@ async function loadTools() {
   const t = await get('/api/ai/tools?' + q()).catch(() => null);
   if (!t) return;
   $('toolNote').hidden = t.installed && t.connected;
+  $('libNote').hidden = false;
+  $('libNote').textContent = t.library ? '已连接素材库：可以直接问 AI 库里有什么素材，它只能查，不能改。' : '没连上素材库，AI 查不了素材：请在桌面版里打开一次素材库（素材库要 0.145.0 以上）。';
   $('toolInstall').hidden = t.installed;
   $('toolText').textContent = !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
 }

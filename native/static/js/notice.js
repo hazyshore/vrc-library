@@ -29,6 +29,7 @@ async function noticeTick(s) {
     const label = fresh.length > 1 ? `有 ${fresh.length} 条公告没看过` : fresh[0].created > seen ? '新公告' : '公告有更新';
     $('noticeBarText').textContent = `${label}：${fresh[0].title}`;
     $('noticeBar').hidden = false;
+    companionReact('notice');
   } catch { noticeBoard.barAt = 0; /* 下次再试 */ }
 }
 

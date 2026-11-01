@@ -12,3 +12,4 @@ source-worker/.venv/
 
 desktop/*.syso
 scripts/__pycache__/
+scripts/live2d/node_modules/

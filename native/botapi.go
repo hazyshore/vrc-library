@@ -638,8 +638,8 @@ func (lib *library) botFacets(w http.ResponseWriter, r *http.Request, c *botCall
 	q := r.URL.Query()
 	kind, query := q.Get("kind"), foldText(strings.TrimSpace(q.Get("query")))
 	limit := botLimit(q.Get("limit"), 10)
-	if kind != "avatars" && kind != "categories" || utf8.RuneCountInString(query) > 80 || limit == 0 {
-		botErr(w, 400, "bad_request", "参数无效：kind=avatars|categories，query ≤80 字，limit 1～10")
+	if kind != "avatars" && kind != "categories" && kind != "shops" || utf8.RuneCountInString(query) > 80 || limit == 0 {
+		botErr(w, 400, "bad_request", "参数无效：kind=avatars|categories|shops，query ≤80 字，limit 1～10")
 		return
 	}
 	cur, ok := decodeCursor(q.Get("cursor"), cursorFinger("facets", c.tok.ID, kind, query))
@@ -666,6 +666,20 @@ func (lib *library) botFacets(w http.ResponseWriter, r *http.Request, c *botCall
 					counts[a.Name]++
 					labels[a.Name] = a.Name
 				}
+			}
+			continue
+		}
+		if kind == "shops" {
+			shop := ""
+			if info := lib.boothCache[item.Booth]; info != nil {
+				shop = info.Shop
+			}
+			if src := lib.confirmedSource(item); shop == "" && src != nil {
+				shop = src.Shop
+			}
+			if shop != "" {
+				counts[shop]++
+				labels[shop] = shop
 			}
 			continue
 		}

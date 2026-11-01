@@ -72,6 +72,7 @@ function favButton(item, index) {
 async function setFavorite(item, on) {
   try {
     await api('api/favorite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, on }) });
+    if (on) companionReact('favorite');
     item.fav = on;
     refreshCard(item);
     const btn = document.querySelector('#detailActions [data-fav-detail]');

@@ -31,6 +31,26 @@ type aiProviderConfig struct {
 
 type aiProviderRuntime struct {
 	id, key, model string
+	library        *aiLibrary // 这次对话连上的素材库（librarymcp.go），没连上时是 nil
+	prompt         string     // 看板娘聊天（companion.go）用自己的设定和工具，空的时候是改模助手
+	tools          []aiTool
+}
+
+func (p aiProviderRuntime) system() string {
+	if p.prompt != "" {
+		return p.prompt
+	}
+	return aiAgentPrompt
+}
+
+func (p aiProviderRuntime) allTools() []aiTool {
+	if p.tools != nil {
+		return p.tools
+	}
+	if p.library == nil {
+		return aiTools
+	}
+	return append(aiTools[:len(aiTools):len(aiTools)], p.library.tools...)
 }
 
 var (

@@ -85,6 +85,14 @@ async function deskFetch(path, body) {
   if (!res.ok) throw new Error(data.error || '桌面版返回 ' + res.status);
   return data;
 }
+// 窗口的标题栏和 Mica 跟着素材库的深浅色（desktop/windowtheme.go）；旧版桌面版没有这个接口，失败不用管
+function deskWindowTheme() {
+  deskFetch('/api/mod/window-theme', { theme: document.documentElement.dataset.theme || '' }).catch(() => {});
+}
+if (inDesktop) {
+  deskWindowTheme();
+  new MutationObserver(deskWindowTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
 async function deskRefresh() {
   try {
     const s = await deskFetch('/api/mod/state');

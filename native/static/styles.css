@@ -19,6 +19,7 @@
   --warn: #b25d00;
   --danger: #cf3f3f;
   --shadow: 0 1px 2px rgba(22, 32, 42, .06), 0 6px 18px rgba(22, 32, 42, .07);
+  --desk-mix: 72%; /* 桌面版面板的不透明度。深色要高：旧版桌面程序不会跟着换窗口主题，Mica 是亮的，透多了发灰 */
   --font-ui: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
   --font-data: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace;
   --card: 200px;
@@ -27,13 +28,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #121316; --surface: #1b1c20; --sunken: #24262b; --ink: #ececef; --muted: #a4a7b0; --faint: #70737c; --line: #2d2f35; --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --stage: #151619; --stage-veil: rgba(18, 19, 22, .6); --glass: rgba(27, 28, 32, .8); --scroll: rgba(236, 236, 239, .13); --scroll-hover: rgba(236, 236, 239, .32); --warn: #f0a24a; --danger: #f07272;
+    --bg: #0e1116; --surface: #151a21; --sunken: #1e242d; --raised: #262e39; --ink: #e8edf3; --muted: #a9b4c2; --faint: #7f8b9a; --line: #2b333e; --accent: #62b1f5; --accent-ink: #06121e; --accent-soft: rgba(98, 177, 245, .16); --stage: #10141a; --stage-veil: rgba(14, 17, 22, .6); --glass: rgba(21, 26, 33, .84); --scroll: rgba(232, 237, 243, .14); --scroll-hover: rgba(232, 237, 243, .34); --warn: #f2a950; --danger: #f47c7c; --desk-mix: 94%;
     --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .45);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #121316; --surface: #1b1c20; --sunken: #24262b; --ink: #ececef; --muted: #a4a7b0; --faint: #70737c; --line: #2d2f35; --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --stage: #151619; --stage-veil: rgba(18, 19, 22, .6); --glass: rgba(27, 28, 32, .8); --scroll: rgba(236, 236, 239, .13); --scroll-hover: rgba(236, 236, 239, .32); --warn: #f0a24a; --danger: #f07272;
+  --bg: #0e1116; --surface: #151a21; --sunken: #1e242d; --raised: #262e39; --ink: #e8edf3; --muted: #a9b4c2; --faint: #7f8b9a; --line: #2b333e; --accent: #62b1f5; --accent-ink: #06121e; --accent-soft: rgba(98, 177, 245, .16); --stage: #10141a; --stage-veil: rgba(14, 17, 22, .6); --glass: rgba(21, 26, 33, .84); --scroll: rgba(232, 237, 243, .14); --scroll-hover: rgba(232, 237, 243, .34); --warn: #f2a950; --danger: #f47c7c; --desk-mix: 94%;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .45);
   color-scheme: dark;
 }
@@ -1333,14 +1334,14 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 .tree { padding-top: 0; }
 
 /* 深色：中性石墨灰，底色 < 侧栏 / 顶栏 < 输入框和标签，描边弱化，白底图稍微压暗（悬停恢复） */
-:root[data-theme="dark"] .topbar { background: color-mix(in srgb, var(--surface) 82%, transparent); border-bottom-color: var(--line); }
+:root[data-theme="dark"] .topbar { background: color-mix(in srgb, var(--surface) var(--desk-mix), transparent); border-bottom-color: var(--line); }
 :root[data-theme="dark"] .topbar select, :root[data-theme="dark"] .topbar .icon-btn, :root[data-theme="dark"] .topbar .text-icon-btn, :root[data-theme="dark"] .topbar .picker-btn { background-color: var(--sunken); border-color: transparent; }
 :root[data-theme="dark"] .topbar .search:not(:focus-within), :root[data-theme="dark"] .topbar .segmented { background-color: var(--sunken); }
-:root[data-theme="dark"] .segmented button[aria-pressed="true"] { background: #34363d; box-shadow: none; }
+:root[data-theme="dark"] .segmented button[aria-pressed="true"] { background: var(--raised); box-shadow: none; }
 :root[data-theme="dark"] .picker-btn.active { border-color: transparent; }
-:root[data-theme="dark"] .sidebar { border-right-color: #232429; }
+:root[data-theme="dark"] .sidebar { border-right-color: var(--line); }
 :root[data-theme="dark"] .tag-page-btn { background: var(--sunken); border-color: transparent; }
-:root[data-theme="dark"] .folder-chip { background: var(--sunken); border-color: transparent; color: #d4d5da; }
+:root[data-theme="dark"] .folder-chip { background: var(--sunken); border-color: transparent; color: #cfd7e2; }
 :root[data-theme="dark"] .folder-chip.is-empty { background: transparent; border-color: var(--line); }
 :root[data-theme="dark"] .cover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
 :root[data-theme="dark"] .cover img, :root[data-theme="dark"] .node-thumb img, :root[data-theme="dark"] .ava-face img, :root[data-theme="dark"] .tree-peek-covers img, :root[data-theme="dark"] .shop-row-covers img, :root[data-theme="dark"] .tag-card img { filter: brightness(.9) saturate(.96); transition: opacity .25s, transform .3s, filter .2s; }
@@ -1354,21 +1355,21 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 :root[data-theme="dark"] .tag-type { box-shadow: none; background: rgba(255, 255, 255, .06); color: var(--muted); }
 :root[data-theme="dark"] .mine-fit { color: #6fd39a; }
 :root[data-theme="dark"] .gone-chip { border-color: transparent; }
-:root[data-theme="dark"] .card-title { color: #e4e5e9; }
+:root[data-theme="dark"] .card-title { color: var(--ink); }
 :root[data-theme="dark"] .node-thumb { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
-:root[data-theme="dark"] .tree ul ul { border-left-color: #2a2c32; }
+:root[data-theme="dark"] .tree ul ul { border-left-color: var(--line); }
 :root[data-theme="dark"] .badge, :root[data-theme="dark"] .fav-btn, :root[data-theme="dark"] .quick-btn { background: rgba(0, 0, 0, .55); }
-:root[data-theme="dark"] .popover, :root[data-theme="dark"] .tree-peek, :root[data-theme="dark"] .search-suggest, :root[data-theme="dark"] .ctx-menu { background: #202126; border-color: #303238; }
+:root[data-theme="dark"] .popover, :root[data-theme="dark"] .tree-peek, :root[data-theme="dark"] .search-suggest, :root[data-theme="dark"] .ctx-menu { background: var(--raised); border-color: #36404d; }
 :root[data-theme="dark"] .detail-backdrop { background: rgba(0, 0, 0, .7); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .topbar { background: color-mix(in srgb, var(--surface) 82%, transparent); border-bottom-color: var(--line); }
+  :root:not([data-theme="light"]) .topbar { background: color-mix(in srgb, var(--surface) var(--desk-mix), transparent); border-bottom-color: var(--line); }
   :root:not([data-theme="light"]) .topbar select, :root:not([data-theme="light"]) .topbar .icon-btn, :root:not([data-theme="light"]) .topbar .text-icon-btn, :root:not([data-theme="light"]) .topbar .picker-btn { background-color: var(--sunken); border-color: transparent; }
   :root:not([data-theme="light"]) .topbar .search:not(:focus-within), :root:not([data-theme="light"]) .topbar .segmented { background-color: var(--sunken); }
-  :root:not([data-theme="light"]) .segmented button[aria-pressed="true"] { background: #34363d; box-shadow: none; }
+  :root:not([data-theme="light"]) .segmented button[aria-pressed="true"] { background: var(--raised); box-shadow: none; }
   :root:not([data-theme="light"]) .picker-btn.active { border-color: transparent; }
-  :root:not([data-theme="light"]) .sidebar { border-right-color: #232429; }
+  :root:not([data-theme="light"]) .sidebar { border-right-color: var(--line); }
   :root:not([data-theme="light"]) .tag-page-btn { background: var(--sunken); border-color: transparent; }
-  :root:not([data-theme="light"]) .folder-chip { background: var(--sunken); border-color: transparent; color: #d4d5da; }
+  :root:not([data-theme="light"]) .folder-chip { background: var(--sunken); border-color: transparent; color: #cfd7e2; }
   :root:not([data-theme="light"]) .folder-chip.is-empty { background: transparent; border-color: var(--line); }
   :root:not([data-theme="light"]) .cover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
   :root:not([data-theme="light"]) .cover img, :root:not([data-theme="light"]) .node-thumb img, :root:not([data-theme="light"]) .ava-face img, :root:not([data-theme="light"]) .tree-peek-covers img, :root:not([data-theme="light"]) .shop-row-covers img, :root:not([data-theme="light"]) .tag-card img { filter: brightness(.9) saturate(.96); transition: opacity .25s, transform .3s, filter .2s; }
@@ -1382,11 +1383,11 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   :root:not([data-theme="light"]) .tag-type { box-shadow: none; background: rgba(255, 255, 255, .06); color: var(--muted); }
   :root:not([data-theme="light"]) .mine-fit { color: #6fd39a; }
   :root:not([data-theme="light"]) .gone-chip { border-color: transparent; }
-  :root:not([data-theme="light"]) .card-title { color: #e4e5e9; }
+  :root:not([data-theme="light"]) .card-title { color: var(--ink); }
   :root:not([data-theme="light"]) .node-thumb { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
-  :root:not([data-theme="light"]) .tree ul ul { border-left-color: #2a2c32; }
+  :root:not([data-theme="light"]) .tree ul ul { border-left-color: var(--line); }
   :root:not([data-theme="light"]) .badge, :root:not([data-theme="light"]) .fav-btn, :root:not([data-theme="light"]) .quick-btn { background: rgba(0, 0, 0, .55); }
-  :root:not([data-theme="light"]) .popover, :root:not([data-theme="light"]) .tree-peek, :root:not([data-theme="light"]) .search-suggest, :root:not([data-theme="light"]) .ctx-menu { background: #202126; border-color: #303238; }
+  :root:not([data-theme="light"]) .popover, :root:not([data-theme="light"]) .tree-peek, :root:not([data-theme="light"]) .search-suggest, :root:not([data-theme="light"]) .ctx-menu { background: var(--raised); border-color: #36404d; }
   :root:not([data-theme="light"]) .detail-backdrop { background: rgba(0, 0, 0, .7); }
 }
 
@@ -1474,10 +1475,10 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   #sortSelectBox { order: 7; flex: none; }
 }
 :root[data-theme="dark"] .fsel-btn { background: var(--sunken); border-color: transparent; }
-:root[data-theme="dark"] .fsel-menu { background: #202126; border-color: #303238; }
+:root[data-theme="dark"] .fsel-menu { background: var(--raised); border-color: #36404d; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .fsel-btn { background: var(--sunken); border-color: transparent; }
-  :root:not([data-theme="light"]) .fsel-menu { background: #202126; border-color: #303238; }
+  :root:not([data-theme="light"]) .fsel-menu { background: var(--raised); border-color: #36404d; }
 }
 :root[data-theme="dark"] .fsel.open .fsel-btn, :root[data-theme="dark"] .fsel-btn.active { border-color: var(--accent); }
 #findOtherForm { margin-top: 8px; padding-top: 0; border-top: 0; }
@@ -2403,8 +2404,8 @@ html.desktop, html.desktop body { background: transparent; }
    内容（侧栏、素材列表）是下面一层半透明的底。列表不再滚到顶栏下面（否则顶栏要磨砂，又和标题栏分开了） */
 html.desktop .app { background: transparent; }
 html.desktop .topbar { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom-color: transparent; }
-html.desktop .sidebar { background: color-mix(in srgb, var(--surface) 72%, transparent); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
-html.desktop .main { grid-row: 2; padding-top: 14px; scroll-padding-top: 0; background: color-mix(in srgb, var(--bg) 72%, transparent); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+html.desktop .sidebar { background: color-mix(in srgb, var(--surface) var(--desk-mix), transparent); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+html.desktop .main { grid-row: 2; padding-top: 14px; scroll-padding-top: 0; background: color-mix(in srgb, var(--bg) var(--desk-mix), transparent); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 html.desktop .scanbar { top: 0; }
 #desktopSwitchBtn { text-decoration: none; }
 /* 改模：顶栏「正在改：工程名」、详情页的两个按钮、盖在页面上的桌面版步骤页（iframe，底色透明） */

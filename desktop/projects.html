@@ -817,16 +817,17 @@ async function drainQueue() {
   queue.running = true;
   syncButtons();
   const failed = [], paths = new Set();
-  let ok = 0;
+  let ok = 0, cached = 0;
   while (queue.jobs.length) {
     const j = queue.jobs.shift();
     const key = qKey(j.path, j.name);
     queue.state[key] = { s: 'run', op: j.op };
     markQueue();
     try {
-      await post('/api/project/op', { path: j.path, op: j.op, name: j.name, version: j.version, pre: j.pre, force: j.force });
+      const r = await post('/api/project/op', { path: j.path, op: j.op, name: j.name, version: j.version, pre: j.pre, force: j.force });
       queue.state[key] = { s: 'done', op: j.op };
       ok++;
+      if (r.cached) cached++;
     } catch (error) {
       queue.state[key] = { s: 'fail', op: j.op, error: error.message };
       failed.push({ key, name: j.name, path: j.path, text: `${displayName(j.name)}：${error.message.split('\n')[0]}` });
@@ -845,7 +846,7 @@ async function drainQueue() {
   const left = failed.filter((f) => !rescued.includes(f));
   queue.done = queue.total = 0;
   renderManager();
-  const note = rescued.length ? `${rescued.map((f) => displayName(f.name)).join('、')} 已经是最新版本` : '';
+  const note = [rescued.length ? `${rescued.map((f) => displayName(f.name)).join('、')} 已经是最新版本` : '', cached ? `有 ${cached} 个连不上仓库，用的是本机缓存的包列表` : ''].filter(Boolean).join('；');
   if (left.length) toast(`完成 ${ok + rescued.length} 个，${left.length} 个没成功`, left.map((f) => f.text).join('\n'), true);
   else toast(`完成 ${ok + rescued.length} 个`, note);
 }
@@ -855,7 +856,7 @@ async function drainQueue() {
 function opWhy(error) {
   if (!/client error \(Connect\)|error sending request|fetching remote repo/i.test(error)) return error.split('\n').slice(0, 3).join(' ');
   const hosts = [...new Set([...error.matchAll(/https?:\/\/([^/'"\s)?]+)/g)].map((m) => m[1]))];
-  return `连不上 VPM 仓库${hosts.length ? `（${hosts.slice(0, 3).join('、')}）` : ''}。这是网络问题，不是这个包的问题，检查网络或代理后再试。`;
+  return `连不上 VPM 仓库${hosts.length ? `（${hosts.slice(0, 3).join('、')}）` : ''}。这是网络问题，不是这个包的问题。可以检查网络或代理，或在「仓库」里添加 Hazyshore 镜像。`;
 }
 
 function markQueue() {
@@ -1055,7 +1056,7 @@ function closeRepos() {
   if ($('mgr').className !== 'open' && !$('newDlg').classList.contains('open')) document.body.classList.remove('locked');
 }
 async function loadRepos() {
-  try { rp.list = (await get('/api/repos')).repos || []; } catch (error) { toast(error.message, '', true); }
+  try { const data = await get('/api/repos'); rp.list = data.repos || []; rp.mirrors = data.mirrors || 0; } catch (error) { toast(error.message, '', true); }
   renderRepos();
 }
 function renderRepos() {
@@ -1065,6 +1066,7 @@ function renderRepos() {
       <div class="t"><b>${esc(r.name || r.id)}</b><small><code>${esc(r.url)}</code>${r.packages ? ` · ${r.packages} 个包` : ' · 还没下载包列表'}</small></div>
       <div class="a"><button class="btn sm ${rp.armed === r.id ? 'confirm' : 'danger'}" type="button" data-repo-del="${esc(r.id)}"${rp.busy ? ' disabled' : ''}>${rp.armed === r.id ? '确认删除？' : '删除'}</button></div>
     </div>`).join('') || '<div class="hint">还没有添加任何仓库。</div>'}</div>
+    ${rp.mirrors ? `<button class="more-link" type="button" id="repoMirror"${rp.busy ? ' disabled' : ''}>连不上 VRChat 或 GitHub？一键添加 Hazyshore 镜像（${rp.mirrors} 个）</button>` : ''}
     <label class="l" for="repoUrl">添加仓库</label>
     <div class="repo-add"><input class="f" id="repoUrl" placeholder="https://vpm.example.com/vpm.json" spellcheck="false"${rp.busy ? ' disabled' : ''}>
       <button class="btn primary" type="button" id="repoAdd"${rp.busy ? ' disabled' : ''}>${rp.busy ? '处理中…' : '添加'}</button></div>
@@ -1084,6 +1086,19 @@ $('repoDlg').addEventListener('click', async (event) => {
     rp.armed = ''; rp.busy = true; renderRepos();
     try { await post('/api/repos/remove', { id }); toast('仓库已删除'); mgr.available = null; } catch (error) { toast('删除失败', error.message, true); }
     rp.busy = false; await loadRepos();
+    return;
+  }
+  if (event.target.closest('#repoMirror')) {
+    rp.busy = true; renderRepos();
+    try {
+      const r = await post('/api/repos/mirrors');
+      toast(`已添加 ${r.added} 个镜像仓库`, r.failed.length ? `${r.failed.length} 个没加上，可以再点一次` : '', r.failed.length > 0);
+      mgr.available = null;
+      rp.busy = false; await loadRepos();
+    } catch (error) {
+      rp.busy = false; renderRepos();
+      $('repoErr').textContent = error.message;
+    }
     return;
   }
   if (event.target.closest('#repoAdd')) {

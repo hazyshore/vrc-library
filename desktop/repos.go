@@ -20,6 +20,31 @@ type vpmRepo struct {
 	Packages int    `json:"packages"` // 缓存里有几个包（缓存还没下载时为 0）
 }
 
+// mirrorRepos：Hazyshore 的镜像仓库，包也从镜像下载，给连不上 VRChat、GitHub 的人用。
+var mirrorRepos = []string{
+	"https://vpm.hazyshore.com/vpm/official/vpm.json",
+	"https://vpm.hazyshore.com/vpm/curated/vpm.json",
+	"https://vpm.hazyshore.com/vpm/lilxyzw/vpm.json",
+	"https://vpm.hazyshore.com/vpm/nadena/vpm.json",
+	"https://vpm.hazyshore.com/vpm/poiyomi/vpm.json",
+	"https://vpm.hazyshore.com/vpm/vrcfury/vpm.json",
+}
+
+// missingMirrors：还没加的镜像。
+func missingMirrors(repos []vpmRepo) []string {
+	have := map[string]bool{}
+	for _, repo := range repos {
+		have[strings.TrimRight(repo.URL, "/")] = true
+	}
+	var out []string
+	for _, mirror := range mirrorRepos {
+		if !have[mirror] {
+			out = append(out, mirror)
+		}
+	}
+	return out
+}
+
 func listRepos() ([]vpmRepo, error) {
 	data, err := os.ReadFile(vccSettingsPath())
 	if err != nil {
@@ -63,7 +88,28 @@ func handleRepoAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 500, map[string]string{"error": "读不了 VCC / ALCOM 的设置：" + err.Error()})
 			return true
 		}
-		writeJSON(w, 200, map[string]any{"repos": repos})
+		writeJSON(w, 200, map[string]any{"repos": repos, "mirrors": len(missingMirrors(repos))})
+	case r.Method == http.MethodPost && r.URL.Path == "/api/repos/mirrors":
+		repos, err := listRepos()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "读不了 VCC / ALCOM 的设置：" + err.Error()})
+			return true
+		}
+		vrcGetBusy.Lock()
+		defer vrcGetBusy.Unlock()
+		added, failed := 0, []string{}
+		for _, mirror := range missingMirrors(repos) {
+			if _, err := runVrcGet(r.Context(), 2*time.Minute, "repo", "add", mirror); err != nil {
+				failed = append(failed, mirror)
+				continue
+			}
+			added++
+		}
+		if added == 0 && len(failed) > 0 {
+			writeJSON(w, 502, map[string]string{"error": "镜像仓库也连不上，检查网络或代理后再试"})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"added": added, "failed": failed})
 	case r.Method == http.MethodPost && (r.URL.Path == "/api/repos/add" || r.URL.Path == "/api/repos/remove"):
 		var body struct {
 			URL, ID string

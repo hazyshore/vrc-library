@@ -59,6 +59,22 @@ func runVrcGet(ctx context.Context, timeout time.Duration, args ...string) ([]by
 
 var ansi = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
+// repoUnreachable：vrc-get 改动前会先刷新所有仓库，连不上时就算本机缓存里有也失败。
+var repoUnreachable = regexp.MustCompile(`(?i)client error \(Connect\)|error sending request|fetching remote repo`)
+
+type vrcGetRunner func(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error)
+
+// packageOp：跑会改工程的命令。连不上仓库时不刷新、用本机缓存再试一次，cached 表示是这样做成的。
+// 包文件还要下载，下载地址也连不上时第二次也会失败，返回第二次的错误，它说的才是真正的原因。
+func packageOp(ctx context.Context, run vrcGetRunner, args []string) (out []byte, cached bool, err error) {
+	out, err = run(ctx, 10*time.Minute, args...)
+	if err == nil || ctx.Err() != nil || !repoUnreachable.MatchString(err.Error()) {
+		return out, false, err
+	}
+	out, err = run(ctx, 10*time.Minute, append(args[:len(args):len(args)], "--no-update")...)
+	return out, err == nil, err
+}
+
 // knownProject：只允许操作 ALCOM / VCC 工程清单里的工程（页面传来的路径要和清单里的一模一样）。
 func knownProject(path string) bool {
 	data, err := os.ReadFile(vccSettingsPath())
@@ -420,12 +436,12 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		vrcGetBusy.Lock()
 		defer vrcGetBusy.Unlock()
-		out, err := runVrcGet(r.Context(), 10*time.Minute, args...)
+		out, cached, err := packageOp(r.Context(), runVrcGet, args)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": err.Error()})
 			return true
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "output": strings.TrimSpace(ansi.ReplaceAllString(string(out), ""))})
+		writeJSON(w, 200, map[string]any{"ok": true, "cached": cached, "output": strings.TrimSpace(ansi.ReplaceAllString(string(out), ""))})
 	default:
 		return false
 	}

@@ -26,7 +26,7 @@ type builtinBodyGroup struct {
 
 var builtinBodyGroups = []builtinBodyGroup{
 	{ID: "milfy", Name: "Milfy", Source: bodySourceAuthor, Members: "Milfy/ミルフィ | Eku/エク", Note: "只共用身体部分，作者写明可以缩小部分身体"},
-	{ID: "mizuki", Name: "瑞希", Source: bodySourceAuthor, Members: "Mizuki/瑞希 | Rurune/ルルネ | Kaguya/輝夜", Note: "骨骼缩放略有不同，对应表在模型文件夹里"},
+	{ID: "mizuki", Name: "瑞希", Source: bodySourceAuthor, Members: "Mizuki/瑞希=1 | Rurune/ルルネ=0.95 | Kaguya/輝夜=0.8075", Note: "瑞希的衣服穿到 ルルネ 时，脖子再放大到 ×1.01"},
 	{ID: "amatousagi", Name: "あまとうさぎ", Source: bodySourceAuthor, Members: "Salt/ソルト=1 | Plum/プラム=1 | Chocolat/ショコラ=0.9512 | Chiffon/シフォン=0.9512 | Lime/ライム=1.061",
 		Note: "Salt 追加了形态键并调整了膝盖骨骼；作者不保证非对应衣装能穿"},
 

@@ -118,7 +118,7 @@ func (lib *library) bodyTable() []map[string]any {
 			}
 		}
 		rows = append(rows, map[string]any{"id": group.ID, "name": group.Name, "source": group.Source, "note": group.Note, "members": group.Members,
-			"on": lib.bodyGroupOn(group), "have": sortedKeys(have)})
+			"on": lib.bodyGroupOn(group), "have": sortedKeys(have), "scales": group.parsed().scaleTable()})
 	}
 	return rows
 }
@@ -139,6 +139,38 @@ func bodyScale(to, from float64) string {
 		return "×" + strconv.FormatFloat(ratio, 'g', 4, 64)
 	}
 	return "×1.000"
+}
+
+// bodyScaleTable：设置页的倍率表。cells[行][列] 是把「行」的衣服穿到「列」上的倍率，和卡片上显示的一样。
+type bodyScaleTable struct {
+	Names []string   `json:"names"`
+	Cells [][]string `json:"cells"`
+}
+
+// scaleTable：只列填了大小的模型，不到两个时没有表。
+func (group bodyGroup) scaleTable() *bodyScaleTable {
+	var sized []bodyMember
+	for _, member := range group.members {
+		if member.size > 0 {
+			sized = append(sized, member)
+		}
+	}
+	if len(sized) < 2 {
+		return nil
+	}
+	table := &bodyScaleTable{}
+	for _, from := range sized {
+		name, _, _ := strings.Cut(from.name, "/")
+		row := make([]string, len(sized))
+		for i, to := range sized {
+			if to != from {
+				row[i] = bodyScale(to.size, from.size)
+			}
+		}
+		table.Names = append(table.Names, name)
+		table.Cells = append(table.Cells, row)
+	}
+	return table
 }
 
 // buildBodyPeers：模型 → 同素体的其它模型。表里的名字按模型名和别名认（「Chiffon」对上文件夹「Chiffon&Lime」），

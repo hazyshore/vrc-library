@@ -27,6 +27,36 @@ func TestBodyScale(t *testing.T) {
 	}
 }
 
+func TestMizukiBodyScale(t *testing.T) {
+	sizes := map[string]float64{}
+	for _, m := range builtinBodyGroups[1].parsed().members {
+		name, _, _ := strings.Cut(m.name, "/")
+		sizes[name] = m.size
+	}
+	// 帕里素体对应表：行是衣服原本的模型，列是穿到的模型
+	for _, c := range []struct{ from, to, want string }{
+		{"Mizuki", "Rurune", "×0.95"}, {"Mizuki", "Kaguya", "×0.8075"}, {"Rurune", "Mizuki", "×1.053"},
+		{"Rurune", "Kaguya", "×0.85"}, {"Kaguya", "Mizuki", "×1.238"}, {"Kaguya", "Rurune", "×1.176"},
+	} {
+		if got := bodyScale(sizes[c.to], sizes[c.from]); got != c.want {
+			t.Errorf("%s → %s：%s，应该是 %s", c.from, c.to, got, c.want)
+		}
+	}
+}
+
+func TestBodyScaleTable(t *testing.T) {
+	table := builtinBodyGroups[1].parsed().scaleTable()
+	if table == nil || strings.Join(table.Names, ",") != "Mizuki,Rurune,Kaguya" {
+		t.Fatalf("倍率表：%+v", table)
+	}
+	if table.Cells[1][0] != "×1.053" || table.Cells[0][2] != "×0.8075" || table.Cells[1][1] != "" {
+		t.Fatalf("行是衣服原本的模型，列是穿到的模型，自己对自己留空：%+v", table.Cells)
+	}
+	if builtinBodyGroups[0].parsed().scaleTable() != nil {
+		t.Fatal("没填大小的组没有表")
+	}
+}
+
 func TestParseBodyGroups(t *testing.T) {
 	groups := parseBodyGroups("# 注释\nA | x=1 | y=abc | z=-1 | !说明\n\n#B | p | q\nC | m\n")
 	if len(groups) != 2 || groups[0].note != "说明" || groups[0].members[1].size != 0 || groups[0].members[2].size != 0 {

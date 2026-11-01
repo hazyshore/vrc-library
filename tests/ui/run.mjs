@@ -786,7 +786,7 @@ try {
       const group = (id) => data.bodyTable.find((g) => g.id === id);
       res.table = group('milfy').on && group('milfy').source === 'author' && !group('bodyset2').on && group('bodyset2').source === 'third';
       renderBodyTable(data.bodyTable);
-      res.table = res.table && $('bodyTable').textContent.includes('作者写明') && $('bodyTable').textContent.includes('第三方整理') && !!$('bodyTable').querySelector('[data-body-group="bodyset2"]:not(:checked)');
+      res.table = res.table && $('bodyTable').querySelectorAll('.body-scale table').length === 2 && $('bodyTable').textContent.includes('不用改') && $('bodyTable').textContent.includes('作者写明') && $('bodyTable').textContent.includes('第三方整理') && !!$('bodyTable').querySelector('[data-body-group="bodyset2"]:not(:checked)');
       res.chipHidden = $('sameBodyChip').hidden;
       renderSameBody(3);
       res.noAvatar = $('sameBodyChip').hidden;

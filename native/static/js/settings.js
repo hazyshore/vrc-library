@@ -217,15 +217,29 @@ function bindFit() {
 }
 
 // 内置的共通素体表（native/bodygroups_builtin.go）：来源写清楚，素材库里有几个模型也写上
+// 倍率表：行是衣服原本的模型，列是穿到的模型。放大、缩小、不用改用颜色分开，一眼能看出方向
+function bodyScaleHTML(table) {
+  if (!table) return '';
+  const cell = (scale) => {
+    if (!scale) return '<td class="same" aria-label="同一个模型">—</td>';
+    const value = Number(scale.slice(1));
+    return value === 1 ? '<td class="keep">不用改</td>' : `<td class="${value > 1 ? 'up' : 'down'}">${esc(scale)}</td>`;
+  };
+  return `<div class="body-scale"><table>
+    <thead><tr><th scope="col"><span>衣服原本给</span><span>穿到 →</span></th>${table.names.map((n) => `<th scope="col">${esc(n)}</th>`).join('')}</tr></thead>
+    <tbody>${table.cells.map((row, i) => `<tr><th scope="row">${esc(table.names[i])}</th>${row.map(cell).join('')}</tr>`).join('')}</tbody>
+  </table><small>把左边模型的衣服穿到上面的模型时，整件衣服缩放到这个倍率。<i class="up">放大</i><i class="down">缩小</i></small></div>`;
+}
+
 function renderBodyTable(rows) {
   $('bodyTable').innerHTML = rows.map((g) => {
     const names = g.members.split('|').map((m) => m.split('/')[0].split('=')[0].trim());
-    return `<label class="body-row">
+    return `<div class="body-item"><label class="body-row">
       <input type="checkbox" data-body-group="${esc(g.id)}"${g.on ? ' checked' : ''} aria-label="启用 ${esc(g.name)}">
       <span class="body-main"><b>${esc(g.name)}</b><span class="body-source ${esc(g.source)}">${g.source === 'author' ? '作者写明' : '第三方整理'}</span>
         <small class="body-have">${g.have.length >= 2 ? `素材库里有 ${g.have.length} 个：${esc(g.have.join('、'))}` : g.have.length ? `素材库里只有 ${esc(g.have[0])}` : '素材库里没有'}</small>
-        <small title="${esc(names.join('、'))}">${esc(names.join('、'))}</small>
-        ${g.note ? `<small>${esc(g.note)}</small>` : ''}</span>
-    </label>`;
+        ${g.scales ? '' : `<small title="${esc(names.join('、'))}">${esc(names.join('、'))}</small>`}
+        ${g.note ? `<small class="body-note">${esc(g.note)}</small>` : ''}</span>
+    </label>${bodyScaleHTML(g.scales)}</div>`;
   }).join('');
 }

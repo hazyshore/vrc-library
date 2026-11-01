@@ -2105,8 +2105,17 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .board-fold-hint { color: var(--muted); font-size: 12px; }
 .board-sec.folded .board-sec-head { margin-bottom: 0; }
 /* 侧栏：以图搜源、搭配图并排一行（藏起一个时另一个占满） */
-.tag-page-row { display: flex; gap: 8px; margin: 12px 12px 0; }
-.tag-page-row .tag-page-btn { flex: 1 1 0; min-width: 0; margin: 0; justify-content: center; white-space: nowrap; }
+.side-tools { position: relative; display: flex; gap: 4px; margin: 10px 10px 0; }
+.side-tools .tag-page-btn { flex: 1 1 0; min-width: 0; margin: 0; padding: 8px 0; flex-direction: column; justify-content: center; gap: 2px; }
+.side-tool-name { font-size: 11px; font-weight: 500; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+/* 按钮本身不定位，提示都从这一排的左边出来，靠边的图标也不会超出窗口；公告板在最左边，红点要跟着它 */
+#noticeBtn { position: relative; }
+#noticeBtn .notice-dot { position: absolute; top: 4px; right: 4px; margin: 0; }
+@media (hover: hover) {
+  .side-tool-name { display: none; }
+  .side-tools .tag-page-btn::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; box-sizing: border-box; width: 220px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font-size: 12px; font-weight: 500; line-height: 1.5; text-align: left; white-space: pre-line; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s; }
+  .side-tools .tag-page-btn:is(:hover, :focus-visible)::after { opacity: 1; visibility: visible; transition-delay: .12s; }
+}
 
 /* 原站画面占主要空间；素材/地址/站内搜索留在同一个浏览工作区。 */
 .store-browser { z-index: 190; background: var(--bg); position: fixed; inset: 0; padding: 12px; overflow: auto; }

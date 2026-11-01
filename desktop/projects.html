@@ -13,7 +13,7 @@
   html, body { margin: 0; min-height: 100%; }
   [hidden] { display: none !important; } /* .btn 等设了 display，不加这条 hidden 就不管用 */
   body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
-  body.locked { overflow: hidden; }
+  body.locked { overflow: hidden; padding-right: 10px; } /* 补上滚动条让出的宽度，页面不跳 */
   .wrap { box-sizing: border-box; width: min(980px, 100%); margin: 0 auto; padding: 28px 24px 40px; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
   h1 { margin: 0; font-size: 22px; }
@@ -69,9 +69,9 @@
 
   /* ---------- 管理抽屉：从右边滑进来 ---------- */
   .veil { position: fixed; inset: 0; z-index: 10; background: rgba(15, 18, 24, .22); opacity: 0; pointer-events: none; transition: opacity .2s; }
-  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 11; box-sizing: border-box; display: flex; flex-direction: column; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -24px 0 60px rgba(0, 0, 0, .14); transform: translateX(104%); transition: transform .34s cubic-bezier(.2, .9, .25, 1); }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 11; box-sizing: border-box; display: flex; flex-direction: column; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); transform: translateX(104%); transition: transform .34s cubic-bezier(.2, .9, .25, 1), box-shadow .34s; }
   .open .veil { opacity: 1; pointer-events: auto; }
-  .open .drawer { transform: none; }
+  .open .drawer { transform: none; box-shadow: -24px 0 60px rgba(0, 0, 0, .14); } /* 关着时没有阴影，不然会从窗口右边漏出来 */
   .d-head { padding: 20px 22px 12px; border-bottom: 1px solid var(--line); }
   .d-title { display: flex; align-items: center; gap: 8px; }
   .d-title .name { font-size: 18px; }
@@ -270,6 +270,16 @@
   @keyframes pop { 40% { transform: scale(1.04); } }
   .row.done { animation: pop .3s ease-out; }
   @media (prefers-reduced-motion: reduce) { .proj, .row, .skel, .btn.spinning svg, .row.busy { animation: none !important; } .drawer, .toast { transition: none; } }
+  /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
+  @property --float-bar { syntax: "<color>"; inherits: true; initial-value: transparent; }
+  html { --float-bar: transparent; transition: --float-bar .25s; }
+  html.scrolling { --float-bar: rgba(128, 128, 128, .5); transition-duration: .08s; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-thumb { background: var(--float-bar) padding-box; border: 3px solid transparent; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(128, 128, 128, .75); }
+  html { scrollbar-gutter: stable; } /* 内容长短变化、弹窗锁定滚动时页面不左右跳 */
 </style>
 </head>
 <body>
@@ -370,6 +380,13 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>
+{ // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
+  let timer;
+  const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
+  addEventListener('scroll', show, { capture: true, passive: true });
+  addEventListener('mousemove', (e) => { if (innerWidth - e.clientX < 28) show(); }, { passive: true });
+  show();
+}
 'use strict';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

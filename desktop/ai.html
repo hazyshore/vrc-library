@@ -103,6 +103,16 @@
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--field); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.on { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { #toast, .acts-head svg { transition: none; } .btn:active { transform: none; } .live i { animation-duration: 3s; } }
+  /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
+  @property --float-bar { syntax: "<color>"; inherits: true; initial-value: transparent; }
+  html { --float-bar: transparent; transition: --float-bar .25s; }
+  html.scrolling { --float-bar: rgba(128, 128, 128, .5); transition-duration: .08s; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-thumb { background: var(--float-bar) padding-box; border: 3px solid transparent; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(128, 128, 128, .75); }
+  html { scrollbar-gutter: stable; } /* 内容长短变化、弹窗锁定滚动时页面不左右跳 */
 </style>
 </head>
 <body>
@@ -150,6 +160,13 @@
 </div>
 <div id="toast" role="status"></div>
 <script>
+{ // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
+  let timer;
+  const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
+  addEventListener('scroll', show, { capture: true, passive: true });
+  addEventListener('mousemove', (e) => { if (innerWidth - e.clientX < 28) show(); }, { passive: true });
+  show();
+}
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const st = { path: '', issues: [], cur: '', results: {}, busy: '', providers: {}, models: {}, source: '' };

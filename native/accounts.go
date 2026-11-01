@@ -491,6 +491,10 @@ func requiredRole(method, path string) string {
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
 		return roleAdmin
+	case "/api/assistant-admin":
+		return roleAdmin // 里面有共用的 AI Key
+	case "/api/assistant/status", "/api/assistant/chat", "/api/assistant/job", "/api/assistant/stop", "/api/assistant/reset":
+		return roleMember // 访客能不能用看设置，在 handler 里查
 	case "/api/boards":
 		return roleMember // 每个账号存自己的搭配图；访客在 handler 里拒绝
 	case "/api/booth-owned":

@@ -386,6 +386,7 @@
         <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
         <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
         <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">QQ 机器人</button>
+        <button class="admin-only" type="button" role="tab" data-tab="assistant" aria-selected="false">AI 助手</button>
         <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
       </nav>
@@ -958,6 +959,21 @@
               <button class="btn" id="extCopy" type="button">复制</button>
             </div>
             <p class="set-help" id="extInfo"></p>
+          </div>
+        </section>
+        <section class="set-page" data-page="assistant" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>素材库的 AI 助手</h3>
+            <p class="set-help">填好 DeepSeek 的 Key 后，打开素材库的人都能和看板娘聊天、让她查素材，用的是这里的 Key，费用算在这个 Key 上。桌面版窗口里，填了自己 Key 的人用自己的；AI 改模只用桌面版设置的 Key，不用这里的。Key 只存在 NAS 上，不进备份，保存后也不会再显示。</p>
+            <p class="set-help" id="assistantState"></p>
+            <div class="net-proxy-row"><input id="assistantKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="DeepSeek API Key（不改就留空）" aria-label="DeepSeek API Key"><button class="btn" id="assistantClear" type="button">清除 Key</button></div>
+            <form class="bot-create" id="assistantForm" autocomplete="off">
+              <label>模型<input id="assistantModel" maxlength="100" spellcheck="false"></label>
+              <label>每人每天次数<input id="assistantDaily" type="number" min="0" max="1000" step="1"></label>
+              <label class="bot-adult"><input type="checkbox" id="assistantGuests">访客账号也能用</label>
+              <button class="btn primary" type="submit">保存</button>
+            </form>
+            <p class="set-help">次数上限防止共用的 Key 被用光，管理员不限；服务重启后当天的计数会重新开始。聊天内容和勾选后的最近操作会发给 DeepSeek。</p>
           </div>
         </section>
         <section class="set-page" data-page="bot" role="tabpanel" hidden>
@@ -1652,6 +1668,7 @@
 <script src="js/store-catalog.js"></script>
 <script src="js/spotlight.js"></script>
 <script src="js/desktop.js"></script>
+<script src="js/assistant-admin.js"></script>
 <script src="js/companion.js"></script>
 <script src="js/main.js"></script>
 </body>

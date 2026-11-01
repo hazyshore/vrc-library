@@ -252,6 +252,7 @@ async function init() {
   bindSpell();
   bindBoard();
   bindNotices();
+  bindAssistantAdmin();
   bindCompanion();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();

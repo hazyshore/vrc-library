@@ -57,6 +57,7 @@ type library struct {
 	https        *httpsManager     // 外网访问用的 HTTPS 端口（https.go）
 	rescanTimer  *time.Timer       // 移动后延迟扫描（scanflow.go rescanSoon）
 	notices      noticeBoard       // 公告板（notices.go），有自己的锁
+	assistant    assistantHub      // 素材库的 AI 助手（assistant.go），有自己的锁
 	idAlias      map[string]string // 移动前的旧 ID → 扫描后的新 ID（fileops.go aliasLocked），受 mu 保护
 	rescanWait   bool              // 有一次延迟扫描在等着
 	scanRound    int
@@ -416,6 +417,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc(botPrefix, lib.handleBot)
 	mux.HandleFunc(botDownloadPath, lib.handleBotDownload)
 	mux.HandleFunc(mcpPath, lib.handleMCP)
+	mux.HandleFunc("/api/assistant/", lib.handleAssistant)
+	mux.HandleFunc("/api/assistant-admin", lib.handleAssistantAdmin)
 	mux.HandleFunc("/api/bot-admin", lib.handleBotAdmin)
 	mux.HandleFunc("/api/booth-owned", lib.handleBoothOwned)
 	mux.HandleFunc("/api/board-booth", lib.handleBoardBooth)

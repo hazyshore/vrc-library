@@ -65,4 +65,8 @@ $notice += "`r`n`r`nMCP for Unity（已改编，改动见 third_party/unity-mcp/
 $live2dNotice = [IO.File]::ReadAllText((Join-Path $root 'native\static\live2d\THIRD-PARTY-NOTICES.txt'))
 $notice += "`r`n`r`n" + ($live2dNotice -replace "(?<!`r)`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $out 'THIRD-PARTY-NOTICES.txt'), $notice, [Text.UTF8Encoding]::new($true))
+# AI 改模页的看板娘：运行文件和模型放在程序旁边
+$live2dOut = Join-Path $out 'live2d'
+if (Test-Path -LiteralPath $live2dOut) { Remove-Item -LiteralPath $live2dOut -Recurse -Force }
+Copy-Item -LiteralPath (Join-Path $root 'native\static\live2d') $live2dOut -Recurse
 Write-Output "已编译：$out（vrc-library-desktop.exe、vrc-library-server.exe、vrc-get.exe 放在一起）"

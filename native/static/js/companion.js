@@ -38,6 +38,7 @@ const COMPANION_MOODS = {
   hands: { 举手: [6, 0], 竖手指: [3, 4], 狗尾草: [2, 1] },
 };
 const COMPANION_NOTES = 14; // 最近的操作最多记几条
+const COMPANION_SIZE = { min: 180, max: 800, step: 20 }; // 看板娘高度，Alt+滚轮和控件面板的滑块共用
 
 let companionHooks = null;
 // 给其它页面脚本用：没开看板娘时什么也不做
@@ -54,7 +55,7 @@ function bindCompanion() {
   const base = new URL('live2d/', location.href);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let enabled = Boolean(store.get('companion.enabled', inDesktop && innerWidth > 700));
-  let height = Math.min(480, Math.max(220, Number(store.get('companion.height', 320)) || 320));
+  let height = Math.min(COMPANION_SIZE.max, Math.max(COMPANION_SIZE.min, Number(store.get('companion.height', 320)) || 320));
   let follow = store.get('companion.follow', true) !== false;
   let position = store.get('companion.position', { right: 20, bottom: 20 });
   let runtime = null, abort = null, frame = 0, previous = 0, generation = 0;
@@ -79,15 +80,16 @@ function bindCompanion() {
     <div class="companion-dock">
       <button type="button" class="companion-grip" aria-label="拖动看板娘" title="拖动调整位置；方向键也可移动">⠿</button>
       <span>大肥鱼</span>
-      <button type="button" class="companion-talk-btn" aria-expanded="false" aria-controls="companionTalk" hidden>聊天</button>
+      <button type="button" class="companion-talk-btn" aria-expanded="false" aria-controls="companionTalk">聊天</button>
       <button type="button" class="companion-menu-btn" aria-expanded="false" aria-controls="companionPanel">表情 / 动作</button>
       <button type="button" class="companion-close" aria-label="关闭看板娘" title="关闭，可在设置 → 常规重新开启">×</button>
+      <form class="companion-quick"><input type="text" maxlength="500" aria-label="和大肥鱼说话"></form>
     </div>
     <div class="companion-panel" id="companionPanel" hidden>
       <label>表情<select class="companion-expression"><option value="">默认表情</option></select></label>
       <label>动作<select class="companion-action"></select></label>
       <div class="companion-buttons"><button type="button" class="companion-play">播放动作</button><button type="button" class="companion-reset">恢复默认</button></div>
-      <label>大小<input class="companion-size" type="range" min="220" max="480" step="10" aria-label="看板娘大小"></label>
+      <label>大小<input class="companion-size" type="range" min="${COMPANION_SIZE.min}" max="${COMPANION_SIZE.max}" step="${COMPANION_SIZE.step}" aria-label="看板娘大小" title="也可以把鼠标放在她身上，按住 Alt 滚动滚轮"></label>
       <label class="companion-follow"><input type="checkbox">视线跟随鼠标</label>
       <label class="companion-reactive"><input type="checkbox">对操作做出反应</label>
       <p class="companion-credit">DeepSeek-chan（大肥鱼）<br>原画及拆分：神宫凉子<br>Live2D 建模：霓虹猫_NeonNeko<br>来源：神宫凉子免费配布模型<br>动画技术：Live2D Cubism SDK</p>
@@ -100,7 +102,7 @@ function bindCompanion() {
         <button type="submit" class="companion-send">发送</button>
       </form>
       <label class="companion-context"><input type="checkbox">让她知道我最近的操作</label>
-      <p class="companion-credit">聊天内容会发给「AI 改模」里设置的服务商；勾选时也包括最近的搜索词和看过的素材名，只在你发消息时发送。<button type="button" class="companion-new">新对话</button></p>
+      <p class="companion-credit"><span class="companion-via"></span>聊天内容会发给 AI 服务商；勾选时也包括最近的搜索词和看过的素材名，只在你发消息时发送。<button type="button" class="companion-new">新对话</button></p>
     </div>`;
   document.body.append(root);
   let canvas = root.querySelector('canvas');
@@ -115,6 +117,8 @@ function bindCompanion() {
   const reacting = root.querySelector('.companion-reactive input');
   const bubble = root.querySelector('.companion-bubble');
   const talkPanel = root.querySelector('.companion-talk');
+  const quickInput = root.querySelector('.companion-quick input');
+  const talkVia = root.querySelector('.companion-via');
   const talkBtn = root.querySelector('.companion-talk-btn');
   const talkLog = root.querySelector('.companion-log');
   const talkDoing = root.querySelector('.companion-doing');
@@ -183,7 +187,13 @@ function bindCompanion() {
     return true;
   }
 
-  /* ---------- 聊天（desktop/companion.go）：只有桌面版窗口里有，Key 在桌面程序那边 ---------- */
+  /* ---------- 聊天：浏览器里用素材库的 Key（native/assistant.go）；桌面版窗口里优先用桌面版自己的 Key（desktop/companion.go），
+     没填时也走素材库。两边接口一样 ---------- */
+
+  function talkFetch(name, body) {
+    if (talk.via === 'desk') return deskFetch('/api/mod/companion/' + name, body);
+    return api('api/assistant/' + name, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
 
   // 发给 AI 的背景：现在在看什么 + 最近的操作
   function talkBackground() {
@@ -269,7 +279,7 @@ function bindCompanion() {
   async function talkPoll() {
     clearTimeout(talk.timer);
     let job;
-    try { job = await deskFetch('/api/mod/companion/job?after=' + talk.seen); } catch { talk.timer = setTimeout(talkPoll, 1500); return; }
+    try { job = await talkFetch('job?after=' + talk.seen); } catch { talk.timer = setTimeout(talkPoll, 1500); return; }
     for (const e of job.events) {
       talk.seen = e.seq;
       talkEvent(e);
@@ -277,11 +287,14 @@ function bindCompanion() {
     if (job.status === 'running') {
       talkDoing.textContent = job.doing && job.doing !== '正在想' ? job.doing + '…' : '她在想…';
       talk.timer = setTimeout(talkPoll, 600);
-    } else talkSetBusy(false);
+    } else {
+      talkSetBusy(false);
+      talkStatus(true); // 更新今天剩余的次数
+    }
   }
 
   async function talkSubmit() {
-    if (talk.busy) { deskFetch('/api/mod/companion/stop', {}).catch(() => {}); return; }
+    if (talk.busy) { talkFetch('stop', {}).catch(() => {}); return; }
     const text = talkInput.value.trim();
     if (!text) return;
     touched();
@@ -290,7 +303,7 @@ function bindCompanion() {
     talkInput.value = '';
     talkSetBusy(true);
     try {
-      await deskFetch('/api/mod/companion/chat', { text, context: talk.context ? talkBackground() : '' });
+      await talkFetch('chat', { text, context: talk.context ? talkBackground() : '' });
       talkPoll();
     } catch (error) {
       talkLine('err', error.message);
@@ -298,14 +311,25 @@ function bindCompanion() {
     }
   }
 
-  async function talkStatus() {
-    let s = null;
-    try { s = await deskFetch('/api/mod/companion/status'); } catch { /* 旧版桌面版 */ }
+  async function talkStatus(quiet) {
+    let s = null, via = 'nas';
+    if (inDesktop) {
+      try {
+        const own = await deskFetch('/api/mod/companion/status');
+        if (own.ready) { s = own; via = 'desk'; }
+      } catch { /* 旧版桌面版：走素材库 */ }
+    }
+    if (!s) {
+      try { s = await api('api/assistant/status'); } catch (error) { s = { ready: false, why: error.message }; }
+    }
     talk.status = s;
-    if (!s) talkLine('err', '这个桌面版太旧，不能聊天，请升级桌面版。');
-    else if (!s.ready) talkLine('err', '还没有填 AI 的 Key：请到桌面版的「AI 改模」里填写，填好再回来。');
-    else if (!s.library) talkLine('err', '现在查不了素材库，可以先聊天。');
-    talkInput.disabled = talkSend.disabled = !s?.ready;
+    talk.via = via; // 查完才换：回答途中刷新状态时，不能把正在用的通道换掉
+    talkInput.disabled = talkSend.disabled = quickInput.disabled = !s.ready;
+    quickInput.placeholder = s.ready ? '和大肥鱼说点什么…' : s.why || 'AI 还没有开启';
+    talkVia.textContent = !s.ready ? '' : talk.via === 'desk' ? '用的是你在桌面版设置的 Key。' : s.left >= 0 ? `用的是素材库的 Key，今天还能聊 ${s.left} 次。` : '用的是素材库的 Key。';
+    if (quiet) return;
+    if (!s.ready) talkLine('err', s.why || 'AI 还没有开启');
+    else if (s.left === 0) talkLine('err', '今天的聊天次数用完了，明天再来吧。');
   }
 
   function openPanel(box) {
@@ -368,6 +392,7 @@ function bindCompanion() {
     react,
     note,
     viewing,
+    refreshTalk: () => talkStatus(true),
     busy(on) {
       if (on === working) return;
       working = on;
@@ -501,6 +526,7 @@ function bindCompanion() {
           react(hour >= 5 && hour < 11 ? 'morning' : hour >= 23 || hour < 5 ? 'night' : 'day');
         }
         scheduleIdle();
+        talkStatus(true);
       } catch (error) {
         if (current === generation && enabled && !controller.signal.aborted) {
           pending = false;
@@ -540,8 +566,21 @@ function bindCompanion() {
   root.querySelector('.companion-close').addEventListener('click', () => { setEnabled(false); $('settingsBtn').focus({ preventScroll: true }); });
   retry.addEventListener('click', load);
   menu.addEventListener('click', () => { if (openPanel(panel)) expressions.focus(); });
-  talkBtn.hidden = !inDesktop;
-  root.querySelector('.companion-dock').classList.toggle('has-talk', inDesktop);
+  // 底部这栏一直有输入框；还不能聊时输入框里写明原因
+  quickInput.disabled = true;
+  quickInput.placeholder = '正在连接…';
+  root.querySelector('.companion-quick').addEventListener('submit', async event => {
+    event.preventDefault();
+    const text = quickInput.value.trim();
+    if (!text || talk.busy) return;
+    quickInput.value = '';
+    if (talkPanel.hidden) openPanel(talkPanel);
+    if (!talk.status) await talkStatus();
+    if (!talk.status?.ready) return;
+    talkInput.value = text;
+    talkSubmit();
+  });
+  root.querySelector('.companion-dock').classList.add('has-talk');
   talkContext.checked = talk.context;
   talkContext.addEventListener('change', () => { talk.context = talkContext.checked; store.set('companion.context', talk.context, true); });
   talkBtn.addEventListener('click', () => {
@@ -556,7 +595,7 @@ function bindCompanion() {
   root.querySelector('.companion-new').addEventListener('click', async () => {
     if (talk.busy) return;
     try {
-      await deskFetch('/api/mod/companion/reset', {});
+      await talkFetch('reset', {});
       talkLog.replaceChildren();
       talk.seen = 0;
       talk.assets = null;
@@ -591,6 +630,18 @@ function bindCompanion() {
     resume();
   });
   size.addEventListener('input', () => { height = Number(size.value); store.set('companion.height', height, true); place(); });
+  // Alt+滚轮缩放：画布平时不接鼠标，所以在窗口上听，只认鼠标在她这一块的时候
+  addEventListener('wheel', event => {
+    if (!event.altKey || !enabled || root.hidden) return;
+    const rect = root.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+    event.preventDefault();
+    const most = Math.max(COMPANION_SIZE.min, Math.min(COMPANION_SIZE.max, innerHeight - 160));
+    height = Math.max(COMPANION_SIZE.min, Math.min(most, Math.min(height, most) + (event.deltaY < 0 ? COMPANION_SIZE.step : -COMPANION_SIZE.step)));
+    size.value = height;
+    store.set('companion.height', height, true);
+    place();
+  }, { passive: false, capture: true });
   tracking.addEventListener('change', () => { follow = tracking.checked; store.set('companion.follow', follow, true); target = { x: 0, y: 0 }; });
   reacting.addEventListener('change', () => {
     reactive = reacting.checked;

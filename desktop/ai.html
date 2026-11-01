@@ -19,7 +19,11 @@
   .wrap { box-sizing: border-box; display: flex; flex-direction: column; width: min(1180px, 100%); min-height: 100vh; margin: 0 auto; padding: 28px 24px 24px; }
   .wrap > * { flex-shrink: 0; }
   #chatPage { display: flex; flex-direction: column; flex: 1 1 0; min-height: 420px; }
-  #chatPage > .card { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; margin-bottom: 0; }
+  .chat-row { display: flex; gap: 12px; flex: 1 1 0; min-height: 0; }
+  .chat-row > .card { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; margin-bottom: 0; }
+  #pet { flex: 0 0 200px; align-self: flex-end; height: min(100%, 320px); }
+  #pet canvas { display: block; width: 100%; height: 100%; }
+  @media (max-width: 860px) { #pet { display: none; } }
   #historyBox { margin-top: 12px; margin-bottom: 0; }
   #history { max-height: 150px; overflow: auto; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
@@ -126,13 +130,13 @@
   <section id="chatPage">
     <div class="note warn row" id="toolNote" hidden><span id="toolText" style="flex:1"></span><button class="btn small primary" type="button" id="toolInstall">安装 AI 工具</button></div>
     <div class="note" id="libNote" hidden></div>
-    <div class="card">
+    <div class="chat-row"><div class="card">
       <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」</div></div>
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
         <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
       <div class="compose"><textarea id="prompt" rows="1" placeholder="告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）" aria-label="告诉 AI 要做什么"></textarea><button class="btn primary" type="button" id="send">发送</button><button class="btn" type="button" id="stop" hidden>停止</button></div>
       <p class="muted" style="margin:8px 0 0">读取和可撤销的修改会自动做，改脚本前自动备份；删除、装包、执行菜单、打包等每次问你。工程不会被自动保存。Unity 的 Ctrl+Z 可以撤销物体和材质的修改。</p>
-    </div>
+    </div><div id="pet" aria-hidden="true"><canvas></canvas></div></div>
   </section>
   <section id="checkPage" hidden>
   <div class="bar"><span class="muted">Unity 进了安全模式或连不上时，也可以在这里修编译错误。</span><span class="sp"></span><button class="btn primary" id="scan" type="button">检查报错</button></div>
@@ -354,7 +358,46 @@ function actsCard(box) {
   box.insertBefore(card, box.querySelector('.live'));
   return card;
 }
+// 看板娘（文件在程序旁边的 live2d/，desktop/companion.go 提供）：跟着 AI 的进度做表情。没有文件时不显示，别的功能不受影响
+const pet = { rt: null, frame: 0, last: 0, timer: 0, base: [], still: matchMedia('(prefers-reduced-motion: reduce)').matches };
+function petShow(faces = []) {
+  pet.rt?.mood([...pet.base, ...faces]);
+  if (pet.still) petDraw(1);
+  clearTimeout(pet.timer);
+  if (faces.length) pet.timer = setTimeout(() => petShow(), 3500);
+}
+function petDraw(dt) {
+  const canvas = document.querySelector('#pet canvas');
+  const ratio = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
+  if (!w || !h) return;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  pet.rt.draw(dt, 0, 0, pet.still);
+}
+function petLoop(now) {
+  pet.frame = requestAnimationFrame(petLoop);
+  if (now - pet.last < 1000 / 30) return;
+  const dt = pet.last ? Math.min((now - pet.last) / 1000, .05) : 1 / 30;
+  pet.last = now;
+  petDraw(dt);
+}
+async function petStart() {
+  try {
+    const { createCompanion } = await import('/live2d/renderer-v1.js');
+    pet.rt = await createCompanion(document.querySelector('#pet canvas'), new URL('/live2d/deepseek-v1/model.model3.json', location.href), new AbortController().signal);
+    if (pet.still) petDraw(1); else pet.frame = requestAnimationFrame(petLoop);
+    addEventListener('pagehide', () => { cancelAnimationFrame(pet.frame); pet.rt.dispose(); pet.rt = null; });
+  } catch { $('pet').remove(); }
+}
+function petEvent(e) {
+  if (!pet.rt) return;
+  if (e.kind === 'tool' && e.failed) petShow(['流冷汗']);
+  else if (e.kind === 'tool' && e.change) { petShow(['smile']); if (!pet.still) pet.rt.gesture('nod'); }
+  else if (e.kind === 'text') { petShow(['smile']); if (!pet.still) pet.rt.talk(Math.min(4, e.text.length * .08)); }
+  else if (e.kind === 'error') { petShow(['流泪', 'sad']); if (!pet.still) pet.rt.gesture('shake'); }
+}
 function addEvent(e) {
+  petEvent(e);
   const box = $('chat'); box.querySelector('.empty')?.remove();
   const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
   if (e.kind === 'tool') {
@@ -399,6 +442,11 @@ async function pollJob() {
   for (const e of d.events) { addEvent(e); chat.seen = e.seq; }
   showLive(d);
   const was = chat.status; chat.status = d.status;
+  if ((d.status !== 'idle') !== (was !== 'idle')) {
+    pet.base = d.status !== 'idle' ? ['加载'] : [];
+    petShow(d.status === 'idle' ? ['smile'] : []);
+    if (d.status === 'idle' && !pet.still) pet.rt?.gesture('hop');
+  }
   $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
   $('ask').hidden = !d.pending;
   if (d.pending) { $('askText').textContent = d.pending.summary; $('askArgs').textContent = d.pending.args; }
@@ -426,6 +474,7 @@ $('askNo').onclick = decide(false);
 renderList();
 loadProjects().then(() => { loadHistory(); loadTools(); pollJob(); if (!st.path) { setHint('还没有工程。先在「Unity 工程」里添加。'); $('scan').disabled = true; } }).catch((error) => setHint(error.message));
 loadProviders().catch((error) => setHint(error.message));
+petStart();
 </script>
 </body>
 </html>

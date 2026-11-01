@@ -2468,9 +2468,12 @@ html.desktop .scanbar { top: 0; }
 .companion-bubble { position: absolute; left: 50%; top: 2px; z-index: 1; width: max-content; max-width: 92%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 5px 16px -8px #0006; font-size: 12.5px; line-height: 1.45; text-align: center; transform: translateX(-50%); pointer-events: none; animation: companion-pop .22s cubic-bezier(.2, .9, .3, 1.3); }
 @keyframes companion-pop { from { opacity: 0; transform: translate(-50%, 6px) scale(.92); } }
 @media (prefers-reduced-motion: reduce) { .companion-bubble { animation: none; } }
-.companion-dock { display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass, var(--surface)); backdrop-filter: blur(14px); box-shadow: 0 5px 18px -10px #0005; pointer-events: auto; }
+.companion-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 34px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass, var(--surface)); backdrop-filter: blur(14px); box-shadow: 0 5px 18px -10px #0005; pointer-events: auto; }
 .companion-dock > span { flex: 1; white-space: nowrap; font-weight: 600; }
 .companion-dock.has-talk > span { display: none; }
+.companion-quick { flex-basis: 100%; min-width: 0; }
+.companion-quick input { box-sizing: border-box; width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); color: var(--ink); font: inherit; }
+.companion-quick input:disabled { color: var(--muted); cursor: not-allowed; }
 .companion-dock.has-talk .companion-close { margin-left: auto; }
 .companion-dock button { white-space: nowrap; }
 .companion button { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; padding: 5px 7px; }

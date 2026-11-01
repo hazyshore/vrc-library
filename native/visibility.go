@@ -112,7 +112,8 @@ func guestAllowed(method, path string) bool {
 	case "/api/extension/lookup-batch":
 		return method == http.MethodPost
 	case "/api/me", "/api/logout", "/api/ping", "/api/state", "/api/tree", "/api/items", "/api/item",
-		"/thumb", "/raw", "/api/download-check", "/api/favorite", "/api/spell/cast":
+		"/thumb", "/raw", "/api/download-check", "/api/favorite", "/api/spell/cast",
+		"/api/assistant/status", "/api/assistant/chat", "/api/assistant/job", "/api/assistant/stop", "/api/assistant/reset": // AI 助手：开没开放给访客由 handler 看设置
 		return true
 	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan", "/api/tags", "/api/shops", "/api/gap", // 标签页（按可见范围统计）
 		"/api/contrib",                         // 贡献排行和趋势（只给分数，不给记录）

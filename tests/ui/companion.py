@@ -42,6 +42,33 @@ def check_reactions(page):
     page.locator('#companion .companion-reactive input').check()
     page.locator('#companion .companion-menu-btn').click()
     print('PASS: reactions can be turned off', flush=True)
+    quick = page.locator('#companion .companion-quick input')
+    assert quick.is_disabled() and '还没开启' in quick.get_attribute('placeholder'), 'Chat without a key must say why'
+    page.evaluate("api('api/assistant-admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'test-only-not-a-real-key', daily: 5 }) }).then(() => companionHooks.refreshTalk())")
+    assert quick.is_enabled(), 'Key on the library opens chat in a plain browser'
+    page.evaluate("api('api/assistant-admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true, daily: 5 }) }).then(() => companionHooks.refreshTalk())")
+    assert quick.is_disabled(), 'Clearing the key closes chat'
+    box = page.locator('#companion canvas').bounding_box()
+    before = box['height']
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.keyboard.down('Alt')
+    page.mouse.wheel(0, -100)
+    page.mouse.wheel(0, -100)
+    page.keyboard.up('Alt')
+    page.wait_for_timeout(100)
+    after = page.locator('#companion canvas').bounding_box()['height']
+    assert after == before + 40, f'Alt+wheel must resize: {before} -> {after}'
+    assert page.evaluate("store.get('companion.height')") == after
+    y = page.evaluate('scrollY')
+    page.mouse.wheel(0, -100)
+    assert page.locator('#companion canvas').bounding_box()['height'] == after, 'Plain wheel must not resize'
+    page.mouse.move(5, 5)
+    page.keyboard.down('Alt')
+    page.mouse.wheel(0, -100)
+    page.keyboard.up('Alt')
+    page.wait_for_timeout(100)
+    assert page.locator('#companion canvas').bounding_box()['height'] == after, 'Alt+wheel elsewhere must not resize'
+    print('PASS: Alt+wheel resizes only over the model', flush=True)
 
 
 def check_chat(page):
@@ -66,11 +93,12 @@ def check_chat(page):
         return {};
       };
     }""")
+    page.evaluate('companionHooks.refreshTalk()')
     assert root.locator('.companion-talk-btn').is_visible(), 'Desktop window must offer chat'
+    assert root.locator('.companion-quick input').is_enabled(), 'Desktop window can chat from the bar'
     page.evaluate("companionNote('搜索「水着」', 'search'); companionNote('搜索「水着2」', 'search'); companionNote('上传成功')")
-    root.locator('.companion-talk-btn').click()
-    root.locator('.companion-form textarea').fill('帮我找水着')
-    root.locator('.companion-form textarea').press('Enter')
+    root.locator('.companion-quick input').fill('帮我找水着')
+    root.locator('.companion-quick input').press('Enter')
     page.wait_for_selector('#companion .companion-line.her')
     sent = page.evaluate('window.__chat[0]')
     assert sent['text'] == '帮我找水着' and '上传成功' in sent['context'], sent

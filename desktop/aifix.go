@@ -147,6 +147,10 @@ func aiReady(w http.ResponseWriter, project string) bool {
 }
 
 func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
+	if strings.HasPrefix(r.URL.Path, "/live2d/") {
+		serveLive2D(w, r)
+		return true
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/ai" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

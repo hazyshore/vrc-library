@@ -203,6 +203,8 @@ function mineBadge(item) {
 }
 
 function fitBadge(item) {
+  const same = item.sameBody;
+  if (same) return `<span class="fit same-body" title="${esc(`共通素体「${same.group}」：这件是给 ${same.from} 的，不是正式适配${same.note ? '。' + same.note : ''}`)}">同素体 ${esc(same.from)}${same.scale ? ' ' + esc(same.scale) : ''}</span>`;
   const n = (item.avatars || []).length;
   return n >= 2 ? `<span class="fit" title="${esc(item.avatars.map((a) => a.name).join('、'))}">${n} 模型</span>` : '';
 }
@@ -285,6 +287,7 @@ async function softReload() {
     state.done = items.length >= data.total;
     renderLocation(data.subdirs);
     renderCtagBar(facets);
+    renderSameBody(data.sameBody);
     refreshSuggestAll();
     $('grid').innerHTML = data.total === 0 ? emptyHTML() : items.map((item, i) => cardHTML(item, i)).join('');
     $('count').textContent = `${data.total.toLocaleString()} 项`;
@@ -320,6 +323,7 @@ async function loadMore() {
       grid.innerHTML = '';
       renderLocation(data.subdirs);
       renderCtagBar(data.facets);
+      renderSameBody(data.sameBody);
       renderTemps(data.temps);
       renderBatchBar(data.total);
       renderRenameBar(data.total);

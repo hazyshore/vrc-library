@@ -62,13 +62,15 @@ func mcpProps(extra map[string]any) map[string]any {
 
 var mcpTools = []mcpTool{
 	{name: "search_assets", title: "搜索素材", scope: "catalog:read",
-		description: "按关键词、适配模型或分类搜索素材，新入库的在前。关键词的每个词都要出现在素材名、分类、店铺或标签里；也可以直接填 BOOTH 商品链接或商品号。",
+		description: "按关键词、适配模型或分类搜索素材，新入库的在前。关键词的每个词都要出现在素材名、分类、店铺或标签里；也可以直接填 BOOTH 商品链接或商品号。" +
+			"填了 avatar 时也会列出共用素体的模型的素材，排在后面，带 sameBody 字段：from 是它原本适配的模型，scale 是缩放倍率。这些不是正式适配，作者不保证能穿，告诉用户时要说清楚。",
 		properties: mcpProps(map[string]any{
 			"query":    map[string]any{"type": "string", "description": "关键词，或 BOOTH 商品链接 / 商品号"},
 			"avatar":   map[string]any{"type": "string", "description": "适配模型的名字，list_avatars 里的写法"},
 			"category": map[string]any{"type": "string", "description": "分类 id，list_categories 返回的"},
 		}),
 		run: func(lib *library, w http.ResponseWriter, r *http.Request, c *botCaller, args url.Values) {
+			args.Set("family", "1")
 			r.URL.RawQuery = args.Encode()
 			lib.botSearch(w, r, c)
 		}},

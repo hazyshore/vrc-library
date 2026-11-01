@@ -49,7 +49,7 @@ Token 放在客户端配置里，不要提交到代码仓库。不用了就在�
 | `list_shops` | 店铺和数量，只算对上商品来源的素材 | catalog:read |
 | `library_stats` | 素材、文件总数和总大小 | stats:read |
 
-工具列表按 Token 的权限给，没有权限的工具不出现。每页最多 10 条，用 `nextCursor` 翻页。
+`search_assets` 填了 `avatar` 时也列出同素体模型的素材，排在后面，带 `sameBody` 字段，不是正式适配。工具列表按 Token 的权限给，没有权限的工具不出现。每页最多 10 条，用 `nextCursor` 翻页。
 
 ## 实现
 

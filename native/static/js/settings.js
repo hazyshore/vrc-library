@@ -19,6 +19,8 @@ async function openSettings() {
   }
   $('boothToggle').checked = settingsData.boothEnabled;
   $('aliasText').value = settingsData.aliases || ''; // 成员拿不到别名表（适配识别页只给管理员）
+  $('bodyGroupText').value = settingsData.bodyGroups || '';
+  renderBodyTable(settingsData.bodyTable || []);
   $('singleDirName').textContent = settingsData.singleDir || '单模型适配 Single';
   $('boothStore').innerHTML = '补到的资料写进各素材自己的下载说明末尾（「BOOTH 资料」区块，原有内容不动；没有说明的素材新建 <code>包名-下载说明.txt</code> 或文件夹里的 <code>下载说明.txt</code>）。应用数据丢失或重装后，从说明里读回，不用重新访问 BOOTH。需要把授权目录设为「读写」。';
   $('mergeToggle').checked = Boolean(settingsData.mergeFolders);
@@ -197,6 +199,11 @@ function bindFit() {
   });
   $('aliasSave').addEventListener('click', () => saveSettings({ aliases: $('aliasText').value }, '别名已保存，已重新匹配'));
   $('aliasReset').addEventListener('click', () => saveSettings({ aliases: '' }, '已恢复内置别名'));
+  $('bodyGroupSave').addEventListener('click', () => saveSettings({ bodyGroups: $('bodyGroupText').value }, '共通素体表已保存'));
+  $('bodyTable').addEventListener('change', (event) => {
+    const box = event.target.closest('[data-body-group]');
+    if (box) saveSettings({ bodyGroupOn: { id: box.dataset.bodyGroup, on: box.checked } }, box.checked ? '已开启这组共通素体' : '已关闭这组共通素体');
+  });
   $('mergeToggle').addEventListener('change', async (event) => {
     await saveSettings({ mergeFolders: event.target.checked }, event.target.checked ? '已启用整体识别，正在重新扫描' : '已关闭整体识别，正在重新扫描');
     lastState = { ...(lastState || {}), scanning: true };
@@ -209,3 +216,16 @@ function bindFit() {
   });
 }
 
+// 内置的共通素体表（native/bodygroups_builtin.go）：来源写清楚，素材库里有几个模型也写上
+function renderBodyTable(rows) {
+  $('bodyTable').innerHTML = rows.map((g) => {
+    const names = g.members.split('|').map((m) => m.split('/')[0].split('=')[0].trim());
+    return `<label class="body-row">
+      <input type="checkbox" data-body-group="${esc(g.id)}"${g.on ? ' checked' : ''} aria-label="启用 ${esc(g.name)}">
+      <span class="body-main"><b>${esc(g.name)}</b><span class="body-source ${esc(g.source)}">${g.source === 'author' ? '作者写明' : '第三方整理'}</span>
+        <small class="body-have">${g.have.length >= 2 ? `素材库里有 ${g.have.length} 个：${esc(g.have.join('、'))}` : g.have.length ? `素材库里只有 ${esc(g.have[0])}` : '素材库里没有'}</small>
+        <small title="${esc(names.join('、'))}">${esc(names.join('、'))}</small>
+        ${g.note ? `<small>${esc(g.note)}</small>` : ''}</span>
+    </label>`;
+  }).join('');
+}

@@ -16,6 +16,8 @@ type settings struct {
 	SourceReviews map[string]sourceReview `json:"sourceReviews,omitempty"`
 	BoothEnabled  bool                    `json:"boothEnabled"`
 	Aliases       string                  `json:"aliases"` // 空表示使用内置别名
+	BodyGroups    string                  `json:"bodyGroups,omitempty"`  // 自己加的共通素体组（bodygroups.go）
+	BodyGroupOn   map[string]bool         `json:"bodyGroupOn,omitempty"` // 内置共通素体组的开关，没写的按默认
 	Ignored       []string                `json:"ignored,omitempty"`
 	MergeFolders  bool                    `json:"mergeFolders,omitempty"` // 启用「解压文件夹 / 图片素材包」整体识别
 	BoothGallery  bool                    `json:"boothGallery,omitempty"` // 下载 BOOTH 全部商品图
@@ -390,6 +392,7 @@ func (lib *library) rematch() {
 	lib.fileAvatars = fileAv
 	lib.avatarCounts = counts
 	lib.avatarNames = avatarNames
+	lib.bodyPeers = buildBodyPeers(lib.activeBodyGroups(), m, avatarNames)
 	lib.candidates = candidates
 	lib.coverage = rows
 	lib.mu.Unlock()
@@ -451,6 +454,11 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			BoothEnabled *bool     `json:"boothEnabled"`
 			Aliases      *string   `json:"aliases"`
+			BodyGroups   *string   `json:"bodyGroups"`
+			BodyGroupOn  *struct {
+				ID string `json:"id"`
+				On bool   `json:"on"`
+			} `json:"bodyGroupOn"`
 			MergeFolders *bool     `json:"mergeFolders"`
 			BoothGallery *bool     `json:"boothGallery"`
 			AutoSync     *bool     `json:"autoSync"`
@@ -537,6 +545,25 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			aliasesChanged = text != lib.settings.Aliases
 			lib.settings.Aliases = text
 		}
+		if body.BodyGroups != nil {
+			text := strings.ReplaceAll(*body.BodyGroups, "\r\n", "\n")
+			if strings.TrimSpace(text) == strings.TrimSpace(bodyGroupHelp) {
+				text = ""
+			}
+			aliasesChanged = aliasesChanged || text != lib.settings.BodyGroups
+			lib.settings.BodyGroups = text
+		}
+		if turn := body.BodyGroupOn; turn != nil {
+			for _, group := range builtinBodyGroups {
+				if group.ID == turn.ID {
+					if lib.settings.BodyGroupOn == nil {
+						lib.settings.BodyGroupOn = map[string]bool{}
+					}
+					lib.settings.BodyGroupOn[group.ID] = turn.On
+					aliasesChanged = true
+				}
+			}
+		}
 		lib.mu.Unlock()
 		if err := lib.saveSettings(); err != nil {
 			writeJSON(w, 500, map[string]string{"error": "设置保存失败：" + err.Error()})
@@ -564,6 +591,8 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"boothEnabled": lib.settings.BoothEnabled,
 		"aliases":      lib.aliasText(),
+		"bodyGroups":   lib.bodyGroupText(),
+		"bodyTable":    lib.bodyTable(),
 		"isDefault":    strings.TrimSpace(lib.settings.Aliases) == "",
 		"singleDir":    lib.singleDir,
 		"avatarCount":  len(lib.avatarNames),
@@ -586,6 +615,8 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		delete(out, "dataDir")
 		delete(out, "roots")
 		delete(out, "aliases")
+		delete(out, "bodyGroups")
+		delete(out, "bodyTable")
 	}
 	writeJSON(w, 200, out)
 }

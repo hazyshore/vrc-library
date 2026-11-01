@@ -188,6 +188,15 @@ function addFilterParams(params) {
   for (const t of state.ctags) params.append('ctag', t.key);
   if (state.cat) params.set('cat', state.cat);
   if (state.sort === 'random') params.set('seed', state.seed);
+  if (state.avatar && store.get('sameBody', true)) params.set('family', '1');
+}
+
+// 列表上方的「同素体 N 件」：点一下决定要不要带上同素体模型的素材（native/bodygroups.go）
+function renderSameBody(count) {
+  const chip = $('sameBodyChip');
+  chip.hidden = !state.avatar || state.avatar === '@mine' || !count;
+  chip.textContent = `同素体 ${Number(count || 0).toLocaleString()} 件`;
+  chip.setAttribute('aria-pressed', String(store.get('sameBody', true)));
 }
 
 // 列表上方的标签条（选了标签或适配模型时显示）：已选的标签（可逐个取消）、类型（点一下只看这类）、

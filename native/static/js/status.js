@@ -263,6 +263,7 @@ function renderFit(item) {
       <span class="src-dots">${r.src.map((s) => `<i class="src-dot ${esc(s)}"></i>`).join('')}</span>${esc(r.name)}${avatarJa(r.name) ? `<span class="ja">${esc(avatarJa(r.name))}</span>` : ''}</button>`).join('');
   const used = [...new Set(refs.flatMap((r) => r.src))];
   const notes = [];
+  if (item.sameBody) notes.push(`<span class="warn">这件是给 ${esc(item.sameBody.from)} 的，和当前模型同素体${item.sameBody.scale ? `，缩放 ${esc(item.sameBody.scale)}` : ''}。不是正式适配，作者不保证能穿${item.sameBody.note ? `。${esc(item.sameBody.note)}` : ''}。</span><br>`);
   if (!refs.length) {
     notes.push(item.kind === 'image' ? '仅图片，没有可识别的压缩包。' : '还没识别到适配模型。压缩包读取或 BOOTH 补充完成后会更新；也可以在设置里给模型补充别名。');
   } else {

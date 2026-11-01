@@ -437,6 +437,7 @@ type botItemDTO struct {
 	FileCount    int      `json:"fileCount"`
 	ShareAllowed bool     `json:"shareAllowed"`
 	Match        string   `json:"match,omitempty"` // search：keyword（名称 / 店铺 / 标签包含关键词）、source（商品链接 / 商品号对上已确认的来源）
+	SameBody     *sameBody `json:"sameBody,omitempty"` // search 带 family=1 时：按共通素体找到的，不是正式适配
 }
 
 // categoryLabel：「单模型适配 Single / Maya / 衣服」（不带授权根目录，不暴露 NAS 路径）
@@ -500,7 +501,8 @@ func (lib *library) botSearch(w http.ResponseWriter, r *http.Request, c *botCall
 		botErr(w, 400, "bad_request", "参数无效：query ≤200 字、avatar ≤80 字、category ≤160 字、limit 1～10")
 		return
 	}
-	cur, ok := decodeCursor(q.Get("cursor"), cursorFinger("search", c.tok.ID, query, avatar, category))
+	family := q.Get("family") == "1"
+	cur, ok := decodeCursor(q.Get("cursor"), cursorFinger("search", c.tok.ID, query, avatar, category, q.Get("family")))
 	if !ok {
 		botErr(w, 400, "bad_cursor", "游标无效或筛选条件变了，请从第一页重新查")
 		return
@@ -518,8 +520,13 @@ func (lib *library) botSearch(w http.ResponseWriter, r *http.Request, c *botCall
 	type hit struct {
 		item  *Item
 		match string
+		same  *sameBody
 	}
 	var hits []hit
+	var peers map[string]sameBody
+	if family {
+		_, peers = lib.bodyPeersOf(avatar)
+	}
 	for _, item := range lib.index.Items {
 		if !lib.botVisible(c, item) {
 			continue
@@ -527,13 +534,16 @@ func (lib *library) botSearch(w http.ResponseWriter, r *http.Request, c *botCall
 		if category != "" && !underPath(treePath(item.Root, item.Dir), category) && !underPath(item.Dir, category) {
 			continue
 		}
+		var same *sameBody
 		if avatar != "" {
 			found := false
 			for _, a := range lib.avatarsByID[item.ID] {
 				found = found || strings.EqualFold(a.Name, avatar)
 			}
 			if !found {
-				continue
+				if same = lib.sameBodyOf(item, peers); same == nil {
+					continue
+				}
 			}
 		}
 		match := "keyword"
@@ -560,13 +570,19 @@ func (lib *library) botSearch(w http.ResponseWriter, r *http.Request, c *botCall
 				continue
 			}
 		}
-		hits = append(hits, hit{item, match})
+		hits = append(hits, hit{item, match, same})
 	}
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].item.Added > hits[j].item.Added })
+	sort.SliceStable(hits, func(i, j int) bool {
+		if (hits[i].same == nil) != (hits[j].same == nil) {
+			return hits[i].same == nil // 正式适配在前
+		}
+		return hits[i].item.Added > hits[j].item.Added
+	})
 	items := []botItemDTO{}
 	for i := cur.O; i < len(hits) && len(items) < limit; i++ {
 		d := lib.botDTO(hits[i].item)
 		d.Match = hits[i].match
+		d.SameBody = hits[i].same
 		items = append(items, d)
 	}
 	var next any

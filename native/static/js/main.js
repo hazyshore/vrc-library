@@ -253,6 +253,7 @@ async function init() {
   bindBoard();
   bindNotices();
   bindAssistantAdmin();
+  $('sameBodyChip').addEventListener('click', () => { store.set('sameBody', !store.get('sameBody', true), true); reload(); });
   bindCompanion();
   $('adultDirsBtn').addEventListener('click', editAdultDirs);
   bindPlan();

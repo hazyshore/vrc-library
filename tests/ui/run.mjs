@@ -779,6 +779,31 @@ try {
     expect(Object.keys(r).length === 9 && Object.values(r).every(Boolean) && popup.label === '有更新' && again.shut, JSON.stringify({ r, popup, again }));
   });
 
+  await test('共通素体：管理员能看和改表，同素体的素材排在正式适配后面，能关掉', async () => {
+    const r = await page.eval(`
+      const res = {};
+      const data = await api('api/settings');
+      const group = (id) => data.bodyTable.find((g) => g.id === id);
+      res.table = group('milfy').on && group('milfy').source === 'author' && !group('bodyset2').on && group('bodyset2').source === 'third';
+      renderBodyTable(data.bodyTable);
+      res.table = res.table && $('bodyTable').textContent.includes('作者写明') && $('bodyTable').textContent.includes('第三方整理') && !!$('bodyTable').querySelector('[data-body-group="bodyset2"]:not(:checked)');
+      res.chipHidden = $('sameBodyChip').hidden;
+      renderSameBody(3);
+      res.noAvatar = $('sameBodyChip').hidden;
+      state.avatar = 'Plum';
+      renderSameBody(3);
+      res.chip = !$('sameBodyChip').hidden && $('sameBodyChip').textContent === '同素体 3 件';
+      const card = document.createElement('div');
+      card.innerHTML = fitBadge({ avatars: [{ name: 'Salt' }], sameBody: { from: 'Salt', scale: '×1.061', group: 'G', note: '<b>注意</b>' } });
+      res.badge = card.textContent === '同素体 Salt ×1.061' && !card.querySelector('b');
+      state.avatar = '';
+      renderSameBody(0);
+      const params = new URLSearchParams(); state.avatar = 'Plum'; addFilterParams(params); state.avatar = '';
+      res.param = params.get('family') === '1';
+      return res;`);
+    expect(Object.keys(r).length === 6 && Object.values(r).every(Boolean), JSON.stringify(r));
+  });
+
   await test('下载免费鸡蛋前预选分类：按商品名推荐到「泳装」并写明理由，可以改回上次的位置', async () => {
     const r = await page.eval(`
       $('ownedBtn').click();

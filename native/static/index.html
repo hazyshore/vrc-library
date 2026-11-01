@@ -166,6 +166,7 @@
       <span class="count" id="count"></span>
       <button class="filter-chip" id="avatarChip" type="button" hidden></button>
       <button class="filter-chip" id="tagChip" type="button" hidden></button>
+      <button class="filter-chip same-body-chip" id="sameBodyChip" type="button" hidden title="同素体的模型的衣服：排在正式适配后面，作者不保证能穿"></button>
       <button class="upload-btn" id="uploadBtn" type="button" title="上传素材到当前分类（也可以直接把文件拖进页面）">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 16v3h14v-3"/></svg><span id="uploadBtnText">上传</span>
       </button>
@@ -554,6 +555,16 @@
             <div class="set-actions">
               <button class="btn" id="aliasReset" type="button">恢复内置别名</button>
               <button class="btn primary" id="aliasSave" type="button">保存并重新匹配</button>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>共通素体</h3>
+            <p class="set-help">有些模型共用一个身体，衣服往往能互穿，只是大小不同。选模型时，同素体模型的衣服排在正式适配后面，标上缩放倍率。作者写明的组默认开启；第三方整理的没有逐个核对，确认后再打开。素材库里少于两个模型的组开了也没有效果。</p>
+            <div class="body-table" id="bodyTable"></div>
+            <p class="set-help">内置表里没有的组写在这里：<code>组名 | 模型 | 模型=大小 | !说明</code>，大小是相对值，不知道就不写。</p>
+            <textarea id="bodyGroupText" rows="4" spellcheck="false" aria-label="自己加的共通素体组"></textarea>
+            <div class="set-actions">
+              <button class="btn primary" id="bodyGroupSave" type="button">保存</button>
             </div>
           </div>
         </section>

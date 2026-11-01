@@ -58,6 +58,7 @@ type library struct {
 	rescanTimer  *time.Timer       // 移动后延迟扫描（scanflow.go rescanSoon）
 	notices      noticeBoard       // 公告板（notices.go），有自己的锁
 	assistant    assistantHub      // 素材库的 AI 助手（assistant.go），有自己的锁
+	bodyPeers    map[string]map[string]sameBody // 共通素体：模型 → 同素体的模型（bodygroups.go），受 mu 保护
 	idAlias      map[string]string // 移动前的旧 ID → 扫描后的新 ID（fileops.go aliasLocked），受 mu 保护
 	rescanWait   bool              // 有一次延迟扫描在等着
 	scanRound    int
@@ -639,6 +640,7 @@ type itemView struct {
 	UnlockEnd int64         `json:"unlockEnd,omitempty"` // 解锁到期时间（卡片角标显示还剩几天）
 	Shop      string        `json:"shop,omitempty"`      // BOOTH 店铺名（搭配图的素材清单用）
 	BoothName string        `json:"boothName,omitempty"` // BOOTH 商品名
+	SameBody  *sameBody     `json:"sameBody,omitempty"`  // 按共通素体找到的，不是正式适配（bodygroups.go）
 }
 
 type strayView struct {
@@ -708,6 +710,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	cat := query.Get("cat") // 素材类型短名（选了模型或标签后，标签条上点「衣服」「头发」…）
 	shop := query.Get("shop")
 	direct := query.Get("direct") == "1" // 只看直接放在这一层、没分到子分类的素材
+	family := query.Get("family") == "1" // 选了模型时带上同素体模型的素材，排在后面
 	sortBy := query.Get("sort")
 	offset, _ := strconv.Atoi(query.Get("offset"))
 	limit, _ := strconv.Atoi(query.Get("limit"))
@@ -730,6 +733,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		ctagSet = lib.canonSet(ctags)
 	}
 	var matched []*Item
+	peers := lib.bodyPeers[avatar]
+	sameBodies := map[string]*sameBody{}
+	sameCount := 0
 	// 选了标签或模型时，第一页带上标签条用的统计；类型按没筛类型前的算（选了「衣服」还能看到别的类型）
 	wantFacets := (len(ctags) > 0 || avatar != "" || cat != "") && offset == 0
 	var pool []*Item
@@ -761,12 +767,15 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		if shop != "" && (lib.boothCache[item.Booth] == nil || lib.boothCache[item.Booth].Shop != shop) {
 			continue
 		}
+		var same *sameBody
 		if avatar == "@mine" {
 			if !hasAnyAvatar(lib.avatarsByID[item.ID], mine) {
 				continue
 			}
 		} else if avatar != "" && !hasAvatar(lib.avatarsByID[item.ID], avatar) {
-			continue
+			if same = lib.sameBodyOf(item, peers); same == nil {
+				continue
+			}
 		}
 		if len(terms) > 0 {
 			// 素材名、所在文件夹、Booth 商品号，以及补到的 BOOTH 资料里的店铺名和商品名
@@ -789,6 +798,13 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				continue
 			}
+		}
+		if same != nil {
+			sameCount++ // 没勾的时候也要告诉页面有几件
+			if !family {
+				continue
+			}
+			sameBodies[item.ID] = same
 		}
 		if wantFacets {
 			pool = append(pool, item)
@@ -833,10 +849,14 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			return false
 		})
 	}
+	if len(sameBodies) > 0 { // 正式适配在前
+		sort.SliceStable(matched, func(i, j int) bool { return sameBodies[matched[i].ID] == nil && sameBodies[matched[j].ID] != nil })
+	}
 	views := []itemView{}
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
 		v := lib.view(matched[i])
 		v.Fav = favs[bindKey(matched[i])]
+		v.SameBody = sameBodies[matched[i].ID]
 		if v.Unlocked = !me.can(permDownload) && me.unlocked(bindKey(matched[i])); v.Unlocked {
 			v.UnlockEnd = me.Unlocks[bindKey(matched[i])]
 		}
@@ -844,6 +864,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	}
 	result["total"] = len(matched)
 	result["items"] = views
+	result["sameBody"] = sameCount
 	if wantFacets {
 		selected := map[string]bool{}
 		for _, k := range ctags {

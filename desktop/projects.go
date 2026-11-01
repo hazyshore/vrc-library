@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -96,6 +98,22 @@ func listProjects(ctx context.Context) ([]unityProject, error) {
 		}
 	}
 	return out, nil
+}
+
+// orderProjects：按保存的顺序排，没排过的（新加的）接在后面，保持 ALCOM / VCC 清单里的先后。
+func orderProjects(list []unityProject, order []string) {
+	key := func(path string) string { return strings.ToLower(filepath.Clean(path)) }
+	rank := make(map[string]int, len(order))
+	for i, path := range order {
+		rank[key(path)] = i
+	}
+	at := func(p unityProject) int {
+		if i, ok := rank[key(p.Path)]; ok {
+			return i
+		}
+		return len(order)
+	}
+	sort.SliceStable(list, func(i, j int) bool { return at(list[i]) < at(list[j]) })
 }
 
 func projectInfo(ctx context.Context, vrcGet string, p *unityProject) {

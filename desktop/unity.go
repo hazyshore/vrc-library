@@ -216,10 +216,23 @@ func isUnityProject(dir string) bool {
 	return err == nil
 }
 
-// handleUnityAPI：/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove（都是 POST）。
+// handleUnityAPI：/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove、/api/project/order（都是 POST）。
 func (a *desktopApp) handleUnityAPI(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
+	}
+	if r.URL.Path == "/api/project/order" {
+		var order struct{ Paths []string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&order); err != nil || len(order.Paths) > 5000 {
+			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
+			return true
+		}
+		if err := a.saveConfig(func(c *config) { c.ProjectOrder = order.Paths }); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+			return true
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return true
 	}
 	switch r.URL.Path {
 	case "/api/project/open", "/api/project/pick-existing", "/api/project/add", "/api/project/remove":

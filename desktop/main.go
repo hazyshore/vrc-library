@@ -50,6 +50,8 @@ type config struct {
 	Root   string `json:"root"`   // 本地素材库的文件夹
 
 	Current *modProject `json:"current,omitempty"` // 当前改模工程（modding.go）
+	// 「Unity 工程」页的排列顺序（工程路径）。只存在这里，不改 ALCOM / VCC 的工程清单
+	ProjectOrder []string `json:"projectOrder,omitempty"`
 	// 各素材库发的素材清单凭证（素材库地址 → 凭证，assetlist.go）
 	MatchTokens map[string]*matchCred `json:"matchTokens,omitempty"`
 	// AI 改模的服务商设置（aifix_provider.go），Key 是 DPAPI 加密后的
@@ -144,7 +146,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/api/project、/api/project/outdated、/api/packages、/api/project/op、/api/repos/update：管理包（packages.go）
 //	/api/create/options、/api/create/pick-folder、/api/create：新建工程（create.go）
 //	/api/backup、/api/backup/cancel、/api/backup/status、/api/backup/reveal：备份（backup.go）
-//	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove：打开 Unity、添加 / 移除工程（unity.go）
+//	/api/project/open、/api/project/pick-existing、/api/project/add、/api/project/remove、/api/project/order：打开 Unity、添加 / 移除工程、排序（unity.go）
 //	/api/repos、/api/repos/add、/api/repos/remove：VPM 仓库（repos.go）；/api/project/migrate、/api/project/migrate/status：迁移（migrate.go）
 //	/flow、/api/mod/*：改模——从素材库导入到工程（modding.go）；/api/mod/match-token、/api/modinfo/assets*：工程素材清单（assetlist.go）
 //	/api/plugin、/api/plugin/install、/api/plugin/remove：我们自己的 Unity 插件（plugin.go）
@@ -198,6 +200,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, 500, map[string]string{"error": err.Error()})
 				return
 			}
+			a.mu.Lock()
+			order := a.cfg.ProjectOrder
+			a.mu.Unlock()
+			orderProjects(projects, order)
 			writeJSON(w, 200, map[string]any{"projects": projects})
 		case "/config":
 			a.mu.Lock()

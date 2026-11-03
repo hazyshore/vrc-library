@@ -151,6 +151,9 @@ func TestContribDaily(t *testing.T) {
 	if d := kidBalance[29]; d.Open != 4 || d.High != 12 || d.Close != 10 || d.Points != 8 || d.Kinds["redeem"] != -2 {
 		t.Fatalf("今天的可用积分 K 线应是 4 → 最高 12 → 兑换后 10：%+v", d)
 	}
+	if all[27].Prev != 4 || all[29].Prev != 0 || kidBalance[29].Prev != 0 {
+		t.Fatalf("前一天的增减不对：%+v %+v", all[27], all[29])
+	}
 	if d := kidBalance[28]; d.Open != 4 || d.Close != 4 || d.Points != 0 {
 		t.Fatalf("没有记录的日子开盘等于收盘：%+v", d)
 	}

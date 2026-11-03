@@ -266,6 +266,7 @@ type contribDay struct {
 	High  int `json:"high"`
 	Low   int `json:"low"`
 	Close int `json:"close"`
+	Prev  int `json:"prev"` // 前一天的增减（Close−Open），K 线按每天的增减画时当开盘
 }
 
 // dailyLocked：最近 days 天（30 或 90）每天得的分（不算兑换、撤销的），user 为空时是所有账号合计。没得分的日子也列出来（0）。
@@ -284,15 +285,18 @@ func (s *contribStore) dailyLocked(user string, days int, balance bool) []contri
 		entries = append(entries, e)
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Time < entries[j].Time })
-	run, next := 0, 0
+	run, next, prev := 0, 0, 0
 	for ; next < len(entries) && entries[next].Time < start.Unix(); next++ {
 		run += entries[next].Points
+		if entries[next].Time >= start.AddDate(0, 0, -1).Unix() {
+			prev += entries[next].Points
+		}
 	}
 	out := make([]contribDay, days)
 	for i := range out {
 		d := &out[i]
 		d.Day = start.AddDate(0, 0, i).Format("2006-01-02")
-		d.Open, d.High, d.Low = run, run, run
+		d.Open, d.High, d.Low, d.Prev = run, run, run, prev
 		for end := start.AddDate(0, 0, i+1).Unix(); next < len(entries) && entries[next].Time < end; next++ {
 			e := entries[next]
 			run += e.Points
@@ -306,6 +310,7 @@ func (s *contribStore) dailyLocked(user string, days int, balance bool) []contri
 			d.Kinds[e.Kind] += e.Points
 		}
 		d.Close = run
+		prev = d.Close - d.Open
 	}
 	return out
 }

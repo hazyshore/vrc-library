@@ -1577,7 +1577,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 :root[data-theme="dark"] .contrib-chart, :root[data-theme="dark"] .contrib-daily { --chart: #4f98ea; --up: #f47c7c; --down: #4cc38a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .contrib-chart, :root:not([data-theme="light"]) .contrib-daily { --chart: #4f98ea; --up: #f47c7c; --down: #4cc38a; } }
 .contrib-daily { --up: #e0464c; --down: #149a5c; }
-.contrib-chart svg { display: block; width: 100%; height: 240px; overflow: visible; fill: none; stroke: none; stroke-width: 0; } /* 盖掉全局图标 svg 的 20px 和描边 */
+.contrib-chart svg { display: block; width: 100%; height: 220px; overflow: visible; fill: none; stroke: none; stroke-width: 0; } /* 盖掉全局图标 svg 的 20px 和描边 */
 .contrib-chart .grid line { stroke: var(--line); stroke-width: 1; }
 .contrib-chart text { fill: var(--faint); font: 11px var(--font-data); font-variant-numeric: tabular-nums; }
 .contrib-chart .xaxis text { fill: var(--muted); }
@@ -1587,10 +1587,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .contrib-chart .candles .flat { --c: var(--faint); }
 .contrib-chart .candles line { stroke: var(--c); stroke-width: 1; }
 .contrib-chart .candles rect { fill: var(--c); }
-.contrib-chart .vol rect { fill: var(--faint); opacity: .45; }
-.contrib-chart .vol rect.up { fill: var(--up); }
-.contrib-chart .vol rect.down { fill: var(--down); }
-.contrib-chart .grid .vol-base { stroke: var(--line); }
+.contrib-chart .grid .zero { stroke: var(--muted); }
 .contrib-chart .ma { fill: none; stroke: var(--chart); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: .85; }
 .contrib-chart .legend line { stroke: var(--chart); stroke-width: 1.5; }
 .contrib-chart .peak { fill: var(--ink); font-weight: 600; }

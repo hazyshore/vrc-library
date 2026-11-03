@@ -170,8 +170,7 @@ func main() {
 	boothNet.load(lib.dataPath("network.json"))
 	extensionSettings.load(lib.dataPath("extension.json"))
 	lib.bootstrapAdmin(*adminFlag)
-	plan := lib.currentPlan()
-	setPlanKeywords(&plan)
+	setPlanKeywords(lib.allPlans()) // 分类树还没读，内置方案在算整理建议时（suggestInputs）补上
 	setResourceTypes(lib.currentSubPlan())
 	setNoBoothDirs(lib.currentNoBoothDirs())
 	lib.loadIndex()
@@ -428,6 +427,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/item", lib.handleItem)
 	mux.HandleFunc("/api/rescan", lib.handleRescan)
 	mux.HandleFunc("/api/suggestions", lib.handleSuggestions)
+	mux.HandleFunc("/api/suggest-ai", lib.handleSuggestAI)
+	mux.HandleFunc("/api/suggest-export", lib.handleSuggestExport)
 	mux.HandleFunc("/api/backup", lib.handleBackup)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
 	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
@@ -664,6 +665,9 @@ func (lib *library) view(item *Item) itemView {
 		view.Display = clean
 	}
 	view.Suggest = lib.suggestions[item.ID]
+	if len(view.Suggest) == 0 {
+		view.Suggest = aiSuggestionFor(item) // 算法没给的，看 AI 兜底有没有给（suggest_ai.go）
+	}
 	view.Dup = lib.dupView(item)
 	view.Health = lib.health[item.ID]
 	view.Update = lib.updates[item.ID]

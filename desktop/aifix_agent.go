@@ -77,9 +77,8 @@ type aiJob struct {
 	since   time.Time
 	last    string // 上一次调用，防止 AI 反复查同一个东西
 	repeats int
-	library *aiLibrary    // 这次对话连上的素材库
-	face    *aiFaceBefore // AI 捏脸前的数值（aiface.go）
-	shots   []string      // 这一轮新拍的截图，下一轮作为用户消息发给 AI
+	library *aiLibrary // 这次对话连上的素材库
+	shots   []string   // 这一轮新拍的截图，下一轮作为用户消息发给 AI
 }
 
 func (j *aiJob) activity(text string) {
@@ -271,7 +270,7 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 	}
 	result, shot := faceShot(call.Name, args, result)
 	if call.Name == "vrc_face" {
-		j.noteFace(args, result, failed)
+		faceSessionFor(project).note(args, result, failed)
 	}
 	changed := !failed && remote == nil && !readOnlyCall(call.Name, args)
 	j.add(aiEvent{Kind: "tool", Text: summary, Detail: clipResult(result, 2000), Tier: tier, Verb: verb, Ms: time.Since(started).Milliseconds(), Failed: failed, Change: changed})
@@ -280,6 +279,7 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 		j.shots = append(j.shots, shot)
 		j.mu.Unlock()
 		j.add(aiEvent{Kind: "shot", Text: "当前的样子", Image: shot})
+		faceSessionFor(project).addRound(project, shot, "ai")
 	}
 	return result
 }

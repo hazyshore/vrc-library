@@ -484,7 +484,7 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .batch-rename { display: block; margin-top: 2px; font-size: 11.5px; color: var(--accent); overflow-wrap: anywhere; }
 body:not(.batch-renaming) .batch-rename { display: none; }
 /* 成员没有的权限：对应按钮藏起来 */
-body.no-organize :is(.needs-organize, [data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
+body.no-organize :is(.needs-organize, [data-move-one], #selectMove, .suggest-chip, #suggestAllBtn, #suggestAiBtn, #suggestBlock, #dupMergeWrap, #renameOne, #renameAllBtn, [data-undo], #newFolderRow),
 body.no-booth :is([data-booth-find], [data-source-find], [data-nosource-clear], #selectNoSource, #findNoSourceRow, #sourceQueueBtn, #boothRefresh, #batchBar, #batchBarBtn),
 body.no-delete :is(#selectDelete, [data-delete-one], .file-del),
 body.no-download #detail:not(.unlocked) :is(#rawLink, .file a),
@@ -889,6 +889,12 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .hide-suggest .suggest-chip { display: none; }
 .suggest-all { margin-left: auto; height: 30px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 15px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; }
 @media (hover: hover) { .suggest-all:hover { background: var(--accent); color: var(--accent-ink); } }
+/* AI 兜底：和「按建议整理」并排，虚线框、颜色淡一点；跑的时候不能点 */
+.suggest-all.suggest-ai { border-style: dashed; background: transparent; }
+.suggest-all + .suggest-all { margin-left: 6px; }
+.suggest-all:disabled { opacity: .7; cursor: default; }
+@media (hover: hover) { .suggest-all:disabled:hover { background: transparent; color: var(--accent); } }
+.suggest-group .ai-tag { display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .suggest-options { display: flex; flex-direction: column; gap: 6px; }
 .suggest-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
 .suggest-option:first-child { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }

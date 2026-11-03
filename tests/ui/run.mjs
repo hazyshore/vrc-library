@@ -1251,6 +1251,37 @@ try {
     await page.eval('closeCatalog();');
   });
 
+  await test('整理建议的 AI 兜底：有没建议的素材时出现「让 AI 分剩下的」，点了显示进度；AI 的建议在「按建议整理」里标 AI，把握低的默认不勾',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,posts=[];let running=false;
+      window.fetch=async(input,options)=>{
+        const u=String(input);
+        if(u.startsWith('api/suggest-ai')){
+          if(options&&options.method==='POST'){posts.push(options.body);running=true;return new Response(JSON.stringify({job:{dir:state.dir,running:true,total:5,done:0}}));}
+          return new Response(JSON.stringify({job:{dir:state.dir,running,total:5,done:running?2:5,given:2}}));
+        }
+        if(u.startsWith('api/suggestions?'))return new Response(JSON.stringify({pending:running?0:5,ai:{ready:true,job:running?{dir:state.dir,running:true,total:5,done:2}:null},items:[
+          {id:'x1',title:'Pony Hair',root:0,base:'a',target:{path:'0/发型/单马尾',name:'单马尾',score:0.9,ai:true,why:['AI：标题有 Pony']}},
+          {id:'x2',title:'Maybe Hair',root:0,base:'b',target:{path:'0/发型/短发',name:'短发',score:0.6,ai:true,why:['AI：看着像短发']}}]}));
+        return old(input,options);
+      };
+      try{
+        const saved={dir:state.dir,q:state.q,avatar:state.avatar};
+        state.dir='0/发型';state.q='';state.avatar='';
+        await refreshSuggestAll();
+        const shown=!$('suggestAiBtn').hidden&&$('suggestAiBtn').textContent.includes('5 个');
+        $('suggestAiBtn').click();await __t.until(()=>posts.length===1&&$('suggestAiBtn').textContent.includes('AI 正在看'),3000,'开始');
+        const started=JSON.parse(posts[0]).dir==='0/发型'&&$('suggestAiBtn').textContent.includes('AI 正在看');
+        openSuggestDialog();
+        const boxes=[...document.querySelectorAll('#suggestGroups input[type=checkbox]')];
+        const tagged=document.querySelectorAll('#suggestGroups .ai-tag').length===2&&boxes.find(b=>b.dataset.suggestId==='x1').checked&&!boxes.find(b=>b.dataset.suggestId==='x2').checked;
+        closeSuggestDialog();clearTimeout(pollSuggestAi.t);
+        Object.assign(state,saved);
+        return {shown,started,tagged};
+      }finally{window.fetch=old;}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('BOOTH 商城：「关注新品」带 feed=follow、没登录时引导去「BOOTH 已购」；看过的商品进「最近浏览」，点它能再打开详情',async()=>{
     const r=await page.eval(`
       const old=window.fetch,calls=[];

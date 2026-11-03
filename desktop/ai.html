@@ -138,6 +138,7 @@
     <select id="proj" aria-label="Unity 工程" hidden></select>
     <select id="model" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
     <select id="version" aria-label="模型版本"></select>
+    <button class="btn" id="faceBoard" type="button" title="参考图和模型现在的样子对比，滑条分组手动调，也能让 AI 照图捏">捏脸工作台</button>
     <button class="btn" id="settings" type="button">AI 设置</button>
   </div>
   <div class="card" id="setBox" hidden>
@@ -597,6 +598,7 @@ $('faceUndo').onclick = async () => {
 $('chat').addEventListener('click', (e) => { const img = e.target.closest('.msg img'); if (img) { $('zoom').querySelector('img').src = img.src; $('zoom').hidden = false; } });
 $('zoom').onclick = () => { $('zoom').hidden = true; };
 $('send').onclick = send;
+$('faceBoard').onclick = () => { location.href = '/face' + (st.path ? '?path=' + encodeURIComponent(st.path) : ''); };
 $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('stop').onclick = () => post('/api/ai/stop', { path: st.path }).catch((error) => toast(error.message));
 const decide = (allow) => async () => {

@@ -15,7 +15,8 @@ import (
 )
 
 // 分类方案：设置 → 分类方案。一张可编辑的表：顺序（从上往下，第一个符合就放）、分类名、一眼判断、
-// 建议用的关键词、由哪些旧分类合并。可以按方案一键合并分类：
+// 建议用的关键词、由哪些旧分类合并。每个文件夹各一份（settings.Plans）；没存过的文件夹按名字给内置方案：
+// 名字里有 FullSet 的用衣服方案，有「发型」/ Hair 的用发型方案。可以按方案一键合并分类：
 //   - 目标文件夹不存在时，把素材最多的那个旧分类直接改名成目标（不留空文件夹）；
 //   - 其余旧分类里的文件、文件夹逐个移进目标；目标里已有同名的，这一行整行不动；
 //   - 只用 os.Rename，不删除任何东西；移空的旧文件夹保留，可以自己在文件管理里删；
@@ -83,16 +84,50 @@ func defaultPlanRows() []planRow {
 	}
 }
 
+// defaultHairPlanRows：发型的内置方案（按真实素材库里 697 个发型素材的标题和标签整理，2026-11-03）。
+// 从上往下：先看扎没扎起来，再看长度。「合并自」写的是当时库里已有的子分类。
+func defaultHairPlanRows() []planRow {
+	r := func(tier, name, rule, kw string, sources ...string) planRow {
+		return planRow{Tier: tier, Name: name, Rule: rule, Keywords: strings.Fields(kw), Sources: sources}
+	}
+	const tied, length, other = "1 扎起来的", "2 按长度和样子", "3 其他"
+	return []planRow{
+		r(tied, "双马尾 Twintail", "两边各扎一束，低双马尾、胸前双马尾也放这里", "ツインテール ツインテ ローツイン twintail", "双马尾", "胸前 双马尾"),
+		r(tied, "单马尾 Ponytail", "扎成一束，高马尾、低马尾、侧马尾", "ポニーテール ポニテ サイドテール ponytail", "单马尾", "侧马尾辫"),
+		r(tied, "辫子 Braid", "麻花辫、编发、双辫", "三つ編み みつあみ 編み込み おさげ braid"),
+		r(tied, "丸子头、盘发 Bun & Updo", "丸子头、半扎、盘起来的", "お団子 団子 シニヨン ハーフアップ bun", "团子头 长发"),
+		r(length, "短发 Short", "到肩以内的短发、波波头", "ショート ボブ short bob", "短发"),
+		r(length, "长发 Long", "披着的直长发、中长发", "ロングヘア ストレート セミロング long straight", "散发"),
+		r(length, "卷发、蓬松 Wavy", "大波浪、卷发、蓬松感", "ウェーブ カール パーマ ふわふわ wavy curl"),
+		r(length, "狼尾、层次 Wolf & Layered", "狼尾、层次剪、偏酷的", "ウルフ レイヤー wolf layer"),
+		r(other, "男生、中性 Boy", "男生和中性发型", "メンズ 男性 boy men"),
+		r(other, "刘海、配件 Parts", "单独卖的刘海、呆毛、接发", "前髪 アホ毛 エクステ bangs"),
+	}
+}
+
+// planDefaults：没存过方案的文件夹，按名字给内置方案；认不出的没有（空表）。
+func planDefaults(name string) []planRow {
+	n := strings.ToLower(name)
+	switch {
+	case strings.Contains(n, "fullset"):
+		return defaultPlanRows()
+	case strings.Contains(n, "hair") || strings.Contains(n, "发型"):
+		return defaultHairPlanRows()
+	}
+	return nil
+}
+
 var (
 	planKeywordsMu sync.RWMutex
-	planKeywords   = map[string][]string{} // 分类名 → 关键词（给整理建议用）
+	planKeywords   = map[string][]string{} // 分类名 → 关键词（给整理建议用，所有文件夹的方案合在一起）
 )
 
-func setPlanKeywords(plan *categoryPlan) {
+func setPlanKeywords(plans []categoryPlan) {
 	m := map[string][]string{}
-	if plan != nil {
+	for _, plan := range plans {
 		for _, r := range plan.Rows {
-			m[foldText(r.Name)] = r.Keywords
+			key := foldText(r.Name)
+			m[key] = append(m[key], r.Keywords...)
 		}
 	}
 	planKeywordsMu.Lock()
@@ -106,22 +141,74 @@ func planTermsFor(name string) []string {
 	return planKeywords[foldText(name)]
 }
 
-// currentPlan：已保存的方案；没有时用默认方案，父文件夹取名字里有 FullSet 的顶层分类。调用方需持有读锁。
-func (lib *library) currentPlan() categoryPlan {
-	if lib.settings.Plan != nil {
-		return *lib.settings.Plan
+// savedPlans：保存过的方案，按父文件夹（旧版只存一份的 Plan 也算进来）。调用方需持有读锁。
+func (lib *library) savedPlans() map[string]*categoryPlan {
+	out := map[string]*categoryPlan{}
+	if p := lib.settings.Plan; p != nil && p.Parent != "" {
+		out[p.Parent] = p
 	}
-	plan := categoryPlan{Rows: defaultPlanRows()}
-	if lib.tree != nil {
+	for parent, p := range lib.settings.Plans {
+		if p != nil {
+			out[parent] = p
+		}
+	}
+	return out
+}
+
+// planFor：这个文件夹的方案：保存过的；没有就按名字给内置方案。调用方需持有读锁。
+func (lib *library) planFor(parent string) (categoryPlan, bool) {
+	if p := lib.savedPlans()[parent]; p != nil {
+		plan := *p
+		plan.Parent = parent
+		return plan, true
+	}
+	plan := categoryPlan{Parent: parent, Rows: []planRow{}}
+	if node := findNode(lib.tree, parent); node != nil && parent != "" {
+		if rows := planDefaults(node.Name); rows != nil {
+			plan.Rows = rows
+		}
+	}
+	return plan, false
+}
+
+// currentPlan：分类方案页默认显示的方案：上次看的文件夹；没有时取名字里有 FullSet 的顶层分类。调用方需持有读锁。
+func (lib *library) currentPlan() categoryPlan {
+	parent := lib.settings.PlanParent
+	if parent == "" && lib.settings.Plan != nil {
+		parent = lib.settings.Plan.Parent
+	}
+	if parent == "" && lib.tree != nil {
 		for _, root := range lib.tree.Children {
 			for _, c := range root.Children {
 				if strings.Contains(strings.ToLower(c.Name), "fullset") {
-					plan.Parent = c.Path
+					parent = c.Path
 				}
 			}
 		}
 	}
+	plan, _ := lib.planFor(parent)
 	return plan
+}
+
+// allPlans：所有生效的方案：保存过的，加上没存过、但按名字有内置方案的顶层分类。调用方需持有读锁。
+func (lib *library) allPlans() []categoryPlan {
+	saved := lib.savedPlans()
+	var out []categoryPlan
+	for _, p := range saved {
+		out = append(out, *p)
+	}
+	if lib.tree != nil {
+		for _, root := range lib.tree.Children {
+			for _, c := range root.Children {
+				if saved[c.Path] == nil {
+					if rows := planDefaults(c.Name); rows != nil {
+						out = append(out, categoryPlan{Parent: c.Path, Rows: rows})
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 type mergeSource struct {
@@ -288,13 +375,31 @@ func (lib *library) planMerge(parent string, row planRow, dryRun bool) mergePlan
 	return res
 }
 
-// handlePlan：GET 读取方案；POST 保存；POST ?merge=1 预览或执行合并（{rows:[下标], dryRun}）。
+// handlePlan：GET ?parent= 读取某个文件夹的方案（不填是上次看的）；POST 保存（空表 = 恢复内置）；
+// POST ?merge=1 预览或执行合并（{parent, rows:[下标], dryRun}）。
 func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet:
 		lib.mu.RLock()
 		plan := lib.currentPlan()
-		saved := lib.settings.Plan != nil
+		if parent := r.URL.Query().Get("parent"); parent != "" {
+			plan, _ = lib.planFor(parent)
+		}
+		_, saved := lib.planFor(plan.Parent)
+		rules := map[string]string{} // 所有方案的「一眼判断」，分类树悬停用
+		for _, p := range lib.allPlans() {
+			for _, row := range p.Rows {
+				if row.Rule != "" {
+					rules[row.Name] = row.Rule
+				}
+			}
+		}
+		defaults := defaultPlanRows()
+		if node := findNode(lib.tree, plan.Parent); node != nil {
+			if rows := planDefaults(node.Name); rows != nil {
+				defaults = rows
+			}
+		}
 		var children []map[string]any
 		if node := findNode(lib.tree, plan.Parent); node != nil {
 			for _, c := range node.Children {
@@ -311,7 +416,7 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 		}
 		lib.mu.RUnlock()
 		sort.Strings(parents)
-		writeJSON(w, 200, map[string]any{"plan": plan, "saved": saved, "children": children, "parents": parents, "defaults": defaultPlanRows()})
+		writeJSON(w, 200, map[string]any{"plan": plan, "saved": saved, "children": children, "parents": parents, "defaults": defaults, "rules": rules})
 	case r.Method == http.MethodPost && r.URL.Query().Get("merge") == "":
 		var plan categoryPlan
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&plan); err != nil {
@@ -319,14 +424,30 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		lib.mu.Lock()
-		if len(plan.Rows) == 0 {
-			lib.settings.Plan = nil // 恢复默认
-		} else {
-			lib.settings.Plan = &plan
+		if plan.Parent == "" {
+			plan.Parent = lib.currentPlan().Parent
 		}
-		current := lib.currentPlan()
+		if lib.settings.Plan != nil { // 旧版存的那一份挪进 Plans
+			if lib.settings.Plans == nil {
+				lib.settings.Plans = map[string]*categoryPlan{}
+			}
+			if old := lib.settings.Plan; old.Parent != "" && lib.settings.Plans[old.Parent] == nil {
+				lib.settings.Plans[old.Parent] = old
+			}
+			lib.settings.Plan = nil
+		}
+		if len(plan.Rows) == 0 {
+			delete(lib.settings.Plans, plan.Parent) // 恢复内置
+		} else {
+			if lib.settings.Plans == nil {
+				lib.settings.Plans = map[string]*categoryPlan{}
+			}
+			lib.settings.Plans[plan.Parent] = &plan
+		}
+		lib.settings.PlanParent = plan.Parent
+		all := lib.allPlans()
 		lib.mu.Unlock()
-		setPlanKeywords(&current)
+		setPlanKeywords(all)
 		if err := lib.saveSettings(); err != nil {
 			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
 			return
@@ -335,8 +456,9 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case r.Method == http.MethodPost:
 		var body struct {
-			Rows   []int `json:"rows"`
-			DryRun bool  `json:"dryRun"`
+			Parent string `json:"parent"`
+			Rows   []int  `json:"rows"`
+			DryRun bool   `json:"dryRun"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -345,6 +467,9 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 		fileOpsMu.Lock()
 		lib.mu.RLock()
 		plan := lib.currentPlan()
+		if body.Parent != "" {
+			plan, _ = lib.planFor(body.Parent)
+		}
 		scanning := lib.scanning
 		lib.mu.RUnlock()
 		if scanning && !body.DryRun {

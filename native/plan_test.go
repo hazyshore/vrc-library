@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,5 +70,54 @@ func TestPlanMergeAndUndo(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, fs, "护士、警察")); err == nil {
 		t.Fatal("撤销后目标应改回原名")
+	}
+}
+
+// 每个文件夹各一份方案：发型文件夹有内置方案；保存发型的不影响衣服的；旧版只存一份的 Plan 会挪进 Plans；
+// 整理建议的关键词把所有方案合在一起
+func TestPlansPerFolder(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "多模型适配衣服 FullSet/护士/Nurse.zip", "发型(多模型适配) Hair/双马尾/Twin.zip", "发型(多模型适配) Hair/散发/Long.zip", "饰品/光环/Halo.zip")
+	lib := newTestLibrary(t, root)
+	fullset, hair := "0/多模型适配衣服 FullSet", "0/发型(多模型适配) Hair"
+	lib.settings.Plan = &categoryPlan{Parent: fullset, Rows: []planRow{{Name: "护士、警察", Keywords: []string{"ナース"}, Sources: []string{"护士"}}}}
+	get := func(parent string) (out struct {
+		Plan  categoryPlan
+		Saved bool
+		Rules map[string]string
+	}) {
+		w := httptest.NewRecorder()
+		lib.handlePlan(w, httptest.NewRequest("GET", "/api/plan?parent="+url.QueryEscape(parent), nil))
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return
+	}
+	h := get(hair)
+	if h.Saved || len(h.Plan.Rows) != 10 || h.Plan.Rows[0].Name != "双马尾 Twintail" || h.Plan.Rows[5].Sources[0] != "散发" || h.Rules["短发 Short"] == "" {
+		t.Fatalf("发型文件夹用内置方案：%+v", h)
+	}
+	if f := get(fullset); !f.Saved || len(f.Plan.Rows) != 1 {
+		t.Fatalf("旧版存的衣服方案还在：%+v", f)
+	}
+	if g := get("0/饰品"); len(g.Plan.Rows) != 0 {
+		t.Fatalf("认不出的文件夹没有内置方案：%+v", g.Plan)
+	}
+	h.Plan.Rows = h.Plan.Rows[:2]
+	body, _ := json.Marshal(h.Plan)
+	w := httptest.NewRecorder()
+	lib.handlePlan(w, httptest.NewRequest("POST", "/api/plan", strings.NewReader(string(body))))
+	if w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if lib.settings.Plan != nil || len(lib.settings.Plans) != 2 || len(lib.settings.Plans[fullset].Rows) != 1 || len(lib.settings.Plans[hair].Rows) != 2 || lib.settings.PlanParent != hair {
+		t.Fatalf("保存发型方案后两份都在：%+v %+v", lib.settings.Plan, lib.settings.Plans)
+	}
+	lib.mu.RLock()
+	current := lib.currentPlan()
+	lib.mu.RUnlock()
+	if current.Parent != hair {
+		t.Fatalf("方案页默认打开上次保存的文件夹：%s", current.Parent)
+	}
+	if !strings.Contains(strings.Join(planTermsFor("双马尾 Twintail"), " "), "ツインテール") || len(planTermsFor("护士、警察")) == 0 {
+		t.Fatal("两份方案的关键词都给整理建议用")
 	}
 }

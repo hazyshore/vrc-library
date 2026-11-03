@@ -131,7 +131,7 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 	nameHits := func(name string) []string {
 		var words []string
 		for _, t := range dictTerms(name) {
-			if termHit(feat, t) {
+			if termHit(feat, t) > 0 {
 				words = append(words, t)
 			}
 		}

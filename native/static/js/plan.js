@@ -10,19 +10,21 @@ function planRule(name) { return planRules[name] || ''; }
 async function loadPlanRules() {
   try {
     const data = await api('api/plan');
-    planRules = Object.fromEntries((data.plan.rows || []).filter((r) => r.rule).map((r) => [r.name, r.rule]));
+    planRules = data.rules || Object.fromEntries((data.plan.rows || []).filter((r) => r.rule).map((r) => [r.name, r.rule]));
   } catch { planRules = {}; }
 }
 
 const planState = { plan: null, children: [], defaults: [], preview: null, dirty: false };
 
-async function loadPlan() {
+// loadPlan：读某个文件夹的方案（每个文件夹各一份；不填是上次看的）
+async function loadPlan(parent) {
   try {
-    const data = await api('api/plan');
+    const data = await api('api/plan' + (parent ? '?parent=' + encodeURIComponent(parent) : ''));
     planState.plan = data.plan;
     planState.children = data.children || [];
     planState.defaults = data.defaults || [];
     planState.dirty = false;
+    if (data.rules) planRules = data.rules;
     $('planParent').innerHTML = (data.parents || []).map((p) => `<option value="${esc(p)}"${p === data.plan.parent ? ' selected' : ''}>${esc(pathLabel(p))}</option>`).join('');
     renderPlan();
     previewPlan();
@@ -102,7 +104,7 @@ function planRowState(st) {
 
 async function previewPlan() {
   try {
-    const data = await api('api/plan?merge=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: planState.plan.rows.map((_, i) => i), dryRun: true }) });
+    const data = await api('api/plan?merge=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent: planState.plan.parent, rows: planState.plan.rows.map((_, i) => i), dryRun: true }) });
     planState.preview = data.results;
     renderPlan();
     const todo = data.results.filter((r) => !r.noop && !r.error).length;
@@ -120,7 +122,6 @@ function readPlanForm() {
     r.rule = el.querySelector('[data-f="rule"]').value.trim();
     r.keywords = el.querySelector('[data-f="keywords"]').value.split(/\s+/).filter(Boolean);
   });
-  planState.plan.parent = $('planParent').value;
 }
 
 async function savePlan(quiet) {
@@ -131,7 +132,7 @@ async function savePlan(quiet) {
   try {
     await api('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(planState.plan) });
     planState.dirty = false;
-    planRules = Object.fromEntries(planState.plan.rows.filter((r) => r.rule).map((r) => [r.name, r.rule]));
+    for (const r of planState.plan.rows) if (r.rule) planRules[r.name] = r.rule;
     if (!quiet) toast('分类方案已保存');
     await previewPlan();
     return true;
@@ -147,7 +148,7 @@ async function mergePlanRows(rows) {
   if (!confirm(`将按方案合并 ${todo.length} 个分类：\n${lines.slice(0, 20).join('\n')}${lines.length > 20 ? '\n……' : ''}\n\n只移动、不删除，可以在「移动记录」里撤销。继续吗？`)) return;
   $('planStatus').textContent = '正在合并…';
   try {
-    const data = await api('api/plan?merge=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: todo }) });
+    const data = await api('api/plan?merge=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent: planState.plan.parent, rows: todo }) });
     const ok = data.results.filter((r) => r.batchId);
     const moved = ok.reduce((n, r) => n + (r.moved || 0), 0);
     const errors = data.results.filter((r) => r.error).map((r) => `${r.target}：${r.error}`);
@@ -159,14 +160,14 @@ async function mergePlanRows(rows) {
           toast('已撤销合并，正在重新扫描');
           lastState = { ...(lastState || {}), scanning: true };
           setTimeout(refreshState, 400);
-          setTimeout(loadPlan, 4000);
+          setTimeout(() => loadPlan(planState.plan.parent), 4000);
         } catch (error) { toast(error.message); }
       });
     } else toast(message);
     $('planStatus').textContent = message;
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
-    setTimeout(loadPlan, 4000);
+    setTimeout(() => loadPlan(planState.plan.parent), 4000);
   } catch (error) { $('planStatus').textContent = error.message; toast(error.message); }
 }
 
@@ -312,7 +313,7 @@ function bindSubPlan() {
   });
   $('planEmptyDelete').addEventListener('click', async () => {
     const tree = planState.emptyTree || [];
-    if (await deleteEmptyDirs(tree, tree.map((p) => p.split('/').pop()))) setTimeout(loadPlan, 1500);
+    if (await deleteEmptyDirs(tree, tree.map((p) => p.split('/').pop()))) setTimeout(() => loadPlan(planState.plan.parent), 1500);
   });
   $('planEditToggle').addEventListener('click', () => {
     const editing = $('planEditor').hidden;
@@ -379,11 +380,16 @@ function bindPlan() {
   $('planReset').addEventListener('click', async () => {
     if (!confirm('恢复成默认方案？你对表格的改动会丢失（不会移动任何文件）。')) return;
     planState.plan.rows = [];
-    try { await api('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent: $('planParent').value, rows: [] }) }); } catch (error) { toast(error.message); }
-    loadPlan();
+    try { await api('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent: planState.plan.parent, rows: [] }) }); } catch (error) { toast(error.message); }
+    loadPlan(planState.plan.parent);
   });
   $('planSave').addEventListener('click', () => savePlan(false));
   $('planPreview').addEventListener('click', () => (planState.dirty ? savePlan(true) : previewPlan()));
   $('planMergeAll').addEventListener('click', () => mergePlanRows(planState.plan.rows.map((_, i) => i)));
-  $('planParent').addEventListener('change', () => { planState.dirty = true; savePlan(true).then(loadPlan); });
+  // 换文件夹：每个文件夹各一份方案，没保存的改动先存到原来的文件夹，再读新文件夹的
+  $('planParent').addEventListener('change', async () => {
+    const next = $('planParent').value;
+    if (planState.dirty && !(await savePlan(true))) { $('planParent').value = planState.plan.parent; return; }
+    loadPlan(next);
+  });
 }

@@ -11,7 +11,7 @@ import (
 // 深色页面压在浅色 Mica 上会发灰，所以素材库页面把设置告诉这里；桌面版自己的页面跟随系统，打开时换回来。
 
 // ownPages：桌面版自己的页面。改模步骤页（/flow）盖在素材库上，不算。
-var ownPages = map[string]bool{"/": true, "/projects": true, "/ai": true, "/modinfo": true}
+var ownPages = map[string]bool{"/": true, "/projects": true, "/ai": true, "/modinfo": true, "/face": true}
 
 func (a *desktopApp) setWindowTheme(theme string) {
 	if a.ctx == nil {

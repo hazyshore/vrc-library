@@ -514,6 +514,11 @@ func requiredRole(method, path string) string {
 		return roleAdmin
 	case "/api/move", "/api/undo", "/api/mkdir", "/api/rmdir", "/api/fix-names", "/api/strays":
 		return "perm:" + permOrganize
+	case "/api/suggest-ai": // 整理建议的 AI 兜底：看进度谁都行，开始要「整理」权限（用的是管理员的 Key）
+		if method == http.MethodGet || method == http.MethodHead {
+			return roleMember
+		}
+		return "perm:" + permOrganize
 	case "/api/merge":
 		if method == http.MethodGet || method == http.MethodHead {
 			return roleMember // 看合并方案

@@ -171,6 +171,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 16v3h14v-3"/></svg><span id="uploadBtnText">上传</span>
       </button>
       <button class="suggest-all" id="suggestAllBtn" type="button" hidden></button>
+      <button class="suggest-all suggest-ai" id="suggestAiBtn" type="button" hidden title="算法拿不准的素材交给 AI 看（标题、BOOTH 资料、文件名，没有来源的还看封面），结果放进「按建议整理」由你确认"></button>
     </div>
     <div class="ctag-bar" id="ctagBar" hidden></div>
     <div class="subdirs" id="subdirs"></div>
@@ -437,6 +438,13 @@
                 <option value="balanced">平衡</option>
                 <option value="bold">积极</option>
               </select>
+            </div>
+            <div class="set-line admin-only">
+              <div>
+                <span>导出整理数据</span>
+                <p class="set-help">评估、改进整理建议用：素材所在的分类、文件名、压缩包里的路径和商品介绍，下载成一个文件。只读，不改任何东西；BOOTH 资料在「备份」里另外导出。</p>
+              </div>
+              <a class="btn" id="suggestExport" href="api/suggest-export" download>导出</a>
             </div>
             <div class="set-line">
               <span>卡片显示所在文件夹路径</span>

@@ -149,6 +149,9 @@ func aiReady(w http.ResponseWriter, project string) bool {
 }
 
 func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
+	if a.handleFaceAPI(w, r) { // 捏脸工作台（faceboard.go）
+		return true
+	}
 	if strings.HasPrefix(r.URL.Path, "/live2d/") {
 		serveLive2D(w, r)
 		return true
@@ -327,7 +330,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if after >= 0 && after < len(j.events) {
 			events = append(events, j.events[after:]...)
 		}
-		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": j.face != nil && j.face.Changed}
+		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": faceSessionFor(project).changed()}
 		if j.status == "running" {
 			out["doing"], out["seconds"] = j.doing, int(time.Since(j.since).Seconds())
 		}

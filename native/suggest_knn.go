@@ -25,10 +25,19 @@ import (
 //   只有一个素材、而且这个素材就是整个文件夹的（如「めいどばにー Fullset」），是商品文件夹，不当子分类。
 //   「单模型适配」里不给建议（各模型下的分类按资源种类分，由你自己放）。
 
-const (
-	knnK        = 10
-	maxBacktest = 800 // 每个文件夹最多回测这么多个（按顺序等间隔抽样）
-)
+const maxBacktest = 800 // 每个文件夹最多回测这么多个（按顺序等间隔抽样）
+
+// suggestTune：打分的几个参数，用真实素材库回测调出来的（suggest_eval_test.go）。
+//
+//	K         取最像的几个已分类素材投票
+//	Power     相似度的几次方再投票（大于 1 时越像的票越重）
+//	TermBonus 子分类名关键词命中一个加多少分
+//	Centroid  再加上「和这个子分类所有素材的平均向量有多像」×这个权重（素材少的子分类不吃亏）
+//	TitleMul  关键词出现在标题或 BOOTH 商品名里时，加分再乘几倍
+var suggestTune = struct {
+	K                                    int
+	Power, TermBonus, Centroid, TitleMul float64
+}{K: 10, Power: 1, TermBonus: 0.35, Centroid: 0.5, TitleMul: 4} // 2026-11-03 用真实素材库（1.4 万个）回测选的
 
 // suggestPrecision：推荐力度 → 回测要求的命中率。
 func suggestPrecision(level string) float64 {
@@ -237,18 +246,39 @@ func (lib *library) buildSuggestions() {
 	}
 }
 
+// suggestInputs：算建议要用的东西（特征向量、各文件夹里的素材），正式计算和回测评估（suggest_eval_test.go）共用。
+type suggestInputs struct {
+	tree      *treeNode
+	products  map[string]bool
+	byPath    map[string][]*Item
+	vecs      map[string]sparseVec
+	dict      map[string]itemFeatures
+	precision float64
+	model     *dirModel
+	single    string // 「单模型适配」的树路径，不给建议
+}
+
 func (lib *library) buildSuggestionsOnce() {
+	in := lib.suggestInputs()
+	if in == nil {
+		return
+	}
+	lib.applySuggestInputs(in)
+}
+
+func (lib *library) suggestInputs() *suggestInputs {
 	lib.mu.RLock()
 	index, tree := lib.index, lib.tree
 	if index == nil || tree == nil {
 		lib.mu.RUnlock()
-		return
+		return nil
 	}
 	products := map[string]bool{}
 	for _, p := range index.ProductDirs {
 		products[p] = true
 	}
-	skip := lib.avatarNameTokens() // 模型名（含日文写法）在各分类里都有，不参与比较
+	skip := lib.avatarNameTokens()  // 模型名（含日文写法）在各分类里都有，不参与比较
+	setPlanKeywords(lib.allPlans()) // 分类方案的关键词：分类树变了，内置方案对应的文件夹可能也变了
 	type itemData struct {
 		item    *Item
 		info    *boothInfo
@@ -268,6 +298,10 @@ func (lib *library) buildSuggestionsOnce() {
 		items = append(items, itemData{item, lib.boothCache[item.Booth], archiveText(paths)})
 	}
 	precision := suggestPrecision(lib.settings.SuggestLevel)
+	single := ""
+	if lib.singleDir != "" {
+		single = treePath(lib.singleRoot, lib.singleDir)
+	}
 	lib.mu.RUnlock()
 
 	// 特征与 IDF
@@ -317,21 +351,31 @@ func (lib *library) buildSuggestionsOnce() {
 		cats[d.item.ID] = itemCategory(d.item, products)
 	}
 	model := newDirModel(n, df, skip, vecs, cats)
+	return &suggestInputs{tree: tree, products: products, byPath: byPath, vecs: vecs, dict: dictFeat, precision: precision, model: model, single: single}
+}
 
+// suggestTargets：一个文件夹下可以当子分类的文件夹（商品文件夹不算）
+func (in *suggestInputs) targets(node *treeNode) []*treeNode {
+	var targets []*treeNode
+	for _, c := range node.Children {
+		if !in.products[c.Path] && !productFolder(c, in.byPath) {
+			targets = append(targets, c)
+		}
+	}
+	return targets
+}
+
+func (lib *library) applySuggestInputs(in *suggestInputs) {
+	tree, byPath, vecs, dictFeat, precision, model := in.tree, in.byPath, in.vecs, in.dict, in.precision, in.model
 	result := map[string][]suggestion{}
 	var stats suggestStats
 	var top1 int
 	var walk func(node *treeNode)
 	walk = func(node *treeNode) {
-		if lib.singleDir != "" && node.Path == treePath(lib.singleRoot, lib.singleDir) {
+		if in.single != "" && node.Path == in.single {
 			return
 		}
-		var targets []*treeNode
-		for _, c := range node.Children {
-			if !products[c.Path] && !productFolder(c, byPath) {
-				targets = append(targets, c)
-			}
-		}
+		targets := in.targets(node)
 		if direct := byPath[node.Path]; len(targets) >= 2 {
 			m := newKnnModel(targets, byPath, vecs, dictFeat)
 			bt := m.backtest(precision)
@@ -383,6 +427,8 @@ func (lib *library) buildSuggestionsOnce() {
 }
 
 type knnModel struct {
+	centroid []sparseVec // 各子分类素材向量之和
+	cnorm2   []float64   // 和的长度平方
 	targets  []*treeNode
 	terms    [][]string
 	labeled  []*Item
@@ -408,6 +454,22 @@ func newKnnModel(targets []*treeNode, byPath map[string][]*Item, vecs map[string
 					m.postings[w] = append(m.postings[w], k)
 				}
 			}
+		}
+	}
+	m.centroid = make([]sparseVec, len(targets))
+	m.cnorm2 = make([]float64, len(targets))
+	for i := range m.centroid {
+		m.centroid[i] = sparseVec{}
+	}
+	for k, item := range m.labeled {
+		c := m.centroid[m.labels[k]]
+		for w, x := range vecs[item.ID] {
+			c[w] += x
+		}
+	}
+	for i, c := range m.centroid {
+		for _, x := range c {
+			m.cnorm2[i] += x * x
 		}
 	}
 	return m
@@ -442,8 +504,8 @@ func (m *knnModel) score(item *Item, exclude int) []scoredTarget {
 		}
 	}
 	sort.Slice(near, func(a, b int) bool { return near[a].sim > near[b].sim })
-	if len(near) > knnK {
-		near = near[:knnK]
+	if len(near) > suggestTune.K {
+		near = near[:suggestTune.K]
 	}
 	scores := make([]scoredTarget, len(m.targets))
 	for i := range scores {
@@ -451,17 +513,53 @@ func (m *knnModel) score(item *Item, exclude int) []scoredTarget {
 	}
 	for _, p := range near {
 		t := &scores[m.labels[p.k]]
-		t.score += p.sim
+		t.score += math.Pow(p.sim, suggestTune.Power)
 		if len(t.near) < 2 {
 			t.near = append(t.near, p.k)
 		}
 	}
+	if suggestTune.Centroid > 0 {
+		// 回测时把自己从平均向量里减掉：|和 − v|² = |和|² − 2·v·和 + |v|²
+		var self sparseVec
+		selfLabel := -1
+		if exclude >= 0 {
+			self, selfLabel = m.vecs[m.labeled[exclude].ID], m.labels[exclude]
+		}
+		for i, c := range m.centroid {
+			var dot, vv float64
+			for w, x := range v {
+				dot += x * c[w]
+				vv += x * x
+			}
+			n2 := m.cnorm2[i]
+			if i == selfLabel {
+				var selfDot, ss float64
+				for w, x := range self {
+					selfDot += x * c[w]
+					ss += x * x
+				}
+				dot -= vv // v 就是 self
+				n2 += ss - 2*selfDot
+			}
+			if n2 > 1e-9 && dot > 0 {
+				scores[i].score += suggestTune.Centroid * dot / math.Sqrt(n2)
+			}
+		}
+	}
 	f := m.dict[item.ID]
 	for i, terms := range m.terms {
-		hits := 0
+		hits, best := 0, 0
 		for _, term := range terms {
-			if hits < 2 && termHit(f, term) {
-				scores[i].score += 0.35
+			if hits >= 2 {
+				break
+			}
+			if level := termHit(f, term); level > 0 {
+				bonus := suggestTune.TermBonus
+				if level == 2 && best < 2 { // 标题命中只加一次倍数
+					bonus *= suggestTune.TitleMul
+					best = 2
+				}
+				scores[i].score += bonus
 				scores[i].terms = append(scores[i].terms, term)
 				hits++
 			}
@@ -513,30 +611,39 @@ func lowestThreshold(confs []float64, oks []bool, min int, precision float64) (f
 	return best, found
 }
 
-// backtest：留一法回测，找到命中率达到 80% 的最低置信度门槛。
-func (m *knnModel) backtest(precision float64) backtestResult {
-	type sample struct {
-		conf float64
-		ok   bool
-		pred int
-	}
-	var samples []sample
+type backtestSample struct {
+	conf        float64
+	ok          bool
+	pred, label int
+	k           int // 已分类素材的下标
+}
+
+// backtestSamples：留一法，把每个（抽样的）已分类素材当成没分过，看第一名是不是它真正所在的子分类。
+func (m *knnModel) backtestSamples() []backtestSample {
+	var samples []backtestSample
 	step := 1
 	if len(m.labeled) > maxBacktest {
 		step = len(m.labeled)/maxBacktest + 1
 	}
-	res := backtestResult{threshold: 1.01}
 	for k := 0; k < len(m.labeled); k += step {
 		scores := m.score(m.labeled[k], k)
 		if len(scores) == 0 || scores[0].score <= 0 {
-			samples = append(samples, sample{0, false, -1})
+			samples = append(samples, backtestSample{0, false, -1, m.labels[k], k})
 			continue
 		}
-		ok := scores[0].i == m.labels[k]
-		if ok {
+		samples = append(samples, backtestSample{confidence(scores), scores[0].i == m.labels[k], scores[0].i, m.labels[k], k})
+	}
+	return samples
+}
+
+// backtest：留一法回测，找到命中率达到 80% 的最低置信度门槛。
+func (m *knnModel) backtest(precision float64) backtestResult {
+	samples := m.backtestSamples()
+	res := backtestResult{threshold: 1.01}
+	for _, s := range samples {
+		if s.ok {
 			res.top1++
 		}
-		samples = append(samples, sample{confidence(scores), ok, scores[0].i})
 	}
 	res.tested = len(samples)
 	sort.Slice(samples, func(a, b int) bool { return samples[a].conf > samples[b].conf })

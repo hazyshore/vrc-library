@@ -273,10 +273,11 @@ function renderSuggest(item) {
 
 const suggestState = { items: [], batches: [] };
 
-// 当前文件夹里有建议的素材数，显示「按建议整理」按钮
+// 当前文件夹里有建议的素材数，显示「按建议整理」按钮；还有没建议的、管理员开了 AI 时，显示「让 AI 分剩下的」
 async function refreshSuggestAll() {
-  const btn = $('suggestAllBtn');
+  const btn = $('suggestAllBtn'), ai = $('suggestAiBtn');
   btn.hidden = true;
+  ai.hidden = true;
   if (!state.dir || state.q || state.avatar) return;
   const dir = state.dir;
   try {
@@ -285,7 +286,45 @@ async function refreshSuggestAll() {
     suggestState.items = data.items;
     btn.hidden = data.items.length === 0;
     btn.textContent = `按建议整理 ${data.items.length} 个`;
+    renderSuggestAi(data.ai || {}, data.pending || 0);
   } catch { /* 忽略 */ }
+}
+
+// AI 兜底的按钮：在跑时显示进度（别的文件夹在跑也显示，免得重复点）
+function renderSuggestAi(ai, pending) {
+  const btn = $('suggestAiBtn'), job = ai.job;
+  const running = job && job.running;
+  btn.hidden = !can('organize') || !ai.ready || (!pending && !running);
+  btn.disabled = !!running;
+  btn.textContent = running ? (job.dir === state.dir ? `AI 正在看 ${job.done}/${job.total}…` : 'AI 正在分别的分类…') : `让 AI 分剩下的 ${Math.min(pending, 200)} 个`;
+  if (running) pollSuggestAi();
+}
+
+async function pollSuggestAi() {
+  clearTimeout(pollSuggestAi.t);
+  pollSuggestAi.t = setTimeout(async () => {
+    let job;
+    try { job = (await api('api/suggest-ai')).job; } catch { pollSuggestAi(); return; }
+    if (job && job.running) {
+      if (job.dir === state.dir) $('suggestAiBtn').textContent = `AI 正在看 ${job.done}/${job.total}…`;
+      pollSuggestAi();
+      return;
+    }
+    if (job && job.dir === state.dir) toast(job.error ? 'AI 没看完：' + job.error : `AI 看了 ${job.total} 个，给出 ${job.given} 个建议，在「按建议整理」里确认`);
+    refreshSuggestAll();
+  }, 2000);
+}
+
+async function startSuggestAi() {
+  const btn = $('suggestAiBtn');
+  btn.disabled = true;
+  try {
+    const data = await api('api/suggest-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir: state.dir }) });
+    renderSuggestAi({ ready: true, job: data.job }, 0);
+  } catch (error) {
+    toast(error.message);
+    btn.disabled = false;
+  }
 }
 
 function openSuggestDialog() {
@@ -298,10 +337,10 @@ function openSuggestDialog() {
   $('suggestGroups').innerHTML = sorted.map(([path, g]) => `<section class="suggest-group">
     <h4>→ ${esc(g.name)} <small>${g.items.length} 个</small></h4>
     <ul>${g.items.map((it) => `<li><label title="${esc(it.title)}">
-      <input type="checkbox" checked data-suggest-id="${esc(it.id)}" data-suggest-target="${esc(path)}">
+      <input type="checkbox"${!it.target.ai || it.target.score >= 0.75 ? ' checked' : ''} data-suggest-id="${esc(it.id)}" data-suggest-target="${esc(path)}">
       ${it.cover ? `<img src="${thumbURL(it, it.cover, 240)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
       <span class="t">${esc(prefs.cleanTitle && it.display ? it.display : it.title)}</span>
-      <span class="why">${it.target.why && it.target.why.length ? '依据：' + esc(it.target.why.join('、')) : ''}</span>
+      <span class="why">${it.target.ai ? `<span class="ai-tag" title="AI 的把握 ${Math.round(it.target.score * 100)}%">AI</span>${esc((it.target.why || []).join('、').replace(/^AI：/, ''))}` : it.target.why && it.target.why.length ? '依据：' + esc(it.target.why.join('、')) : ''}</span>
     </label></li>`).join('')}</ul></section>`).join('');
   updateSuggestApply();
   $('suggestDialog').hidden = false;
@@ -412,6 +451,7 @@ function bindSuggest() {
     if (button) openDetail(state.detailDups[Number(button.dataset.dupIndex)]);
   });
   $('suggestAllBtn').addEventListener('click', openSuggestDialog);
+  $('suggestAiBtn').addEventListener('click', startSuggestAi);
   $('batchBarBtn').addEventListener('click', openBatchDialog);
   $('renameAllBtn').addEventListener('click', fixAllNames);
   $('strayJoinBtn').addEventListener('click', joinAllStrays);

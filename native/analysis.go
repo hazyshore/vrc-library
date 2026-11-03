@@ -15,31 +15,33 @@ import (
 type settings struct {
 	SourceReviews map[string]sourceReview `json:"sourceReviews,omitempty"`
 	BoothEnabled  bool                    `json:"boothEnabled"`
-	Aliases       string                  `json:"aliases"` // 空表示使用内置别名
+	Aliases       string                  `json:"aliases"`               // 空表示使用内置别名
 	BodyGroups    string                  `json:"bodyGroups,omitempty"`  // 自己加的共通素体组（bodygroups.go）
 	BodyGroupOn   map[string]bool         `json:"bodyGroupOn,omitempty"` // 内置共通素体组的开关，没写的按默认
 	Ignored       []string                `json:"ignored,omitempty"`
 	MergeFolders  bool                    `json:"mergeFolders,omitempty"` // 启用「解压文件夹 / 图片素材包」整体识别
 	BoothGallery  bool                    `json:"boothGallery,omitempty"` // 下载 BOOTH 全部商品图
 	// 以下默认开启，用「关闭」字段保存，旧设置文件不受影响
-	NoAutoSync     bool              `json:"noAutoSync,omitempty"`   // 关闭：自动同步文件管理里的改动
-	NoCoverFill    bool              `json:"noCoverFill,omitempty"`  // 关闭：没有预览图时从 BOOTH 补图
-	NoNoteWrite    bool              `json:"noNoteWrite,omitempty"`  // 关闭：把 BOOTH 资料写回下载说明
-	MyAvatars      []string          `json:"myAvatars,omitempty"`    // 我的模型：自己拥有的模型
-	NoAutoBackup   bool              `json:"noAutoBackup,omitempty"` // 关闭：每天把应用数据备份到资源库
-	LastBackup     string            `json:"lastBackup,omitempty"`
-	NoRecheck      bool              `json:"noRecheck,omitempty"`      // 关闭：定期重新查看 BOOTH 商品（发现更新与下架）
-	IgnoredUpdates map[string]string `json:"ignoredUpdates,omitempty"` // 忽略的更新：商品号 → 标识
-	FolderModes    map[string]string `json:"folderModes,omitempty"`    // 手动指定：树路径 → item | category
-	Plan           *categoryPlan     `json:"plan,omitempty"`           // 分类方案（设置 → 分类方案）
-	SubPlan        *subPlan          `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
-	AllowDelete    bool              `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
-	BoothBinds     map[string]string `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
-	NoSource       map[string]string `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 来源未知）：bindKey → 原因 self | private | unknown
-	SuggestLevel   string            `json:"suggestLevel,omitempty"`
-	AdultDirs      []string          `json:"adultDirs,omitempty"`   // 整个标为成人内容的分类（树路径）
-	AdultMarks     map[string]string `json:"adultMarks,omitempty"`  // 手动标记：bindKey → adult | safe
-	NoBoothDirs    *[]string         `json:"noBoothDirs,omitempty"` // 不需要 Booth 号的顶层分类；nil = 默认 VRCA、VRCW   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
+	NoAutoSync     bool                     `json:"noAutoSync,omitempty"`   // 关闭：自动同步文件管理里的改动
+	NoCoverFill    bool                     `json:"noCoverFill,omitempty"`  // 关闭：没有预览图时从 BOOTH 补图
+	NoNoteWrite    bool                     `json:"noNoteWrite,omitempty"`  // 关闭：把 BOOTH 资料写回下载说明
+	MyAvatars      []string                 `json:"myAvatars,omitempty"`    // 我的模型：自己拥有的模型
+	NoAutoBackup   bool                     `json:"noAutoBackup,omitempty"` // 关闭：每天把应用数据备份到资源库
+	LastBackup     string                   `json:"lastBackup,omitempty"`
+	NoRecheck      bool                     `json:"noRecheck,omitempty"`      // 关闭：定期重新查看 BOOTH 商品（发现更新与下架）
+	IgnoredUpdates map[string]string        `json:"ignoredUpdates,omitempty"` // 忽略的更新：商品号 → 标识
+	FolderModes    map[string]string        `json:"folderModes,omitempty"`    // 手动指定：树路径 → item | category
+	Plan           *categoryPlan            `json:"plan,omitempty"`           // 旧版只能存一份的分类方案；新版存在 Plans 里，读的时候两边都看
+	Plans          map[string]*categoryPlan `json:"plans,omitempty"`          // 分类方案：父文件夹（树路径）→ 方案，每个文件夹各一份
+	PlanParent     string                   `json:"planParent,omitempty"`     // 分类方案页上次看的文件夹
+	SubPlan        *subPlan                 `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
+	AllowDelete    bool                     `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
+	BoothBinds     map[string]string        `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
+	NoSource       map[string]string        `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 来源未知）：bindKey → 原因 self | private | unknown
+	SuggestLevel   string                   `json:"suggestLevel,omitempty"`
+	AdultDirs      []string                 `json:"adultDirs,omitempty"`   // 整个标为成人内容的分类（树路径）
+	AdultMarks     map[string]string        `json:"adultMarks,omitempty"`  // 手动标记：bindKey → adult | safe
+	NoBoothDirs    *[]string                `json:"noBoothDirs,omitempty"` // 不需要 Booth 号的顶层分类；nil = 默认 VRCA、VRCW   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
 }
 
 type coverageRow struct {
@@ -452,9 +454,9 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var body struct {
-			BoothEnabled *bool     `json:"boothEnabled"`
-			Aliases      *string   `json:"aliases"`
-			BodyGroups   *string   `json:"bodyGroups"`
+			BoothEnabled *bool   `json:"boothEnabled"`
+			Aliases      *string `json:"aliases"`
+			BodyGroups   *string `json:"bodyGroups"`
 			BodyGroupOn  *struct {
 				ID string `json:"id"`
 				On bool   `json:"on"`

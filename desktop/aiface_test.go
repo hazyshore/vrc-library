@@ -129,8 +129,8 @@ func TestAIFaceLoop(t *testing.T) {
 	}
 	j.mu.Lock()
 	events := append([]aiEvent(nil), j.events...)
-	face := j.face
 	j.mu.Unlock()
+	face := faceSessionFor(project)
 	shots := 0
 	for _, e := range events {
 		if e.Kind == "shot" && e.Image == testShot {
@@ -143,8 +143,8 @@ func TestAIFaceLoop(t *testing.T) {
 	if events[0].Kind != "user" || events[0].Image != ref || shots != 1 {
 		t.Fatalf("页面要能显示参考图和截图：%+v", events)
 	}
-	if face == nil || face.Avatar != "Manuka" || face.Weights["chin"] != 20 || !face.Changed {
-		t.Fatalf("要记下捏脸前的数值：%+v", face)
+	if face.avatar != "Manuka" || face.before["chin"] != 20 || !face.changed() || len(face.rounds) != 1 || face.rounds[0].By != "ai" || face.rounds[0].Weights["chin"] != 20 {
+		t.Fatalf("要记下捏脸前的数值和 AI 拍的这一轮：%+v", face)
 	}
 	if err := a.restoreFace(project); err != nil {
 		t.Fatal(err)

@@ -261,7 +261,7 @@ type contribDay struct {
 	Day    string         `json:"day"` // 2026-10-19
 	Points int            `json:"points"`
 	Kinds  map[string]int `json:"kinds,omitempty"`
-	// K 线：这天开始、结束时的分数，和当天每一笔之后到过的最高、最低
+	// K 线：这天开始、结束时的分数，和当天每一笔之后到过的最高、最低（不算这天开始时；没有记录的日子等于开盘）
 	Open  int `json:"open"`
 	High  int `json:"high"`
 	Low   int `json:"low"`
@@ -300,6 +300,9 @@ func (s *contribStore) dailyLocked(user string, days int, balance bool) []contri
 		for end := start.AddDate(0, 0, i+1).Unix(); next < len(entries) && entries[next].Time < end; next++ {
 			e := entries[next]
 			run += e.Points
+			if d.Kinds == nil { // 这天的第一笔
+				d.High, d.Low = run, run
+			}
 			d.High, d.Low = max(d.High, run), min(d.Low, run)
 			if !balanceOnlyKind(e.Kind) {
 				d.Points += e.Points

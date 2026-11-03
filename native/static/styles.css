@@ -1587,6 +1587,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .contrib-chart .candles .flat { --c: var(--faint); }
 .contrib-chart .candles line { stroke: var(--c); stroke-width: 1; }
 .contrib-chart .candles rect { fill: var(--c); }
+.contrib-chart .candles rect.hollow { fill: none; stroke: var(--c); stroke-width: 1; } /* 红色空心 */
 .contrib-chart .grid .zero { stroke: var(--muted); }
 .contrib-chart .ma { fill: none; stroke: var(--chart); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: .85; }
 .contrib-chart .legend line { stroke: var(--chart); stroke-width: 1.5; }

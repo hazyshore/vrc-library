@@ -142,13 +142,13 @@ func TestContribDaily(t *testing.T) {
 		t.Fatalf("今天的得分不对：%+v %+v", stats["kid"], stats["boss"])
 	}
 	// K 线：后补的 3 天前那笔按时间排进去；累计得分只涨，可用积分把兑换也算上
-	if d := all[26]; d.Open != 0 || d.Close != 4 || d.High != 4 || d.Low != 0 {
+	if d := all[26]; d.Open != 0 || d.Close != 4 || d.High != 4 || d.Low != 4 {
 		t.Fatalf("3 天前的 K 线不对：%+v", d)
 	}
-	if d := all[29]; d.Open != 4 || d.Close != 12 || d.High != 12 || d.Low != 4 {
+	if d := all[29]; d.Open != 4 || d.Close != 12 || d.High != 12 || d.Low != 9 {
 		t.Fatalf("今天的累计得分 K 线不对：%+v", d)
 	}
-	if d := kidBalance[29]; d.Open != 4 || d.High != 12 || d.Close != 10 || d.Points != 8 || d.Kinds["redeem"] != -2 {
+	if d := kidBalance[29]; d.Open != 4 || d.High != 12 || d.Low != 9 || d.Close != 10 || d.Points != 8 || d.Kinds["redeem"] != -2 {
 		t.Fatalf("今天的可用积分 K 线应是 4 → 最高 12 → 兑换后 10：%+v", d)
 	}
 	if all[27].Prev != 4 || all[29].Prev != 0 || kidBalance[29].Prev != 0 {

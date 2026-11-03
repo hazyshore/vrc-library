@@ -177,7 +177,8 @@ function bindContrib() {
 }
 
 /* ---------- 贡献趋势（K 线） ---------- */
-// 按「每天增减了多少分」画：每天一根蜡烛，从前一天的增减画到当天的增减，比前一天多是红、少是绿，还有一条 5 日均线。
+// 按「每天增减了多少分」画：每天一根蜡烛，从前一天的增减画到当天的增减，比前一天多是红色空心、少是绿色实心，还有一条 5 日均线。
+// 上下影线：这天每一笔之后，当天的增减到过的最多、最少（只有一笔的日子没有影线）。
 // 看自己（管理员看谁都行）时按可用积分，兑换、每日扣分也算进当天的增减；看别人和合计时只算得分（别人的可用积分不公开）。
 // 悬停（或手指按住）看那天增减了多少、比前一天多多少，和每一类的明细。
 
@@ -206,10 +207,10 @@ function signed(v) {
   return `${v > 0 ? '+' : ''}${v.toLocaleString()}`;
 }
 
-// 每天的蜡烛：开 = 前一天的增减，收 = 当天的增减
+// 每天的蜡烛：开 = 前一天的增减，收 = 当天的增减，高 / 低 = 当天中途到过的最多 / 最少
 function dayCandle(x) {
   const o = x.prev || 0, c = x.close - x.open;
-  return { o, c, h: Math.max(o, c), l: Math.min(o, c) };
+  return { o, c, h: Math.max(o, c, x.high - x.open), l: Math.min(o, c, x.low - x.open) };
 }
 
 function renderContribTrend() {
@@ -257,24 +258,28 @@ function drawContribChart() {
   const xLabels = days.map((dd, i) => ({ i, text: i === n - 1 ? '今天' : dayLabel(dd.day) }))
     .filter((l) => l.i === n - 1 || (n - 1 - l.i) % every === 0 && n - 1 - l.i >= every * 0.6);
   const trend = (x) => (x.c > x.o ? 'up' : x.c < x.o ? 'down' : 'flat');
+  // 影线分上下两段画，空心的方框里不会透出线来；空心框按半像素对齐，描边才清楚
   const candles = cs.map((x, i) => {
-    const yo = y(x.o), yc = y(x.c);
-    return `<rect class="${trend(x)}" x="${(cx(i) - bw / 2).toFixed(1)}" y="${Math.min(yo, yc).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(yo - yc)).toFixed(1)}"/>`;
+    const c = cx(i), top = Math.min(y(x.o), y(x.c)), bottom = Math.max(y(x.o), y(x.c));
+    const wick = (a, b) => (b - a >= 0.5 ? `<line x1="${c.toFixed(1)}" x2="${c.toFixed(1)}" y1="${a.toFixed(1)}" y2="${b.toFixed(1)}"/>` : '');
+    const hollow = trend(x) === 'up' && bw >= 3;
+    const bx = hollow ? Math.round(c - bw / 2) + 0.5 : c - bw / 2, bwid = hollow ? Math.max(2, Math.round(bw) - 1) : bw;
+    return `<g class="${trend(x)}">${wick(y(x.h), top)}${wick(bottom, y(x.l))}<rect${hollow ? ' class="hollow"' : ''} x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${bwid.toFixed(1)}" height="${Math.max(1, bottom - top).toFixed(1)}"/></g>`;
   }).join('');
   // 5 日均线：前 4 天凑不满 5 天，不画
   const ma = cs.map((x, i) => (i < 4 ? null : cs.slice(i - 4, i + 1).reduce((s, d) => s + d.c, 0) / 5))
     .map((v, i) => (v === null ? '' : `${cx(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean);
   let peak = 0;
-  cs.forEach((x, i) => { if (x.c >= cs[peak].c) peak = i; });
-  const peakX = cx(peak), peakY = y(cs[peak].c);
+  cs.forEach((x, i) => { if (x.h >= cs[peak].h) peak = i; });
+  const peakX = cx(peak), peakY = y(cs[peak].h);
   const anchor = peakX < left + 30 ? 'start' : peakX > W - right - 30 ? 'end' : 'middle';
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="近 ${n} 天${klineName()}每天增减的 K 线，今天 ${cs[n - 1].c}，最多一天 ${cs[peak].c}">
     <g class="grid">${ticks.map((v) => `<line class="${v === 0 ? 'zero' : ''}" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString()}</text>`).join('')}</g>
     <g class="xaxis">${xLabels.map((l) => `<text x="${cx(l.i)}" y="${H - 8}" text-anchor="${l.i === n - 1 ? 'end' : 'middle'}">${esc(l.text)}</text>`).join('')}</g>
     <g class="candles">${candles}</g>
     ${ma.length > 1 ? `<polyline class="ma" points="${ma.join(' ')}"/>` : ''}
-    <g class="legend"><text x="${left}" y="12">红：比前一天多　绿：比前一天少</text><line x1="${W - right - 66}" x2="${W - right - 52}" y1="8" y2="8"/><text x="${W - right}" y="12" text-anchor="end">5 日均线</text></g>
-    ${cs[peak].c > 0 ? `<text class="peak" x="${peakX}" y="${Math.min(peakY, y(cs[peak].o)) - 7}" text-anchor="${anchor}">${signed(cs[peak].c)}</text>` : ''}
+    <g class="legend"><text x="${left}" y="12">红空心：比前一天多　绿实心：比前一天少</text><line x1="${W - right - 66}" x2="${W - right - 52}" y1="8" y2="8"/><text x="${W - right}" y="12" text-anchor="end">5 日均线</text></g>
+    ${cs[peak].h > 0 ? `<text class="peak" x="${peakX}" y="${peakY - 7}" text-anchor="${anchor}">${signed(cs[peak].h)}</text>` : ''}
     <g class="hover"><g class="hx"><rect class="band" x="${(-sw / 2).toFixed(1)}" y="${top}" width="${sw.toFixed(1)}" height="${price}"/><circle class="hdot" cx="0" cy="0" r="4"/></g></g>
     <rect class="hit" x="${left}" y="0" width="${iw}" height="${H}"/>
   </svg><div class="contrib-tip" hidden></div>`;
@@ -307,7 +312,7 @@ function bindContribChart() {
     const tip = box.querySelector('.contrib-tip');
     tip.innerHTML = `<div class="tip-day">${esc(dayLabel(day.day, true))}${i === days.length - 1 ? ' · 今天' : ''}</div>
       <div class="tip-total">${signed(k.c)} 分 <span class="${more > 0 ? 'up' : more < 0 ? 'down' : ''}">比前一天${more > 0 ? '多' : more < 0 ? '少' : '一样'}${more ? ' ' + Math.abs(more).toLocaleString() : ''}</span></div>
-      <dl class="tip-ohlc"><dt>前一天</dt><dd>${signed(k.o)}</dd><dt>${esc(klineName())}</dt><dd>${day.close.toLocaleString()}</dd></dl>
+      <dl class="tip-ohlc"><dt>前一天</dt><dd>${signed(k.o)}</dd><dt>当天</dt><dd>${signed(k.c)}</dd>${k.h !== Math.max(k.o, k.c) || k.l !== Math.min(k.o, k.c) ? `<dt>中途最多</dt><dd>${signed(day.high - day.open)}</dd><dt>中途最少</dt><dd>${signed(day.low - day.open)}</dd>` : ''}<dt>${esc(klineName())}</dt><dd>${day.close.toLocaleString()}</dd></dl>
       ${parts ? `<ul>${parts}</ul>` : '<div class="tip-none">这天没有变动</div>'}`;
     tip.hidden = false;
     // 提示框放在竖条旁边（右边放不下就放左边），上下以收盘点为中心

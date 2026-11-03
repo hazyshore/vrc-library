@@ -70,6 +70,14 @@
   .sl .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .sl input { width: 100%; padding: 0; accent-color: var(--accent); }
   .sl output { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  /* 拖滑条时数字弹一下；退回、AI 改过后滑条滑到新位置（脚本里逐帧改值） */
+  .sl output.pop { animation: pop .22s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes pop { 0% { transform: scale(1.25); color: var(--accent); } 100% { transform: none; } }
+  .sl.moving { background: color-mix(in srgb, var(--accent) 10%, transparent); transition: background .3s; }
+  /* 新的一轮：截图从「现在」框飞进下面那排 */
+  .fly { position: fixed; z-index: 40; object-fit: contain; border-radius: 10px; pointer-events: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+  .round.landed { animation: landed .45s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes landed { 0% { transform: scale(.7); } 100% { transform: none; } }
   .sl.changed { background: color-mix(in srgb, var(--mark) 14%, transparent); }
   .sl.changed .nm, .sl.changed output { color: var(--ink); font-weight: 600; }
   .sl.changed input { accent-color: var(--mark); }
@@ -89,7 +97,7 @@
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--field); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
   #toast.on { opacity: 1; }
   @media (max-width: 860px) { .wrap { height: auto; } .board { grid-template-columns: 1fr; } .pair { min-height: 320px; } .sliders { max-height: 60vh; } }
-  @media (prefers-reduced-motion: reduce) { #toast, .grp summary::before { transition: none; } .btn:active { transform: none; } .status i { animation-duration: 3s; } }
+  @media (prefers-reduced-motion: reduce) { #toast, .grp summary::before { transition: none; } .btn:active { transform: none; } .status i { animation-duration: 3s; } .sl output.pop, .round.landed { animation: none; } }
   /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
   @property --float-bar { syntax: "<color>"; inherits: true; initial-value: transparent; }
   html { --float-bar: transparent; transition: --float-bar .25s; }
@@ -175,6 +183,7 @@ function toast(text) {
 const GROUPS = [['eye', '眼睛'], ['brow', '眉毛'], ['nose', '鼻子'], ['mouth', '嘴'], ['shape', '脸型'], ['ear', '耳朵'], ['other', '其他'], ['expression', '表情', '动画会用，一般不调']];
 const st = { path: new URLSearchParams(location.search).get('path') || '', shapes: [], rounds: [], reference: '', changed: false, viewing: 0, job: 'idle', seen: -1, providers: {}, open: { expression: false } };
 const q = () => 'path=' + encodeURIComponent(st.path);
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- 读取 ---------- */
 
@@ -195,11 +204,53 @@ async function loadState() {
   if (!st.path) { showErr('还没有 Unity 工程。先在「Unity 工程」里添加。'); return; }
   let d;
   try { d = await get('/api/face/state?' + q()); } catch (error) { showErr(error.message); return; }
+  const before = Object.fromEntries(st.shapes.map((s) => [s.name, s.weight])), hadRounds = st.rounds.length;
   st.shapes = d.shapes || []; st.rounds = d.rounds || []; st.reference = d.reference || ''; st.changed = !!d.changed;
   if (!st.rounds.some((r) => r.id === st.viewing)) st.viewing = 0;
   $('who').textContent = d.avatar ? `${d.avatar} · ${st.shapes.length} 个滑条` : '';
   showErr(d.error || '');
   renderRef(); renderRounds(); renderSliders(); renderButtons();
+  if (hadRounds && st.rounds.length > hadRounds) flyToStrip();
+  slideSliders(before);
+}
+
+// slideSliders：数值变了的滑条（退回、AI 改过）从原来的位置滑到新位置
+function slideSliders(before) {
+  const moved = st.shapes.filter((s) => before[s.name] !== undefined && Math.abs(before[s.name] - s.weight) > 0.5);
+  if (!moved.length || calm()) return;
+  const inputs = moved.map((s) => [s, $('sliders').querySelector(`input[data-shape="${CSS.escape(s.name)}"]`)]).filter(([, i]) => i);
+  const start = performance.now(), dur = 480;
+  inputs.forEach(([, input]) => input.closest('.sl').classList.add('moving'));
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - k, 3);
+    for (const [s, input] of inputs) {
+      const v = before[s.name] + (s.weight - before[s.name]) * e;
+      input.value = v;
+      input.closest('.sl').querySelector('output').textContent = Math.round(v);
+    }
+    if (k < 1) requestAnimationFrame(step);
+    else inputs.forEach(([, input]) => input.closest('.sl').classList.remove('moving'));
+  };
+  requestAnimationFrame(step);
+}
+
+// flyToStrip：最新一轮的截图从「现在」框飞到下面那排的最后一格
+function flyToStrip() {
+  const from = $('nowFrame').querySelector('img'), to = $('rounds').lastElementChild;
+  if (!from || !to || calm()) return;
+  const a = from.getBoundingClientRect(), b = to.querySelector('img').getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const ghost = from.cloneNode();
+  ghost.className = 'fly';
+  Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px', transformOrigin: '0 0' });
+  document.body.append(ghost);
+  to.style.visibility = 'hidden';
+  ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})`, opacity: .9 }],
+    { duration: 520, easing: 'cubic-bezier(.3, .9, .3, 1)' }).finished.catch(() => {}).finally(() => {
+    ghost.remove();
+    to.style.visibility = '';
+    to.classList.add('landed');
+  });
 }
 function showErr(text) { $('err').hidden = !text; $('err').textContent = text; }
 
@@ -312,7 +363,9 @@ function setShape(input, value) {
   if (!s) return;
   s.weight = value; input.value = value;
   const row = input.closest('.sl');
-  row.querySelector('output').textContent = Math.round(value);
+  const out = row.querySelector('output');
+  if (out.textContent !== String(Math.round(value)) && !calm()) { out.classList.remove('pop'); void out.offsetWidth; out.classList.add('pop'); }
+  out.textContent = Math.round(value);
   row.classList.toggle('changed', isChanged(s));
   queueSet(s.name, value);
 }
@@ -330,7 +383,7 @@ function renderSlidersSoon() { clearTimeout(renderSlidersSoon.t); renderSlidersS
 
 $('snap').onclick = async () => {
   $('snap').disabled = true;
-  try { await sending; const r = await post('/api/face/capture', { path: st.path, angle: $('angle').value }); st.rounds.push(r); st.viewing = 0; renderRounds(); }
+  try { await sending; const r = await post('/api/face/capture', { path: st.path, angle: $('angle').value }); st.rounds.push(r); st.viewing = 0; renderRounds(); flyToStrip(); }
   catch (error) { toast(error.message); }
   $('snap').disabled = false;
 };

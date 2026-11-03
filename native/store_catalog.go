@@ -29,6 +29,7 @@ type catalogCard struct {
 	Library  *extensionLookup `json:"library,omitempty"`
 	Tags     []string         `json:"tags,omitempty"`
 	Category string           `json:"category,omitempty"`
+	Owned    []string         `json:"owned,omitempty"` // 在这个账号的「BOOTH 已购」里：purchase / gift / free
 }
 type catalogResult struct {
 	Status  string        `json:"status"`
@@ -39,6 +40,7 @@ type catalogResult struct {
 	Page    int           `json:"page"`
 	ViewURL string        `json:"viewURL,omitempty"`
 	Total   *int          `json:"total,omitempty"`
+	Owned   *catalogOwned `json:"owned,omitempty"`
 }
 
 var catalogDigits = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -134,6 +136,30 @@ func catalogBooth(ctx context.Context, raw, detail string, page int) (catalogRes
 	return out, nil
 }
 
+// catalogOwned：这个账号的「BOOTH 已购」读到了多少件、什么时候读的，商店左边据此显示「读取已购」
+type catalogOwned struct {
+	HasCookie bool   `json:"hasCookie"`
+	Synced    int64  `json:"synced"`
+	Count     int    `json:"count"`
+	Syncing   bool   `json:"syncing"`
+	Message   string `json:"message,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+func (lib *library) catalogOwnedStatus(user string) (catalogOwned, map[string][]string) {
+	saved := lib.boothOwnedItems(user)
+	acct := lib.boothAccount(user)
+	boothOwnedState.Lock()
+	st := ownedState(user)
+	out := catalogOwned{HasCookie: acct.Cookie != "", Synced: saved.Synced, Count: len(saved.Items), Syncing: st.running, Message: st.message, Error: acct.Error}
+	boothOwnedState.Unlock()
+	ids := make(map[string][]string, len(saved.Items))
+	for _, it := range saved.Items {
+		ids[it.ID] = it.Kinds
+	}
+	return out, ids
+}
+
 func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	a := currentUser(r)
@@ -146,6 +172,14 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if a.Role == roleAdmin {
+		lib.claimLegacyOwned(a.Name)
+	}
+	owned, ownedIDs := lib.catalogOwnedStatus(a.Name)
+	if q.Get("owned") == "status" { // 读取已购时轮询用，不搜索
+		writeJSON(w, 200, owned)
+		return
+	}
 	if q.Get("platform") != "booth" {
 		writeJSON(w, 400, map[string]string{"error": "不支持的商店"})
 		return
@@ -222,6 +256,13 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 			lib.mu.RUnlock()
 		}
+		id := card.ID
+		if id == "" {
+			if m := boothURL.FindStringSubmatch(card.URL); m != nil {
+				id = m[1]
+			}
+		}
+		card.Owned = ownedIDs[id]
 		cards = append(cards, card)
 		if len(cards) >= 60 {
 			break
@@ -232,5 +273,6 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		out.Notice = "网页结果无法识别，请到原站检查"
 	}
 	out.Cards = cards
+	out.Owned = &owned
 	writeJSON(w, 200, out)
 }

@@ -1159,7 +1159,7 @@ try {
         $('catalogQuery').value='Kikyo';$('catalogCategory').value='3D衣装';$('catalogTag').value='桔梗';$('catalogSort').value='price_asc';$('catalogMin').value='100';$('catalogMax').value='1500';$('catalogType').value='digital';$('catalogStock').checked=true;$('catalogAdult').checked=true;
         $('catalogFilters').requestSubmit();await __t.until(()=>$('catalogBusy').hidden);
         const f=calls.at(-1);const filters=f.category==='3D衣装'&&f.tag==='桔梗'&&f.min_price==='100'&&f.max_price==='1500'&&f.sort==='price_asc'&&f.type==='digital'&&f.in_stock==='true'&&f.adult==='include'&&f.page==='1';
-        const count=$('catalogCount').textContent.includes('1,234')&&$('catalogResults').children.length===12&&$('catalogActiveFilters').textContent.includes('桔梗');
+        const count=$('catalogCount').textContent.includes('1,234')&&$('catalogResults').children.length===12&&$('catalogActiveFilters').textContent.includes('Kikyo');
         $('catalogTag').value='未应用的标签';$('catalogNext').click();await __t.until(()=>catalog.page===2&&$('catalogBusy').hidden);
         const paging=calls.at(-1).tag==='桔梗'&&calls.at(-1).page==='2'&&calls.at(-1).max_price==='1500';
         $('catalogMin').value='2000';const before=calls.length;await searchCatalog();const invalid=calls.length===before;
@@ -1172,6 +1172,44 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
     await page.eval('await __t.wait(350);return true;');
     writeFileSync(join(here,'../../build/booth-marketplace-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeCatalog();');
+  });
+
+  await test('BOOTH 商城：左边按模型 / 部件 / 风格分组的标签可以组合，已购的商品标「已购」，能从左边读取已购',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,calls=[],posts=[];let syncing=false,count=3;
+      const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
+      const pic=new URL(thumbURL(item,item.cover,480),location.href).href;
+      window.fetch=async(input,options)=>{
+        const u=String(input);
+        if(u.startsWith('api/booth-owned')){posts.push(options&&options.body);syncing=true;setTimeout(()=>{syncing=false;count=4;},400);return new Response('{}');}
+        if(!u.startsWith('api/store-catalog?'))return old(input,options);
+        const sp=new URL(u,location.href).searchParams;
+        if(sp.get('owned')==='status')return new Response(JSON.stringify({hasCookie:true,synced:Math.floor(Date.now()/1000),count,syncing}));
+        calls.push(sp.getAll('tag'));
+        return new Response(JSON.stringify({status:'ok',total:24,owned:{hasCookie:true,synced:Math.floor(Date.now()/1000)-7200,count,syncing:false},cards:Array.from({length:12},(_,i)=>({id:String(7000+i),name:['Fluffy Hair','Ribbon Shoes','Star Earring','Makeup Set'][i%4],shop:'Material Studio',price:'¥ '+(i*100),thumb:pic,url:'https://booth.pm/ja/items/'+(7000+i),owned:i%5===0?['purchase']:i===3?['free']:undefined,library:{status:'no_visible_match',matches:[]}}))}));
+      };
+      try{
+        await openStoreBrowser();
+        const groups=[...$('catalogTagGroups').querySelectorAll('.catalog-tag-group summary')].map(s=>s.firstChild.textContent).join('|')==='适配模型|部件类型|风格';
+        const hair=document.querySelector('[data-catalog-chip="髪型"]');hair.click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).includes('髪型'));
+        document.querySelector('[data-catalog-chip="桔梗"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).length===2);
+        const combo=calls.at(-1).join('|')==='桔梗|髪型'&&$('catalogActiveFilters').textContent.includes('#头发');
+        document.querySelector('[data-catalog-chip="靴"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).includes('靴'));
+        const oneEach=!calls.at(-1).includes('髪型')&&hair.getAttribute('aria-pressed')==='false'&&$('catalogTagGroups').querySelector('.catalog-tag-group[data-group="part"] .catalog-tag-picked').textContent==='鞋子';
+        const badges=[...document.querySelectorAll('.catalog-owned-tag')].map(b=>b.textContent);
+        const owned=badges.filter(b=>b==='已购').length===3&&badges.includes('免费鸡蛋')&&$('catalogOwnedBox').textContent.includes('已购 3 件');
+        document.querySelector('[data-catalog-owned-sync]').click();await __t.until(()=>$('catalogOwnedBox').textContent.includes('已购 4 件'),6000,'读完已购');
+        const sync=posts.some(b=>String(b).includes('sync'));
+        await __t.until(()=>$('catalogBusy').hidden);
+        await selectCatalogCard(0);const detail=$('catalogDetail').querySelector('.cd-owned')?.textContent.includes('已购');
+        $('catalogReset').click();await __t.until(()=>$('catalogBusy').hidden);const reset=calls.at(-1).length===0&&!document.querySelector('[data-catalog-chip][aria-pressed="true"]');
+        document.querySelector('[data-catalog-chip="桔梗"]').click();document.querySelector('[data-catalog-chip="メイク"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).length===2);
+        return {groups,combo,oneEach,owned,sync,detail,reset};
+      }finally{window.fetch=old;}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+    await page.eval('await __t.wait(350);return true;');
+    writeFileSync(join(here,'../../build/booth-tags-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
     await page.eval('closeCatalog();');
   });
 

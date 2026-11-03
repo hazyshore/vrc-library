@@ -131,7 +131,8 @@ func TestContribBoardAccountsAndBalance(t *testing.T) {
 	var v struct {
 		Me    row   `json:"me"`
 		Board []row `json:"board"`
-		Daily []struct{ Points int }
+		Daily []struct{ Points, Close int }
+		Kline string `json:"kline"`
 	}
 	get := func(cookie string) map[string]row {
 		r := httptest.NewRequest("GET", "/api/contrib?trend=", nil)
@@ -158,9 +159,15 @@ func TestContribBoardAccountsAndBalance(t *testing.T) {
 	if v.Daily[len(v.Daily)-1].Points != 39 {
 		t.Fatalf("注销账号的得分仍算在合计趋势里：%+v", v.Daily[len(v.Daily)-1])
 	}
+	if v.Kline != "balance" || v.Daily[len(v.Daily)-1].Close != 35 {
+		t.Fatalf("管理员的 K 线按可用积分（扣掉每日维持）：%s %+v", v.Kline, v.Daily[len(v.Daily)-1])
+	}
 	member := get(login("kid", "kid-password"))
 	if member["kid"].Balance != 0 || member["kid"].Earned != 30 || member["boss"].Balance != 0 {
 		t.Fatalf("排行里不给成员看可用积分：%+v", member)
+	}
+	if v.Kline != "earned" || v.Daily[len(v.Daily)-1].Close != 39 {
+		t.Fatalf("成员看合计的 K 线按累计得分，不露出别人的可用积分：%s %+v", v.Kline, v.Daily[len(v.Daily)-1])
 	}
 	if v.Me.Balance != 26 {
 		t.Fatalf("成员自己的可用积分不能被一起清掉：%+v", v.Me)

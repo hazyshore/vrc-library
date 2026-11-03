@@ -12,12 +12,24 @@ import (
 // These are BOOTH's public search parameters, not local filtering of one page.
 // Keep this allowlist separate from other stores and never accept a fetch URL.
 func catalogBoothURL(query string, page int, in url.Values) (string, error) {
-	category, tag := in.Get("category"), strings.TrimSpace(in.Get("tag"))
+	category := in.Get("category")
 	if category != "" && category != "3Dモデル" && !containsString(freeCategories, category) {
 		return "", errors.New("不支持的 BOOTH 分类")
 	}
-	if !utf8.ValidString(tag) || utf8.RuneCountInString(tag) > 80 {
-		return "", errors.New("标签最多 80 字")
+	// tag 可以有好几个（左边各组标签加上自己填的），BOOTH 上是「同时带这些标签」
+	tags := []string{}
+	for _, raw := range in["tag"] {
+		tag := strings.TrimSpace(raw)
+		if !utf8.ValidString(tag) || utf8.RuneCountInString(tag) > 80 {
+			return "", errors.New("标签最多 80 字")
+		}
+		if tag == "" || containsString(tags, tag) || tag == "VRChat" && in.Get("vrchat") == "1" {
+			continue
+		}
+		tags = append(tags, tag)
+	}
+	if len(tags) > 6 {
+		return "", errors.New("标签最多选 6 个")
 	}
 	v := url.Values{}
 	sort := in.Get("sort")
@@ -40,7 +52,7 @@ func catalogBoothURL(query string, page int, in url.Values) (string, error) {
 			}
 		}
 	}
-	if tag != "" && (tag != "VRChat" || in.Get("vrchat") != "1") {
+	for _, tag := range tags {
 		v.Add("tags[]", tag)
 	}
 	prices := map[string]int{}

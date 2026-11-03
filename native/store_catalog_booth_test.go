@@ -32,6 +32,15 @@ func TestCatalogBoothFiltersAndPagination(t *testing.T) {
 		t.Fatal(free, err)
 	}
 	lib := extensionFixture(t)
+	multi := url.Values{"tag": {"髪型", " 桔梗 ", "髪型", "", "VRChat"}, "vrchat": {"1"}}
+	if raw, err := catalogBoothURL("", 1, multi); err != nil {
+		t.Fatal(err)
+	} else if u, _ := url.Parse(raw); strings.Join(u.Query()["tags[]"], "|") != "VRChat|髪型|桔梗" {
+		t.Fatalf("多个标签同时带上，重复和空的去掉：%s", raw)
+	}
+	if _, err := catalogBoothURL("", 1, url.Values{"tag": {"a", "b", "c", "d", "e", "f", "g"}}); err == nil {
+		t.Fatal("标签太多应拒绝")
+	}
 	for _, params := range []string{"category=https://evil/", "sort=unknown", "tag=" + url.QueryEscape(strings.Repeat("桔", 81)), "min_price=-1", "max_price=1.5", "max_price=10000001", "min_price=200&max_price=100", "type=anything", "in_stock=1", "adult=only", "vrchat=yes"} {
 		w := extensionCall(t, lib, "boss", "/api/store-catalog?platform=booth&"+params)
 		if w.Code != 400 {

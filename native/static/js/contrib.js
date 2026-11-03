@@ -176,16 +176,26 @@ function bindContrib() {
   });
 }
 
-/* ---------- 贡献趋势（折线图） ---------- */
-// 一条线：每天得的分（不算兑换、撤销的）。看标题旁边选的账号，没选时是所有账号合计。
-// 标出最高的一天，悬停（或手指按住）看那天的分数和各类明细；下面可以展开每天的数据表。
+/* ---------- 贡献趋势（K 线） ---------- */
+// 每天一根蜡烛：开盘、收盘是这天开始、结束时的分数，上下影线是当天到过的最高、最低，红涨绿跌。
+// 看自己（管理员看谁都行）时按可用积分，兑换、每日扣分也会让它跌；看别人和合计时按累计得分（别人的可用积分不公开）。
+// 下面的柱子是每天得的分（不算兑换、撤销的），还有一条 5 日均线。悬停（或手指按住）看那天的开高低收和明细。
 
 const WEEKDAY = '日一二三四五六';
+const CHART = { H: 240, top: 32, price: 126, volTop: 172, volH: 36, left: 40, right: 14 };
 
 function niceMax(v) {
   if (v <= 5) return 5;
   const p = 10 ** Math.floor(Math.log10(v));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+// 纵轴刻度的间隔：1、2、2.5、5 × 10ⁿ，大约分成 4 格
+function niceStep(span) {
+  const raw = span / 4;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  for (const m of [1, 2, 2.5, 5]) if (m * p >= raw) return Math.max(1, m * p);
   return 10 * p;
 }
 
@@ -195,6 +205,14 @@ function dayLabel(day, withWeekday) {
   return `${m}/${d}${withWeekday ? `（周${WEEKDAY[w]}）` : ''}`;
 }
 
+function klineName() {
+  return contribView.data && contribView.data.kline === 'balance' ? '可用积分' : '累计得分';
+}
+
+function signed(v) {
+  return `${v > 0 ? '+' : ''}${v.toLocaleString()}`;
+}
+
 function renderContribTrend() {
   const d = contribView.data;
   const days = (d && d.daily) || [];
@@ -202,12 +220,14 @@ function renderContribTrend() {
   const total = days.reduce((s, x) => s + x.points, 0);
   const best = days.reduce((b, x) => (x.points > (b ? b.points : 0) ? x : b), null);
   const active = days.filter((x) => x.points > 0).length;
+  const name = klineName();
+  const first = days[0], last = days[days.length - 1];
   $('contribTrendSum').innerHTML = days.length
-    ? `近 ${days.length} 天共 <b>${total.toLocaleString()}</b> 分 · 有得分的 ${active} 天 · 日均 ${(total / days.length).toFixed(1)}${best ? ` · 最多 ${best.points.toLocaleString()}（${dayLabel(best.day)}）` : ''}`
+    ? `${name} ${first.open.toLocaleString()} → <b>${last.close.toLocaleString()}</b>（${signed(last.close - first.open)}） · 近 ${days.length} 天共得 <b>${total.toLocaleString()}</b> 分 · 有得分的 ${active} 天${best ? ` · 最多 ${best.points.toLocaleString()}（${dayLabel(best.day)}）` : ''}`
     : '';
   // 数据表（倒序：最近的在上）
-  $('contribDaily').innerHTML = `<thead><tr><th>日期</th><th>合计</th>${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}<th>调整</th></tr></thead>
-    <tbody>${days.slice().reverse().map((x) => `<tr><td>${esc(dayLabel(x.day, true))}</td><td><b>${x.points.toLocaleString()}</b></td>${CONTRIB_KINDS.map((k) => `<td>${((x.kinds || {})[k] || 0).toLocaleString()}</td>`).join('')}<td>${((x.kinds || {}).adjust || 0).toLocaleString()}</td></tr>`).join('')}</tbody>`;
+  $('contribDaily').innerHTML = `<thead><tr><th>日期</th><th>${name}</th><th>涨跌</th><th>得分</th>${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}<th>调整</th></tr></thead>
+    <tbody>${days.slice().reverse().map((x) => `<tr><td>${esc(dayLabel(x.day, true))}</td><td>${x.close.toLocaleString()}</td><td class="${x.close > x.open ? 'up' : x.close < x.open ? 'down' : ''}">${signed(x.close - x.open)}</td><td><b>${x.points.toLocaleString()}</b></td>${CONTRIB_KINDS.map((k) => `<td>${((x.kinds || {})[k] || 0).toLocaleString()}</td>`).join('')}<td>${((x.kinds || {}).adjust || 0).toLocaleString()}</td></tr>`).join('')}</tbody>`;
   drawContribChart();
 }
 
@@ -215,38 +235,59 @@ function drawContribChart() {
   const box = $('contribChart');
   const days = (contribView.data && contribView.data.daily) || [];
   const W = box.clientWidth;
+  contribView.geom = null;
   if (!W || !days.length) { box.innerHTML = ''; return; }
-  if (!days.some((x) => x.points !== 0)) {
-    box.innerHTML = '<p class="contrib-chart-empty">这段时间还没有得分。整理、上传、绑定来源都会得分。</p>';
+  if (!days.some((x) => x.points !== 0 || x.high !== x.low)) {
+    const now = days[days.length - 1].close;
+    box.innerHTML = `<p class="contrib-chart-empty">${now ? `这段时间${klineName()}一直是 ${now.toLocaleString()}，没有变化。` : '这段时间还没有得分。'}整理、上传、绑定来源都会得分。</p>`;
     return;
   }
-  const H = 200, top = 22, bottom = 26, left = 36, right = 14;
-  const vals = days.map((x) => x.points);
-  const max = niceMax(Math.max(...vals, 1));
-  const min = Math.min(0, ...vals);
-  const iw = W - left - right, ih = H - top - bottom;
-  const x = (i) => left + (days.length === 1 ? iw / 2 : (i / (days.length - 1)) * iw);
-  const y = (v) => top + (1 - (v - min) / (max - min)) * ih;
-  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
-  const ticks = [min, (max + min) / 2, max].filter((v, i, a) => a.indexOf(v) === i);
-  const step = days.length > 45 ? 14 : 7; // x 轴每隔几天标一次日期，最后一天写「今天」
-  const xLabels = days.map((dd, i) => ({ i, text: i === days.length - 1 ? '今天' : dayLabel(dd.day) }))
-    .filter((l) => l.i === days.length - 1 || (days.length - 1 - l.i) % step === 0 && days.length - 1 - l.i >= step * 0.6);
+  const { H, top, price, volTop, volH, left, right } = CHART;
+  const n = days.length, iw = W - left - right, sw = iw / n;
+  let lo = Math.min(...days.map((x) => x.low)), hi = Math.max(...days.map((x) => x.high));
+  if (hi - lo < 4) { const mid = (hi + lo) / 2; lo = Math.floor(mid - 2); hi = lo + 4; }
+  const step = niceStep(hi - lo);
+  const yMin = Math.floor(lo / step) * step, yMax = Math.ceil(hi / step) * step;
+  const y = (v) => top + (1 - (v - yMin) / (yMax - yMin)) * price;
+  const cx = (i) => left + (i + 0.5) * sw;
+  const bw = Math.max(1, Math.min(12, sw * 0.62));
+  const ticks = [];
+  for (let v = yMin; v <= yMax + step / 2; v += step) ticks.push(v);
+  const volMax = niceMax(Math.max(...days.map((x) => x.points), 1));
+  const every = n > 45 ? 14 : 7; // x 轴每隔几天标一次日期，最后一天写「今天」
+  const xLabels = days.map((dd, i) => ({ i, text: i === n - 1 ? '今天' : dayLabel(dd.day) }))
+    .filter((l) => l.i === n - 1 || (n - 1 - l.i) % every === 0 && n - 1 - l.i >= every * 0.6);
+  const trend = (x) => (x.close > x.open ? 'up' : x.close < x.open ? 'down' : 'flat');
+  const candles = days.map((x, i) => {
+    const c = cx(i).toFixed(1), yo = y(x.open), yc = y(x.close);
+    const bodyTop = Math.min(yo, yc), bodyH = Math.max(1, Math.abs(yo - yc));
+    return `<g class="${trend(x)}"><line x1="${c}" x2="${c}" y1="${y(x.high).toFixed(1)}" y2="${y(x.low).toFixed(1)}"/><rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${bodyTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${bodyH.toFixed(1)}"/></g>`;
+  }).join('');
+  const vols = days.map((x, i) => {
+    if (x.points <= 0) return '';
+    const h = Math.max(1, (x.points / volMax) * volH);
+    return `<rect class="${trend(x)}" x="${(cx(i) - bw / 2).toFixed(1)}" y="${(volTop + volH - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"/>`;
+  }).join('');
+  // 5 日均线：前 4 天凑不满 5 天，不画
+  const ma = days.map((x, i) => (i < 4 ? null : days.slice(i - 4, i + 1).reduce((s, d) => s + d.close, 0) / 5))
+    .map((v, i) => (v === null ? '' : `${cx(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean);
   let peak = 0;
-  vals.forEach((v, i) => { if (v >= vals[peak]) peak = i; });
-  const peakX = x(peak), peakY = y(vals[peak]);
+  days.forEach((x, i) => { if (x.high >= days[peak].high) peak = i; });
+  const peakX = cx(peak), peakY = y(days[peak].high);
   const anchor = peakX < left + 30 ? 'start' : peakX > W - right - 30 ? 'end' : 'middle';
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="近 ${days.length} 天每天的贡献得分折线图，最多一天 ${vals[peak]} 分">
-    <g class="grid">${ticks.map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString()}</text>`).join('')}</g>
-    <g class="xaxis">${xLabels.map((l) => `<text x="${x(l.i)}" y="${H - 8}" text-anchor="${l.i === days.length - 1 ? 'end' : 'middle'}">${esc(l.text)}</text>`).join('')}</g>
-    <path class="area" d="M${x(0)},${y(Math.max(min, 0))} L${pts.join(' L')} L${x(days.length - 1)},${y(Math.max(min, 0))} Z"/>
-    <polyline class="line" points="${pts.join(' ')}"/>
-    ${days.length <= 31 ? vals.map((v, i) => (v > 0 && i !== peak ? `<circle class="pt" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3"/>` : '')).join('') : ''}
-    ${vals[peak] > 0 ? `<circle class="dot" cx="${peakX}" cy="${peakY}" r="4"/><text class="peak" x="${peakX}" y="${peakY - 9}" text-anchor="${anchor}">${vals[peak].toLocaleString()}</text>` : ''}
-    <g class="hover"><g class="hx"><line class="cross" x1="0" x2="0" y1="${top}" y2="${top + ih}"/><circle class="hdot" cx="0" cy="0" r="5"/></g></g>
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="近 ${n} 天${klineName()}的日 K 线，从 ${days[0].open} 到 ${days[n - 1].close}，最高 ${days[peak].high}">
+    <g class="grid">${ticks.map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString()}</text>`).join('')}
+      <line class="vol-base" x1="${left}" x2="${W - right}" y1="${volTop + volH}" y2="${volTop + volH}"/></g>
+    <g class="xaxis">${xLabels.map((l) => `<text x="${cx(l.i)}" y="${H - 8}" text-anchor="${l.i === n - 1 ? 'end' : 'middle'}">${esc(l.text)}</text>`).join('')}</g>
+    <g class="vol">${vols}</g>
+    <g class="candles">${candles}</g>
+    ${ma.length > 1 ? `<polyline class="ma" points="${ma.join(' ')}"/>` : ''}
+    <g class="legend"><line x1="${W - right - 66}" x2="${W - right - 52}" y1="8" y2="8"/><text x="${W - right}" y="12" text-anchor="end">5 日均线</text></g>
+    <text class="peak" x="${peakX}" y="${peakY - 7}" text-anchor="${anchor}">${days[peak].high.toLocaleString()}</text>
+    <g class="hover"><g class="hx"><rect class="band" x="${(-sw / 2).toFixed(1)}" y="${top}" width="${sw.toFixed(1)}" height="${volTop + volH - top}"/><circle class="hdot" cx="0" cy="0" r="4"/></g></g>
     <rect class="hit" x="${left}" y="0" width="${iw}" height="${H}"/>
   </svg><div class="contrib-tip" hidden></div>`;
-  box.dataset.left = left; box.dataset.iw = iw;
+  contribView.geom = { left, sw, n, cx: days.map((_, i) => cx(i)), cy: days.map((x) => y(x.close)) };
   box.dataset.at = '';
 }
 
@@ -255,34 +296,33 @@ function bindContribChart() {
   const show = (event) => {
     const days = (contribView.data && contribView.data.daily) || [];
     const svg = box.querySelector('svg');
-    if (!svg || !days.length) return;
+    const g = contribView.geom;
+    if (!svg || !g || !days.length) return;
     const rect = svg.getBoundingClientRect();
-    const left = Number(box.dataset.left), iw = Number(box.dataset.iw);
-    const rel = (event.clientX - rect.left - left) / iw;
-    const i = Math.max(0, Math.min(days.length - 1, Math.round(rel * (days.length - 1))));
-    const vals = days.map((x) => x.points);
-    const max = niceMax(Math.max(...vals, 1)), min = Math.min(0, ...vals);
-    const H = 200, top = 22, bottom = 26, ih = H - top - bottom;
-    const cx = left + (days.length === 1 ? iw / 2 : (i / (days.length - 1)) * iw);
-    const cy = top + (1 - (vals[i] - min) / (max - min)) * ih;
+    const i = Math.max(0, Math.min(g.n - 1, Math.floor((event.clientX - rect.left - g.left) / g.sw)));
+    const cx = g.cx[i], cy = g.cy[i];
     if (box.dataset.at === String(i)) return; // 还在同一天：不用动
     const first = !box.classList.contains('hovering'); // 刚移进来：直接出现在这一天，不从上次的位置滑过来
     box.classList.toggle('snap', first);
     box.dataset.at = String(i);
-    // 十字线和高亮点用 transform 定位，CSS 里加了缓动，左右划过时平滑地滑到下一天
+    // 高亮的竖条和收盘点用 transform 定位，CSS 里加了缓动，左右划过时平滑地滑到下一天
     svg.querySelector('.hx').style.transform = `translateX(${cx}px)`;
     svg.querySelector('.hdot').style.transform = `translateY(${cy}px)`;
     const L = contribView.data.labels || {};
     const day = days[i];
+    const change = day.close - day.open;
     const parts = Object.entries(day.kinds || {}).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
-      .map(([k, v]) => `<li><span>${esc(L[k] || k)}</span><b>${v > 0 ? '+' : ''}${v.toLocaleString()}</b></li>`).join('');
+      .map(([k, v]) => `<li><span>${esc(L[k] || k)}</span><b>${signed(v)}</b></li>`).join('');
     const tip = box.querySelector('.contrib-tip');
-    tip.innerHTML = `<div class="tip-day">${esc(dayLabel(day.day, true))}${i === days.length - 1 ? ' · 今天' : ''}</div><div class="tip-total">${day.points.toLocaleString()} 分</div>${parts ? `<ul>${parts}</ul>` : '<div class="tip-none">没有得分</div>'}`;
+    tip.innerHTML = `<div class="tip-day">${esc(dayLabel(day.day, true))}${i === days.length - 1 ? ' · 今天' : ''}</div>
+      <div class="tip-total">${day.close.toLocaleString()} <span class="${change > 0 ? 'up' : change < 0 ? 'down' : ''}">${signed(change)}</span></div>
+      <dl class="tip-ohlc"><dt>开</dt><dd>${day.open.toLocaleString()}</dd><dt>高</dt><dd>${day.high.toLocaleString()}</dd><dt>低</dt><dd>${day.low.toLocaleString()}</dd><dt>收</dt><dd>${day.close.toLocaleString()}</dd></dl>
+      ${parts ? `<ul>${parts}</ul>` : '<div class="tip-none">这天没有变动</div>'}`;
     tip.hidden = false;
-    // 提示框放在十字线旁边（右边放不下就放左边），上下以那个点为中心：不挡住点和线
+    // 提示框放在竖条旁边（右边放不下就放左边），上下以收盘点为中心
     const tw = tip.offsetWidth, th = tip.offsetHeight;
-    const tx = cx + 16 + tw <= box.clientWidth ? cx + 16 : cx - 16 - tw;
-    const ty = Math.max(0, Math.min(H - th, cy - th / 2));
+    const tx = cx + g.sw / 2 + 10 + tw <= box.clientWidth ? cx + g.sw / 2 + 10 : cx - g.sw / 2 - 10 - tw;
+    const ty = Math.max(0, Math.min(CHART.H - th, cy - th / 2));
     tip.style.transform = `translate(${Math.max(0, tx)}px, ${ty}px)`;
     box.classList.add('hovering');
     if (first) { void box.offsetWidth; box.classList.remove('snap'); } // 先按新位置排好版，再恢复缓动

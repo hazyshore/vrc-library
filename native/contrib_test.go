@@ -125,7 +125,8 @@ func TestContribDaily(t *testing.T) {
 	s.revoke("batch1")
 
 	s.mu.Lock()
-	all, kid := s.dailyLocked("", 0), s.dailyLocked("KID", 90)
+	all, kid := s.dailyLocked("", 0, false), s.dailyLocked("KID", 90, false)
+	kidBalance := s.dailyLocked("kid", 0, true)
 	stats := s.statsLocked()
 	s.mu.Unlock()
 	if len(all) != 30 || len(kid) != 90 {
@@ -139,5 +140,18 @@ func TestContribDaily(t *testing.T) {
 	}
 	if stats["kid"].Today != 8 || stats["boss"] != nil { // boss 唯一的一笔撤销了
 		t.Fatalf("今天的得分不对：%+v %+v", stats["kid"], stats["boss"])
+	}
+	// K 线：后补的 3 天前那笔按时间排进去；累计得分只涨，可用积分把兑换也算上
+	if d := all[26]; d.Open != 0 || d.Close != 4 || d.High != 4 || d.Low != 0 {
+		t.Fatalf("3 天前的 K 线不对：%+v", d)
+	}
+	if d := all[29]; d.Open != 4 || d.Close != 12 || d.High != 12 || d.Low != 4 {
+		t.Fatalf("今天的累计得分 K 线不对：%+v", d)
+	}
+	if d := kidBalance[29]; d.Open != 4 || d.High != 12 || d.Close != 10 || d.Points != 8 || d.Kinds["redeem"] != -2 {
+		t.Fatalf("今天的可用积分 K 线应是 4 → 最高 12 → 兑换后 10：%+v", d)
+	}
+	if d := kidBalance[28]; d.Open != 4 || d.Close != 4 || d.Points != 0 {
+		t.Fatalf("没有记录的日子开盘等于收盘：%+v", d)
 	}
 }

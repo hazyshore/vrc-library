@@ -261,34 +261,51 @@ type contribDay struct {
 	Day    string         `json:"day"` // 2026-10-19
 	Points int            `json:"points"`
 	Kinds  map[string]int `json:"kinds,omitempty"`
+	// K 线：这天开始、结束时的分数，和当天每一笔之后到过的最高、最低
+	Open  int `json:"open"`
+	High  int `json:"high"`
+	Low   int `json:"low"`
+	Close int `json:"close"`
 }
 
 // dailyLocked：最近 days 天（30 或 90）每天得的分（不算兑换、撤销的），user 为空时是所有账号合计。没得分的日子也列出来（0）。
-func (s *contribStore) dailyLocked(user string, days int) []contribDay {
+// balance 时 K 线按可用积分算，兑换、每日扣分、赠送也算进去（Kinds 里有，Points 里没有）；否则按累计得分算。
+func (s *contribStore) dailyLocked(user string, days int, balance bool) []contribDay {
 	if days != 90 {
 		days = 30
 	}
 	now := time.Now()
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
-	out := make([]contribDay, days)
-	at := map[string]*contribDay{}
-	for i := range out {
-		out[i].Day = start.AddDate(0, 0, i).Format("2006-01-02")
-		at[out[i].Day] = &out[i]
-	}
+	entries := make([]contribEntry, 0, len(s.data.Entries))
 	for _, e := range s.data.Entries {
-		if e.Revoked || balanceOnlyKind(e.Kind) || user != "" && !strings.EqualFold(e.User, user) {
+		if e.Revoked || !balance && balanceOnlyKind(e.Kind) || user != "" && !strings.EqualFold(e.User, user) {
 			continue
 		}
-		d := at[time.Unix(e.Time, 0).Format("2006-01-02")]
-		if d == nil {
-			continue
+		entries = append(entries, e)
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Time < entries[j].Time })
+	run, next := 0, 0
+	for ; next < len(entries) && entries[next].Time < start.Unix(); next++ {
+		run += entries[next].Points
+	}
+	out := make([]contribDay, days)
+	for i := range out {
+		d := &out[i]
+		d.Day = start.AddDate(0, 0, i).Format("2006-01-02")
+		d.Open, d.High, d.Low = run, run, run
+		for end := start.AddDate(0, 0, i+1).Unix(); next < len(entries) && entries[next].Time < end; next++ {
+			e := entries[next]
+			run += e.Points
+			d.High, d.Low = max(d.High, run), min(d.Low, run)
+			if !balanceOnlyKind(e.Kind) {
+				d.Points += e.Points
+			}
+			if d.Kinds == nil {
+				d.Kinds = map[string]int{}
+			}
+			d.Kinds[e.Kind] += e.Points
 		}
-		d.Points += e.Points
-		if d.Kinds == nil {
-			d.Kinds = map[string]int{}
-		}
-		d.Kinds[e.Kind] += e.Points
+		d.Close = run
 	}
 	return out
 }
@@ -510,9 +527,15 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		rules = append(rules, map[string]any{"id": rl.ID, "kind": rl.Kind, "points": p, "default": rl.Default, "text": rl.Text})
 	}
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	daily := s.dailyLocked(trend, days)
+	// K 线：管理员看谁都按可用积分，成员只有看自己时才是；别人的和合计按累计得分（可用积分不给别人看）
+	balance := isAdmin(r) || lib.accounts == nil || !guest && trend != "" && strings.EqualFold(trend, me)
+	daily := s.dailyLocked(trend, days, balance)
 	s.mu.Unlock()
-	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "trend": trend, "rate": rate, "daily": daily,
+	kline := "earned"
+	if balance {
+		kline = "balance"
+	}
+	out := map[string]any{"me": mine, "rank": rank, "board": board, "recent": recent, "who": who, "trend": trend, "rate": rate, "daily": daily, "kline": kline,
 		"labels": contribKindLabel,
 		"rules":  rules,
 		"upkeep": lib.contribs.upkeepSettings()}

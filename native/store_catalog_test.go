@@ -47,12 +47,24 @@ func TestCatalogBoothPublicCacheAndLocalLookup(t *testing.T) {
 	catalogPublicCache.Lock()
 	clear(catalogPublicCache.rows)
 	catalogPublicCache.Unlock()
+	// boss 的「BOOTH 已购」里有这件：只有 boss 看到已购标记（缓存是公共的，标记每次按账号加）
+	boothOwnedState.Lock()
+	st := ownedState("boss")
+	st.loaded, st.saved = true, boothOwnedSaved{Synced: 1, Items: []boothOwned{{ID: "1234567", Kinds: []string{"purchase"}}}}
+	boothOwnedState.Unlock()
+	defer func() { boothOwnedState.Lock(); delete(boothOwnedState.users, "boss"); boothOwnedState.Unlock() }()
 	for _, user := range []string{"boss", roleMember} {
 		w := extensionCall(t, lib, user, "/api/store-catalog?platform=booth&q=NativeFixture")
 		var out catalogResult
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Cards) != 1 || !out.More || out.Cards[0].Library == nil || out.Cards[0].Library.Status != "confirmed_match" {
 			t.Fatal(w.Code, w.Body.String())
 		}
+		if mine := user == "boss"; (len(out.Cards[0].Owned) == 1) != mine || out.Owned == nil || (out.Owned.Count == 1) != mine {
+			t.Fatalf("%s 的已购标记不对：%+v %+v", user, out.Cards[0].Owned, out.Owned)
+		}
+	}
+	if w := extensionCall(t, lib, "boss", "/api/store-catalog?owned=status"); !strings.Contains(w.Body.String(), `"count":1`) {
+		t.Fatal("读已购状态", w.Body.String())
 	}
 	if calls != 1 {
 		t.Fatal("公共商品搜索应复用缓存", calls)

@@ -3,7 +3,8 @@
 // 原生商店页（store_catalog.go）：BOOTH 仿商城（左边筛选、右边商品网格、选中看详情和库内对应）。
 // 每次搜索 / 看详情都带序号和 AbortController：新搜索、关闭时取消旧请求，旧结果不会盖掉新的。
 // （RipperStore、闲鱼按用户要求在 0.94.0 完全删除。）
-// feed=follow 时读「关注店铺新品」（带这个账号在「BOOTH 已购」填的登录）；「最近浏览」只存在本机浏览器。
+// feed=follow 时读「关注店铺新品」、feed=wish 时读愿望单（都带这个账号在「BOOTH 已购」填的登录）；「最近浏览」只存在本机浏览器。
+// 卡片上：已购（右上）、适配的素体（左下）、愿望单降价（右下）。
 
 // 左边的常用标签：每组只能选一个，几组之间是「同时带这些标签」。值是 BOOTH 上的标签，后面是显示的名字
 const CATALOG_TAG_GROUPS = [
@@ -50,12 +51,25 @@ function renderCatalogRecent() {
   $('catalogRecentRow').innerHTML = rows.map((r, i) => `<button type="button" class="catalog-recent-item" data-catalog-recent="${i}" title="${esc(r.name)}${r.price ? ' · ' + esc(r.price) : ''}">${r.thumb ? catalogImageHTML(r.thumb, r.name) : `<span>${esc(r.name.slice(0, 12))}</span>`}</button>`).join('');
 }
 
-// setCatalogFeed：「全部商品 / 关注新品」切换按钮的状态；关注新品时筛选条件不起作用，筛选栏变淡
+// setCatalogFeed：「全部商品 / 关注新品 / 愿望单」切换按钮的状态；后两个不用筛选条件，筛选栏变淡
+const CATALOG_FEEDS = {
+  follow: { title: '关注店铺新品', loading: '正在读取关注店铺的新品…', external: '原站新品 ↗', empty: '关注的店铺最近没有新品。' },
+  wish: { title: '愿望单', loading: '正在读取 BOOTH 愿望单…', external: '原站愿望单 ↗', empty: '愿望单是空的。' },
+};
 function setCatalogFeed(feed) {
   catalog.feed = feed;
   for (const b of document.querySelectorAll('[data-catalog-feed]')) b.setAttribute('aria-pressed', String(b.dataset.catalogFeed === feed));
-  document.querySelector('.catalog-feeds')?.classList.toggle('is-follow', feed === 'follow');
-  $('storeCatalogDialog').querySelector('.catalog-body').classList.toggle('is-follow', feed === 'follow');
+  const seg = document.querySelector('.catalog-feeds');
+  seg?.classList.toggle('is-follow', feed === 'follow');
+  seg?.classList.toggle('is-wish', feed === 'wish');
+  $('storeCatalogDialog').querySelector('.catalog-body').classList.toggle('is-follow', !!feed);
+  $('catalogWishRefresh').hidden = feed !== 'wish';
+}
+
+// 「愿望单」按钮上的降价件数
+function renderCatalogWishBadge(n) {
+  $('catalogWishBadge').hidden = !n;
+  $('catalogWishBadge').textContent = n ? `${n} 降价` : '';
 }
 
 function closeCatalog() {
@@ -94,6 +108,14 @@ function catalogLibraryHTML(lib) {
   const tone = lib.status === 'confirmed_match' ? ' is-owned' : lib.status === 'no_visible_match' ? ' is-none' : '';
   return `<span class="catalog-match${tone}">${esc(labels[lib.status] || '待核对')}</span>`;
 }
+
+// catalogFitsHTML：封面左下角「适配 Manuka +2」
+function catalogFitsHTML(row) {
+  const fits = row.fits || [];
+  return fits.length ? `<span class="catalog-fit-tag" title="适配：${esc(fits.join('、'))}">适配 ${esc(fits[0])}${fits.length > 1 ? ` +${fits.length - 1}` : ''}</span>` : '';
+}
+
+const yen = (n) => '¥ ' + Number(n).toLocaleString();
 
 // catalogOwnedKind：在「BOOTH 已购」里是买的、别人送的还是领的免费鸡蛋（买的优先）
 function catalogOwnedKind(row) {
@@ -147,7 +169,8 @@ function renderCatalogOwned(st = catalog.owned) {
     text = `已购 <b>${st.count.toLocaleString()}</b> 件 · ${esc(timeAgo(st.synced))}读取${st.error ? `<br><span class="catalog-owned-error">${esc(st.error)}</span>` : ''}`;
     button = '<button class="text-btn" type="button" data-catalog-owned-sync>重新读取</button>';
   }
-  box.innerHTML = `<strong>BOOTH 已购</strong><p>${text}</p>${button}`;
+  box.innerHTML = `<strong>BOOTH 已购</strong><p>${text}</p>${button}${st.wishDrops ? `<button class="text-btn catalog-owned-wish" type="button" data-catalog-feed="wish">愿望单有 ${st.wishDrops} 件降价 →</button>` : ''}`;
+  renderCatalogWishBadge(st.wishDrops || 0);
 }
 
 // syncCatalogOwned：让后台重新读一遍已购清单，读完把当前这页的已购标记刷新
@@ -193,9 +216,9 @@ function catalogFilterSummary() {
   if (f.in_stock) labels.push('仅有货');
   if (f.adult) labels.push('含 R18');
   $('catalogActiveFilters').innerHTML = labels.map((v) => `<span>${esc(v)}</span>`).join('');
-  if (catalog.feed === 'follow') labels.length = 0;
+  if (catalog.feed) labels.length = 0;
   $('catalogActiveFilters').innerHTML = labels.map((v) => `<span>${esc(v)}</span>`).join('');
-  $('catalogResultTitle').textContent = catalog.feed === 'follow' ? '关注店铺新品' : catalog.query
+  $('catalogResultTitle').textContent = catalog.feed ? CATALOG_FEEDS[catalog.feed].title : catalog.query
     ? catalog.query + ' · 搜索结果'
     : f.category ? $('catalogCategory').selectedOptions[0].textContent + ' · 商品' : f.vrchat ? 'VRChat 商品' : '全部商品';
 }
@@ -310,8 +333,8 @@ function renderCatalogRows() {
   catalog.renderedRows = catalog.rows;
   $('catalogResults').innerHTML = catalog.rows.map((row, i) => [
     `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}${enter ? ' enter' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}"${enter ? ` style="--i:${Math.min(i, 24)}"` : ''}>`,
-    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}</div>`,
-    `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${esc(row.price || '详情')}</span></span></div>`,
+    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${catalogFitsHTML(row)}${row.drop ? `<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
+    `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${row.drop ? `<s>${yen(row.drop.from)}</s> ` : ''}${esc(row.price || '详情')}</span></span></div>`,
     '</button>',
   ].join('')).join('');
   catalogShopLayout();
@@ -353,6 +376,8 @@ function renderCatalogDetail(row, loading = false) {
     row.price ? `<p class="cd-price">${esc(row.price)}</p>` : '',
     loading ? '<p class="cd-loading" role="status">正在读取商品详情…</p>' : '',
     catalogOwnedKind(row) ? `<p class="cd-owned">在你的 BOOTH 已购里 · ${catalogOwnedKind(row)}</p>` : '',
+    row.drop ? `<p class="cd-drop">愿望单降价：<s>${yen(row.drop.from)}</s> → <b>${yen(row.drop.to)}</b>，便宜了 ${yen(row.drop.from - row.drop.to)}（${esc(new Date(row.drop.at * 1000).toLocaleDateString())} 发现）</p>` : '',
+    (row.fits || []).length ? `<p class="cd-fits"><span>适配素体</span>${row.fits.map((f) => `<b>${esc(f)}</b>`).join('')}<small>按商品名和标签认出，只认库里「单模型适配」的模型和别名表里的</small></p>` : '',
     `<section class="cd-lib">${catalogLibraryHTML(row.library)}${matches.map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || (row.library ? '<p>当前可见素材中未找到对应项。</p>' : '')}<small>名称相似不代表同一商品；版本与来源由你核对。</small></section>`,
     (row.variants || []).length ? `<section class="cd-section"><h4>购买选项 <small>${row.variants.length}</small></h4><div class="catalog-variants">${row.variants.map((v) => `<div class="cd-var"><span>${esc(v.name)}</span>${price(v)}</div>`).join('')}</div></section>` : '',
     tags.length ? `<section class="cd-section"><h4>标签</h4><div class="catalog-detail-tags${tags.length > 12 ? ' is-collapsed' : ''}">${tags.map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}${tags.length > 12 ? `<button type="button" class="cd-more" data-catalog-moretags>+${tags.length - 12} 个</button>` : ''}</div></section>` : '',
@@ -456,7 +481,8 @@ async function searchCatalog(page = 1, retain = false) {
     catalog.filters = catalogReadFilters();
     setCatalogFeed('');
   }
-  const follow = catalog.feed === 'follow';
+  const feed = CATALOG_FEEDS[catalog.feed], refresh = catalog.wishRefresh;
+  catalog.wishRefresh = false;
   catalog.page = page;
   catalog.total = null;
   catalog.more = false;
@@ -466,7 +492,7 @@ async function searchCatalog(page = 1, retain = false) {
   catalogFilterSummary();
   $('catalogCount').textContent = '';
   $('catalogBusy').hidden = false;
-  $('catalogStatus').textContent = follow ? '正在读取关注店铺的新品…' : '正在搜索 ' + catalogLabel() + '…';
+  $('catalogStatus').textContent = feed ? feed.loading : '正在搜索 ' + catalogLabel() + '…';
   catalogSkeleton();
   $('catalogDetail').innerHTML = '<p class="catalog-placeholder">选择商品，查看图片、介绍和库里是否已有。</p>';
   $('catalogExternal').removeAttribute('href');
@@ -474,25 +500,29 @@ async function searchCatalog(page = 1, retain = false) {
   $('catalogPrev').disabled = true;
   $('catalogNext').disabled = true;
   try {
-    const d = await catalogRequest(follow ? { platform: 'booth', feed: 'follow', page } : { platform: 'booth', q: catalog.query, page, ...catalog.filters }, signal);
+    const d = await catalogRequest(feed ? { platform: 'booth', feed: catalog.feed, page, ...(refresh ? { refresh: '1' } : {}) } : { platform: 'booth', q: catalog.query, page, ...catalog.filters }, signal);
     if (seq !== catalog.seq || $('storeCatalogDialog').hidden) return;
     if (d.owned) { catalog.owned = d.owned; renderCatalogOwned(); }
     catalog.rows = d.cards || [];
     catalog.more = !!d.more;
     catalog.total = Number.isInteger(d.total) && d.total >= 0 ? d.total : null;
     if (d.url) $('catalogExternal').href = catalogLink(d.url);
-    if (follow) $('catalogExternal').textContent = '原站新品 ↗';
+    if (feed) $('catalogExternal').textContent = feed.external;
+    if (d.wish) {
+      renderCatalogWishBadge(d.wish.drops);
+      if (catalog.owned) catalog.owned.wishDrops = d.wish.drops;
+    }
     $('catalogCount').textContent = catalog.total !== null ? '共 ' + catalog.total.toLocaleString() + ' 件 · 本页 ' + catalog.rows.length + ' 件' : '本页 ' + catalog.rows.length + ' 件';
     catalog.animateRows = true;
     renderCatalogRows();
     $('catalogRetry').hidden = d.status !== 'unavailable';
-    $('catalogStatus').textContent = d.notice || (catalog.rows.length ? '点击商品查看详情与库内对应；价格以商品页各档位为准' : '没有找到匹配结果');
+    $('catalogStatus').textContent = d.notice || (d.wish ? `${d.wish.drops ? `${d.wish.drops} 件降价，排在最前 · ` : ''}${timeAgo(d.wish.synced)}读取${d.wish.error ? ' · 上次自动读取失败：' + d.wish.error : ''}` : catalog.rows.length ? '点击商品查看详情与库内对应；价格以商品页各档位为准' : '没有找到匹配结果');
     if (d.status === 'need_login') {
       $('catalogStatus').textContent = '';
       $('catalogCount').textContent = '';
     }
     if (d.status === 'need_login') $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice)}<br><button class="btn" type="button" data-catalog-owned>打开「BOOTH 已购」</button></div>`;
-    else if (!catalog.rows.length) $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice || (follow ? '关注的店铺最近没有新品。' : '试试商品名、作者或商品号。'))}</div>`;
+    else if (!catalog.rows.length) $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice || (feed ? feed.empty : '试试商品名、作者或商品号。'))}</div>`;
   } catch (e) {
     if (e.name !== 'AbortError' && seq === catalog.seq) {
       $('catalogResults').replaceChildren();
@@ -638,6 +668,10 @@ function bindStoreCatalog() {
   $('catalogPrev').addEventListener('click', () => searchCatalog(catalog.page - 1, true));
   $('catalogNext').addEventListener('click', () => searchCatalog(catalog.page + 1, true));
   $('catalogRetry').addEventListener('click', () => searchCatalog(catalog.page, true));
+  $('catalogWishRefresh').addEventListener('click', () => {
+    catalog.wishRefresh = true;
+    searchCatalog(1, true);
+  });
   $('catalogResults').addEventListener('pointermove', catalogTilt);
   $('storeCatalogDialog').addEventListener('pointermove', catalogMagnet);
   $('storeCatalogDialog').addEventListener('pointerleave', (e) => catalogMagnet({ pointerType: 'none' }));

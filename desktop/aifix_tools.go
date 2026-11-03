@@ -81,6 +81,19 @@ func installMCP(project string) error {
 	return nil
 }
 
+// mcpOutdated：装的是旧版（白名单和桌面版带的不一样，比如还没有 AI 捏脸），页面提示更新
+func mcpOutdated(project string) bool {
+	if !mcpInstalled(project) {
+		return false
+	}
+	want, err := mcpFiles.ReadFile(mcpRoot + "/" + mcpMarker)
+	if err != nil {
+		return false
+	}
+	have, err := os.ReadFile(filepath.Join(project, "Packages", mcpName, filepath.FromSlash(mcpMarker)))
+	return err != nil || string(have) != string(want)
+}
+
 func removeMCP(project string) error {
 	if !mcpInstalled(project) {
 		return errors.New("这个工程没装 AI 工具")
@@ -141,6 +154,9 @@ var aiTools = []aiTool{
 	{Name: "execute_menu_item", Label: "执行菜单", Description: "执行 Unity 菜单项。", Props: map[string]string{"menuPath": "菜单路径，如 GameObject/Align With View"}},
 	{Name: "manage_packages", Label: "管理包", Actions: []string{"add_package", "remove_package", "status"}, Auto: set("status"), Description: "安装或卸载 Unity 包。查看已装的包用 read_packages。add_package 返回 job_id，用 status 带上 job_id 查一次结果。", Props: map[string]string{"package": "包名", "job_id": "任务号"}},
 	{Name: "manage_build", Label: "打包构建", Description: "打包构建。", Props: map[string]string{"target": "目标平台"}},
+	{Name: "vrc_face", Label: "AI 捏脸", Actions: []string{"list", "set", "capture"}, Auto: set("list", "set", "capture"),
+		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列）；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，截图会作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
+		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "weights": "set 用：对象，{形态键名: 0～100}", "angle": "capture 用：front（默认）、three_quarter 或 side"}},
 }
 
 func findTool(name string) *aiTool {
@@ -195,6 +211,7 @@ func toolTitle(name string, args map[string]any) (string, string) {
 		"manage_material":   {"get_material_info": {"read", join("查看材质", base("materialPath"))}, "create": {"write", join("创建材质", base("materialPath"))}, "set_material_shader_property": {"write", join("修改材质", base("materialPath"))}, "set_material_color": {"write", join("修改材质颜色", base("materialPath"))}, "assign_material_to_renderer": {"write", join("更换材质", base("materialPath"))}, "set_renderer_color": {"write", join("修改颜色", str("target"))}},
 		"manage_asset":      {"search": {"read", join("搜索资源", str("searchPattern"))}, "get_info": {"read", join("查看资源", base("path"))}, "get_components": {"read", join("查看资源组件", base("path"))}, "create_folder": {"write", join("新建文件夹", base("path"))}, "import": {"danger", join("重新导入", base("path"))}, "modify": {"danger", join("修改资源", base("path"))}, "duplicate": {"danger", join("复制资源", base("path"))}, "move": {"danger", join("移动资源", base("path"))}, "rename": {"danger", join("重命名资源", base("path"))}, "delete": {"danger", join("删除资源", base("path"))}},
 		"manage_prefabs":    {"get_info": {"read", join("查看 Prefab", base("prefabPath"))}, "get_hierarchy": {"read", join("查看 Prefab 层级", base("prefabPath"))}},
+		"vrc_face":          {"list": {"read", "读取捏脸用的形态键"}, "set": {"write", "调整脸部形态键"}, "capture": {"read", "拍脸部截图"}},
 		"manage_packages":   {"status": {"read", "查询包操作结果"}, "add_package": {"danger", join("安装包", str("package"))}, "remove_package": {"danger", join("卸载包", str("package"))}},
 	}
 	if t, ok := titles[name][action]; ok {

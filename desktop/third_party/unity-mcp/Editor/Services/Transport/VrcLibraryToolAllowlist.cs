@@ -9,7 +9,7 @@ namespace MCPForUnity.Editor.Services.Transport
         static readonly HashSet<string> Tools = new HashSet<string>
         {
             "read_console", "find_gameobjects", "manage_scene", "manage_gameobject", "manage_components", "manage_material",
-            "manage_asset", "manage_prefabs", "refresh_unity", "run_tests", "get_test_job", "execute_menu_item", "manage_packages", "manage_build"
+            "manage_asset", "manage_prefabs", "refresh_unity", "run_tests", "get_test_job", "execute_menu_item", "manage_packages", "manage_build", "vrc_face"
         };
         internal static bool Allows(string tool) => Tools.Contains(tool);
     }

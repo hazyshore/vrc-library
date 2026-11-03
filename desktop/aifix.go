@@ -21,6 +21,8 @@ package main
 //	POST /api/ai/chat {path, provider, text}  让 AI 动手（aifix_agent.go）
 //	GET  /api/ai/job?path=&after=             {status, pending, events}
 //	POST /api/ai/decide {path, allow}         回答需要确认的一步；POST /api/ai/stop {path}：停止
+//	POST /api/ai/chat 可带 images（data URL，最多 2 张）：AI 捏脸的参考图（aiface.go）
+//	POST /api/ai/face/restore {path}          退回这次对话捏脸前的形态键
 
 import (
 	"crypto/sha1"
@@ -164,10 +166,15 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 	var body struct {
 		Path, Issue, Provider, Key, Model, ID, Text string
 		Clear, Remove, Allow                        bool
+		Images                                      []string
 		aiEdit
 	}
 	if r.Method == http.MethodPost {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		limit := int64(1 << 20)
+		if r.URL.Path == "/api/ai/chat" {
+			limit = aiMaxImages*aiMaxImageBytes + 1<<20 // 参考图
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
 			return true
 		}
@@ -265,7 +272,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		_, online := mcpPort(project)
-		writeJSON(w, 200, map[string]any{"installed": mcpInstalled(project), "connected": online && unityHasProjectOpen(project), "library": a.libraryConnect(r.Context()) != nil})
+		writeJSON(w, 200, map[string]any{"installed": mcpInstalled(project), "outdated": mcpOutdated(project), "connected": online && unityHasProjectOpen(project), "library": a.libraryConnect(r.Context()) != nil})
 	case "POST tools":
 		if !aiReady(w, body.Path) {
 			return true
@@ -290,7 +297,20 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 400, map[string]string{"error": "先说要做什么"})
 			return true
 		}
-		if err := a.startChat(body.Path, body.Provider, body.Text); err != nil {
+		if err := checkImages(body.Images); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return true
+		}
+		if err := a.startChat(body.Path, body.Provider, body.Text, body.Images...); err != nil {
+			writeJSON(w, 409, map[string]string{"error": err.Error()})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	case "POST face/restore":
+		if !aiReady(w, body.Path) {
+			return true
+		}
+		if err := a.restoreFace(body.Path); err != nil {
 			writeJSON(w, 409, map[string]string{"error": err.Error()})
 			return true
 		}
@@ -307,7 +327,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if after >= 0 && after < len(j.events) {
 			events = append(events, j.events[after:]...)
 		}
-		out := map[string]any{"status": j.status, "pending": j.pending, "events": events}
+		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": j.face != nil && j.face.Changed}
 		if j.status == "running" {
 			out["doing"], out["seconds"] = j.doing, int(time.Since(j.since).Seconds())
 		}

@@ -101,6 +101,20 @@
   .compose { display: flex; flex-shrink: 0; gap: 8px; margin-top: 10px; align-items: flex-end; }
   textarea { flex: 1; box-sizing: border-box; min-height: 42px; max-height: 140px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font: inherit; resize: vertical; }
   .changes { margin-top: 8px; font-size: 13px; }
+  /* AI 捏脸：附参考图、对话里的图 */
+  .attach { display: flex; flex-shrink: 0; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .attach[hidden] { display: none; }
+  .attach figure { position: relative; margin: 0; }
+  .attach img { display: block; width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+  .attach button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--field); font-size: 12px; line-height: 20px; cursor: pointer; }
+  .msg img { display: block; max-width: min(240px, 100%); max-height: 240px; margin-top: 6px; border-radius: 8px; cursor: zoom-in; }
+  .msg.shot { align-self: flex-start; padding: 6px; }
+  .msg.shot span { display: block; padding: 0 4px 2px; color: var(--muted); font-size: 12px; }
+  .compose.drop textarea { border-color: var(--accent); }
+  #faceUndo[hidden] { display: none; }
+  #zoom { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, .7); cursor: zoom-out; }
+  #zoom[hidden] { display: none; }
+  #zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
   .changes li { word-break: break-word; }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--field); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.on { opacity: 1; }
@@ -143,13 +157,15 @@
     <div class="note warn row" id="toolNote" hidden><span id="toolText" style="flex:1"></span><button class="btn small primary" type="button" id="toolInstall">安装 AI 工具</button></div>
     <div class="note" id="libNote" hidden></div>
     <div class="chat-row"><div id="pet" title="点击互动，Alt+滚轮缩放"><div class="pet-say" id="petSay" hidden></div><canvas></canvas></div><div class="card">
-      <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」</div></div>
+      <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」<br>附一张参考图，就能让 AI 照着图捏脸</div></div>
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
         <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
-      <div class="compose"><textarea id="prompt" rows="1" placeholder="告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）" aria-label="告诉 AI 要做什么"></textarea><button class="btn primary" type="button" id="send">发送</button><button class="btn" type="button" id="stop" hidden>停止</button></div>
+      <div class="attach" id="attach" hidden></div>
+      <div class="compose" id="compose"><button class="btn" type="button" id="attachBtn" title="附参考图：AI 照着图捏脸（也可以直接粘贴或拖进来）">参考图</button><input type="file" id="attachFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden><textarea id="prompt" rows="1" placeholder="告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）" aria-label="告诉 AI 要做什么"></textarea><button class="btn" type="button" id="faceUndo" hidden title="把这次对话里捏过的脸恢复成捏之前的样子">退回捏脸前</button><button class="btn primary" type="button" id="send">发送</button><button class="btn" type="button" id="stop" hidden>停止</button></div>
       <p class="muted" style="margin:8px 0 0">读取和可撤销的修改会自动做，改脚本前自动备份；删除、装包、执行菜单、打包等每次问你。工程不会被自动保存。Unity 的 Ctrl+Z 可以撤销物体和材质的修改。</p>
     </div></div>
   </section>
+  <div id="zoom" hidden><img alt="放大的图片"></div>
   <section id="checkPage" hidden>
   <div class="bar"><span class="muted">Unity 进了安全模式或连不上时，也可以在这里修编译错误。</span><span class="sp"></span><button class="btn primary" id="scan" type="button">检查报错</button></div>
   <div class="note warn" id="hint" hidden></div>
@@ -353,11 +369,12 @@ async function loadTools() {
   if (!st.path) return;
   const t = await get('/api/ai/tools?' + q()).catch(() => null);
   if (!t) return;
-  $('toolNote').hidden = t.installed && t.connected;
+  $('toolNote').hidden = t.installed && t.connected && !t.outdated;
   $('libNote').hidden = false;
   $('libNote').textContent = t.library ? '已连接素材库：可以直接问 AI 库里有什么素材，它只能查，不能改。' : '没连上素材库，AI 查不了素材：请在桌面版里打开一次素材库（素材库要 0.145.0 以上）。';
-  $('toolInstall').hidden = t.installed;
-  $('toolText').textContent = !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
+  $('toolInstall').hidden = t.installed && !t.outdated;
+  $('toolInstall').textContent = t.outdated ? '更新 AI 工具' : '安装 AI 工具';
+  $('toolText').textContent = t.outdated ? '这个工程的 AI 工具是旧版，更新后才能用 AI 捏脸。' : !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
 }
 $('toolInstall').onclick = async () => {
   $('toolInstall').disabled = true;
@@ -484,7 +501,9 @@ function addEvent(e) {
   } else {
     box.querySelectorAll('.acts.open').forEach((card) => card.classList.remove('open')); // 新消息来了，上一轮收起来
     const el = document.createElement('div');
-    el.className = 'msg ' + e.kind; el.textContent = e.text;
+    el.className = 'msg ' + e.kind;
+    if (e.kind === 'shot') { el.innerHTML = '<span></span>'; el.firstChild.textContent = e.text; } else el.textContent = e.text;
+    if (e.image) { const img = new Image(); img.src = e.image; img.alt = e.kind === 'shot' ? '模型现在的样子' : '参考图'; el.appendChild(img); }
     box.insertBefore(el, box.querySelector('.live'));
   }
   if (stick) box.scrollTop = box.scrollHeight;
@@ -519,19 +538,64 @@ async function pollJob() {
     if (d.status === 'idle' && !pet.still) pet.rt?.gesture('hop');
   }
   $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
+  $('faceUndo').hidden = !d.faceChanged || d.status !== 'idle';
   $('ask').hidden = !d.pending;
   if (d.pending) { $('askText').textContent = d.pending.summary; $('askArgs').textContent = d.pending.args; }
   if (d.status !== 'idle') chat.timer = setTimeout(pollJob, 700);
   else if (was !== 'idle') { showChanges(); loadHistory(); loadTools(); }
 }
 async function send() {
-  const text = $('prompt').value.trim();
+  const images = attach.list.slice();
+  const text = $('prompt').value.trim() || (images.length ? '照这张参考图给模型捏脸' : '');
   if (!text || chat.status !== 'idle') return;
   const provider = $('model').value;
   if (!st.providers[provider]?.hasKey) { $('setBox').hidden = false; toast('先填这个服务商的 API Key'); return; }
-  try { await post('/api/ai/chat', { path: st.path, provider, text }); $('prompt').value = ''; chat.status = 'running'; pollJob(); }
+  try { await post('/api/ai/chat', { path: st.path, provider, text, images }); $('prompt').value = ''; attach.list = []; renderAttach(); chat.status = 'running'; pollJob(); }
   catch (error) { toast(error.message); }
 }
+
+/* ---------- AI 捏脸的参考图：点按钮选、粘贴或拖进来。发之前缩到 1280 像素以内的 JPEG，不用传原图 ---------- */
+const attach = { list: [], max: 2, side: 1280 };
+function renderAttach() {
+  $('attach').hidden = !attach.list.length;
+  $('attach').innerHTML = attach.list.map((src, i) => `<figure><img src="${src}" alt="参考图 ${i + 1}"><button type="button" data-drop="${i}" aria-label="去掉这张图">×</button></figure>`).join('');
+  $('prompt').placeholder = attach.list.length ? '说说要怎么捏（不填就照图捏脸），Enter 发送' : '告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）';
+}
+async function addImage(file) {
+  if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { toast('只能附 PNG、JPEG、WebP 或 GIF 图片'); return; }
+  if (attach.list.length >= attach.max) { toast('最多附 2 张参考图'); return; }
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, attach.side / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); // 透明背景的 PNG 转 JPEG 时垫白
+    g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    attach.list.push(canvas.toDataURL('image/jpeg', 0.9));
+    renderAttach();
+    $('prompt').focus();
+  } catch { toast('这张图读不出来'); }
+}
+$('attachBtn').onclick = () => $('attachFile').click();
+$('attachFile').onchange = () => { for (const f of $('attachFile').files) addImage(f); $('attachFile').value = ''; };
+$('attach').onclick = (e) => { const b = e.target.closest('[data-drop]'); if (b) { attach.list.splice(Number(b.dataset.drop), 1); renderAttach(); } };
+$('prompt').addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (files.length) { e.preventDefault(); files.forEach(addImage); }
+});
+const compose = $('compose');
+compose.addEventListener('dragover', (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) { e.preventDefault(); compose.classList.add('drop'); } });
+compose.addEventListener('dragleave', () => compose.classList.remove('drop'));
+compose.addEventListener('drop', (e) => { compose.classList.remove('drop'); const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); files.forEach(addImage); } });
+$('faceUndo').onclick = async () => {
+  $('faceUndo').disabled = true;
+  try { await post('/api/ai/face/restore', { path: st.path }); pollJob(); } catch (error) { toast(error.message); }
+  $('faceUndo').disabled = false;
+};
+// 点对话里的图放大看
+$('chat').addEventListener('click', (e) => { const img = e.target.closest('.msg img'); if (img) { $('zoom').querySelector('img').src = img.src; $('zoom').hidden = false; } });
+$('zoom').onclick = () => { $('zoom').hidden = true; };
 $('send').onclick = send;
 $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('stop').onclick = () => post('/api/ai/stop', { path: st.path }).catch((error) => toast(error.message));

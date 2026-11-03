@@ -9,3 +9,4 @@
 2. `TelemetryHelper.IsEnabled`：恒为 false，不上报遥测。
 3. 去掉 `SetupWindowService`、`StartupConfigRewrite`、`StdIoVersionMigration`、`LegacyServerSrcMigration` 的 `[InitializeOnLoad]`：不弹向导、不改其它 AI 客户端的配置。
 4. 新增 `VrcLibraryToolAllowlist`，`TransportCommandDispatcher` 只执行名单里的工具。名单要和 `desktop/aifix_tools.go` 一致。
+5. 新增 `Editor/Tools/VrcFace.cs`（工具名 `vrc_face`，0.148.6）：AI 捏脸用，读写模型脸部的形态键、从正面拍一张脸。白名单里改了，桌面版按白名单文件是否一致判断工程里装的是不是旧版（`mcpOutdated`）。

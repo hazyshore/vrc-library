@@ -30,6 +30,8 @@ type catalogCard struct {
 	Tags     []string         `json:"tags,omitempty"`
 	Category string           `json:"category,omitempty"`
 	Owned    []string         `json:"owned,omitempty"` // 在这个账号的「BOOTH 已购」里：purchase / gift / free
+	Fits     []string         `json:"fits,omitempty"`  // 商品名和标签里认出的素体（库里「单模型适配」的模型和别名表里的）
+	Drop     *catalogDrop     `json:"drop,omitempty"`  // 愿望单里降价了
 }
 type catalogResult struct {
 	Status  string        `json:"status"`
@@ -41,6 +43,7 @@ type catalogResult struct {
 	ViewURL string        `json:"viewURL,omitempty"`
 	Total   *int          `json:"total,omitempty"`
 	Owned   *catalogOwned `json:"owned,omitempty"`
+	Wish    *catalogWishInfo `json:"wish,omitempty"`
 }
 
 var catalogDigits = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -136,6 +139,18 @@ func catalogBooth(ctx context.Context, raw, detail string, page int) (catalogRes
 	return out, nil
 }
 
+type catalogDrop struct {
+	From int   `json:"from"`
+	To   int   `json:"to"`
+	At   int64 `json:"at"`
+}
+
+type catalogWishInfo struct {
+	Synced int64  `json:"synced"`
+	Drops  int    `json:"drops"`
+	Error  string `json:"error,omitempty"`
+}
+
 // catalogOwned：这个账号的「BOOTH 已购」读到了多少件、什么时候读的，商店左边据此显示「读取已购」
 type catalogOwned struct {
 	HasCookie bool   `json:"hasCookie"`
@@ -144,6 +159,7 @@ type catalogOwned struct {
 	Syncing   bool   `json:"syncing"`
 	Message   string `json:"message,omitempty"`
 	Error     string `json:"error,omitempty"`
+	WishDrops int    `json:"wishDrops"` // 愿望单里有几件降价
 }
 
 func (lib *library) catalogOwnedStatus(user string) (catalogOwned, map[string][]string) {
@@ -153,6 +169,7 @@ func (lib *library) catalogOwnedStatus(user string) (catalogOwned, map[string][]
 	st := ownedState(user)
 	out := catalogOwned{HasCookie: acct.Cookie != "", Synced: saved.Synced, Count: len(saved.Items), Syncing: st.running, Message: st.message, Error: acct.Error}
 	boothOwnedState.Unlock()
+	out.WishDrops = lib.wishDrops(user)
 	ids := make(map[string][]string, len(saved.Items))
 	for _, it := range saved.Items {
 		ids[it.ID] = it.Kinds
@@ -197,6 +214,11 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 	if q.Get("feed") == "follow" {
 		// 关注店铺新品：带这个账号自己的 BOOTH 登录读（store_catalog_follow.go）
 		out, err = lib.catalogFollow(ctx, a.Name, page)
+	} else if q.Get("feed") == "wish" {
+		// 愿望单（store_catalog_wish.go）：第一次和「重新读取」要一页页读，给它更长的时间
+		wctx, wcancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		out, err = lib.catalogWish(wctx, a.Name, page, q.Get("refresh") == "1")
+		wcancel()
 	} else {
 		detail := q.Get("url")
 		var raw string
@@ -219,6 +241,10 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
+	if q.Get("feed") != "wish" {
+		lib.wishRefreshIfStale(a.Name) // 愿望单太久没读：后台读一次，降价提醒才跟得上
+	}
+	fits := lib.queryMatcher()
 	// 返回前再清理一遍（只留 BOOTH 商品链接和 booth.pximg.net 的图），库内对应每次按当前账号的可见范围重算，不缓存
 	cards := make([]catalogCard, 0, min(60, len(out.Cards)))
 	for _, card := range out.Cards {
@@ -263,6 +289,9 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		card.Owned = ownedIDs[id]
+		if found := fits.findAll(append([]string{card.Name}, card.Tags...)); len(found) > 0 {
+			card.Fits = found[:min(len(found), 8)]
+		}
 		cards = append(cards, card)
 		if len(cards) >= 60 {
 			break

@@ -1213,6 +1213,44 @@ try {
     await page.eval('closeCatalog();');
   });
 
+  await test('BOOTH 商城：卡片标出适配的素体；「愿望单」列出 BOOTH 上点过スキ的商品，降价的标原价，能重新读取',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,calls=[];
+      const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
+      const pic=new URL(thumbURL(item,item.cover,480),location.href).href;
+      const owned={hasCookie:true,synced:Math.floor(Date.now()/1000)-60,count:3,syncing:false,wishDrops:1};
+      window.fetch=async(input,options)=>{
+        const u=String(input);
+        if(!u.startsWith('api/store-catalog?'))return old(input,options);
+        const q=Object.fromEntries(new URL(u,location.href).searchParams);calls.push(q);
+        if(q.url)return new Response(JSON.stringify({status:'ok',owned,cards:[{id:q.url.split('/').pop(),name:'Fluffy Hair',shop:'Shop',price:'¥ 1,200~',thumb:pic,url:q.url,fits:['Manuka'],tags:['マヌカ']}]}));
+        if(q.feed==='wish')return new Response(JSON.stringify({status:'ok',total:2,owned,wish:{synced:Math.floor(Date.now()/1000)-3600,drops:1},url:'https://accounts.booth.pm/wish_lists',cards:[
+          {id:'8000001',name:'Fluffy Hair',shop:'Shop',price:'¥ 1,200~',thumb:pic,url:'https://booth.pm/ja/items/8000001',fits:['Manuka'],drop:{from:1500,to:1200,at:Math.floor(Date.now()/1000)}},
+          {id:'8000002',name:'Ribbon',shop:'Shop',price:'¥ 300',thumb:pic,url:'https://booth.pm/ja/items/8000002'}]}));
+        return new Response(JSON.stringify({status:'ok',total:2,owned,cards:[
+          {id:'8000003',name:'Knit for Manuka Kikyo',shop:'Shop',price:'¥ 800',thumb:pic,url:'https://booth.pm/ja/items/8000003',fits:['Kikyo','Manuka','Rusk']},
+          {id:'8000004',name:'Plain Hat',shop:'Shop',price:'¥ 500',thumb:pic,url:'https://booth.pm/ja/items/8000004'}]}));
+      };
+      try{
+        await openStoreBrowser();
+        const fit=$('catalogResults').querySelector('.catalog-fit-tag')?.textContent==='适配 Kikyo +2'&&$('catalogResults').querySelectorAll('.catalog-fit-tag').length===1;
+        const badge=$('catalogWishBadge').textContent==='1 降价'&&!$('catalogWishBadge').hidden&&$('catalogOwnedBox').textContent.includes('愿望单有 1 件降价');
+        document.querySelector('.catalog-feeds [data-catalog-feed="wish"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).feed==='wish');
+        const wish=$('catalogResultTitle').textContent==='愿望单'&&$('catalogResults').querySelector('.catalog-drop-tag')?.textContent==='降 ¥ 300'&&$('catalogResults').querySelector('.catalog-price s')?.textContent==='¥ 1,500'&&!$('catalogWishRefresh').hidden&&$('catalogStatus').textContent.includes('1 件降价');
+        await selectCatalogCard(0);const detail=$('catalogDetail').querySelector('.cd-drop')?.textContent.includes('¥ 1,500')&&$('catalogDetail').querySelector('.cd-fits b')?.textContent==='Manuka';
+        $('catalogWishRefresh').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).refresh==='1');
+        const refresh=calls.at(-1).feed==='wish';
+        document.querySelector('.catalog-feeds [data-catalog-feed=""]').click();await __t.until(()=>$('catalogBusy').hidden&&!calls.at(-1).feed);
+        const back=$('catalogWishRefresh').hidden;
+        document.querySelector('.catalog-feeds [data-catalog-feed="wish"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).feed==='wish');await selectCatalogCard(0);
+        return {fit,badge,wish,detail,refresh,back};
+      }finally{window.fetch=old;}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+    await page.eval('await __t.wait(350);return true;');
+    writeFileSync(join(here,'../../build/booth-wish-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closeCatalog();');
+  });
+
   await test('BOOTH 商城：「关注新品」带 feed=follow、没登录时引导去「BOOTH 已购」；看过的商品进「最近浏览」，点它能再打开详情',async()=>{
     const r=await page.eval(`
       const old=window.fetch,calls=[];

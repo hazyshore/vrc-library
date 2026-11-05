@@ -183,6 +183,14 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}
 	switch r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/ai/") {
+	case "GET skills": // AI 设置里列出技能
+		writeJSON(w, 200, map[string]any{"skills": loadSkills(), "dir": aiSkillsDir})
+	case "POST skills/open":
+		if err := openSkillsDir(); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return true
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
 	case "GET models":
 		list, current, err := a.aiModelList(r.Context(), r.URL.Query().Get("provider"))
 		if err != nil {

@@ -52,6 +52,11 @@
   .item:hover { background: var(--code); }
   .item.on { background: rgba(47, 127, 224, .16); }
   .item b { display: block; font-weight: 500; font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .skills { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .skill-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin-top: 8px; }
+  .skill-list div { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; }
+  .skill-list b { font-weight: 600; }
+  .skill-list small { display: block; color: var(--muted); }
   .tag { display: inline-block; padding: 0 7px; border-radius: 6px; font-size: 11.5px; background: var(--code); color: var(--muted); }
   .tag.compile, .tag.low { background: rgba(214, 69, 69, .16); color: var(--bad); }
   .tag.high { background: rgba(46, 165, 103, .16); color: var(--good); }
@@ -165,6 +170,10 @@
       <button class="btn small" type="button" id="setClear">清除</button>
     </div>
     <div class="row" id="setCustomRow" style="margin-top:8px" hidden><span class="muted">模型名</span><input id="setCustom" spellcheck="false" aria-label="自定义模型名" style="flex:1"></div>
+    <div class="skills">
+      <div class="row"><b style="font-size:13.5px">技能</b><span class="muted" style="flex:1">AI 遇到对应的任务会先读那一篇照着做。可以自己写，同名的以你的为准。</span><button class="btn small" type="button" id="skillDir">打开我的技能文件夹</button></div>
+      <div id="skillList" class="skill-list"></div>
+    </div>
   </div>
   <div class="seg" role="tablist"><button type="button" id="tabChat" class="on">让 AI 动手</button><button type="button" id="tabCheck">报错检查</button></div>
   <section id="chatPage">
@@ -366,7 +375,15 @@ $('history').onclick = async (e) => {
   try { await post('/api/ai/restore', { path: st.path, id }); toast('已恢复'); loadHistory(); }
   catch (error) { toast(error.message); }
 };
-$('settings').onclick = () => { $('setBox').hidden = !$('setBox').hidden; };
+$('settings').onclick = () => { $('setBox').hidden = !$('setBox').hidden; if (!$('setBox').hidden) loadSkills(); };
+// 技能（aiskills.go）：程序带的和自己写的
+async function loadSkills() {
+  try {
+    const d = await get('/api/ai/skills');
+    $('skillList').innerHTML = (d.skills || []).map((s) => `<div title="${esc(s.when || '')}"><b>${esc(s.title)}</b> <span class="tag">${s.source === 'user' ? '我的' : '自带'}</span><small>${esc(s.name)}${s.when ? ' · ' + esc(s.when) : ''}</small></div>`).join('');
+  } catch (e) { $('skillList').textContent = e.message; }
+}
+$('skillDir').onclick = async () => { try { await post('/api/ai/skills/open', {}); toast('改完不用重启，点「AI 设置」重新打开就能看到；下次对话生效'); } catch (e) { toast(e.message); } };
 $('scan').onclick = async () => { await scan(); st.scanned = true; renderList(); };
 $('proj').onchange = () => { st.path = $('proj').value; st.issues = []; st.results = {}; st.cur = ''; st.scanned = false; setHint(''); renderList(); renderDetail(); loadHistory(); loadTools();
   chat.seen = 0; chat.status = 'idle'; chat.changes = []; chat.loaded = false; $('chat').innerHTML = ''; pollJob(); };

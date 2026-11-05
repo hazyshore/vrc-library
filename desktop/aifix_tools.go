@@ -129,6 +129,7 @@ func set(names ...string) map[string]bool {
 var aiTools = []aiTool{
 	{Name: "read_compile_errors", Label: "读编译错误", Local: true, AllAuto: true, Description: "读 Unity 日志里的编译错误。Unity 没开、连不上或在安全模式时也能用。"},
 	{Name: "read_packages", Label: "查看包", Local: true, AllAuto: true, Description: "查看工程装了哪些 VPM 包和版本，以及 Unity 版本。问工程装了什么时用这个。"},
+	{Name: "load_skill", Label: "读技能", Local: true, AllAuto: true, Description: "读一篇改模技能的全文（系统提示里列了有哪些）。任务对得上某篇技能时，先读再动手。", Props: map[string]string{"name": "技能名，如 outfit"}},
 	{Name: "read_file", Label: "读脚本", Local: true, AllAuto: true, Description: "读工程里的脚本或着色器。", Props: map[string]string{"file": "工程相对路径，如 Assets/Scripts/A.cs"}},
 	{Name: "edit_script", Label: "改脚本", Local: true, AllAuto: true, Description: "替换脚本或着色器里的一段文本，改之前自动备份。find 必须逐字存在且只出现一次。改完要调用 refresh_unity 让 Unity 重新编译。",
 		Props: map[string]string{"file": "工程相对路径", "find": "要替换的原文", "replace": "替换后的文本", "why": "为什么这样改"}},
@@ -222,6 +223,8 @@ func toolTitle(name string, args map[string]any) (string, string) {
 		return "读取编译错误", "read"
 	case "read_packages":
 		return "查看工程装了哪些包", "read"
+	case "load_skill":
+		return join("读技能", str("name")), "read"
 	case "read_file":
 		return join("读取脚本", base("file")), "read"
 	case "edit_script":

@@ -40,7 +40,7 @@ func (p aiProviderRuntime) system() string {
 	if p.prompt != "" {
 		return p.prompt
 	}
-	return aiAgentPrompt
+	return aiAgentPrompt + skillIndex() // 技能目录每次现读：用户改了技能文件，下次对话就生效
 }
 
 func (p aiProviderRuntime) allTools() []aiTool {

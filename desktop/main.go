@@ -82,6 +82,7 @@ func main() {
 		log.Fatalf("无法创建数据目录：%v", err)
 	}
 	app := &desktopApp{dataDir: dataDir}
+	aiSkillsDir = filepath.Join(dataDir, "skills") // AI 改模的用户技能（aiskills.go）
 	if data, err := os.ReadFile(app.cfgPath()); err == nil {
 		_ = json.Unmarshal(data, &app.cfg)
 	}

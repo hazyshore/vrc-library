@@ -1233,11 +1233,11 @@ try {
       };
       try{
         await openStoreBrowser();
-        const fit=$('catalogResults').querySelector('.catalog-fit-tag')?.textContent==='适配 Kikyo +2'&&$('catalogResults').querySelectorAll('.catalog-fit-tag').length===1;
+        const fit=$('catalogResults').querySelectorAll('.catalog-fit-tag').length===0; // 适配标记 0.148.11 删了（不准）
         const badge=$('catalogWishBadge').textContent==='1 降价'&&!$('catalogWishBadge').hidden&&$('catalogOwnedBox').textContent.includes('愿望单有 1 件降价');
         document.querySelector('.catalog-feeds [data-catalog-feed="wish"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).feed==='wish');
         const wish=$('catalogResultTitle').textContent==='愿望单'&&$('catalogResults').querySelector('.catalog-drop-tag')?.textContent==='降 ¥ 300'&&$('catalogResults').querySelector('.catalog-price s')?.textContent==='¥ 1,500'&&!$('catalogWishRefresh').hidden&&$('catalogStatus').textContent.includes('1 件降价');
-        await selectCatalogCard(0);const detail=$('catalogDetail').querySelector('.cd-drop')?.textContent.includes('¥ 1,500')&&$('catalogDetail').querySelector('.cd-fits b')?.textContent==='Manuka';
+        await selectCatalogCard(0);const detail=$('catalogDetail').querySelector('.cd-drop')?.textContent.includes('¥ 1,500')&&!$('catalogDetail').querySelector('.cd-fits');
         $('catalogWishRefresh').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).refresh==='1');
         const refresh=calls.at(-1).feed==='wish';
         document.querySelector('.catalog-feeds [data-catalog-feed=""]').click();await __t.until(()=>$('catalogBusy').hidden&&!calls.at(-1).feed);

@@ -30,7 +30,6 @@ type catalogCard struct {
 	Tags     []string         `json:"tags,omitempty"`
 	Category string           `json:"category,omitempty"`
 	Owned    []string         `json:"owned,omitempty"` // 在这个账号的「BOOTH 已购」里：purchase / gift / free
-	Fits     []string         `json:"fits,omitempty"`  // 商品名和标签里认出的素体（库里「单模型适配」的模型和别名表里的）
 	Drop     *catalogDrop     `json:"drop,omitempty"`  // 愿望单里降价了
 }
 type catalogResult struct {
@@ -244,7 +243,6 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 	if q.Get("feed") != "wish" {
 		lib.wishRefreshIfStale(a.Name) // 愿望单太久没读：后台读一次，降价提醒才跟得上
 	}
-	fits := lib.queryMatcher()
 	// 返回前再清理一遍（只留 BOOTH 商品链接和 booth.pximg.net 的图），库内对应每次按当前账号的可见范围重算，不缓存
 	cards := make([]catalogCard, 0, min(60, len(out.Cards)))
 	for _, card := range out.Cards {
@@ -289,9 +287,6 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		card.Owned = ownedIDs[id]
-		if found := fits.findAll(append([]string{card.Name}, card.Tags...)); len(found) > 0 {
-			card.Fits = found[:min(len(found), 8)]
-		}
 		cards = append(cards, card)
 		if len(cards) >= 60 {
 			break

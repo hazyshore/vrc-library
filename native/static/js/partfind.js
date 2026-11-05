@@ -147,7 +147,6 @@ function pfBadges(h, part) {
   if (h.noProfile) out.push('<span class="pf-tag" title="这个素材还没有部位档案，只按名字找到的">只按名字</span>');
   if (h.owned) out.push('<span class="pf-tag ok">已购</span>');
   if (h.inLib) out.push('<span class="pf-tag ok">库里有</span>');
-  for (const f of h.fits || []) out.push(`<span class="pf-tag fit" title="适配这个素体">${esc(f)}</span>`);
   return out.join('');
 }
 

@@ -109,12 +109,6 @@ function catalogLibraryHTML(lib) {
   return `<span class="catalog-match${tone}">${esc(labels[lib.status] || '待核对')}</span>`;
 }
 
-// catalogFitsHTML：封面左下角「适配 Manuka +2」
-function catalogFitsHTML(row) {
-  const fits = row.fits || [];
-  return fits.length ? `<span class="catalog-fit-tag" title="适配：${esc(fits.join('、'))}">适配 ${esc(fits[0])}${fits.length > 1 ? ` +${fits.length - 1}` : ''}</span>` : '';
-}
-
 const yen = (n) => '¥ ' + Number(n).toLocaleString();
 
 // catalogOwnedKind：在「BOOTH 已购」里是买的、别人送的还是领的免费鸡蛋（买的优先）
@@ -333,7 +327,7 @@ function renderCatalogRows() {
   catalog.renderedRows = catalog.rows;
   $('catalogResults').innerHTML = catalog.rows.map((row, i) => [
     `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}${enter ? ' enter' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}"${enter ? ` style="--i:${Math.min(i, 24)}"` : ''}>`,
-    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${catalogFitsHTML(row)}${row.drop ? `<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
+    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${row.drop ? `<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
     `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${row.drop ? `<s>${yen(row.drop.from)}</s> ` : ''}${esc(row.price || '详情')}</span></span></div>`,
     '</button>',
   ].join('')).join('');
@@ -377,7 +371,6 @@ function renderCatalogDetail(row, loading = false) {
     loading ? '<p class="cd-loading" role="status">正在读取商品详情…</p>' : '',
     catalogOwnedKind(row) ? `<p class="cd-owned">在你的 BOOTH 已购里 · ${catalogOwnedKind(row)}</p>` : '',
     row.drop ? `<p class="cd-drop">愿望单降价：<s>${yen(row.drop.from)}</s> → <b>${yen(row.drop.to)}</b>，便宜了 ${yen(row.drop.from - row.drop.to)}（${esc(new Date(row.drop.at * 1000).toLocaleDateString())} 发现）</p>` : '',
-    (row.fits || []).length ? `<p class="cd-fits"><span>适配素体</span>${row.fits.map((f) => `<b>${esc(f)}</b>`).join('')}<small>按商品名和标签认出，只认库里「单模型适配」的模型和别名表里的</small></p>` : '',
     `<section class="cd-lib">${catalogLibraryHTML(row.library)}${matches.map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || (row.library ? '<p>当前可见素材中未找到对应项。</p>' : '')}<small>名称相似不代表同一商品；版本与来源由你核对。</small></section>`,
     (row.variants || []).length ? `<section class="cd-section"><h4>购买选项 <small>${row.variants.length}</small></h4><div class="catalog-variants">${row.variants.map((v) => `<div class="cd-var"><span>${esc(v.name)}</span>${price(v)}</div>`).join('')}</div></section>` : '',
     tags.length ? `<section class="cd-section"><h4>标签</h4><div class="catalog-detail-tags${tags.length > 12 ? ' is-collapsed' : ''}">${tags.map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}${tags.length > 12 ? `<button type="button" class="cd-more" data-catalog-moretags>+${tags.length - 12} 个</button>` : ''}</div></section>` : '',

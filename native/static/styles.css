@@ -2261,14 +2261,10 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .catalog-feeds.is-wish::before { transform:translateX(200%); }
 .catalog-feed-badge { margin-left:4px; padding:0 5px; border-radius:999px; background:var(--catalog-accent); color:#fff; font-size:10px; font-weight:700; line-height:1.6; }
 .catalog-owned-box .catalog-owned-wish { margin-top:2px; font-weight:600; }
-.catalog-cover .catalog-fit-tag { position:absolute; left:6px; bottom:6px; max-width:calc(100% - 12px); box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 7px; border-radius:999px; font-size:11px; line-height:1.5; font-weight:600; color:#fff; background:rgba(26,110,200,.88); box-shadow:0 1px 4px rgba(0,0,0,.25); }
 .catalog-cover .catalog-drop-tag { position:absolute; right:6px; bottom:6px; padding:2px 7px; border-radius:999px; font-size:11px; line-height:1.5; font-weight:700; color:#fff; background:var(--catalog-accent); box-shadow:0 1px 4px rgba(0,0,0,.25); }
 .catalog-card .catalog-price s { color:var(--faint); font-weight:400; font-size:11px; }
 .cd-drop { margin:0 0 8px; padding:6px 10px; border-radius:8px; color:var(--catalog-accent); background:color-mix(in srgb,var(--catalog-accent) 10%,transparent); font-size:12.5px; }
 .cd-drop s { color:var(--faint); }
-.cd-fits { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:0 0 8px; font-size:12.5px; color:var(--muted); }
-.cd-fits b { padding:1px 8px; border-radius:999px; color:#fff; background:rgba(26,110,200,.88); font-weight:600; }
-.cd-fits small { flex-basis:100%; color:var(--faint); font-size:11px; }
 .catalog-feeds button { position:relative; z-index:1; border:0; border-radius:6px; padding:5px 12px; background:transparent; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; transition:color .2s; }
 .catalog-feeds button[aria-pressed="true"] { color:var(--catalog-accent); font-weight:700; }
 .catalog-body.is-follow .catalog-filters { opacity:.5; }
@@ -2656,7 +2652,6 @@ html.desktop .scanbar { top: 0; }
 .pf-tag { padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
 .pf-tag.ok { border-color: color-mix(in srgb, #2ea567 50%, transparent); color: #2ea567; }
 .pf-tag.warn { border-color: color-mix(in srgb, var(--warn) 50%, transparent); color: var(--warn); }
-.pf-tag.fit { color: var(--accent); border-color: var(--accent-soft); }
 .pf-pick { margin-top: auto; height: 30px; justify-content: center; font-size: 12.5px; }
 .pf-pick[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .pf-more { margin-top: 12px; }

@@ -492,7 +492,6 @@ type partHit struct {
 	Summary string   `json:"summary,omitempty"`
 	Split   bool     `json:"split,omitempty"`   // 这个部位是单独的物体
 	Whole   bool     `json:"whole,omitempty"`   // 有档案、看得出不分件
-	Fits    []string `json:"fits,omitempty"`
 	NoFile  bool     `json:"noProfile,omitempty"`
 
 	text  float64
@@ -686,7 +685,6 @@ func (lib *library) runPartFind(job *partFindJob, conf assistantConfig, body par
 
 // partLocalHits：每个部位按档案（没有档案的按文字）给库里的发型、衣服打分，返回每个部位的前几名
 func (lib *library) partLocalHits(queries []partQuery, colors, styles []string) ([][]partHit, int) {
-	fits := lib.queryMatcher()
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	partProfiles.Lock()
@@ -737,11 +735,6 @@ func (lib *library) partLocalHits(queries []partQuery, colors, styles []string) 
 			}
 			if h.text <= 0 {
 				continue
-			}
-			if info != nil && info.Status == "ok" {
-				if found := fits.findAll(append([]string{info.Name, item.Title}, info.Tags...)); len(found) > 0 {
-					h.Fits = found[:min(len(found), 4)]
-				}
 			}
 			out[qi] = append(out[qi], h)
 		}
@@ -941,7 +934,6 @@ func (lib *library) partStoreHits(ctx context.Context, query string) []partHit {
 		}
 	}
 	lib.mu.RUnlock()
-	fits := lib.queryMatcher()
 	var out []partHit
 	for _, c := range res.Cards {
 		u := catalogURL(c.URL)
@@ -955,9 +947,6 @@ func (lib *library) partStoreHits(ctx context.Context, query string) []partHit {
 			}
 		}
 		h := partHit{Title: sourceGPTClip(c.Name, 200), URL: u, Booth: id, Thumb: catalogImage(c.Thumb), Price: sourceGPTClip(c.Price, 40), Shop: sourceGPTClip(c.Shop, 80), InLib: inLib[id]}
-		if found := fits.findAll(append([]string{c.Name}, c.Tags...)); len(found) > 0 {
-			h.Fits = found[:min(len(found), 4)]
-		}
 		out = append(out, h)
 	}
 	return out

@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -110,32 +109,5 @@ func TestCatalogWishFeed(t *testing.T) {
 	cookie = "changed-login"
 	if out := get("&refresh=1"); out.Status != "need_login" || !strings.Contains(out.Notice, "失效") {
 		t.Fatalf("登录失效时提示重新登录：%+v", out)
-	}
-}
-
-// 适配标记：商品名里写到库里「单模型适配」的模型（含日文别名）就标出来
-func TestCatalogFits(t *testing.T) {
-	lib := extensionFixture(t)
-	lib.mu.Lock()
-	lib.singleNames = []string{"Manuka", "Kikyo", "Rusk"}
-	lib.mu.Unlock()
-	old := boothClient
-	defer func() { boothClient = old }()
-	boothClient = &http.Client{Transport: sourceRoundTrip(func(r *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
-			`<li class="item-card" data-product-id="7654321" data-product-price="100"><a class="item-card__title-anchor">【マヌカ・Kikyo対応】Knit Set</a><span class="item-card__shop-name">Shop</span><img data-original="https://booth.pximg.net/t.jpg"></li>` +
-				`<li class="item-card" data-product-id="7654322" data-product-price="100"><a class="item-card__title-anchor">Plain Hat</a><span class="item-card__shop-name">Shop</span><img data-original="https://booth.pximg.net/t.jpg"></li>`))}, nil
-	})}
-	catalogPublicCache.Lock()
-	clear(catalogPublicCache.rows)
-	catalogPublicCache.Unlock()
-	defer func() { catalogPublicCache.Lock(); clear(catalogPublicCache.rows); catalogPublicCache.Unlock() }()
-	w := extensionCall(t, lib, "boss", "/api/store-catalog?platform=booth&q=FitsFixture")
-	var out catalogResult
-	if json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Cards) != 2 {
-		t.Fatal(w.Body.String())
-	}
-	if strings.Join(out.Cards[0].Fits, "|") != "Kikyo|Manuka" || len(out.Cards[1].Fits) != 0 {
-		t.Fatalf("适配标记不对：%v / %v", out.Cards[0].Fits, out.Cards[1].Fits)
 	}
 }

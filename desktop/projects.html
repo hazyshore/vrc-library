@@ -13,7 +13,7 @@
   html, body { margin: 0; min-height: 100%; }
   [hidden] { display: none !important; } /* .btn 等设了 display，不加这条 hidden 就不管用 */
   body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
-  body.locked { overflow: hidden; padding-right: 10px; } /* 补上滚动条让出的宽度，页面不跳 */
+  body.locked { overflow: hidden; } /* 不用补滚动条宽度：html 的 scrollbar-gutter: stable 已经一直留着那一条，再补会往左跳 */
   .wrap { box-sizing: border-box; width: min(980px, 100%); margin: 0 auto; padding: 28px 24px 40px; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
   h1 { margin: 0; font-size: 22px; }
@@ -144,6 +144,18 @@
   .mig pre { max-height: 160px; overflow: auto; margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .06); font: 11.5px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
   .repo-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
   .repo-head { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  /* 镜像目录：Hazyshore 镜像上还没加的仓库 */
+  .mir { margin-top: 14px; }
+  .mir-head { display: flex; align-items: center; gap: 10px; }
+  .mir-head b { font-size: 14px; }
+  .mir-head span { color: var(--muted); font-size: 12.5px; }
+  .mir-head .btn { margin-left: auto; }
+  .mir-list { max-height: 280px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; }
+  .mir-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .mir-row:first-child { border-top: 0; }
+  .mir-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+  .mir-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .mir-row small i { font-style: normal; color: var(--warn, #b25d00); }
   .more-link { margin-top: 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0; }
   /* ---------- 新建工程对话框 ---------- */
   .dlg { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(15, 18, 24, .28); opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -1042,7 +1054,7 @@ $('dMig').addEventListener('click', async (event) => {
 });
 
 /* ---------- VPM 仓库 ---------- */
-const rp = { list: [], armed: '', busy: false, showHeader: false };
+const rp = { list: [], armed: '', busy: false, showHeader: false, catalog: null, catalogErr: '' };
 
 async function openRepos() {
   $('repoDlg').classList.add('open');
@@ -1058,6 +1070,23 @@ function closeRepos() {
 async function loadRepos() {
   try { const data = await get('/api/repos'); rp.list = data.repos || []; rp.mirrors = data.mirrors || 0; } catch (error) { toast(error.message, '', true); }
   renderRepos();
+  loadMirrorCatalog();
+}
+// loadMirrorCatalog：Hazyshore 镜像上还有哪些仓库没加（要联网读镜像目录，读不到用程序里带的那份）
+async function loadMirrorCatalog() {
+  try { rp.catalog = (await get('/api/repos/catalog')).catalog || []; rp.catalogErr = ''; } catch (error) { rp.catalog = []; rp.catalogErr = error.message; }
+  if ($('repoDlg').classList.contains('open')) renderRepos();
+}
+function mirrorHTML() {
+  if (rp.catalog === null) return '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>正在读镜像目录…</span></div></div>';
+  if (!rp.catalog.length) return rp.catalogErr ? `<div class="mir"><div class="hint">读不到镜像目录：${esc(rp.catalogErr)}</div></div>` : '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>都已经加上了</span></div></div>';
+  const fresh = rp.catalog.filter((m) => !m.haveUpstream).length;
+  return `<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>还没加 ${rp.catalog.length} 个 · 国内直连，包也从镜像下载</span>
+      ${fresh ? `<button class="btn sm" type="button" id="mirAll"${rp.busy ? ' disabled' : ''} title="已经加了原站的那几个不重复加">全部添加（${fresh} 个）</button>` : ''}</div>
+    <div class="mir-list">${rp.catalog.map((m) => `<div class="mir-row">
+      <div><b>${esc(m.displayName || m.name)}</b><small>${esc(m.provider || '')}${m.packages ? ` · ${m.packages} 个包` : ''}${m.haveUpstream ? ' · <i>已经加了原站，再加镜像会有两份同样的包</i>' : ''}</small></div>
+      <button class="btn sm" type="button" data-mir-add="${esc(m.mirror)}"${rp.busy ? ' disabled' : ''}>添加</button>
+    </div>`).join('')}</div></div>`;
 }
 function renderRepos() {
   $('repoCard').innerHTML = `<h2>VPM 仓库<button class="x" type="button" data-repo-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
@@ -1066,7 +1095,7 @@ function renderRepos() {
       <div class="t"><b>${esc(r.name || r.id)}</b><small><code>${esc(r.url)}</code>${r.packages ? ` · ${r.packages} 个包` : ' · 还没下载包列表'}</small></div>
       <div class="a"><button class="btn sm ${rp.armed === r.id ? 'confirm' : 'danger'}" type="button" data-repo-del="${esc(r.id)}"${rp.busy ? ' disabled' : ''}>${rp.armed === r.id ? '确认删除？' : '删除'}</button></div>
     </div>`).join('') || '<div class="hint">还没有添加任何仓库。</div>'}</div>
-    ${rp.mirrors ? `<button class="more-link" type="button" id="repoMirror"${rp.busy ? ' disabled' : ''}>连不上 VRChat 或 GitHub？一键添加 Hazyshore 镜像（${rp.mirrors} 个）</button>` : ''}
+    ${mirrorHTML()}
     <label class="l" for="repoUrl">添加仓库</label>
     <div class="repo-add"><input class="f" id="repoUrl" placeholder="https://vpm.example.com/vpm.json" spellcheck="false"${rp.busy ? ' disabled' : ''}>
       <button class="btn primary" type="button" id="repoAdd"${rp.busy ? ' disabled' : ''}>${rp.busy ? '处理中…' : '添加'}</button></div>
@@ -1086,6 +1115,23 @@ $('repoDlg').addEventListener('click', async (event) => {
     rp.armed = ''; rp.busy = true; renderRepos();
     try { await post('/api/repos/remove', { id }); toast('仓库已删除'); mgr.available = null; } catch (error) { toast('删除失败', error.message, true); }
     rp.busy = false; await loadRepos();
+    return;
+  }
+  const one = event.target.closest('[data-mir-add]');
+  const all = event.target.closest('#mirAll');
+  if (one || all) {
+    const urls = one ? [one.dataset.mirAdd] : rp.catalog.filter((m) => !m.haveUpstream).map((m) => m.mirror);
+    rp.busy = true; renderRepos();
+    let added = 0;
+    const failed = [];
+    for (const [i, url] of urls.entries()) {
+      if (urls.length > 1) toast(`正在添加镜像仓库 ${i + 1}/${urls.length}…`);
+      try { await post('/api/repos/add', { url, headers: {} }); added++; } catch { failed.push(url); }
+    }
+    toast(added ? `已添加 ${added} 个镜像仓库，包列表也下载好了` : '没加上', failed.length ? `${failed.length} 个没加上，检查网络后可以再点一次` : '', failed.length > 0);
+    mgr.available = null;
+    rp.busy = false; rp.catalog = null;
+    await loadRepos();
     return;
   }
   if (event.target.closest('#repoMirror')) {

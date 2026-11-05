@@ -405,7 +405,7 @@ async function loadTools() {
   $('libNote').textContent = t.library ? '已连接素材库：可以直接问 AI 库里有什么素材，它只能查，不能改。' : '没连上素材库，AI 查不了素材：请在桌面版里打开一次素材库（素材库要 0.145.0 以上）。';
   $('toolInstall').hidden = t.installed && !t.outdated;
   $('toolInstall').textContent = t.outdated ? '更新 AI 工具' : '安装 AI 工具';
-  $('toolText').textContent = t.outdated ? '这个工程的 AI 工具是旧版，更新后才能用 AI 捏脸。' : !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
+  $('toolText').textContent = t.outdated ? '这个工程的 AI 工具是旧版，更新后才能用 AI 捏脸、模型报告和改完自动检查。' : !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
 }
 $('toolInstall').onclick = async () => {
   $('toolInstall').disabled = true;

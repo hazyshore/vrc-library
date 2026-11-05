@@ -314,6 +314,9 @@ func TestInstallMCP(t *testing.T) {
 	}
 }
 
+// fakeUnityReply：测试可以按工具名换假 Unity 的回复（nil 时都回成功）
+var fakeUnityReply func(tool string) string
+
 // 假 Unity：和真的桥一样先发握手，再收发「8 字节长度 + JSON」。
 func fakeUnity(t *testing.T, project string) (*[]string, func()) {
 	t.Helper()
@@ -342,7 +345,11 @@ func fakeUnity(t *testing.T, project string) (*[]string, func()) {
 				mu.Lock()
 				*calls = append(*calls, c.Type)
 				mu.Unlock()
-				_ = writeFrame(conn, []byte(`{"status":"success","result":{"ok":true}}`))
+				reply := `{"status":"success","result":{"ok":true}}`
+				if fakeUnityReply != nil {
+					reply = fakeUnityReply(c.Type)
+				}
+				_ = writeFrame(conn, []byte(reply))
 			}
 			conn.Close()
 		}
@@ -410,8 +417,8 @@ func TestAgentLoop(t *testing.T) {
 	}
 	j.decide <- false
 	wait("idle")
-	if len(*calls) != 1 {
-		t.Fatalf("拒绝的和不开放的都不能到 Unity：%v", *calls)
+	if len(*calls) != 2 || (*calls)[1] != "vrc_avatar" {
+		t.Fatalf("拒绝的和不开放的都不能到 Unity；改过东西，做完后自动检查一次：%v", *calls)
 	}
 	if data, _ := os.ReadFile(filepath.Join(project, "Assets", "A.cs")); string(data) != "int x = 1;" {
 		t.Fatalf("脚本没改：%s", data)
@@ -432,7 +439,7 @@ func TestAgentLoop(t *testing.T) {
 		}
 		last = e.Text
 	}
-	if changed != 1 || last != "修好了" {
+	if changed != 1 || last != "自动检查：没发现问题" || j.events[len(j.events)-2].Text != "修好了" {
 		t.Fatalf("事件不对：%+v", j.events)
 	}
 }
@@ -580,5 +587,70 @@ func TestStatusIsNotAChange(t *testing.T) {
 	}
 	if readOnlyCall("manage_packages", map[string]any{"action": "add_package"}) {
 		t.Fatal("装包算改动")
+	}
+}
+
+// 自动检查发现问题：交回给 AI 一次（写明是程序发的），AI 再处理一轮；只检查一次，不来回打转
+func TestAgentAutoCheck(t *testing.T) {
+	project := aiProject(t, map[string]string{})
+	calls, stop := fakeUnity(t, project)
+	defer stop()
+	fakeUnityReply = func(tool string) string {
+		if tool == "vrc_avatar" {
+			return `{"status":"success","result":{"success":true,"message":"发现 1 个问题","data":{"issues":[{"level":"error","kind":"pink_material","path":"Hair","text":"材质会显示粉色"}]}}}`
+		}
+		return `{"status":"success","result":{"ok":true}}`
+	}
+	defer func() { fakeUnityReply = nil }()
+	step := 0
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		sent = append(sent, string(data))
+		step++
+		switch step {
+		case 1:
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"manage_gameobject","arguments":"{\"action\":\"modify\",\"target\":\"Hair\",\"setActive\":false}"}}]}}]}`)
+		case 2:
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"换好了"}}]}`)
+		default:
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"粉材质是原来就有的，不是这次改的"}}]}`)
+		}
+	}))
+	defer server.Close()
+	old := aiDeepSeekBase
+	aiDeepSeekBase = server.URL
+	defer func() { aiDeepSeekBase = old }()
+	a := &desktopApp{dataDir: t.TempDir()}
+	if err := a.saveAIProvider("deepseek", "sk-abcdefghijklmnop", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.startChat(project, "deepseek", "把头发停用"); err != nil {
+		t.Fatal(err)
+	}
+	j := a.aiJobFor(project)
+	for i := 0; i < 500; i++ {
+		j.mu.Lock()
+		done := j.status == "idle"
+		j.mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if strings.Join(*calls, ",") != "manage_gameobject,vrc_avatar" {
+		t.Fatalf("改完自动检查一次，AI 回完不再检查：%v", *calls)
+	}
+	if len(sent) != 3 || !strings.Contains(sent[2], "程序自动发的") || !strings.Contains(sent[2], "pink_material") {
+		t.Fatalf("检查结果交回给 AI：%d", len(sent))
+	}
+	var checkEvent *aiEvent
+	for i := range j.events {
+		if strings.HasPrefix(j.events[i].Text, "自动检查") {
+			checkEvent = &j.events[i]
+		}
+	}
+	if checkEvent == nil || checkEvent.Text != "自动检查：1 个要解决的问题，0 个提醒" || !checkEvent.Failed || j.events[len(j.events)-1].Text != "粉材质是原来就有的，不是这次改的" {
+		t.Fatalf("页面上显示检查结果：%+v", j.events)
 	}
 }

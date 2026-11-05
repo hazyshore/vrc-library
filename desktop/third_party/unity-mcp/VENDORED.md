@@ -10,3 +10,4 @@
 3. 去掉 `SetupWindowService`、`StartupConfigRewrite`、`StdIoVersionMigration`、`LegacyServerSrcMigration` 的 `[InitializeOnLoad]`：不弹向导、不改其它 AI 客户端的配置。
 4. 新增 `VrcLibraryToolAllowlist`，`TransportCommandDispatcher` 只执行名单里的工具。名单要和 `desktop/aifix_tools.go` 一致。
 5. 新增 `Editor/Tools/VrcFace.cs`（工具名 `vrc_face`，0.148.6）：AI 捏脸用，读写模型脸部的形态键、从正面拍一张脸。白名单里改了，桌面版按白名单文件是否一致判断工程里装的是不是旧版（`mcpOutdated`）。
+6. 新增 `Editor/Tools/VrcAvatar.cs`（工具名 `vrc_avatar`，0.148.14）：只读。`info` 一次给出模型报告（描述符、动画层、菜单参数、装了的插件、子物体、数量和电脑版性能等级、着色器），`check` 改完检查（丢失脚本、粉材质、丢骨骼、参数超限、菜单参数没定义、动画路径断了、MA Merge Armature 没目标、性能 Very Poor）。白名单同步加了。

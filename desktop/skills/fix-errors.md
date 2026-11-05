@@ -7,6 +7,7 @@ when: 用户说报错、红字、编译不过、打不开、SDK 面板不能上�
 1. 先看编译错误：read_compile_errors（连不上 Unity 也能用），再 read_console。编译错误不解决，别的报错都不可信，也别的工具都用不了。
 2. 只看第一个报错和它的文件位置，后面一大串常常是它引起的。
 3. 每改一处就 refresh_unity，再读一次 Console 确认，不要一次改很多处。
+4. 编译没问题、但模型显示不对或不能上传时：vrc_avatar check 一次查出丢失的脚本、粉材质、丢骨骼、参数超 256 位、动画路径断了这些。
 
 ## 常见原因和做法
 - 同一个插件有两份（Assets 里放了一份旧版，Packages 里又装了一份新版）：报 duplicate、already defines、ambiguous。告诉用户哪两份重复了，建议删掉 Assets 里旧的那份（删除要用户确认，或请用户自己删）。

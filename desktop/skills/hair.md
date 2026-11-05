@@ -4,12 +4,11 @@ title: 换头发、拼头发
 when: 用户要换发型、装头发、拼几款头发（A 的前发 + B 的马尾）、去掉原来的头发
 ---
 ## 先查清楚
-1. read_packages 确认装了 Modular Avatar；没装请用户在桌面版「Unity 工程 → 管理」里装。
-2. find_gameobjects（by_component VRCAvatarDescriptor）找到模型根物体。
-3. 找原来的头发：manage_scene get_hierarchy 看模型下面的网格物体，头发通常叫 Hair、hair、髪、Bangs、Front、Back、Side、Tail 之类。
+1. vrc_avatar info：看插件里有没有 Modular Avatar（没装请用户在桌面版「Unity 工程 → 管理」里装），children 里每个子物体有哪些网格。
+2. 找原来的头发：children 里的网格名，头发通常叫 Hair、hair、髪、Bangs、Front、Back、Side、Tail 之类。
    - 头发是单独的网格物体：之后可以停用它。
    - 头发和身体在同一个网格里（只有 Body 一个大网格）：没法单独去掉，告诉用户，可以看身体网格有没有隐藏头发的形态键。
-4. 找新头发的 prefab（manage_asset search）。BOOTH 上的头发大多自带一套只有头部骨骼的 Armature，有的分成前发、后发、侧发、马尾几个网格物体。
+3. 找新头发的 prefab（manage_asset search）。BOOTH 上的头发大多自带一套只有头部骨骼的 Armature，有的分成前发、后发、侧发、马尾几个网格物体。
 
 ## 装上
 1. 新头发 prefab 放到模型根物体下面（不在场景里时请用户拖进来）。
@@ -24,4 +23,4 @@ when: 用户要换发型、装头发、拼几款头发（A 的前发 + B 的马�
 
 ## 检查
 - 拼好后头发之间可能有缝或重叠：请用户在 Scene 里转着看，告诉用户可以微调各部分物体的位置（manage_gameobject modify position，数值很小，0.001 量级）。
-- read_console 看报错；提醒用户进 Play 模式看头发跟着头动、PhysBone 摆动正常。
+- vrc_avatar check 看有没有丢骨骼、粉材质、Merge Armature 没目标；read_console 看报错；提醒用户进 Play 模式看头发跟着头动、PhysBone 摆动正常。

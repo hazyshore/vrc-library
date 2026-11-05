@@ -4,11 +4,8 @@ title: 上传前性能检查与优化
 when: 用户问性能等级、Very Poor、模型太重、上传前检查、怎么优化
 ---
 ## 先数一数
-用 find_gameobjects（searchMethod by_component，includeInactive true）在模型下面数：
-- SkinnedMeshRenderer、MeshRenderer 的个数
-- 材质槽总数（manage_gameobject / get_info 看每个渲染器的材质数）
-- VRCPhysBone、VRCPhysBoneCollider 的个数
-- 有没有 Light、AudioSource、ParticleSystem、Cloth
+vrc_avatar info 一次给出：counts（网格、材质槽、三角面、骨骼、PhysBone、碰撞体、Contact、灯光、声音、粒子、Cloth）、performancePC（每项在哪个等级）、shaders、装了哪些插件（有没有 AAO）。
+这是编辑模式下的数，MA / AAO 上传时会合并、删掉一部分，以 SDK 构建面板为准。
 
 ## VRChat 电脑版性能等级（Excellent / Good / Medium / Poor，超过 Poor 就是 Very Poor）
 - 三角面：32,000 / 70,000 / 70,000 / 70,000

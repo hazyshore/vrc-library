@@ -47,7 +47,7 @@ function spotCategories(q) {
 // spotShortcuts：没输入时的常用入口（只列当前账号看得到的侧栏按钮）
 function spotShortcuts() {
   const rows = [{ kind: 'go', label: '全部素材', run: () => go('') }];
-  for (const [id, label] of [['storeBrowserBtn', 'BOOTH 商店'], ['ownedBtn', 'BOOTH 已购与免费鸡蛋'], ['boardBtn', '搭配图'], ['noticeBtn', '公告板'], ['sourceQueueBtn', '以图搜源'], ['tagPageBtn', '浏览（标签 · 店铺 · 模型）']]) {
+  for (const [id, label] of [['storeBrowserBtn', 'BOOTH 商店'], ['partFindBtn', '照图找件'], ['ownedBtn', 'BOOTH 已购与免费鸡蛋'], ['boardBtn', '搭配图'], ['noticeBtn', '公告板'], ['sourceQueueBtn', '以图搜源'], ['tagPageBtn', '浏览（标签 · 店铺 · 模型）']]) {
     const b = $(id);
     if (b && !b.hidden && b.offsetParent !== null) rows.push({ kind: id === 'storeBrowserBtn' ? 'booth' : 'go', label, run: () => b.click() });
   }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -105,6 +106,48 @@ func defaultHairPlanRows() []planRow {
 	}
 }
 
+// defaultShaderPlanRows：着色器的内置方案（按真实素材库里 105 个着色器素材整理，2026-11-05）。
+// 库里多半是 lilToon / Poiyomi 的各个版本和皮肤材质预设；不是着色器的特效、工具单独一行，最好挪到模型插件。
+func defaultShaderPlanRows() []planRow {
+	r := func(tier, name, rule, kw string, sources ...string) planRow {
+		return planRow{Tier: tier, Name: name, Rule: rule, Keywords: strings.Fields(kw), Sources: sources}
+	}
+	const core, light, preset, other = "1 着色器本体", "2 光影扩展", "3 材质预设", "4 其他"
+	return []planRow{
+		r(core, "lilToon", "lilToon 本体的各个版本（不是预设材质）", "liltoon"),
+		r(core, "Poiyomi", "Poiyomi Toon / Pro 本体的各个版本", "poiyomi poi poiyomitoon"),
+		r(core, "其他着色器 Other Shaders", "UTS2、UnlitWF、Sunao、arktoon、ACLS、MToon 和单独的特殊着色器（水晶、玻璃、液体、发光、溶解）", "uts2 unlitwf sunaoshader arktoon acls mtoon reflexshader crystal matteshader vectorflow raindrop motchiri cyber cosmic"),
+		r(light, "光影、阴影 Lighting", "PCSS、SSAO、SSRT、逆光、补光、亮度限制等光影效果和设置工具", "pcss ssao ssrt 影 逆光 ライティング lightlimitchanger realight monolit lilshadow 白目"),
+		r(preset, "皮肤材质 Skin", "皮肤质感预设：白肌、褐色肌、光泽、肉感、写实（lilToon / Poiyomi 预设）", "肌 skin スキン 褐色 白肌 美肌 テカ ぬるてか むっちり やわ肌 陶器肌"),
+		r(preset, "其他材质 Material", "宝石、夜空、熔岩 matcap、描边、轮廓光等非皮肤的材质和预设", "宝石 クリスタル 夜空 matcap マットキャップ outline アウトライン rim リム ガラス aorin 液体"),
+		r(other, "特效、工具 Effects & Tools", "溶解编辑器、故障特效、音频联动描边、全息投影等，不是着色器本身（最好挪到模型插件）", "dissolve glitch audiolink hologram osc questtools ギミック"),
+	}
+}
+
+// defaultPluginPlanRows：模型插件的内置方案（按真实素材库里 215 个模型插件整理，2026-11-05）。
+// 先分「在 Unity 里改模用的工具」和「VRChat 里用的功能（Gimmick）」，成人向单独一组。「合并自」写的是当时库里已有的子分类。
+func defaultPluginPlanRows() []planRow {
+	r := func(tier, name, rule, kw string, sources ...string) planRow {
+		return planRow{Tier: tier, Name: name, Rule: rule, Keywords: strings.Fields(kw), Sources: sources}
+	}
+	const tools, gimmick, adult = "1 改模工具（在 Unity 里用）", "2 VRChat 里的功能（Gimmick）", "3 成人向"
+	return []planRow{
+		r(tools, "改模必备 Essentials", "Avatar Optimizer、MA、性能检查、换头、VRM / PMX 转换、Hierarchy 增强等常用工具", "optimizer avataroptimizer modularavatar ndmf univrm vrmtopmx qhierarchy kimera 首すげ替え 換頭 performance", "改模必备"),
+		r(tools, "SDK", "VRChat SDK 和其他基础包的各个版本", "vrcsdk sdk", "SDK"),
+		r(tools, "网格、体型编辑 Mesh & Body", "改体型、缩放、形态键、网格变形、衣服破洞、もちふぃった～ 数据", "bodymorph スケール scale 体型 シェイプキー blendshape meshdeformer もちふぃった mochifitter やぶれ", "网格编辑"),
+		r(tools, "贴图、眼睛工具 Texture Tools", "眼睛贴图转换、贴纸、调色等贴图相关工具", "アイテクスチャ eyetexture texsticker texcoloradjuster 色合わせ eyeexchanger"),
+		r(tools, "表情、面捕 Face", "面捕设置、表情改造、眨眼 / 口型修正", "facetracking フェイストラッキング 表情 morphcanvas blink mouth 顔トラ", "简单面捕与表情"),
+		r(tools, "拍照、相机、灯光 Camera & Light", "VRCLens、VirtualLens、自拍杆、补光、Unity 里拍照摆姿势的工具", "カメラ camera virtuallens vrclens 撮影 写真 自撮り ライト avapo ポーズ nightmode ambient", "拍照相机 灯光类", "【GIFT】_ AvaPo！（Unityでポーズ作成&撮影ツール）v3.1.3"),
+		r(gimmick, "动骨、物理 PhysBone", "PhysBone 抓取、胸部 / 脚趾物理、布娃娃、挤压", "physbone ましゅまろ breast 胸揺れ toe ragdoll grab 物理 bindsystem collider コライダー", "动骨功能及优化类"),
+		r(gimmick, "互动、摸头、亲亲 Interaction", "摸头、亲吻、击掌、蹭蹭、吸血等和别人互动的", "なでなで kiss キス ハイタッチ すりすり 吸血 nade", "RealKissSystem"),
+		r(gimmick, "声音、音效 Sound", "音效、心跳、音乐播放器、变声", "sound サウンド 心音 音楽 ボイス 音響", "声音 音效类类"),
+		r(gimmick, "姿势、移动、睡眠 Locomotion", "GoGoLoco、换姿势、飞行、睡眠、AFK", "gogoloco locomotion 姿勢 睡眠 sleeping 寝返り flying afk hangsystem"),
+		r(gimmick, "道具、宠物、小玩意 Props", "笔、宠物、烟、武器、HUD、天气、小游戏等拿在手里或跟着走的", "ペン pen ペット pet タバコ glock smg prop hud weather ゲーム game minecraft fishing udon"),
+		r(gimmick, "OSC、外部联动 OSC", "OSC、心率计、电击设备、桌面操作等和外部程序联动的", "osc 心拍 pishock dg-lab desktop"),
+		r(adult, "R18、DPS、SPS", "DPS、SPS、口水、爆衣等成人向", "dps sps penetration r18 r-18 yodare 唾液 ばくぬぎ 淫紋", "R18 DPS"),
+	}
+}
+
 // planDefaults：没存过方案的文件夹，按名字给内置方案；认不出的没有（空表）。
 func planDefaults(name string) []planRow {
 	n := strings.ToLower(name)
@@ -113,6 +156,10 @@ func planDefaults(name string) []planRow {
 		return defaultPlanRows()
 	case strings.Contains(n, "hair") || strings.Contains(n, "发型"):
 		return defaultHairPlanRows()
+	case strings.Contains(n, "shader") || strings.Contains(n, "着色器"):
+		return defaultShaderPlanRows()
+	case strings.Contains(n, "avatarplugin") || strings.Contains(n, "模型插件"): // 不能只看 plugin：「地图插件 MapPlugins」不是这个
+		return defaultPluginPlanRows()
 	}
 	return nil
 }
@@ -375,6 +422,51 @@ func (lib *library) planMerge(parent string, row planRow, dryRun bool) mergePlan
 	return res
 }
 
+// createPlanFolders：在 parent 下建出方案里有、还不存在的分类文件夹（空的）。返回建了哪些。
+func (lib *library) createPlanFolders(parent string) ([]string, error) {
+	lib.mu.RLock()
+	plan, _ := lib.planFor(parent)
+	root, rel, err := lib.parseTreePath(parent)
+	rootDir := ""
+	if err == nil {
+		rootDir = lib.roots[root]
+	}
+	single := lib.singleDir != "" && parent == treePath(lib.singleRoot, lib.singleDir)
+	lib.mu.RUnlock()
+	if err != nil {
+		return nil, err
+	}
+	if single {
+		return nil, errors.New("单模型适配下面是一个个模型，不按分类方案建文件夹")
+	}
+	if len(plan.Rows) == 0 {
+		return nil, errors.New("这个文件夹还没有分类方案")
+	}
+	created := []string{}
+	for _, row := range plan.Rows {
+		name := strings.TrimSpace(row.Name)
+		if validFolderName(name) != nil {
+			continue
+		}
+		target := displayPath(rootDir, path.Join(rel, name))
+		if exists(target) {
+			continue
+		}
+		if err := os.Mkdir(target, 0o775); err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				return created, errors.New("没有写入权限：请在应用设置的「授权目录」里把资源库改为「读写」")
+			}
+			return created, fmt.Errorf("新建「%s」失败：%v", name, err)
+		}
+		lib.noteEmptyDir(treePath(root, path.Join(rel, name)))
+		created = append(created, name)
+	}
+	if len(created) > 0 {
+		log.Printf("按方案建分类文件夹「%s」：%s", parent, strings.Join(created, "、"))
+	}
+	return created, nil
+}
+
 // handlePlan：GET ?parent= 读取某个文件夹的方案（不填是上次看的）；POST 保存（空表 = 恢复内置）；
 // POST ?merge=1 预览或执行合并（{parent, rows:[下标], dryRun}）。
 func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
@@ -416,7 +508,26 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 		}
 		lib.mu.RUnlock()
 		sort.Strings(parents)
-		writeJSON(w, 200, map[string]any{"plan": plan, "saved": saved, "children": children, "parents": parents, "defaults": defaults, "rules": rules})
+		single := "" // 「单模型适配」下面是一个个模型，不用分类方案，页面提示去「模型子分类」
+		if lib.singleDir != "" {
+			single = treePath(lib.singleRoot, lib.singleDir)
+		}
+		writeJSON(w, 200, map[string]any{"plan": plan, "saved": saved, "children": children, "parents": parents, "defaults": defaults, "rules": rules, "single": single})
+	case r.Method == http.MethodPost && r.URL.Query().Get("create") == "1":
+		// 方案里有、文件夹里还没有的分类：建成空文件夹（之后靠整理建议、AI 兜底往里分）
+		var body struct {
+			Parent string `json:"parent"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil || body.Parent == "" {
+			writeJSON(w, 400, map[string]string{"error": "请先选文件夹"})
+			return
+		}
+		created, err := lib.createPlanFolders(body.Parent)
+		if err != nil {
+			writeJSON(w, 409, map[string]any{"error": err.Error(), "created": created})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"created": created})
 	case r.Method == http.MethodPost && r.URL.Query().Get("merge") == "":
 		var plan categoryPlan
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&plan); err != nil {

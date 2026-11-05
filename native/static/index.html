@@ -141,6 +141,9 @@
       <button class="tag-page-btn" id="sourceQueueBtn" type="button" aria-label="以图搜源" data-tip="以图搜源&#10;用封面图搜出商品页，核对后记录来源">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg><span class="side-tool-name">搜源</span>
       </button>
+      <button class="tag-page-btn no-guest" id="partFindBtn" type="button" aria-label="照图找件" data-tip="照图找件&#10;发一张参考图，AI 拆成前发、马尾、上衣等部位，分别在库里和 BOOTH 上找像的，方便拼头发、拼衣服">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8.5 15.5c0-3 1.5-5.5 3.5-5.5s3.5 2.5 3.5 5.5"/><circle cx="12" cy="8.5" r="1.5"/></svg><span class="side-tool-name">找件</span>
+      </button>
       <button class="tag-page-btn" id="boardBtn" type="button" aria-label="搭配图" data-tip="搭配图&#10;上传一张模型的拍照图，选库里用到的素材，拉线指到图上对应的位置，导出成图片">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="11" r="3"/><path d="M6 8h3M6 16l5-5"/></svg><span class="side-tool-name">搭配</span>
       </button>
@@ -618,7 +621,7 @@
 
         <section class="set-page plan-page" data-page="plan" role="tabpanel" hidden>
           <div class="plan-views" role="tablist" aria-label="分类方案">
-            <button type="button" data-plan-view="cloth" aria-pressed="true">多模型衣服</button>
+            <button type="button" data-plan-view="cloth" aria-pressed="true">按文件夹分类</button>
             <button type="button" data-plan-view="sub" aria-pressed="false">模型子分类</button>
           </div>
 
@@ -626,9 +629,12 @@
             <div class="set-block">
               <div class="plan-head">
                 <h3>分类指南</h3>
-                <button class="btn" id="planEditToggle" type="button">编辑方案</button>
+                <span class="plan-head-btns">
+                  <button class="btn" id="planCreate" type="button" hidden title="方案里有、文件夹里还没有的分类，建成空文件夹；之后用整理建议、「让 AI 分剩下的」往里分">建出缺的分类文件夹</button>
+                  <button class="btn" id="planEditToggle" type="button">编辑方案</button>
+                </span>
               </div>
-              <p class="set-help">从上往下看，<b>第一个符合的就放进去</b>：职业 / 角色 → 奇幻、节日 → 鲜明风格 → 贴身与场景 → 日常。「放什么」会显示在分类标签、分类树和移动窗口里，「关键词」用在整理建议里。</p>
+              <p class="set-help">从上往下看，<b>第一个符合的就放进去</b>（衣服是：职业 / 角色 → 奇幻、节日 → 鲜明风格 → 贴身与场景 → 日常）。发型、着色器、模型插件也有内置方案，上方「作用于」换文件夹。「放什么」会显示在分类标签、分类树和移动窗口里，「关键词」用在整理建议里。</p>
               <p class="set-status" id="planUnused"></p>
               <div class="plan-guide" id="planGuide"></div>
               <div class="plan-editor" id="planEditor" hidden>
@@ -1373,6 +1379,41 @@
 </div>
 <button class="upload-float" id="uploadFloat" type="button" hidden><span class="upload-float-ring" aria-hidden="true"></span><span id="uploadFloatText"></span></button>
 <!-- 搭配图（board.js）：拍照图 + 素材卡片 + 连线，在浏览器里画，导出 PNG -->
+<div class="detail" id="partFindDialog" hidden role="dialog" aria-modal="true" aria-labelledby="partFindTitle">
+  <div class="detail-backdrop" data-close-partfind></div>
+  <article class="move-panel pf-panel">
+    <header class="settings-head"><h2 id="partFindTitle">照图找件</h2>
+      <span class="pf-head-btns">
+        <span class="pf-prof" id="pfProfile"></span>
+        <button class="btn needs-organize" id="pfProfileBtn" type="button" title="让 AI 看库里每个发型、衣服的封面和资料，记下各部位的特征、是否分件。做过的不重做，之后找件又快又准">建部位档案</button>
+        <button class="btn" data-close-partfind type="button">关闭</button>
+      </span>
+    </header>
+    <div class="pf-body">
+      <section class="pf-side" aria-label="参考图">
+        <label class="pf-drop" id="pfDrop" tabindex="0" title="点这里选图，也可以把图拖进来、Ctrl+V 粘贴">
+          <img id="pfRef" alt="参考图" hidden>
+          <span class="pf-drop-tip" id="pfDropTip">选一张参考图<br><small>动漫角色、别人的模型截图都行<br>拖进来或 Ctrl+V 粘贴也可以</small></span>
+          <input type="file" id="pfFile" accept="image/*" hidden>
+        </label>
+        <div class="pf-scope" id="pfScope" role="group" aria-label="找什么">
+          <button type="button" data-pf-scope="" aria-pressed="true">头发和衣服</button><button type="button" data-pf-scope="hair" aria-pressed="false">只找头发</button><button type="button" data-pf-scope="clothes" aria-pressed="false">只找衣服</button>
+        </div>
+        <textarea id="pfNote" rows="2" maxlength="300" placeholder="补充说明（可不填）：比如「双马尾要低一点的」「前发要空气刘海」"></textarea>
+        <button class="btn primary" id="pfGo" type="button" disabled>开始找</button>
+        <p class="pf-step" id="pfStep" aria-live="polite"></p>
+        <div class="pf-sum" id="pfSum" hidden></div>
+        <section class="pf-plan" id="pfPlan" hidden aria-label="拼装清单">
+          <div class="pf-plan-head"><b>拼装清单</b><button class="btn" id="pfPlanCopy" type="button" title="复制成文字，可以贴给 AI 改模">复制清单</button></div>
+          <ol id="pfPlanList"></ol>
+        </section>
+      </section>
+      <section class="pf-results" id="pfResults" aria-label="找到的素材">
+        <div class="pf-empty" id="pfEmpty">AI 会把参考图拆成前发、后发、马尾、侧发、上衣、下装等部位，<br>每个部位分别在素材库和 BOOTH 商店里找像的，再对着参考图挑一遍。<br><small>每个部位点「选这个」，左边会排出一张拼装清单。</small></div>
+      </section>
+    </div>
+  </article>
+</div>
 <div class="detail" id="boardDialog" hidden role="dialog" aria-modal="true" aria-labelledby="boardTitle">
   <div class="detail-backdrop" data-close-board></div>
   <article class="move-panel board-panel">
@@ -1639,6 +1680,7 @@
 <script src="js/spell.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/board.js"></script>
+<script src="js/partfind.js"></script>
 <script src="js/notice.js"></script>
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
     <section class="store-panel">

@@ -1055,6 +1055,7 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .plan-views button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(10, 16, 22, .08); }
 .plan-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .plan-head h3 { margin: 0; }
+.plan-head-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .plan-guide table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .plan-guide th { text-align: left; padding: 10px 6px 4px; font-size: 12px; color: var(--faint); font-weight: 700; }
 .plan-guide td { padding: 6px; border-top: 1px solid var(--line); vertical-align: top; }
@@ -2593,3 +2594,87 @@ html.desktop .scanbar { top: 0; }
 .companion-status button { display: block; margin-top: 8px; }
 .companion [hidden] { display: none !important; }
 @media (hover: hover) { .companion button:hover { background: var(--accent-soft); } }
+
+/* 照图找件（partfind.js）：左边参考图和拼装清单，右边按部位排的候选。窗口压在素材详情下面，点候选打开的详情在上层 */
+#partFindDialog { z-index: 29; }
+.move-panel.pf-panel { width: min(1500px, 97vw); height: min(980px, 95dvh); max-height: 95dvh; max-width: none; }
+.pf-head-btns { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.pf-prof { color: var(--muted); font-size: 12.5px; }
+.pf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr; }
+.pf-side { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-right: 1px solid var(--line); overflow: auto; }
+.pf-drop { position: relative; display: grid; place-items: center; min-height: 220px; max-height: 360px; border: 2px dashed var(--line); border-radius: 12px; background: var(--sunken); cursor: pointer; overflow: hidden; transition: border-color .15s, background .15s; }
+.pf-drop:focus-visible, .pf-drop.over { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.pf-drop img { width: 100%; height: 100%; max-height: 356px; object-fit: contain; }
+.pf-drop.is-new img { animation: pf-in .35s cubic-bezier(.2, 1.2, .4, 1); }
+.pf-drop-tip { text-align: center; color: var(--muted); line-height: 1.7; }
+.pf-scope { display: flex; padding: 3px; gap: 3px; border-radius: 9px; background: var(--sunken); }
+.pf-scope button { flex: 1; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; }
+.pf-scope button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.pf-side textarea { resize: vertical; min-height: 54px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.pf-side #pfGo { justify-content: center; }
+.pf-step { margin: 0; min-height: 1.4em; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.pf-step.busy::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: pf-spin .8s linear infinite; }
+.pf-step.bad { color: var(--danger); }
+.pf-sum { padding: 10px 12px; border-radius: 10px; background: var(--sunken); }
+.pf-sum p { margin: 0 0 6px; font-weight: 600; }
+.pf-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pf-chip { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+.pf-plan { border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; }
+.pf-plan-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.pf-plan-head .btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.pf-plan ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.pf-plan li { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; font-size: 13px; }
+.pf-plan li.fresh { animation: pf-in .3s cubic-bezier(.2, 1.2, .4, 1); }
+.pf-plan li b { color: var(--accent); }
+.pf-plan li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-plan li small { color: var(--muted); }
+.pf-unpick { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; }
+.pf-results { overflow: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 22px; }
+.pf-empty { margin: auto; text-align: center; color: var(--muted); line-height: 1.9; }
+.pf-spin { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; vertical-align: -2px; animation: pf-spin .8s linear infinite; }
+.pf-part.fresh { animation: pf-in .35s cubic-bezier(.2, 1, .4, 1); }
+.pf-part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
+.pf-part-head h3 { margin: 0; font-size: 17px; }
+.pf-desc { color: var(--muted); font-size: 13px; }
+.pf-booth { margin-left: auto; height: 28px; padding: 0 10px; font-size: 12.5px; }
+.pf-wait-row, .pf-none, .pf-note { color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
+.pf-note { color: var(--warn); }
+.pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.pf-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.pf-part.fresh .pf-card { animation: pf-in .32s cubic-bezier(.2, 1, .4, 1) backwards; animation-delay: calc(var(--i) * 35ms); }
+.pf-card.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.pf-open { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 0; background: var(--sunken); cursor: zoom-in; overflow: hidden; }
+.pf-open img { width: 100%; height: 100%; object-fit: cover; transition: transform .25s; }
+.pf-noimg { color: var(--faint); font-size: 12px; }
+.pf-info { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 10px; flex: 1; }
+.pf-info b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-score { display: block; height: 4px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.pf-score i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.pf-why, .pf-match { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.pf-match { color: var(--faint); }
+.pf-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.pf-tag { padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.pf-tag.ok { border-color: color-mix(in srgb, #2ea567 50%, transparent); color: #2ea567; }
+.pf-tag.warn { border-color: color-mix(in srgb, var(--warn) 50%, transparent); color: var(--warn); }
+.pf-tag.fit { color: var(--accent); border-color: var(--accent-soft); }
+.pf-pick { margin-top: auto; height: 30px; justify-content: center; font-size: 12.5px; }
+.pf-pick[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pf-more { margin-top: 12px; }
+.pf-more summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+@media (hover: hover) {
+  .pf-drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .pf-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, .12); }
+  .pf-card:hover .pf-open img { transform: scale(1.04); }
+}
+@keyframes pf-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes pf-spin { to { transform: rotate(360deg); } }
+@media (max-width: 760px) {
+  .pf-body { grid-template-columns: 1fr; overflow: auto; }
+  .pf-side { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .pf-results { overflow: visible; }
+  .pf-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-part.fresh, .pf-part.fresh .pf-card, .pf-plan li.fresh, .pf-drop.is-new img { animation: none; }
+  .pf-card, .pf-open img { transition: none; }
+}

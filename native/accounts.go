@@ -519,6 +519,8 @@ func requiredRole(method, path string) string {
 			return roleMember
 		}
 		return "perm:" + permOrganize
+	case "/api/part-find": // 照图找件：成员能用（访客在 handler 里拒绝），建部位档案要「整理」权限（handler 里查）
+		return roleMember
 	case "/api/merge":
 		if method == http.MethodGet || method == http.MethodHead {
 			return roleMember // 看合并方案

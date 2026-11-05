@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -119,5 +120,63 @@ func TestPlansPerFolder(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(planTermsFor("双马尾 Twintail"), " "), "ツインテール") || len(planTermsFor("护士、警察")) == 0 {
 		t.Fatal("两份方案的关键词都给整理建议用")
+	}
+}
+
+// 着色器、模型插件有内置方案（「地图插件」不算模型插件）；「单模型适配」告诉页面它是哪个文件夹
+func TestPlanDefaultsShaderPlugin(t *testing.T) {
+	if rows := planDefaults("着色器 Shader"); len(rows) != 7 || rows[0].Name != "lilToon" {
+		t.Fatalf("着色器：%+v", rows)
+	}
+	rows := planDefaults("模型插件 AvatarPlugins")
+	if len(rows) != 13 || rows[0].Sources[0] != "改模必备" {
+		t.Fatalf("模型插件：%+v", rows)
+	}
+	if planDefaults("地图插件 MapPlugins") != nil {
+		t.Fatal("地图插件不是模型插件")
+	}
+	seen := map[string]bool{}
+	for _, list := range [][]planRow{defaultShaderPlanRows(), defaultPluginPlanRows()} {
+		for _, r := range list {
+			if seen[r.Name] || r.Rule == "" || len(r.Keywords) == 0 {
+				t.Fatalf("名字不重复，都有说明和关键词：%+v", r)
+			}
+			seen[r.Name] = true
+		}
+	}
+	root := t.TempDir()
+	touch(t, root, "单模型适配 Single/Manuka/衣服 Clothes/A.zip", "着色器 Shader/lilToon_1.3.7.zip")
+	lib := newTestLibrary(t, root)
+	w := httptest.NewRecorder()
+	lib.handlePlan(w, httptest.NewRequest("GET", "/api/plan?parent="+url.QueryEscape("0/单模型适配 Single"), nil))
+	var out struct{ Single string }
+	json.Unmarshal(w.Body.Bytes(), &out)
+	if out.Single != "0/单模型适配 Single" {
+		t.Fatalf("页面要知道单模型适配是哪个：%s", w.Body.String())
+	}
+}
+
+// 按方案建出缺的分类文件夹：已有的不动，单模型适配不建，分类树马上有
+func TestPlanCreateFolders(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "着色器 Shader/lilToon/lilToon_1.3.7.zip", "着色器 Shader/poi.zip", "单模型适配 Single/Manuka/A.zip")
+	lib := newTestLibrary(t, root)
+	call := func(parent string) (int, string) {
+		w := httptest.NewRecorder()
+		lib.handlePlan(w, httptest.NewRequest("POST", "/api/plan?create=1", strings.NewReader(`{"parent":`+strconv.Quote(parent)+`}`)))
+		return w.Code, w.Body.String()
+	}
+	code, body := call("0/着色器 Shader")
+	if code != 200 || strings.Contains(body, `"lilToon"`) || !strings.Contains(body, "光影、阴影 Lighting") {
+		t.Fatalf("已有的 lilToon 不建，其余建出来：%d %s", code, body)
+	}
+	if !exists(filepath.Join(root, "着色器 Shader", "特效、工具 Effects & Tools")) || findNode(lib.tree, "0/着色器 Shader/皮肤材质 Skin") == nil {
+		t.Fatal("文件夹建了，分类树里也有")
+	}
+	if code, body = call("0/着色器 Shader"); code != 200 || !strings.Contains(body, `"created":[]`) {
+		t.Fatalf("再点一次什么都不建：%s", body)
+	}
+	if code, _ = call("0/单模型适配 Single"); code != 409 {
+		t.Fatal("单模型适配不按方案建文件夹")
 	}
 }

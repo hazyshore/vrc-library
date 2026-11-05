@@ -1282,6 +1282,60 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('照图找件：选图后开始找，按部位显示库里和 BOOTH 的候选、分件标记；「选这个」排进拼装清单，能复制成文字',async()=>{
+    const r=await page.eval(`
+      const old=window.fetch,posts=[];let polls=0;
+      window.fetch=async(input,options)=>{
+        const u=String(input);
+        if(!u.startsWith('api/part-find'))return old(input,options);
+        if(u.includes('profiles=1'))return new Response(JSON.stringify({total:10,done:4,job:null}));
+        if(options&&options.method==='POST'){posts.push(JSON.parse(options.body));return new Response(JSON.stringify({id:'j1',status:'describe',step:'AI 正在看参考图'}));}
+        polls++;
+        const parts=[{part:'马尾',tags:['双马尾','高马尾'],desc:'高双马尾',search:'ツインテール ヘア'},{part:'上衣',tags:['水手服'],desc:'水手服'}];
+        if(polls<2)return new Response(JSON.stringify({id:'j1',status:'search',step:'正在找',summary:'银发双马尾',results:parts}));
+        return new Response(JSON.stringify({id:'j1',status:'done',summary:'银发双马尾',colors:['银'],profiles:4,results:[
+          {...parts[0],items:[{id:'h1',title:'Twin A',score:0.86,reason:'也是高双马尾',split:true,matched:['双马尾']},{id:'h2',title:'Twin B',score:0.4,whole:true}],store:[{title:'Twin Shop',url:'https://booth.pm/ja/items/1234567',booth:'1234567',score:0.7,price:'¥ 800',owned:true}]},
+          {...parts[1],items:[]}]}));
+      };
+      try{
+        openPartFind();
+        await __t.until(()=>$('pfProfile').textContent.includes('4/10'),3000,'档案');
+        const prof=$('pfProfileBtn').textContent==='继续建档案'&&!$('pfProfileBtn').hidden;
+        pf.image='data:image/jpeg;base64,AAAA';$('pfGo').disabled=false;
+        $('pfScope').querySelector('[data-pf-scope=hair]').click();
+        $('pfNote').value='要高的';
+        $('pfGo').click();
+        await __t.until(()=>pf.job&&pf.job.status==='done',6000,'找完');
+        const sent=posts[0].scope==='hair'&&posts[0].note==='要高的'&&posts[0].image.startsWith('data:image/jpeg');
+        const secs=[...document.querySelectorAll('#pfResults .pf-part')];
+        const shown=secs.length===2&&secs[0].querySelectorAll(':scope > .pf-grid > .pf-card').length===2&&secs[0].textContent.includes('马尾可单独用')&&secs[0].textContent.includes('可能不分件')&&secs[0].querySelector('.pf-more').textContent.includes('已购')&&secs[1].textContent.includes('库里没找到');
+        secs[0].querySelector('.pf-card .pf-pick').click();
+        const planned=!$('pfPlan').hidden&&$('pfPlanList').textContent.includes('Twin A')&&document.querySelector('#pfResults .pf-card.picked')!==null;
+        const text=partPlanText();
+        const copy=text.includes('马尾：素材库「Twin A」')&&text.includes('银发双马尾');
+        $('pfPlanList').querySelector('[data-pf-unpick]').click();
+        const unpicked=$('pfPlan').hidden;
+        const esc=(document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})),$('partFindDialog').hidden);
+        return {prof,sent,shown,planned,copy,unpicked,esc};
+      }finally{window.fetch=old;closePartFind();}
+    `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
+    // 截一张图看排版（build/partfind-desktop.png）
+    await page.eval(`
+      const old=window.fetch;window.fetch=async(i,o)=>String(i).startsWith('api/part-find')?new Response(JSON.stringify({total:10,done:4})):old(i,o);
+      openPartFind();window.fetch=old;
+      const c=document.createElement('canvas');c.width=600;c.height=800;const g=c.getContext('2d');g.fillStyle='#c9d8ef';g.fillRect(0,0,600,800);g.fillStyle='#e8e8f4';g.beginPath();g.arc(300,260,170,0,7);g.fill();
+      pf.image=c.toDataURL('image/jpeg');$('pfRef').src=pf.image;$('pfRef').hidden=false;$('pfDropTip').hidden=true;
+      const it=(id,title,score,extra)=>({id,title,score,...extra});
+      pf.job={status:'done',summary:'银发高双马尾、水手服',colors:['银','蓝'],style:['可爱'],profiles:4,results:[
+        {part:'马尾',tags:['双马尾','高马尾'],desc:'高位双马尾，过腰',search:'ツインテール ヘア',items:[it('a','Twin Tail Hair A',0.88,{reason:'也是高双马尾，长度接近',split:true,matched:['双马尾','高马尾'],fits:['Manuka']}),it('b','Long Twin B',0.62,{reason:'双马尾但位置偏低',whole:true}),it('c','Kururi Pony',0.3,{noProfile:true,matched:['ツインテール']})],store:[it('','Twin Shop Hair',0.7,{url:'https://booth.pm/ja/items/1234567',booth:'1234567',price:'¥ 800',shop:'Shop',owned:true})]},
+        {part:'上衣',tags:['水手服'],desc:'蓝领水手服',search:'セーラー服',items:[it('d','Sailor Set',0.8,{reason:'同样是蓝领水手服'})]}]};
+      $('pfStep').textContent=pfDoneText(pf.job);renderPartSummary(pf.job);renderPartResults(pf.job);
+      pf.picks['马尾']=pf.job.results[0].items[0];renderPartPlan();renderPartResults(pf.job);
+      await __t.wait(600);return true`);
+    writeFileSync(join(here,'../../build/partfind-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await page.eval('closePartFind(); pf.job=null; pf.picks={}; return true');
+  });
+
   await test('BOOTH 商城：「关注新品」带 feed=follow、没登录时引导去「BOOTH 已购」；看过的商品进「最近浏览」，点它能再打开详情',async()=>{
     const r=await page.eval(`
       const old=window.fetch,calls=[];

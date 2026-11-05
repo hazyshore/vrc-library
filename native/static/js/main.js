@@ -173,6 +173,7 @@ function bind() {
     if (!$('sourceDialog').hidden) { if (event.key === 'Escape') closeSources(); return; }
     if (!$('ownedDialog').hidden) { if (event.key === 'Escape' && $('detail').hidden) closeOwned(); return; }
     if (!$('boardDialog').hidden) { if (event.key === 'Escape') closeBoard(); return; }
+    if (!$('partFindDialog').hidden && $('detail').hidden) { if (event.key === 'Escape') closePartFind(); return; }
     if (!$('noticeDialog').hidden) { if (event.key === 'Escape') closeNotices(); return; }
     if (event.key === 'Escape' && !$('moveDialog').hidden) { closeMover(); return; }
     if (event.key === 'Escape' && selection.on && $('detail').hidden && $('settings').hidden) { setSelecting(false); return; }
@@ -251,6 +252,7 @@ async function init() {
   bindStoreBrowser();
   bindSpell();
   bindBoard();
+  bindPartFind();
   bindNotices();
   bindAssistantAdmin();
   $('sameBodyChip').addEventListener('click', () => { store.set('sameBody', !store.get('sameBody', true), true); reload(); });
@@ -294,6 +296,8 @@ async function init() {
   // 桌面版素材清单选好发来的素材
   const boardIds = new URLSearchParams(location.search).getAll('board');
   if (boardIds.length) await addBoardFromLink(boardIds);
+  // 桌面版 AI 改模页的「照图找件」
+  if (new URLSearchParams(location.search).get('partfind') === '1') openPartFind();
 }
 
 init();

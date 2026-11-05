@@ -150,6 +150,7 @@
     <select id="proj" aria-label="Unity 工程" hidden></select>
     <select id="model" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
     <select id="version" aria-label="模型版本"></select>
+    <button class="btn" id="partFind" type="button" title="发一张参考图，AI 拆成前发、马尾、上衣等部位，在素材库和 BOOTH 上分别找像的，拼头发、拼衣服用（在素材库里打开）">照图找件</button>
     <button class="btn" id="faceBoard" type="button" title="参考图和模型现在的样子对比，滑条分组手动调，也能让 AI 照图捏">捏脸工作台</button>
     <button class="btn" id="settings" type="button">AI 设置</button>
   </div>
@@ -621,6 +622,14 @@ $('faceUndo').onclick = async () => {
 $('chat').addEventListener('click', (e) => { const img = e.target.closest('.msg img'); if (img) { $('zoom').querySelector('img').src = img.src; $('zoom').hidden = false; } });
 $('zoom').onclick = () => { $('zoom').hidden = true; };
 $('send').onclick = send;
+// 照图找件在素材库里（native/partfind.go）：要连着 NAS 上的素材库
+$('partFind').onclick = async () => {
+  try {
+    const cfg = await (await fetch('/config')).json();
+    if (cfg.mode !== 'server' || !cfg.server) { toast('照图找件要连着 NAS 上的素材库才能用'); return; }
+    location.href = cfg.server + '?partfind=1#vrc-desktop';
+  } catch { toast('读不到素材库地址'); }
+};
 $('faceBoard').onclick = () => { location.href = '/face' + (st.path ? '?path=' + encodeURIComponent(st.path) : ''); };
 $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('stop').onclick = () => post('/api/ai/stop', { path: st.path }).catch((error) => toast(error.message));

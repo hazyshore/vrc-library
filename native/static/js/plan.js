@@ -14,7 +14,7 @@ async function loadPlanRules() {
   } catch { planRules = {}; }
 }
 
-const planState = { plan: null, children: [], defaults: [], preview: null, dirty: false };
+const planState = { plan: null, children: [], defaults: [], preview: null, dirty: false, single: '' };
 
 // loadPlan：读某个文件夹的方案（每个文件夹各一份；不填是上次看的）
 async function loadPlan(parent) {
@@ -23,6 +23,7 @@ async function loadPlan(parent) {
     planState.plan = data.plan;
     planState.children = data.children || [];
     planState.defaults = data.defaults || [];
+    planState.single = data.single || '';
     planState.dirty = false;
     if (data.rules) planRules = data.rules;
     $('planParent').innerHTML = (data.parents || []).map((p) => `<option value="${esc(p)}"${p === data.plan.parent ? ' selected' : ''}>${esc(pathLabel(p))}</option>`).join('');
@@ -66,6 +67,17 @@ function renderPlan() {
   const used = new Set(plan.rows.flatMap((r) => [r.name, ...(r.sources || [])]));
   const unused = planState.children.filter((c) => !used.has(c.name)).map((c) => `${c.name}（${c.count}）`);
   $('planUnused').innerHTML = unused.length ? `方案里没提到的分类：${esc(unused.join('、'))}。<button class="text-btn" type="button" id="planAddUnused">给它们补上规则</button>` : '';
+  // 方案里有、文件夹里还没有的分类：可以一键建成空文件夹
+  const have = new Set(planState.children.map((c) => c.name));
+  const missing = plan.rows.filter((r) => r.name && !have.has(r.name)).map((r) => r.name);
+  const isSingle = planState.single && plan.parent === planState.single;
+  $('planCreate').hidden = !missing.length || isSingle || !isAdminUser();
+  $('planCreate').textContent = `建出缺的 ${missing.length} 个分类文件夹`;
+  $('planCreate').title = missing.length ? `在「${pathLabel(plan.parent)}」下新建：${missing.join('、')}。之后用整理建议、「让 AI 分剩下的」往里分` : '';
+  // 「单模型适配」下面是一个个模型（按模型名分），不用分类方案；每个模型里的类型文件夹在「模型子分类」统一
+  if (planState.single && plan.parent === planState.single) {
+    $('planUnused').innerHTML = `「${esc(pathLabel(plan.parent))}」下面是一个个模型（${planState.children.length} 个），按模型名分就好，不用分类方案。每个模型里的衣服、发型、贴图等类型文件夹，在「模型子分类」里统一。<button class="text-btn" type="button" id="planGoSub">去「模型子分类」</button>`;
+  }
   const tiers = [...new Set([...planState.defaults.map((r) => r.tier), ...plan.rows.map((r) => r.tier)])];
   let lastTier = null;
   $('planRows').innerHTML = plan.rows.map((r, i) => {
@@ -283,6 +295,7 @@ function bindSubPlan() {
     const b = event.target.closest('[data-plan-view]');
     if (b) showPlanView(b.dataset.planView);
   });
+  $('planUnused').addEventListener('click', (event) => { if (event.target.closest('#planGoSub')) showPlanView('sub'); });
   $('subRows').addEventListener('input', () => { subState.dirty = true; });
   $('subRows').addEventListener('click', (event) => {
     const del = event.target.closest('[data-sub-del]');
@@ -314,6 +327,19 @@ function bindSubPlan() {
   $('planEmptyDelete').addEventListener('click', async () => {
     const tree = planState.emptyTree || [];
     if (await deleteEmptyDirs(tree, tree.map((p) => p.split('/').pop()))) setTimeout(() => loadPlan(planState.plan.parent), 1500);
+  });
+  $('planCreate').addEventListener('click', async () => {
+    const parent = planState.plan.parent;
+    if (planState.dirty && !(await savePlan(true))) return;
+    const btn = $('planCreate');
+    btn.disabled = true;
+    try {
+      const out = await api('api/plan?create=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent }) });
+      toast(out.created.length ? `已新建 ${out.created.length} 个分类文件夹：${out.created.join('、')}` : '要建的文件夹都已经有了');
+    } catch (error) { toast(error.message); }
+    btn.disabled = false;
+    try { await loadTree(); renderTree(); } catch { /* 树稍后会自己刷新 */ }
+    loadPlan(parent);
   });
   $('planEditToggle').addEventListener('click', () => {
     const editing = $('planEditor').hidden;

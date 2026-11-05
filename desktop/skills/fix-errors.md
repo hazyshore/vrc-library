@@ -15,6 +15,7 @@ when: 用户说报错、红字、编译不过、打不开、SDK 面板不能上�
 - SDK 版本太旧或太新：VRChat SDK Base 和 Avatars 两个包版本要一样，不一样就请用户在「管理」里升到同一版本。
 - 脚本小错误（拼写、少分号、旧 API）：read_file 看上下文，用 edit_script 改（会自动备份），改完 refresh_unity。
 - Missing Script（物体上的脚本丢了）：通常是插件没装或被删了，不是代码问题。查是哪个物体、原来大概是什么组件，告诉用户装回对应插件。
+- 模型停在奇怪的姿势（不是 T-Pose / A-Pose，手臂弯着、腿蹲着）：通常是预览动画、Gesture Manager 留下的。先 vrc_avatar fix_pose 带 dry_run: true 看差多少，再 fix_pose 恢复（可以 Ctrl+Z）；用户也可以自己点 Unity 菜单「VRC 素材库 → 修复 T-Pose」。
 - 着色器粉红（材质变成纯粉色）：着色器没装或编译失败。看材质用的着色器名（get_material_info），lilToon / Poiyomi 没装就请用户装。
 
 ## 不要做的

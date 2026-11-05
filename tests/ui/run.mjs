@@ -1282,6 +1282,52 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('搭配图「极简署名」：只有字（部位、店铺、素材名、链接）和细线箭头；「＋ 线头」一件素材指向好几处，线头能拖，「－ 线头」去掉', async () => {
+    const r = await page.eval(`
+      const saved = { cards: board.cards, theme: board.theme, color: board.color, photo: board.photo, sel: board.sel };
+      try {
+        openBoard();
+        const c = document.createElement('canvas'); c.width = 600; c.height = 800;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 800); g.fillStyle = '#222'; g.beginPath(); g.ellipse(300, 420, 90, 300, 0, 0, 7); g.fill();
+        board.photo = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = c.toDataURL(); });
+        document.querySelector('[data-board-theme="credit"]').click();
+        board.cards = [
+          { id: 'x1', cover: '', title: 'P♡P.Hair 04', caption: 'P♡P.Hair 04', label: '', shop: 'P♡P.Hair', link: 'https://booth.pm/ja/items/5810905', x: 0.78, y: 0.12, px: 0.55, py: 0.2 },
+          { id: 'x2', cover: '', title: 'シュガーハイ・デビル', caption: 'シュガーハイ・デビル', label: '', shop: 'Pirouette', link: 'https://pipi18.booth.pm/items/5517771', x: 0.2, y: 0.62, px: 0.45, py: 0.45 },
+          { id: 'x3', cover: '', title: '『シフォン』-Chiffon-', caption: '『シフォン』-Chiffon-', label: 'Body:', shop: 'あまとうさぎ', link: 'https://komado.booth.pm/items/5354471', x: 0.2, y: 0.92, px: 0.5, py: 0.8 },
+        ];
+        board.sel = 1;
+        renderBoardSide(); drawBoardPreview();
+        document.querySelector('[data-board-addpin="1"]').click();
+        document.querySelector('[data-board-addpin="1"]').click();
+        const added = (board.cards[1].more || []).length === 2 && document.querySelector('[data-board-delpin="1"]')?.textContent.includes('3 条');
+        // 拖第二个线头（more[1]）
+        const W = 600, H = 800, pins = boardPins(board.cards[1], boardGeom(board.cards[1], W, H), W, H);
+        const moved = pins.length === 3;
+        board.cards[1].more[1] = { px: 0.6, py: 0.75 };
+        document.querySelector('[data-board-delpin="1"]').click();
+        const removed = board.cards[1].more.length === 1;
+        // 文字大小：极简署名的字区跟着变高；别的风格统一放大字号；滑条有
+        const h1 = boardCardSize(600).h;
+        board.text = 1.5;
+        const h2 = boardCardSize(600).h;
+        const tc = document.createElement('canvas').getContext('2d'), undo = boardScaleFonts(tc, 1.5);
+        tc.font = '600 10px sans-serif';
+        const scaled = tc.font.includes('15px');
+        undo(); tc.font = '600 10px sans-serif';
+        const restored = tc.font.includes('10px');
+        const slider = $('boardText') && $('boardText').min === '60' && $('boardText').max === '160';
+        board.text = 1.25;
+        drawBoardPreview();
+        await __t.wait(300);
+        return { theme: board.theme === 'credit' && board.color === '#16181d', added, moved, removed, textH: Math.abs(h2 / h1 - 1.5) < 0.01, scaled, restored, slider };
+      } finally { /* 留着截图，下面再还原 */ window.__boardSaved = saved; }
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+    writeFileSync(join(here, '../../build/board-credit.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await page.eval(`const s = window.__boardSaved; Object.assign(board, { cards: s.cards, theme: s.theme, color: s.color, photo: s.photo, sel: s.sel, text: 1 }); closeBoard(); return true`);
+  });
+
   await test('照图找件：选图后开始找，按部位显示库里和 BOOTH 的候选、分件标记；「选这个」排进拼装清单，能复制成文字',async()=>{
     const r=await page.eval(`
       const old=window.fetch,posts=[];let polls=0;

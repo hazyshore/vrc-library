@@ -445,6 +445,11 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-zone { padding: 22px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; color: var(--muted); }
 .upload-zone p { margin: 0 0 6px; font-size: 14px; color: var(--ink); }
 .upload-zone small { font-size: 12px; }
+.upload-help { display: grid; gap: 6px; max-width: 640px; margin: 10px auto 0; text-align: left; font-size: 12.5px; line-height: 1.65; }
+.upload-help b { color: var(--ink); font-weight: 600; }
+.upload-help code { padding: 0 4px; border-radius: 4px; background: var(--sunken); font-size: 11.5px; }
+.upload-help-warn { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--ink); }
+.upload-help-foot { color: var(--faint); }
 .upload-zone.over, .upload-dragging #tree .upload-over { border-color: var(--accent); background: var(--accent-soft); }
 .upload-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
 .upload-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
@@ -459,7 +464,7 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 /* 选了文件后拖放区缩成一行，上传中收起拖放区和 BOOTH 链接，窗口矮时也能看到队列 */
 .upload-zone .short { display: none; }
 .upload-panel.has-files .upload-zone { padding: 8px 12px; }
-.upload-panel.has-files .upload-zone small, .upload-panel.has-files .upload-zone .full { display: none; }
+.upload-panel.has-files .upload-zone small, .upload-panel.has-files .upload-zone .upload-help, .upload-panel.has-files .upload-zone .full { display: none; }
 .upload-panel.has-files .upload-zone .short { display: inline; }
 .upload-panel.has-files .upload-zone p { margin: 0; font-size: 13px; }
 .upload-gbooth { grid-column: 1 / -1; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; min-width: 0; }
@@ -2129,6 +2134,9 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 .board-theme-chip.notify::before { left: 4px; top: 9px; width: 36px; height: 12px; border-radius: 5px; background: rgba(250, 250, 252, .92); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 .board-theme-chip.notify::after { left: 6px; top: 11px; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
 .board-theme-chip.sticky::before { left: 12px; top: 4px; width: 18px; height: 20px; background: linear-gradient(135deg, var(--c) 78%, rgba(0, 0, 0, .25) 78%); transform: rotate(-5deg); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.board-theme-chip.credit { background: #fff; box-shadow: inset 0 0 0 1px #d8dde4; }
+.board-theme-chip.credit::before { left: 4px; top: 7px; width: 17px; height: 13px; background: linear-gradient(#16181d, #16181d) 0 0 / 9px 2px no-repeat, linear-gradient(#16181d, #16181d) 0 5px / 17px 3px no-repeat, linear-gradient(#9aa1ab, #9aa1ab) 0 11px / 15px 2px no-repeat; }
+.board-theme-chip.credit::after { left: 23px; top: 13px; width: 17px; height: 1px; background: #16181d; transform: rotate(18deg); transform-origin: left; }
 .board-theme-chip.none::before { left: 0; bottom: 0; width: 100%; height: 9px; background: repeating-linear-gradient(90deg, #121318 0 5px, #3a3c44 5px 7px); }
 .board-theme-chip.none::after { left: 18px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #fff; }
 .board-theme-chip.neon { background: linear-gradient(135deg, #1a1d33, #07080f); }

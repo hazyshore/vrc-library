@@ -15,7 +15,10 @@ namespace MCPForUnity.Editor.Tools
     //                    下面的物体（衣服、头发各是什么）、网格 / 材质 / 骨骼 / PhysBone 的数量、用到的着色器
     //   check {target?}  改完检查：丢失的脚本、粉材质、空材质槽、丢了的骨骼、参数超 256 位、菜单用了没定义的参数、
     //                    FX 等动画层里指向不存在物体的动画路径、MA Merge Armature 没设目标、电脑版性能等级超线
-    // 不依赖 VRChat SDK 和各插件：用反射读，没有就跳过那一项。
+    //   fix_pose {target?, dry_run?}  修 T-Pose（0.148.15，会改骨骼，记 Undo）：模型停在某个动作的姿势里时，
+    //                    把身体骨骼的旋转和 Hips 的位置恢复成 Avatar 资源里记下的导入姿势。衣服头发自己的骨骼不碰（同名的常常不是骨骼）。
+    //                    和 VRC 素材库插件「修复 T-Pose」窗口是同一个做法（com.hazyshore.vrclib 的 PoseFix.cs）。
+    // info / check 只读；fix_pose 会改骨骼。不依赖 VRChat SDK 和各插件：用反射读，没有就跳过那一项。
     [McpForUnityTool("vrc_avatar")]
     public static class VrcAvatar
     {
@@ -33,7 +36,8 @@ namespace MCPForUnity.Editor.Tools
                 {
                     case "info": return Info(avatar);
                     case "check": return Check(avatar);
-                    default: return new ErrorResponse("action 只能是 info 或 check");
+                    case "fix_pose": return FixPose(avatar, @params?["dry_run"]?.Type == JTokenType.Boolean && @params["dry_run"].Value<bool>());
+                    default: return new ErrorResponse("action 只能是 info、check 或 fix_pose");
                 }
             }
             catch (Exception ex)
@@ -453,6 +457,60 @@ namespace MCPForUnity.Editor.Tools
             int errors = issues.Count(x => (string)x.GetType().GetProperty("level").GetValue(x) == "error");
             string summary = issues.Count == 0 ? $"「{avatar.name}」没发现问题" : $"「{avatar.name}」发现 {issues.Count} 个问题，其中 {errors} 个要先解决";
             return new SuccessResponse(summary, new { avatar = avatar.name, issues, performanceRank = worst });
+        }
+
+        // ---------- fix_pose ----------
+
+        static int Depth(Transform t)
+        {
+            int d = 0;
+            for (var x = t; x != null; x = x.parent) d++;
+            return d;
+        }
+
+        static object FixPose(GameObject avatar, bool dryRun)
+        {
+            var animator = avatar.GetComponent<Animator>();
+            var model = animator != null ? animator.avatar : null;
+            if (model == null || !model.isHuman) return new ErrorResponse("这个模型的 Animator 没有 Humanoid 的 Avatar，读不到导入时的姿势；请用户用「VRC 素材库 → 修复 T-Pose」窗口的「参照模型」方式");
+            var pose = new Dictionary<string, (Vector3 pos, Quaternion rot)>();
+            foreach (var b in model.humanDescription.skeleton)
+                if (!string.IsNullOrEmpty(b.name) && !pose.ContainsKey(b.name)) pose[b.name] = (b.position, b.rotation);
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if (hips == null || pose.Count == 0) return new ErrorResponse("找不到 Hips 骨骼或导入姿势");
+            var armature = hips.parent != null && hips.parent != avatar.transform ? hips.parent : hips;
+
+            var targets = new Dictionary<Transform, (Vector3 pos, Quaternion rot)>();
+            var seen = new HashSet<string>();
+            foreach (var t in armature.GetComponentsInChildren<Transform>(true).OrderBy(Depth))
+                if (pose.TryGetValue(t.name, out var p) && seen.Add(t.name)) targets[t] = (p.pos, p.rot); // 同名的取最浅的那根
+
+            int bones = 0;
+            float maxAngle = 0;
+            var changed = new List<Transform>();
+            foreach (var pair in targets)
+            {
+                var t = pair.Key;
+                float angle = Quaternion.Angle(t.localRotation, pair.Value.rot);
+                bool movePos = t == hips && (t.localPosition - pair.Value.pos).sqrMagnitude > 1e-10f;
+                if (angle < 0.01f && !movePos) continue;
+                maxAngle = Mathf.Max(maxAngle, angle);
+                changed.Add(t);
+                bones++;
+            }
+            if (changed.Count == 0) return new SuccessResponse($"「{avatar.name}」的姿势和导入时一样，不用修", new { bones = 0 });
+            if (dryRun) return new SuccessResponse($"「{avatar.name}」有 {bones} 根骨骼和导入姿势不一样（最多差 {maxAngle:0}°；只差几度的多半是手指，模型本来就这样摆，不用修）", new { bones, maxAngle = Mathf.Round(maxAngle) });
+            Undo.IncrementCurrentGroup(); // 每次修复自成一步，Ctrl+Z 只撤这一次
+            Undo.RecordObjects(changed.Cast<UnityEngine.Object>().ToArray(), "修复 T-Pose");
+            foreach (var t in changed)
+            {
+                var p = targets[t];
+                t.localRotation = p.rot;
+                if (t == hips) t.localPosition = p.pos;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(t);
+            }
+            SceneView.RepaintAll();
+            return new SuccessResponse($"恢复了「{avatar.name}」{bones} 根骨骼的姿势（最多差 {maxAngle:0}°），Ctrl+Z 可以撤销", new { bones, maxAngle = Mathf.Round(maxAngle) });
         }
     }
 }

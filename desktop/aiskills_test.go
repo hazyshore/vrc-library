@@ -51,3 +51,16 @@ func TestSkills(t *testing.T) {
 		t.Fatal("读技能自动执行，不算改动")
 	}
 }
+
+// 修 T-Pose：自动执行；dry_run 只是看，不算改动（不触发自动检查）；真修算改动
+func TestFixPoseTier(t *testing.T) {
+	if classifyTool("vrc_avatar", map[string]any{"action": "fix_pose"}) != "auto" {
+		t.Fatal("修 T-Pose 能撤销，自动执行")
+	}
+	if !readOnlyCall("vrc_avatar", map[string]any{"action": "info"}) || !readOnlyCall("vrc_avatar", map[string]any{"action": "fix_pose", "dry_run": true}) || readOnlyCall("vrc_avatar", map[string]any{"action": "fix_pose"}) {
+		t.Fatal("只有真修才算改动")
+	}
+	if title, verb := toolTitle("vrc_avatar", map[string]any{"action": "fix_pose"}); title != "修复 T-Pose" || verb != "write" {
+		t.Fatal(title, verb)
+	}
+}

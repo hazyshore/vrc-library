@@ -21,18 +21,24 @@ import (
 // 访客账号常是几个人共用，不能保存。只存卡片引用的素材编号 / 商品号，素材删了卡片上的图就空着，照样能打开。
 
 type boardCard struct {
-	ID      string  `json:"id"`
-	Cover   string  `json:"cover"`
-	Image   string  `json:"image"`
-	Title   string  `json:"title"`
-	Caption string  `json:"caption"`
-	Label   string  `json:"label"`
-	Shop    string  `json:"shop"`
-	Link    string  `json:"link"` // 二维码里的商品链接（只收 https）
-	X       float64 `json:"x"`
-	Y       float64 `json:"y"`
-	PX      float64 `json:"px"`
-	PY      float64 `json:"py"`
+	ID      string     `json:"id"`
+	Cover   string     `json:"cover"`
+	Image   string     `json:"image"`
+	Title   string     `json:"title"`
+	Caption string     `json:"caption"`
+	Label   string     `json:"label"`
+	Shop    string     `json:"shop"`
+	Link    string     `json:"link"` // 二维码里的商品链接（只收 https）
+	X       float64    `json:"x"`
+	Y       float64    `json:"y"`
+	PX      float64    `json:"px"`
+	PY      float64    `json:"py"`
+	More    []boardPin `json:"more,omitempty"` // 同一件素材的其他线头（极简署名里一件指向好几处）
+}
+
+type boardPin struct {
+	PX float64 `json:"px"`
+	PY float64 `json:"py"`
 }
 
 type savedBoard struct {
@@ -40,6 +46,7 @@ type savedBoard struct {
 	Name      string      `json:"name"`
 	Updated   int64       `json:"updated"`
 	Size      float64     `json:"size"`
+	TextSize  float64     `json:"textSize"` // 文字大小（卡片里的字的倍数，0.6～1.6）
 	Color     string      `json:"color"`
 	Theme     string      `json:"theme"`        // 风格预设（board.js BOARD_THEMES）
 	Style     string      `json:"style"`        // glow 发光卡片 | list 编号清单
@@ -63,7 +70,7 @@ const (
 )
 
 var boardThemes = map[string]bool{"sweet": true, "magazine": true, "night": true, "journal": true, "bubble": true, "minimal": true,
-	"ticket": true, "game": true, "notify": true, "sticky": true, "film": true, "neon": true}
+	"ticket": true, "game": true, "notify": true, "sticky": true, "film": true, "neon": true, "credit": true}
 
 var (
 	boardsMu     sync.Mutex
@@ -100,6 +107,9 @@ func cleanBoard(b *savedBoard) {
 	b.Name = boardClip(b.Name, 60)
 	if b.Size < 0.08 || b.Size > 0.4 || b.Size != b.Size {
 		b.Size = 0.2
+	}
+	if b.TextSize < 0.6 || b.TextSize > 1.6 || b.TextSize != b.TextSize {
+		b.TextSize = 1 // 旧的搭配没有这一项
 	}
 	if b.QR && b.QRMode == "" {
 		b.QRMode = "each"
@@ -144,6 +154,12 @@ func cleanBoard(b *savedBoard) {
 			c.Image = ""
 		}
 		c.X, c.Y, c.PX, c.PY = clamp01(c.X), clamp01(c.Y), clamp01(c.PX), clamp01(c.PY)
+		if len(c.More) > 8 {
+			c.More = c.More[:8]
+		}
+		for j := range c.More {
+			c.More[j].PX, c.More[j].PY = clamp01(c.More[j].PX), clamp01(c.More[j].PY)
+		}
 	}
 }
 

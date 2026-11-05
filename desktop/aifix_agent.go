@@ -337,8 +337,12 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 // readOnlyCall：只是查看的调用不算改动，不进「改了什么」。
 func readOnlyCall(name string, args map[string]any) bool {
 	switch name {
-	case "read_compile_errors", "read_packages", "read_file", "read_console", "find_gameobjects", "get_test_job", "refresh_unity", "run_tests", "load_skill", "vrc_avatar":
+	case "read_compile_errors", "read_packages", "read_file", "read_console", "find_gameobjects", "get_test_job", "refresh_unity", "run_tests", "load_skill":
 		return true
+	case "vrc_avatar": // fix_pose 会改骨骼（dry_run 时不改）
+		action, _ := args["action"].(string)
+		dry, _ := args["dry_run"].(bool)
+		return action != "fix_pose" || dry
 	}
 	action, _ := args["action"].(string)
 	if name == "vrc_face" {

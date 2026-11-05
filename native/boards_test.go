@@ -106,3 +106,33 @@ func TestBoards(t *testing.T) {
 		t.Fatalf("删掉后覆盖保存应提示：%d", w.Code)
 	}
 }
+
+// 极简署名：风格名认得；同一件素材的其他线头保存下来，坐标夹到 0～1，最多 8 个
+func TestBoardCreditPins(t *testing.T) {
+	lib := extensionFixture(t)
+	var img bytes.Buffer
+	png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 4, 6)))
+	more := `[{"px":0.2,"py":0.3},{"px":2,"py":-1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1},{"px":0.1,"py":0.1}]`
+	w := boardRequest(t, lib, roleMember, "POST", "/api/boards", `{"name":"署名","theme":"credit","textSize":1.3,"cards":[{"id":"a1","caption":"Sugar","label":"Body:","shop":"Pirouette","x":0.2,"y":0.5,"px":0.5,"py":0.5,"more":`+more+`}]}`, img.Bytes())
+	if w.Code != 200 {
+		t.Fatalf("保存：%d %s", w.Code, w.Body)
+	}
+	var saved struct{ ID string }
+	json.Unmarshal(w.Body.Bytes(), &saved)
+	var b savedBoard
+	json.Unmarshal(boardRequest(t, lib, roleMember, "GET", "/api/boards?id="+saved.ID, "", nil).Body.Bytes(), &b)
+	if b.Theme != "credit" || b.TextSize != 1.3 || len(b.Cards) != 1 || len(b.Cards[0].More) != 8 || b.Cards[0].More[0].PX != 0.2 || b.Cards[0].More[1].PX != 1 || b.Cards[0].More[1].PY != 0 {
+		t.Fatalf("极简署名和多个线头：%+v", b)
+	}
+}
+
+// 文字大小：超出范围、旧的没有这一项时按 1
+func TestBoardTextSize(t *testing.T) {
+	for in, want := range map[float64]float64{0: 1, 0.5: 1, 2: 1, 0.6: 0.6, 1.6: 1.6} {
+		b := savedBoard{TextSize: in}
+		cleanBoard(&b)
+		if b.TextSize != want {
+			t.Fatalf("%v → %v，应该是 %v", in, b.TextSize, want)
+		}
+	}
+}

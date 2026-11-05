@@ -1193,7 +1193,13 @@
       </div>
       <div class="upload-zone" id="uploadZone">
         <p><span class="full">把文件或文件夹拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 添加文件</span></button> · <button class="text-btn" id="uploadPickFolder" type="button"><span class="full">选择文件夹</span><span class="short">＋ 添加文件夹</span></button><span class="short">（也可以拖到这里，传的时候也能接着加）</span></p>
-        <small>一次可以选很多个：同名的压缩包、预览图、下载说明自动配成一个素材；一个文件夹整个算一个素材，里面的子文件夹原样保留。每个素材可以各填一个 BOOTH 链接。大文件分块传，断了会接着传；NAS 上同一位置已有一模一样的文件会跳过。</small>
+        <div class="upload-help">
+          <div><b>传一个素材</b>：「选择文件」选它的压缩包（.zip / .rar / .7z / .unitypackage 等），预览图和下载说明想带上就一起选。</div>
+          <div><b>一次传好几个素材</b>：「选择文件」时按住 Ctrl 多选，或框选一片。按<b>文件名</b>分：名字一样的压缩包、预览图、下载说明算同一个素材（如 <code>Hair.zip</code> + <code>Hair.png</code>），名字不一样的各算一个。</div>
+          <div><b>传一个文件夹</b>：「选择文件夹」，或把文件夹拖进来。<b>整个文件夹算一个素材</b>，文件夹名就是素材名，里面的子文件夹原样保留；解压开的商品、带 .prefab / .fbx 的就用这种。拖进来好几个文件夹就是好几个素材。</div>
+          <div class="upload-help-warn">注意：一个文件夹里放了好几个商品的压缩包时，别选这个文件夹（会变成一个大素材），点进去用「选择文件」把压缩包全选上。</div>
+          <div class="upload-help-foot">选好后下面会列出分成了几个素材，开始前可以检查、删掉不要的，也可以给每个填 BOOTH 链接。NAS 上同一位置已经有一模一样的文件会跳过。</div>
+        </div>
         <input id="uploadInput" type="file" multiple hidden>
         <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
         <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
@@ -1459,6 +1465,7 @@
           <div class="board-themes" id="boardThemes" role="group" aria-label="风格预设"></div>
           <div class="board-colors" id="boardColors"></div>
           <label class="board-size">卡片大小<input type="range" id="boardSize" min="12" max="30" step="1"></label>
+          <label class="board-size" title="卡片里的字放大缩小；极简署名里卡片大小只管字能写多宽">文字大小<input type="range" id="boardText" min="60" max="160" step="5"></label>
           <div class="board-qr">
             <div class="board-qr-row"><span>二维码</span>
               <span class="board-tabs" id="boardQRMode" role="group" aria-label="二维码"><button type="button" data-board-qr="" title="不印二维码">不印</button><button type="button" data-board-qr="each" title="每件素材旁边一个，扫码打开它的商品页">每件一个</button><button type="button" data-board-qr="one" title="整张图一个，扫码打开你填的链接；可以拖到图上任意位置">整张一个</button></span>

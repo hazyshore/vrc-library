@@ -30,10 +30,13 @@ func TestSourceGPTSafeDiagnostics(t *testing.T) {
 		{"image", `{"error":{"message":"This model does not support image input sk-private-key"}}`, "不支持图片输入", false},
 		{"web-tool", `{"error":{"message":"web_search is not supported sk-private-key"}}`, "不支持 web_search", false},
 		{"quota-in-400", `{"error":{"code":"insufficient_quota","message":"sk-private-key"}}`, "额度不足", false},
-		{"unknown-code-param", `{"error":{"code":"sk-private-key","param":"/volume1/private","message":"sk-private-key"}}`, "未返回可安全识别", false},
-		{"html", `<html>sk-private-key</html>`, "未返回可安全识别", false},
-		{"null-error", `{"error":null}`, "未返回可安全识别", false},
-		{"oversize", strings.Repeat(" ", 64<<10) + `{"error":{"code":"unsupported_image"}}`, "未返回可安全识别", false},
+		{"unknown-code-param", `{"error":{"code":"sk-private-key","param":"/volume1/private","message":"sk-private-key"}}`, "服务商拒绝了请求", false},
+		{"html", `<html>sk-private-key</html>`, "服务商拒绝了请求", false},
+		{"null-error", `{"error":null}`, "服务商拒绝了请求", false},
+		{"oversize", strings.Repeat(" ", 64<<10) + `{"error":{"code":"unsupported_image"}}`, "服务商拒绝了请求", false},
+		// 0.148.20：服务商的错误码、类型和原话保留下来给排查用（去掉密钥、图片、路径）
+		{"raw-code", `{"error":{"code":"model_overloaded","type":"server_error","message":"The model gpt-x is overloaded at /srv/app/x.py, key sk-private-key, retry later"}}`, "code=model_overloaded，type=server_error", false},
+		{"numeric-code", `{"error":{"code":1234,"message":"余额不足 data:image/jpeg;base64,PRIVATE"}}`, "code=1234", false},
 		{"sse-flat", "data: {\"type\":\"error\",\"code\":\"unsupported_parameter\",\"param\":\"include\",\"message\":\"sk-private-key\"}\n\n", "不支持请求参数 include", true},
 		{"sse-failed", "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"unsupported_image\",\"message\":\"sk-private-key\"}}}\n\n", "不支持图片输入", true},
 	} {

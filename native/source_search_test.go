@@ -269,3 +269,47 @@ func TestAutoSourcePastedImage(t *testing.T) {
 		t.Fatalf("粘贴的图搜完要删掉：%d 个", len(left))
 	}
 }
+
+// 批量：只给识图 API / GPT 搜源；没有封面的不排进队列，状态里写跳过了几个
+func TestAutoSourceBatchVisionSkipsNoCover(t *testing.T) {
+	lib, item := sourceFixture(t) // Unknown 有封面，Other 没有
+	os.WriteFile(filepath.Join(lib.roots[0], "Assets", "Unknown.png"), tinySourcePNG(t), 0o644) // 能解码的封面
+	var calls int
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Write([]byte(`{"responses":[{"webDetection":{}}]}`))
+	}))
+	defer fake.Close()
+	oldURL, oldKey := visionURL, visionKey
+	visionURL = fake.URL
+	visionMu.Lock()
+	visionKey = "test-key"
+	visionMu.Unlock()
+	defer func() { visionURL = oldURL; visionMu.Lock(); visionKey = oldKey; visionMu.Unlock() }()
+
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens"}); w.Code != 400 || !strings.Contains(w.Body.String(), "逐个") {
+		t.Fatalf("Lens 不能批量：%d %s", w.Code, w.Body)
+	}
+	w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "vision"})
+	if w.Code != 200 {
+		t.Fatalf("识图 API 批量：%d %s", w.Code, w.Body)
+	}
+	lib.sourceSearch.mu.Lock()
+	queue, msg := append([]string(nil), lib.sourceSearch.data.Queue...), lib.sourceSearch.data.Message
+	lib.sourceSearch.mu.Unlock()
+	if len(queue) != 1 || !strings.Contains(queue[0], bindKey(item)) || !strings.Contains(msg, "1 个没有封面的已跳过") {
+		t.Fatalf("只排有封面的，写明跳过了几个：%v %q", queue, msg)
+	}
+	for i := 0; i < 500; i++ {
+		lib.sourceSearch.mu.Lock()
+		running := lib.sourceSearch.running
+		lib.sourceSearch.mu.Unlock()
+		if !running {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if calls != 1 {
+		t.Fatalf("只调了有封面的那一个：%d 次", calls)
+	}
+}

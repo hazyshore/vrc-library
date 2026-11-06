@@ -274,6 +274,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		upload = name
 	}
+	noCover := 0
 	err := func() error {
 		j.mu.Lock()
 		defer j.mu.Unlock()
@@ -294,9 +295,13 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		if b.Action == "start" {
 			engine = b.Engine
 		}
+		// 批量只给官方接口（识图 API、GPT 搜源）：Lens / Bing 走浏览器，批量容易被风控
+		if b.Action == "start" && b.ID == "" && (engine == "lens" || engine == "bing") {
+			return errors.New("Google Lens / Bing 只能逐个搜（批量容易被风控）；批量请用 Google 识图 API 或 GPT 搜源")
+		}
 		if engine == "gpt" {
 			if lib.loadSourceGPT().Key == "" {
-				return errors.New("请先填写 HeyRoute API Key")
+				return errors.New("请先填写 GPT 搜源的 API Key")
 			}
 		} else if engine == "vision" {
 			if lib.loadVisionKey() == "" {
@@ -326,6 +331,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 			next.Queue = nil
 			lib.mu.RLock()
 			items := []*Item{}
+			noCover = 0
 			for _, item := range lib.byID {
 				p := treePath(item.Root, item.Dir)
 				if !needsBooth(item) || (b.ID != "" && item.ID != b.ID) || (b.Dir != "" && p != b.Dir && !strings.HasPrefix(p, b.Dir+"/")) {
@@ -336,6 +342,10 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 				}
 				key := sourceAttemptKey(b.Engine, bindKey(item))
 				if b.ID == "" {
+					if item.Cover == "" { // 批量：没有封面的搜不了，直接跳过（不排进队列、不花钱）
+						noCover++
+						continue
+					}
 					if _, ok := next.Attempts[key]; ok {
 						continue
 					}
@@ -376,9 +386,15 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if pending == 0 {
+			if noCover > 0 {
+				return fmt.Errorf("没有待搜索项（%d 个没有封面的已跳过）；已搜过的会跳过，可重试失败项或单独重搜当前素材", noCover)
+			}
 			return errors.New("没有待搜索项；已搜过的会跳过，可重试失败项或单独重搜当前素材")
 		}
 		next.Message = "正在自动搜索，候选需要人工核对"
+		if noCover > 0 {
+			next.Message += fmt.Sprintf("；%d 个没有封面的已跳过", noCover)
+		}
 		j.data = next
 		if err := lib.saveSourceJobLocked(); err != nil {
 			j.data = previous

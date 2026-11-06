@@ -1591,20 +1591,28 @@
     <details class="source-auto" id="sourceAutoPanel">
       <summary><b>自动搜图</b><span id="sourceJobStatus" role="status">正在读取搜索进度…</span></summary>
       <div class="source-actions" id="sourceAutoControls">
-        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="gpt">GPT 搜源（HeyRoute）</option><option value="vision">Google 识图 API</option><option value="lens">Google Lens（浏览器）</option><option value="bing">Bing 图搜（浏览器）</option></select>
-        <!-- 批量搜图会被搜索引擎风控，入口去掉（后端仍支持）；只逐个搜，按钮在右侧候选栏顶上 -->
-        <button class="btn" id="sourceAutoStart" type="button" hidden>批量搜索此范围</button>
+        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="gpt">GPT 搜源（OpenAI 兼容接口）</option><option value="vision">Google 识图 API</option><option value="lens">Google Lens（浏览器）</option><option value="bing">Bing 图搜（浏览器）</option></select>
+        <!-- 批量只给 Google 识图 API 和 GPT 搜源（官方接口）；Lens / Bing 走浏览器，批量容易被风控，只逐个搜（右侧候选栏顶上） -->
+        <button class="btn" id="sourceAutoStart" type="button" hidden title="按左边当前的范围（筛选、分类、搜索词）一个个搜；没有封面的自动跳过，已搜过的不重搜">批量搜索此范围</button>
         <button class="btn" id="sourceAutoStop" type="button" hidden>停止</button>
         <button class="btn" id="sourceAutoResume" type="button" hidden>继续</button>
         <button class="btn" id="sourceAutoRetry" type="button" hidden>重试失败项</button>
         <button class="btn" id="sourceAutoRefresh" type="button">刷新候选</button>
         <a class="btn" id="sourceVerifyOpen" href="source-verify" target="_blank" rel="noopener">打开验证窗口</a>
       </div>
-      <details id="sourceGPTSetup"><summary>GPT 搜源设置（HeyRoute）</summary>
-        <p class="set-help">读取封面与名称线索 → 联网查找商品 → 比较候选商品图，最后由你确认来源。服务地址：https://heyroute.ai/v1。点击「图搜这个素材」会将当前封面缩略图、素材名、文件名和相对分类线索发送至 HeyRoute；不发送压缩包或 BOOTH 登录 Cookie。每项最多两次模型请求。联网次数仅通过提示词要求最多三次，不保证三次上限；实际用量由服务商控制。标准模式保留输出长度限制，兼容模式取消该限制，输出费用可能更高。按 HeyRoute 实际用量计费。不需要 Docker 搜图组件；先用单个素材检查效果。</p>
-        <p class="set-help">已用真实 API 确认当前 Codex 分组拒绝 max_tool_calls，所有模式均已移除该字段。推荐「标准 Responses」；兼容模式另外省略输出长度限制。已完成公开商品封面的搜索与图片核对实测，模型名仍按服务商实际名称填写。</p>
-        <div class="source-actions"><select id="sourceGPTMode" aria-label="GPT 请求模式"><option value="standard">标准 Responses</option><option value="codex">Codex 兼容（无输出限制）</option></select><input id="sourceGPTModel" value="gpt-6.1-sol" maxlength="100" autocomplete="off" spellcheck="false" aria-label="GPT 模型名称" placeholder="gpt-6.1-sol"><input id="sourceGPTKey" type="password" autocomplete="off" placeholder="HeyRoute API Key（已保存时留空不改）" aria-label="HeyRoute API Key"><button class="btn" id="sourceGPTSave" type="button">保存设置</button><button class="btn" id="sourceGPTClear" type="button">清除密钥</button></div>
-        <p class="set-help">模型名按 HeyRoute 分组实际提供的填写，默认 gpt-6.1-sol。密钥只保存在 NAS 应用私有配置，不回显、不进入普通备份。找不到、图片核对未完成、接口失败会分别显示；AI 判断不等于来源已确认。</p>
+      <details id="sourceGPTSetup"><summary>GPT 搜源设置 <span id="sourceGPTProvider"></span></summary>
+        <p class="set-help">读取封面与名称线索 → 联网查找商品 → 比较候选商品图，最后由你确认来源。会把当前封面缩略图、素材名、文件名和相对分类线索发给你填的服务商；不发送压缩包或 BOOTH 登录 Cookie。每项最多两次模型请求，按服务商实际用量计费。</p>
+        <p class="set-help"><b>服务商要求</b>：OpenAI 的 Responses 接口（<code>POST {Base URL}/responses</code>），并且这个模型要支持<b>图片输入</b>、<b>联网搜索工具</b>和 <b>json_schema 结构化输出</b>。已知可用：HeyRoute（默认）、OpenAI 官方（<code>https://api.openai.com/v1</code>，国内要开代理）、OpenRouter（<code>https://openrouter.ai/api/v1</code>，联网工具会自动用 <code>openrouter:web_search</code>；模型写成 <code>openai/gpt-5</code> 这种带厂商前缀的）。自建中转（one-api、new-api 等）要确认它会转发 /responses 和联网工具。出错时会显示服务商返回的 HTTP 状态、错误码（code / type / param）和原话，方便对照服务商文档排查。</p>
+        <div class="source-actions">
+          <select id="sourceGPTPreset" aria-label="服务商"><option value="https://heyroute.ai/v1">HeyRoute（默认）</option><option value="https://api.openai.com/v1">OpenAI 官方</option><option value="https://openrouter.ai/api/v1">OpenRouter</option><option value="">自定义…</option></select>
+          <input id="sourceGPTBase" maxlength="300" autocomplete="off" spellcheck="false" placeholder="Base URL，如 https://api.openai.com/v1" aria-label="Base URL" style="flex:1;min-width:220px">
+        </div>
+        <div class="source-actions">
+          <select id="sourceGPTTool" aria-label="联网工具" title="联网搜索工具的类型名。一般选「自动」：OpenRouter 用 openrouter:web_search，其余用 web_search"><option value="auto">联网工具：自动</option><option value="web_search">web_search</option><option value="web_search_preview">web_search_preview（旧版）</option><option value="openrouter:web_search">openrouter:web_search</option></select>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="sourceGPTProxy"> 通过网络代理访问（用「设置 → BOOTH → 访问 BOOTH 的代理」，国外服务商在国内常要）</label>
+        </div>
+        <div class="source-actions"><select id="sourceGPTMode" aria-label="GPT 请求模式"><option value="standard">标准 Responses</option><option value="codex">Codex 兼容（无输出限制）</option></select><input id="sourceGPTModel" value="gpt-6.1-sol" maxlength="100" autocomplete="off" spellcheck="false" aria-label="GPT 模型名称" placeholder="gpt-6.1-sol"><input id="sourceGPTKey" type="password" autocomplete="off" placeholder="API Key（已保存时留空不改；换服务商要重填）" aria-label="API Key"><button class="btn" id="sourceGPTSave" type="button">保存设置</button><button class="btn" id="sourceGPTClear" type="button">清除密钥</button></div>
+        <p class="set-help">模型名按服务商实际提供的填写。推荐「标准 Responses」；兼容模式另外省略输出长度限制，输出费用可能更高。联网次数只靠提示词要求最多三次，实际用量由服务商控制。密钥只保存在 NAS 应用私有配置，不回显、不进入普通备份。找不到、图片核对未完成、接口失败会分别显示；AI 判断不等于来源已确认。</p>
       </details>
       <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
         <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>

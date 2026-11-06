@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,13 +21,15 @@ import (
 	"time"
 )
 
-// HeyRoute 的 GPT 原生协议是 Responses。只发送缩略图和相对名称线索，
-// 不发送登录 Cookie、NAS 绝对路径或压缩包；结果永远只是待人工确认的候选。
+// GPT 搜源走 OpenAI 的 Responses 接口（POST {Base URL}/responses）：要求服务商支持图片输入、联网搜索工具和
+// json_schema 结构化输出。默认 HeyRoute，0.148.20 起 Base URL 可以改（OpenAI 官方、OpenRouter、自建中转……）。
+// 只发送缩略图和相对名称线索，不发送登录 Cookie、NAS 绝对路径或压缩包；结果永远只是待人工确认的候选。
 const sourceGPTBase = "https://heyroute.ai/v1"
 
 var (
-	sourceGPTEndpoint = sourceGPTBase + "/responses"
+	sourceGPTEndpoint = "" // 测试里换成假服务器；空 = 按配置的 Base URL
 	sourceGPTClient   = &http.Client{Transport: newDirectTransport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	sourceGPTProxy    = &http.Client{Transport: boothNet, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // 走「访问 BOOTH 的代理」
 	sourceGPTMu       sync.Mutex
 	sourceGPTModel    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$`)
 )
@@ -34,6 +38,61 @@ type sourceGPTConfig struct {
 	Key   string `json:"key"`
 	Model string `json:"model"`
 	Mode  string `json:"mode"`
+	Base  string `json:"base,omitempty"`  // 服务商的 Base URL，空 = HeyRoute
+	Tool  string `json:"tool,omitempty"`  // 联网工具类型：空 = 按服务商自动（OpenRouter 用 openrouter:web_search，其余 web_search）
+	Proxy bool   `json:"proxy,omitempty"` // 经「访问 BOOTH 的代理」访问（国外服务商在国内常要）
+}
+
+var sourceGPTTools = []string{"web_search", "web_search_preview", "openrouter:web_search"}
+
+func (c sourceGPTConfig) base() string {
+	if c.Base == "" {
+		return sourceGPTBase
+	}
+	return c.Base
+}
+
+// provider：给人看的服务商名字（Base URL 的主机名）
+func (c sourceGPTConfig) provider() string {
+	if u, err := url.Parse(c.base()); err == nil && u.Host != "" {
+		if u.Hostname() == "heyroute.ai" {
+			return "HeyRoute"
+		}
+		return u.Host
+	}
+	return "服务商"
+}
+
+func (c sourceGPTConfig) tool() string {
+	if c.Tool != "" {
+		return c.Tool
+	}
+	if u, err := url.Parse(c.base()); err == nil && strings.HasSuffix(u.Hostname(), "openrouter.ai") {
+		return "openrouter:web_search"
+	}
+	return "web_search"
+}
+
+// cleanSourceGPTBase：只收 https（本机、局域网的中转可以用 http），不带账号密码、查询参数；去掉结尾的 / 和 /responses
+func cleanSourceGPTBase(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	raw = strings.TrimSuffix(strings.TrimRight(raw, "/"), "/responses")
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("Base URL 格式不对，例如 https://api.openai.com/v1")
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		host := u.Hostname()
+		ip := net.ParseIP(host)
+		if host != "localhost" && !strings.HasSuffix(host, ".local") && (ip == nil || !(ip.IsLoopback() || ip.IsPrivate())) {
+			return "", errors.New("公网地址要用 https；只有本机、局域网的中转可以用 http")
+		}
+	default:
+		return "", errors.New("Base URL 要以 https:// 开头")
+	}
+	return strings.TrimRight(u.String(), "/"), nil
 }
 
 func sourceGPTClip(text string, n int) string {
@@ -66,8 +125,9 @@ func (lib *library) handleSourceGPT(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodPost {
 		var b struct {
-			Key, Model, Mode string
-			Clear            bool
+			Key, Model, Mode, Base, Tool string
+			Clear                        bool
+			Proxy                        *bool
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&b) != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -87,7 +147,7 @@ func (lib *library) handleSourceGPT(w http.ResponseWriter, r *http.Request) {
 		} else if b.Key != "" {
 			key := strings.TrimSpace(b.Key)
 			if len(key) < 16 || len(key) > 4096 || strings.ContainsAny(key, " \t\r\n") {
-				writeJSON(w, 400, map[string]string{"error": "API Key 格式不对，请只粘贴 HeyRoute 密钥"})
+				writeJSON(w, 400, map[string]string{"error": "API Key 格式不对，请只粘贴服务商给的密钥"})
 				return
 			}
 			c.Key = key
@@ -98,6 +158,32 @@ func (lib *library) handleSourceGPT(w http.ResponseWriter, r *http.Request) {
 		if !sourceGPTModel.MatchString(c.Model) {
 			writeJSON(w, 400, map[string]string{"error": "模型名称格式不对"})
 			return
+		}
+		if b.Base != "" {
+			base, err := cleanSourceGPTBase(b.Base)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			if base == sourceGPTBase {
+				base = ""
+			}
+			if base != c.Base && !b.Clear && b.Key == "" && c.Key != "" {
+				// 换了服务商：原来的密钥是给原来那家的，不能带过去
+				writeJSON(w, 400, map[string]string{"error": "换了服务商的 Base URL，请同时填写新服务商的 API Key"})
+				return
+			}
+			c.Base = base
+		}
+		if b.Tool != "" || b.Base != "" {
+			if b.Tool != "" && b.Tool != "auto" && !containsString(sourceGPTTools, b.Tool) {
+				writeJSON(w, 400, map[string]string{"error": "联网工具只能是 web_search、web_search_preview 或 openrouter:web_search"})
+				return
+			}
+			c.Tool = strings.TrimPrefix(b.Tool, "auto")
+		}
+		if b.Proxy != nil {
+			c.Proxy = *b.Proxy
 		}
 		if b.Mode != "" {
 			if b.Mode != "standard" && b.Mode != "codex" {
@@ -113,27 +199,90 @@ func (lib *library) handleSourceGPT(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": "GPT 配置保存失败"})
 			return
 		}
-		lib.note(r, "settings", "更新 HeyRoute GPT 搜源配置")
+		lib.note(r, "settings", "更新 GPT 搜源配置（"+c.provider()+"）")
 	} else if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "需要 GET 或 POST"})
 		return
 	}
 	c := lib.loadSourceGPT()
-	writeJSON(w, 200, map[string]any{"baseURL": sourceGPTBase, "model": c.Model, "mode": c.Mode, "hasKey": c.Key != ""})
+	writeJSON(w, 200, map[string]any{"baseURL": c.base(), "defaultBase": sourceGPTBase, "provider": c.provider(), "tool": c.Tool, "toolUsed": c.tool(), "proxy": c.Proxy, "model": c.Model, "mode": c.Mode, "hasKey": c.Key != ""})
 }
 
 type sourceGPTError struct {
-	status int
-	code   string
-	param  string
+	status   int
+	code     string // 归类后的代码（下面 reason 用）
+	param    string
+	provider string // 服务商名字
+	rawCode  string // 服务商原样返回的错误码、类型（排查用）
+	rawType  string
+	detail   string // 服务商原话（去掉密钥、图片数据，截短）
 }
 
+// Error：给人看的错误，带上 HTTP 状态、服务商的错误码 / 类型 / 参数和原话，方便排查
 func (e *sourceGPTError) Error() string {
-	prefix := "HeyRoute"
+	prefix := e.provider
+	if prefix == "" {
+		prefix = "服务商"
+	}
 	if e.status != 0 {
 		prefix += fmt.Sprintf(" HTTP %d", e.status)
 	}
-	return prefix + "：" + e.reason()
+	var codes []string
+	if e.rawCode != "" {
+		codes = append(codes, "code="+e.rawCode)
+	}
+	if e.rawType != "" {
+		codes = append(codes, "type="+e.rawType)
+	}
+	if e.param != "" {
+		codes = append(codes, "param="+e.param)
+	}
+	if len(codes) > 0 {
+		prefix += "（" + strings.Join(codes, "，") + "）"
+	}
+	text := prefix + "：" + e.reason()
+	if e.detail != "" {
+		text += "。服务商原话：" + e.detail
+	}
+	return text
+}
+
+var (
+	sourceGPTCodeRe   = regexp.MustCompile(`^[A-Za-z0-9_.:\-]{1,64}$`)
+	sourceGPTBase64Re = regexp.MustCompile(`[A-Za-z0-9+/=_\-]{48,}`)
+	sourceGPTDataRe   = regexp.MustCompile(`data:[a-z]+/[a-z0-9.+-]+;base64,\S*`)
+	sourceGPTTagRe    = regexp.MustCompile(`<[^>]*>`)
+	sourceGPTPathRe   = regexp.MustCompile(`(^|[\s'"(=:])(/[^\s'"),]+|[A-Za-z]:\\[^\s'"),]+)`) // 本地路径（不碰 https:// 网址里的路径）
+)
+
+// sourceGPTClean：服务商的错误原话里去掉密钥、图片数据、HTML 标签，压成一行截到 300 字
+func sourceGPTClean(text, key string) string {
+	if key != "" {
+		text = strings.ReplaceAll(text, key, "（密钥）")
+	}
+	text = sourceGPTDataRe.ReplaceAllString(text, "（图片数据）")
+	text = sourceGPTBase64Re.ReplaceAllString(text, "…")
+	text = sourceGPTTagRe.ReplaceAllString(text, " ")
+	text = sourceGPTPathRe.ReplaceAllString(text, "$1（路径）")
+	text = strings.Join(strings.Fields(text), " ")
+	return sourceGPTClip(text, 300)
+}
+
+// tagSourceGPTError：错误带上服务商名字，原话去掉密钥
+func tagSourceGPTError(err error, c sourceGPTConfig) error {
+	var e *sourceGPTError
+	if errors.As(err, &e) {
+		e.provider = c.provider()
+		e.detail = sourceGPTClean(e.detail, c.Key)
+		// 错误码、类型里不能夹带密钥（有的中转把整条请求头回显出来）
+		if c.Key != "" && (strings.Contains(e.rawCode, c.Key) || strings.Contains(c.Key, e.rawCode) && len(e.rawCode) >= 8) {
+			e.rawCode = ""
+		}
+		if c.Key != "" && strings.Contains(e.rawType, c.Key) {
+			e.rawType = ""
+		}
+	}
+	return err
 }
 
 func (e *sourceGPTError) reason() string {
@@ -169,7 +318,9 @@ func (e *sourceGPTError) reason() string {
 		if e.param != "" {
 			return "中转拒绝参数 " + e.param + "；请反馈此提示"
 		}
-		return "中转拒绝请求，未返回可安全识别的具体原因；不能据此判断模型不支持识图，请查看 HeyRoute 用量日志中的失败原因"
+		return "服务商拒绝了请求，看上面的错误码和原话；也可以到服务商的用量日志里查失败原因"
+	case e.status == 0 && (e.rawCode != "" || e.detail != ""):
+		return "服务商在生成过程中报错"
 	default:
 		return "搜图接口暂时不可用，请稍后重试"
 	}
@@ -180,16 +331,31 @@ func (e *sourceGPTError) fatal() bool {
 
 // 错误响应可能包含密钥、输入图片和路径：只分类已知代码/参数，不回显原文。
 type sourceGPTAPIError struct {
-	Code    string `json:"code"`
-	Param   string `json:"param"`
-	Message string `json:"message"`
+	Code    json.RawMessage `json:"code"` // 有的服务商是数字
+	Type    string          `json:"type"`
+	Param   string          `json:"param"`
+	Message string          `json:"message"`
+}
+
+func (a sourceGPTAPIError) code() string {
+	var s string
+	if json.Unmarshal(a.Code, &s) == nil {
+		return s
+	}
+	return strings.Trim(string(a.Code), `" `)
 }
 
 func sourceGPTSafeError(status int, raw sourceGPTAPIError) *sourceGPTError {
-	e := &sourceGPTError{status: status}
-	switch raw.Code {
+	e := &sourceGPTError{status: status, detail: raw.Message}
+	if c := raw.code(); sourceGPTCodeRe.MatchString(c) && c != "null" {
+		e.rawCode = c
+	}
+	if sourceGPTCodeRe.MatchString(raw.Type) {
+		e.rawType = raw.Type
+	}
+	switch raw.code() {
 	case "invalid_api_key", "insufficient_quota", "rate_limit_exceeded", "model_not_found", "unsupported_parameter", "invalid_value", "invalid_json_schema", "invalid_image", "unsupported_image", "unsupported_tool":
-		e.code = raw.Code
+		e.code = raw.code()
 	case "invalid_image_format", "image_parse_error", "invalid_base64_image":
 		e.code = "invalid_image"
 	}
@@ -255,22 +421,55 @@ func callSourceGPT(ctx context.Context, c sourceGPTConfig, input []any, schema m
 		body["max_output_tokens"] = 6000
 	}
 	if search {
-		body["tools"] = []any{map[string]any{"type": "web_search"}}
-		body["include"] = []string{"web_search_call.action.sources"}
+		tool := c.tool()
+		body["tools"] = []any{map[string]any{"type": tool}}
+		if tool != "openrouter:web_search" { // OpenRouter 不收 include，搜索来源在回答的引用链接里
+			body["include"] = []string{"web_search_call.action.sources"}
+		}
 	}
 	raw, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sourceGPTEndpoint, bytes.NewReader(raw))
+	endpoint := sourceGPTEndpoint
+	if endpoint == "" {
+		endpoint = c.base() + "/responses"
+	}
+	client := sourceGPTClient
+	if c.Proxy {
+		client = sourceGPTProxy
+	}
+	out, err := sendSourceGPT(ctx, client, endpoint, c, raw)
+	return out, tagSourceGPTError(err, c)
+}
+
+func sendSourceGPT(ctx context.Context, client *http.Client, endpoint string, c sourceGPTConfig, raw []byte) (sourceGPTResponse, error) {
+	provider := c.provider()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
 	if err != nil {
 		return sourceGPTResponse{}, errors.New("无法创建 GPT 搜图请求")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Key)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := sourceGPTClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return sourceGPTResponse{}, ctx.Err()
 		}
-		return sourceGPTResponse{}, errors.New("无法连接 HeyRoute 搜图接口")
+		why := "连不上"
+		var ne net.Error
+		switch {
+		case errors.As(err, &ne) && ne.Timeout():
+			why = "连接超时"
+		case strings.Contains(err.Error(), "no such host"):
+			why = "域名解析失败（地址写错了，或要开代理）"
+		case strings.Contains(err.Error(), "certificate"):
+			why = "证书验证失败"
+		case strings.Contains(err.Error(), "refused"):
+			why = "连接被拒绝"
+		}
+		hint := ""
+		if !c.Proxy && c.Base != "" {
+			hint = "；国外服务商可以勾上「通过网络代理访问」"
+		}
+		return sourceGPTResponse{}, fmt.Errorf("无法连接 %s 搜图接口：%s%s", provider, why, hint)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -278,9 +477,10 @@ func callSourceGPT(ctx context.Context, c sourceGPTConfig, input []any, schema m
 			sourceGPTAPIError
 			Error *sourceGPTAPIError `json:"error"`
 		}
-		// 有界读取；无 JSON / 超限 / HTML 错误页只保留 HTTP 状态。
-		if json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&envelope) != nil {
-			return sourceGPTResponse{}, &sourceGPTError{status: res.StatusCode}
+		// 有界读取；不是 JSON（HTML 错误页等）时留一小段原文给排查用（去掉密钥、标签）
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		if json.Unmarshal(body, &envelope) != nil {
+			return sourceGPTResponse{}, &sourceGPTError{status: res.StatusCode, detail: string(body)}
 		}
 		if envelope.Error != nil {
 			envelope.sourceGPTAPIError = *envelope.Error
@@ -311,17 +511,20 @@ func callSourceGPT(ctx context.Context, c sourceGPTConfig, input []any, schema m
 				Error    *sourceGPTAPIError `json:"error"`
 				Item     sourceGPTOutput    `json:"item"`
 			}
-			decodeErr := json.Unmarshal([]byte(data.String()), &event)
+			chunk := strings.TrimSpace(data.String())
 			data.Reset()
-			if decodeErr != nil {
-				return out, errors.New("HeyRoute 流式返回格式无法识别")
+			if chunk == "[DONE]" { // OpenRouter 等在最后多发一行 [DONE]
+				continue
+			}
+			if json.Unmarshal([]byte(chunk), &event) != nil {
+				return out, fmt.Errorf("%s 流式返回格式无法识别", provider)
 			}
 			switch event.Type {
 			case "response.output_item.done":
 				// 仅缓存完整 item，不采信 delta；总响应仍须 completed 才成功。
 				if event.Item.Type != "" {
 					if len(items) >= 128 {
-						return out, errors.New("HeyRoute 返回的输出项过多，未采信本次结果")
+						return out, fmt.Errorf("%s 返回的输出项过多，未采信本次结果", provider)
 					}
 					items = append(items, event.Item)
 				}
@@ -340,16 +543,16 @@ func callSourceGPT(ctx context.Context, c sourceGPTConfig, input []any, schema m
 				if event.Error != nil {
 					return out, sourceGPTSafeError(0, *event.Error)
 				}
-				if event.Code != "" || event.Message != "" {
+				if event.code() != "" || event.Message != "" {
 					return out, sourceGPTSafeError(0, event.sourceGPTAPIError)
 				}
 				return out, errors.New("GPT 未完成本次搜索或图片核对，请重试")
 			}
 		}
-		return out, errors.New("HeyRoute 搜图连接中断，未收到完整结果")
+		return out, fmt.Errorf("%s 搜图连接中断，未收到完整结果", provider)
 	}
 	if json.NewDecoder(reader).Decode(&out) != nil {
-		return out, errors.New("HeyRoute 返回格式无法识别")
+		return out, fmt.Errorf("%s 返回格式无法识别", provider)
 	}
 	return validateSourceGPT(out)
 }
@@ -435,11 +638,12 @@ func sourceGPTCandidates(out sourceGPTResponse) ([]sourceGPTPick, error) {
 		for _, c := range o.Content {
 			for _, a := range c.Annotations {
 				add(a.URL)
+				searched = true // OpenRouter 等不给搜索记录，回答里的引用链接（url_citation）就是联网搜到的
 			}
 		}
 	}
 	if !searched {
-		return nil, errors.New("HeyRoute 未返回完整的联网搜索记录，请检查该模型分组是否支持 web_search")
+		return nil, errors.New("服务商没有返回联网搜索记录或引用链接，请检查这个模型是否支持联网搜索（web_search）")
 	}
 	var picks []sourceGPTPick
 	seen := map[string]bool{}
@@ -604,7 +808,7 @@ func sourceGPTProducts(ctx context.Context, picks []sourceGPTPick, read func(con
 func (lib *library) searchSourceGPT(ctx context.Context, hint string, jpeg []byte) (sourceSearchResult, error) {
 	c := lib.loadSourceGPT()
 	if c.Key == "" {
-		return sourceSearchResult{Complete: true, Blocked: true, Error: "请先填写 HeyRoute API Key"}, nil
+		return sourceSearchResult{Complete: true, Blocked: true, Error: "请先填写 GPT 搜源的 API Key"}, nil
 	}
 	ctx = context.WithValue(ctx, sourceGPTProgressKey{}, func(stage string) {
 		j := &lib.sourceSearch

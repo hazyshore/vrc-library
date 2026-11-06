@@ -1600,6 +1600,50 @@ try {
     expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('以图搜源：「批量搜索此范围」只在 Google 识图 API、GPT 搜源时出现，开始前确认数量和费用', async () => {
+    const r=await page.eval(`
+      await openSources();
+      const vis=(engine)=>{ $('sourceEngine').value=engine; $('sourceEngine').dispatchEvent(new Event('change')); return !$('sourceAutoStart').hidden&&!$('sourceAutoRetry').hidden; };
+      const gpt=vis('gpt'), vision=vis('vision'), lens=!vis('lens'), bing=!vis('bing');
+      vis('vision');
+      const oldConfirm=window.confirm; let asked='';
+      window.confirm=(m)=>{asked=m;return false;};
+      try{ await sourceAutoAction('start'); }finally{ window.confirm=oldConfirm; }
+      const confirmText=asked.includes('没有封面的自动跳过')&&asked.includes('Google 识图 API')&&asked.includes(String(sourceState.total));
+      closeSources();
+      return {gpt,vision,lens,bing,confirmText};
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
+  await test('GPT 搜源：可以换服务商（预设填 Base URL、OpenRouter 自动用 openrouter:web_search、可走代理），换服务商要重填密钥', async () => {
+    const r=await page.eval(`
+      const data=await api('api/items?q=Loose%20Item%2002');
+      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      $('sourceEngine').value='gpt'; $('sourceEngine').dispatchEvent(new Event('change'));
+      const defaults=$('sourceGPTBase').value==='https://heyroute.ai/v1'&&$('sourceGPTPreset').value==='https://heyroute.ai/v1';
+      $('sourceGPTPreset').value='https://openrouter.ai/api/v1'; $('sourceGPTPreset').dispatchEvent(new Event('change'));
+      const filled=$('sourceGPTBase').value==='https://openrouter.ai/api/v1';
+      $('sourceGPTProxy').checked=true; $('sourceGPTKey').value='sk-or-local-ui-test-key-0001'; $('sourceGPTModel').value='openai/gpt-5';
+      $('sourceGPTSave').click();
+      await __t.until(async()=>!sourceState.busy&&(await api('api/source-gpt')).provider==='openrouter.ai',5000,'保存 OpenRouter');
+      const cfg=await api('api/source-gpt');
+      const saved=cfg.toolUsed==='openrouter:web_search'&&cfg.proxy&&cfg.hasKey&&$('sourceGPTProvider').textContent.includes('openrouter.ai')&&$('sourceStatus').textContent.includes('openrouter:web_search');
+      // 换回 HeyRoute 不填新密钥：拒绝
+      $('sourceGPTBase').value='https://heyroute.ai/v1'; $('sourceGPTBase').dispatchEvent(new Event('input'));
+      const presetFollows=$('sourceGPTPreset').value==='https://heyroute.ai/v1';
+      $('sourceGPTSave').click();
+      await __t.until(()=>!sourceState.busy,5000,'拒绝');
+      const refused=(await api('api/source-gpt')).provider==='openrouter.ai'&&$('sourceStatus').textContent.includes('API Key');
+      // 还原：填密钥换回默认再清掉
+      await sourcePost('api/source-gpt',{base:'https://heyroute.ai/v1',key:'sk-local-ui-restore-0000001',proxy:false,tool:'auto'});
+      await sourcePost('api/source-gpt',{clear:true});
+      closeSources();
+      return {defaults,filled,saved,presetFollows,refused};
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('自动搜图：连接组件、自动取封面并保存候选，未经核对不绑定', async () => {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');

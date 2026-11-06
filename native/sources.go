@@ -145,7 +145,7 @@ func (lib *library) applySources(items []*Item) {
 }
 
 // 无公开来源的原因：自己做的、别人做的但没在商店卖、找不到来源
-var noSourceReasons = map[string]string{"self": "自制", "private": "未公开发售", "unknown": "来源未知"}
+var noSourceReasons = map[string]string{"self": "自制", "private": "未公开发售", "delisted": "商店已下架", "unknown": "来源未知"}
 
 // handleNoSource：POST /api/no-source {ids, reason}。把素材标为无公开来源（reason 为空 = 撤销）。
 // 标过的不算「没有商品来源」，批量找 Booth 号、自动搜图、候选清单都跳过；已有 BOOTH 号或已确认来源的不改。

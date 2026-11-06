@@ -223,3 +223,49 @@ func TestAutoBoothImageHostBoundary(t *testing.T) {
 		}
 	}
 }
+
+// 用截图搜：粘贴的图代替封面发给搜图组件，只用一次，搜完删掉；没选素材时不能用，不是图片的拒绝
+func TestAutoSourcePastedImage(t *testing.T) {
+	lib, item := sourceFixture(t)
+	var got []byte
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Image string }
+		json.NewDecoder(r.Body).Decode(&body)
+		got, _ = base64.StdEncoding.DecodeString(body.Image)
+		writeJSON(w, 200, sourceSearchResult{Complete: true})
+	}))
+	defer worker.Close()
+	lib.initSourceSearch()
+	lib.sourceSearch.mu.Lock()
+	lib.sourceSearch.config = sourceWorkerConfig{URL: worker.URL, Token: strings.Repeat("s", 40)}
+	lib.sourceSearch.mu.Unlock()
+
+	var pasted bytes.Buffer
+	png.Encode(&pasted, image.NewRGBA(image.Rect(0, 0, 30, 20)))
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pasted.Bytes())
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens", "image": dataURL}); w.Code != 400 || !strings.Contains(w.Body.String(), "选中") {
+		t.Fatalf("没选素材时不能用截图搜：%d %s", w.Code, w.Body)
+	}
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens", "id": item.ID, "image": "data:image/png;base64,bm90IGFuIGltYWdl"}); w.Code != 400 {
+		t.Fatalf("不是图片要拒绝：%d", w.Code)
+	}
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens", "id": item.ID, "image": dataURL}); w.Code != 200 {
+		t.Fatalf("开始：%d %s", w.Code, w.Body)
+	}
+	for i := 0; i < 500; i++ {
+		lib.sourceSearch.mu.Lock()
+		running := lib.sourceSearch.running
+		lib.sourceSearch.mu.Unlock()
+		if !running && got != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(got))
+	if err != nil || cfg.Width != 30 || cfg.Height != 20 {
+		t.Fatalf("搜图组件收到的应该是粘贴的图（30×20），不是封面：%v %+v", err, cfg)
+	}
+	if left, _ := os.ReadDir(lib.dataPath("source-upload")); len(left) != 0 {
+		t.Fatalf("粘贴的图搜完要删掉：%d 个", len(left))
+	}
+}

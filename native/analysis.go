@@ -37,7 +37,7 @@ type settings struct {
 	SubPlan        *subPlan                 `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
 	AllowDelete    bool                     `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
 	BoothBinds     map[string]string        `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
-	NoSource       map[string]string        `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 来源未知）：bindKey → 原因 self | private | unknown
+	NoSource       map[string]string        `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 商店已下架 / 来源未知）：bindKey → 原因 self | private | delisted | unknown
 	SuggestLevel   string                   `json:"suggestLevel,omitempty"`
 	AdultDirs      []string                 `json:"adultDirs,omitempty"`   // 整个标为成人内容的分类（树路径）
 	AdultMarks     map[string]string        `json:"adultMarks,omitempty"`  // 手动标记：bindKey → adult | safe

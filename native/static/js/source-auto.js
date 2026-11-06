@@ -56,6 +56,7 @@ function renderSourceAuto() {
   $('sourceAutoOne').disabled=busy||j.running||!ready||!sourceState.row;
   $('sourceAutoStop').disabled=busy||!j.running; $('sourceAutoStop').hidden=!j.running;
   $('sourceAutoOne').textContent=j.running?'图搜中…':'图搜这个素材';
+  if(!$('sourcePasteImg').hidden) $('sourcePasteTip').textContent=j.running?'正在用这张图搜…':'用这张图搜完了，候选在下面；再粘贴一张可以换图重搜';
   $('sourceAutoResume').disabled=busy||j.running||!pending;
   $('sourceAutoRetry').disabled=busy||j.running||!failed;
   $('sourceEngine').disabled=busy||j.running;
@@ -97,7 +98,47 @@ async function sourceAutoAction(action, one=false) {
   });
   await pollSourceAuto();
 }
+// 用截图搜：粘贴 / 拖进来 / 选的图缩到 1280 宽，代替封面给当前素材搜一次（和「图搜这个素材」用同一个引擎）
+async function sourceSearchImage(file) {
+  if (!file || !file.type.startsWith('image/')) { $('sourceStatus').textContent = '粘贴的不是图片'; return; }
+  if (!sourceState.row) { $('sourceStatus').textContent = '先在左边选中要搜的素材，再粘贴图片'; return; }
+  if (!isAdminUser()) { $('sourceStatus').textContent = '图搜需要管理员'; return; }
+  if (!sourceEngineReady(sourceAuto.job || {})) { $('sourceStatus').textContent = '先在上面「自动搜图」里设置好搜图引擎'; return; }
+  if (sourceAuto.job?.running) { $('sourceStatus').textContent = '正在搜别的，等这一轮结束再粘贴'; return; }
+  let image;
+  try { image = await pfShrink(file); } catch (e) { $('sourceStatus').textContent = e.message; return; }
+  $('sourcePasteImg').src = image; $('sourcePasteImg').hidden = false;
+  $('sourcePasteTip').innerHTML = '正在用这张图搜…（再粘贴一张可以换图重搜）';
+  await sourceTask(async () => {
+    sourceAuto.job = await sourcePost('api/source-search', { action: 'start', engine: $('sourceEngine').value, id: sourceState.row.item.id, image });
+    $('sourceStatus').textContent = '正在用你粘贴的图搜「' + shownTitle(sourceState.row.item) + '」，找到的候选会出现在下面。';
+  });
+  await pollSourceAuto();
+}
+function resetSourcePaste() {
+  $('sourcePasteImg').hidden = true; $('sourcePasteImg').removeAttribute('src');
+  $('sourcePasteTip').innerHTML = '<b>用截图搜</b>：截图后按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图拖进来、点这里选图，马上用这张图搜当前素材（代替封面）';
+}
+
 function bindSourceAuto() {
+  $('sourcePaste').hidden = !sourceAuto.enabled;
+  $('sourcePasteFile').addEventListener('change', (e) => { if (e.target.files[0]) sourceSearchImage(e.target.files[0]); e.target.value = ''; });
+  $('sourcePaste').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('sourcePasteFile').click(); } });
+  $('sourcePaste').addEventListener('dragover', (e) => { e.preventDefault(); $('sourcePaste').classList.add('over'); });
+  $('sourcePaste').addEventListener('dragleave', () => $('sourcePaste').classList.remove('over'));
+  $('sourcePaste').addEventListener('drop', (e) => {
+    e.preventDefault(); $('sourcePaste').classList.remove('over');
+    const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/'));
+    if (f) sourceSearchImage(f);
+  });
+  // 弹窗开着时在任何地方 Ctrl+V：剪贴板里是图就直接搜（输入框里粘贴文字不受影响）
+  document.addEventListener('paste', (e) => {
+    if ($('sourceDialog').hidden) return;
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
+    if (!f) return;
+    e.preventDefault();
+    sourceSearchImage(f);
+  });
   $('sourceAutoStart').addEventListener('click',()=>sourceAutoAction('start'));
   $('sourceAutoOne').addEventListener('click',()=>sourceAutoAction('start',true));
   $('sourceAutoStop').addEventListener('click',()=>sourceAutoAction('stop'));

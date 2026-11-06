@@ -54,6 +54,11 @@ func TestNoSourceMark(t *testing.T) {
 	if n := total("nobooth"); n != 0 {
 		t.Fatalf("「没有商品来源」里不应再有它，得到 %d", n)
 	}
+	// 商店已下架（0.148.16）：同样算无公开来源
+	post(`{"ids":["` + mine.ID + `"],"reason":"delisted"}`)
+	if needsBooth(mine) || mine.NoSource != "delisted" || lib.settings.NoSource[bindKey(mine)] != "delisted" {
+		t.Fatalf("商店已下架也要能标：%q", mine.NoSource)
+	}
 	post(`{"ids":["` + mine.ID + `"],"reason":""}`)
 	if !needsBooth(mine) || mine.NoSource != "" {
 		t.Fatal("撤销后应恢复为没有商品来源")

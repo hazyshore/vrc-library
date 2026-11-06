@@ -35,6 +35,7 @@ type sourceAttempt struct {
 	Error   string `json:"error,omitempty"`
 	Count   int    `json:"count"`
 	Updated int64  `json:"updated"`
+	Upload  string `json:"upload,omitempty"` // 用户粘贴 / 上传的图（数据目录 source-upload/ 下的文件名）：这一次用它代替封面去搜，搜完删掉
 }
 type sourceJobData struct {
 	Engine   string                   `json:"engine"`
@@ -254,10 +255,24 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct {
 		Action, ID, Dir, Q, Engine string
+		Image                      string // 「用这张图搜」：data:image/...;base64,…，只在单个素材开始搜索时用
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&b) != nil {
-		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, sourceUploadMax*4/3+8192)).Decode(&b) != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误（图片太大的话换一张小一点的，10MB 以内）"})
 		return
+	}
+	upload := ""
+	if b.Image != "" {
+		if b.Action != "start" || b.ID == "" {
+			writeJSON(w, 400, map[string]string{"error": "先在左边选中要搜的素材，再粘贴图片"})
+			return
+		}
+		name, err := lib.saveSourceUpload(b.Image)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		upload = name
 	}
 	err := func() error {
 		j.mu.Lock()
@@ -337,7 +352,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				next.Queue = append(next.Queue, key)
-				next.Attempts[key] = sourceAttempt{Key: bindKey(item), ID: item.ID, Title: item.Title, Status: "pending", Updated: time.Now().UnixMilli(), Refresh: b.ID != ""}
+				next.Attempts[key] = sourceAttempt{Key: bindKey(item), ID: item.ID, Title: item.Title, Status: "pending", Updated: time.Now().UnixMilli(), Refresh: b.ID != "", Upload: upload}
 			}
 			lib.mu.RUnlock()
 		case "resume":
@@ -381,10 +396,56 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}()
 	if err != nil {
+		if upload != "" {
+			os.Remove(filepath.Join(lib.dataPath("source-upload"), upload)) // 没开始搜：粘贴的图不留
+		}
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, 200, lib.sourceJobSnapshot())
+}
+
+const sourceUploadMax = 10 << 20
+
+// saveSourceUpload：页面粘贴 / 上传的图存到数据目录 source-upload/ 里（确认真的是图），返回文件名。
+// 顺手清掉一天前没用掉的（搜索没开始或被停掉时留下的）。
+func (lib *library) saveSourceUpload(dataURL string) (string, error) {
+	i := strings.Index(dataURL, ";base64,")
+	if !strings.HasPrefix(dataURL, "data:image/") || i < 0 {
+		return "", errors.New("粘贴的不是图片")
+	}
+	data, err := base64.StdEncoding.DecodeString(dataURL[i+len(";base64,"):])
+	if err != nil || len(data) == 0 || len(data) > sourceUploadMax {
+		return "", errors.New("图片读不出来，或者超过 10MB")
+	}
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > maxThumbPixels {
+		return "", errors.New("这张图打不开（支持 PNG、JPG、WebP、GIF）")
+	}
+	dir := lib.dataPath("source-upload")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if old, _ := os.ReadDir(dir); len(old) > 0 {
+		for _, e := range old {
+			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
+				os.Remove(filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	f, err := os.CreateTemp(dir, "paste-*.img")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return filepath.Base(f.Name()), nil
 }
 
 type sourceSearchFunc func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error)
@@ -545,12 +606,23 @@ func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, 
 	if err != nil {
 		return sourceSearchResult{Skipped: true, Error: err.Error()}, nil
 	}
-	if item.Cover == "" {
-		return sourceSearchResult{Skipped: true, Error: "没有可搜索的封面"}, nil
-	}
-	file, _, ok := lib.resolveFile(item.ID, item.Cover)
-	if !ok {
-		return sourceSearchResult{}, errors.New("封面已不存在")
+	var file string
+	if a.Upload != "" && filepath.Base(a.Upload) == a.Upload {
+		// 用户粘贴的图：只用这一次，搜完就删（重试时回到用封面搜）
+		file = filepath.Join(lib.dataPath("source-upload"), a.Upload)
+		defer os.Remove(file)
+		if _, err := os.Stat(file); err != nil {
+			return sourceSearchResult{}, errors.New("粘贴的图已经不在了，请重新粘贴")
+		}
+	} else {
+		if item.Cover == "" {
+			return sourceSearchResult{Skipped: true, Error: "没有可搜索的封面（可以粘贴一张截图来搜）"}, nil
+		}
+		f, _, ok := lib.resolveFile(item.ID, item.Cover)
+		if !ok {
+			return sourceSearchResult{}, errors.New("封面已不存在")
+		}
+		file = f
 	}
 	dir, err := os.MkdirTemp(lib.dataDir, "source-search-")
 	if err != nil {
@@ -581,6 +653,9 @@ func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, 
 	}
 	if engine == "gpt" {
 		hint := item.Title + "\n分类线索：" + item.Dir
+		if a.Upload != "" {
+			hint += "\n（这张图是用户自己截的、要找来源的商品图，不是素材自带的封面）"
+		}
 		for i, f := range item.Files {
 			if i >= 5 {
 				break

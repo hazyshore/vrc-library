@@ -27,7 +27,7 @@ const (
 	contribUpload      = 5  // 上传一个新压缩包 / 素材文件
 	contribOrganize    = 1  // 移动一个素材到分类里（7 天内同一个素材只算一次）
 	contribBind        = 3  // 绑定 Booth 号、确认其他平台来源
-	contribNoSource    = 1  // 标为无公开来源（自制 / 未公开发售 / 来源未知）
+	contribNoSource    = 1  // 标为无公开来源（自制 / 未公开发售 / 商店已下架 / 来源未知）
 	contribFix         = 1  // 统一文件名
 	contribMerge       = 3  // 合并补全
 	contribDefaultRate = 10 // 默认每 1 GB 额外下载额度要多少分
@@ -67,7 +67,7 @@ var contribRules = []contribRule{
 	{"upload", "upload", contribUpload, "上传一个新的压缩包 / 素材文件（同一个文件只算一次）"},
 	{"organize", "organize", contribOrganize, "把一个素材移到分类里，含按建议整理（7 天内同一个素材只算一次；撤销移动会扣回）"},
 	{"bind", "bind", contribBind, "给素材绑定 Booth 号、确认其他平台的商品来源（每个素材只算一次）"},
-	{"nosource", "bind", contribNoSource, "把素材标为无公开来源（自制 / 未公开发售 / 来源未知）"},
+	{"nosource", "bind", contribNoSource, "把素材标为无公开来源（自制 / 未公开发售 / 商店已下架 / 来源未知）"},
 	{"merge", "fix", contribMerge, "合并补全一组素材（撤销会扣回）"},
 	{"fix", "fix", contribFix, "统一一个素材的文件名（撤销会扣回）"},
 }

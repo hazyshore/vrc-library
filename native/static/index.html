@@ -1118,7 +1118,7 @@
   <div class="select-actions">
     <button class="btn" id="selectAll" type="button">全选当前页</button>
     <button class="btn" id="selectCancel" type="button">取消</button>
-    <button class="btn" id="selectNoSource" type="button" title="自制、他人制作未公开发售、来源未知的素材">标记为无公开来源…</button>
+    <button class="btn" id="selectNoSource" type="button" title="自制、他人制作未公开发售、商店已下架、来源未知的素材">标记为无公开来源…</button>
     <button class="btn danger" id="selectDelete" type="button" hidden>删除</button>
     <button class="btn primary" id="selectMove" type="button">移动到…</button>
   </div>
@@ -1633,6 +1633,11 @@
         </div>
         <div class="source-picks" id="sourcePicksPane">
         <div class="source-actions"><button class="btn primary" id="sourceAutoOne" type="button">图搜这个素材</button></div>
+        <label class="source-paste" id="sourcePaste" tabindex="0" title="截图后直接 Ctrl+V，或把图拖进来、点这里选图片">
+          <img id="sourcePasteImg" alt="要搜的图" hidden>
+          <span id="sourcePasteTip"><b>用截图搜</b>：截图后按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图拖进来、点这里选图，马上用这张图搜当前素材（代替封面）</span>
+          <input type="file" id="sourcePasteFile" accept="image/*" hidden>
+        </label>
         <div class="source-actions"><input id="sourceBoothQuery" placeholder="输入商品名或封面上的文字" aria-label="BOOTH 候选搜索词"><button class="btn" id="sourceBoothSearch" type="button">搜索 BOOTH 候选</button></div>
         <div id="sourceCandidates" class="source-candidates"></div>
         <p class="set-help">点候选，左边就换成它的商品图。请核对作者和适配版本后再确认；也可用下面的入口补充查找。</p>

@@ -42,7 +42,7 @@ async function suggestBoothQuery(item) {
     $('findQuery').value = item.display || item.title;
   }
   $('findStatus').textContent = '确认或修改搜索词后点「搜索」。连在一起的词（如 LeatherSetup）可以点「拆分词语」，或直接删掉不需要的部分。';
-  $('findQuery').focus();
+  $('findRef').focus(); // 光标默认在「粘贴 BOOTH 商品链接 / 商品号」：多数时候是去 BOOTH 找到后把链接贴回来
 }
 
 // 「拆分词语」：LeatherSetup → Leather Setup，KAWAIIHoodie → KAWAII Hoodie，

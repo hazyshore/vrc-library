@@ -45,6 +45,7 @@ async function loadSources(selectID = '') {
   } catch (e) { if (seq === sourceState.seq) $('sourceStatus').textContent = e.message; }
 }
 function selectSourceRow(row) {
+  if (sourceState.row?.item.id !== row?.item.id) resetSourcePaste(); // 换了素材：上一个粘贴的图不再显示
   sourceState.row = row; sourceState.candidate = null;
   $('sourceEditor').scrollTop = $('sourcePreviewPane').scrollTop = $('sourcePicksPane').scrollTop = 0;
   $('sourceEditor').hidden = !row;
@@ -183,12 +184,13 @@ function bindSources() {
   }));
 }
 
-/* ---------- 无公开来源：自制、别人做的没在商店卖、找不到来源 ---------- */
+/* ---------- 无公开来源：自制、别人做的没在商店卖、商店里已经下架、找不到来源 ---------- */
 
-const NO_SOURCE_LABEL = { self: '自制', private: '未公开发售', unknown: '来源未知' };
+const NO_SOURCE_LABEL = { self: '自制', private: '未公开发售', delisted: '商店已下架', unknown: '来源未知' };
 const NO_SOURCE_OPTIONS = [
   ['self', '自制素材'],
   ['private', '他人制作，未公开发售'],
+  ['delisted', '商店已下架'],
   ['unknown', '来源未知，暂不查找'],
 ];
 

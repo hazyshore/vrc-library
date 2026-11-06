@@ -1527,6 +1527,42 @@ try {
     expect(r.setup&&r.saved&&r.retained&&r.cleared,JSON.stringify(r));
   });
 
+  await test('以图搜源：弹窗里 Ctrl+V 粘贴截图就用这张图搜当前素材（带上图片和素材编号），显示缩略图；换素材后清掉；粘贴文字不受影响', async () => {
+    const r=await page.eval(`
+      const data=await api('api/items?q=Loose%20Item%2002');
+      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      const old=window.fetch, posts=[];
+      window.fetch=async(input,options)=>{
+        const u=String(input);
+        if(u.startsWith('api/source-search')){
+          if(options&&options.method==='POST'){posts.push(JSON.parse(options.body));return new Response(JSON.stringify({engine:'gpt',gptKey:true,running:false,total:1,counts:{candidates:0}}));}
+          return new Response(JSON.stringify({engine:'gpt',gptKey:true,running:false,total:0,counts:{}}));
+        }
+        return old(input,options);
+      };
+      try{
+        $('sourceEngine').value='gpt'; sourceAuto.job={engine:'gpt',gptKey:true,running:false,total:0,counts:{}};
+        const c=document.createElement('canvas'); c.width=40; c.height=30;
+        const blob=await new Promise((ok)=>c.toBlob(ok,'image/png'));
+        const dt=new DataTransfer(); dt.items.add(new File([blob],'shot.png',{type:'image/png'}));
+        document.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));
+        await __t.until(()=>posts.length===1,5000,'粘贴后开始搜');
+        const sent=posts[0].action==='start'&&posts[0].engine==='gpt'&&posts[0].id===sourceState.row.item.id&&posts[0].image.startsWith('data:image/jpeg;base64,');
+        const shown=!$('sourcePasteImg').hidden&&$('sourcePaste').textContent.includes('搜');
+        // 粘贴文字：不触发
+        const td=new DataTransfer(); td.setData('text/plain','abc');
+        document.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:td}));
+        await __t.wait(200);
+        const textOnly=posts.length===1;
+        const other=sourceState.rows.find(x=>x.item.id!==sourceState.row.item.id);
+        if(other) selectSourceRow(other);
+        const reset=!other||$('sourcePasteImg').hidden;
+        return {sent,shown,textOnly,reset};
+      }finally{window.fetch=old;closeSources();}
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('自动搜图：连接组件、自动取封面并保存候选，未经核对不绑定', async () => {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');

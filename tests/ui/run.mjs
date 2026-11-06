@@ -206,7 +206,13 @@ try {
       const wheel = document.querySelector('.rw.on');
       const cells = wheel ? wheel.querySelectorAll('.rw-cell').length : 0;
       const hot = wheel && wheel.querySelector('.rw-cell.hot text')?.textContent;
+      // 动效：被拖的卡片描边、其余变暗；小三角露出来；选中格时中心换成图标、封面隐去
+      const spot = document.body.classList.contains('rw-dim') && card.classList.contains('rw-focus');
+      const needle = wheel && wheel.querySelector('.rw-needle.show') !== null;
+      const hub = wheel && wheel.classList.contains('picking') && wheel.querySelector('.rw-hub-ico').getAttribute('d') !== '';
       fire(window, 'pointerup', { button: 2, buttons: 0, clientX: x, clientY: y - 90 });
+      const unspot = !document.body.classList.contains('rw-dim') && !document.querySelector('.card.rw-focus');
+      const flew = document.querySelector('.rw-fx-star') !== null; // 收藏：星星飞到卡片上
       fire(card, 'contextmenu', { button: 2 });
       const menuAfterWheel = !document.getElementById('ctxMenu').hidden;
       await __t.until(() => Boolean(item.fav) !== was, 3000, '收藏');
@@ -220,12 +226,13 @@ try {
       const menuOnClick = !document.getElementById('ctxMenu').hidden;
       hideMenu();
       if (Boolean(item.fav) !== was) await setFavorite(item, was); // 还原
-      return { early, cells, hot, menuAfterWheel, fav, menuOnClick };`);
+      return { early, cells, hot, menuAfterWheel, fav, menuOnClick, spot, needle, hub, unspot, flew };`);
     expect(!r.early, '只动一点点（没到拖动距离）不该弹圆盘');
     expect(r.cells === 5 && /收藏/.test(r.hot || ''), '圆盘应有 5 格，往上是收藏：' + JSON.stringify(r));
     expect(r.fav, '松开右键应执行收藏');
     expect(!r.menuAfterWheel, '用了圆盘后不该再弹右键菜单');
     expect(r.menuOnClick, '只是右键单击应照旧弹右键菜单');
+    expect(r.spot && r.needle && r.hub && r.unspot && r.flew, '圆盘动效（聚光、小三角、中心图标、松开后恢复、收藏星星）：' + JSON.stringify(r));
   });
 
   await test('扩展名称查询返回疑似匹配，详情链接能跨筛选打开素材', async () => {

@@ -2,6 +2,9 @@
 // 素材圆盘：在素材卡片上按住右键拖动，按下的地方弹出圆盘；鼠标往哪个方向就选中哪一格，松开右键执行。
 // 只是右键单击（没拖动）照旧弹右键菜单（menu.js）。只认鼠标，触屏不管（长按菜单在 drag.js）。
 // 格子：收藏、魔法咒语、下载、在 BOOTH 上找（已绑的是「在 BOOTH 打开」）、标记为无公开来源；做不了的格子变灰，停上去说明原因。
+// 动效（0.148.17，和桌面版工具轮盘一样的手感）：各格从圆心依次长出来，中心圆边上的小三角跟着鼠标角度转，
+// 没选格子时中心显示素材封面，换格时中心弹一下换成那一格的图标，选中格往外探出；松开执行时选中格放大、其余收回圆心，
+// 停在灰掉的格子上那格抖一下；按住拖的那张卡片带描边、其余卡片变暗；每个动作执行时卡片上有自己的反馈（radialFx）。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 const RADIAL = { R_IN: 46, R_OUT: 132, GAP: 2.4, MOVE: 10 };
@@ -14,7 +17,8 @@ const RADIAL_ICON = {
   nosource: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.3 6.3l11.4 11.4',
   unity: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9',
 };
-const radial = { el: null, item: null, cells: [], hot: -1, open: false, start: null, x: 0, y: 0, swallow: false, ringDeg: 0 };
+const radial = { el: null, item: null, card: null, cells: [], hot: -1, open: false, start: null, x: 0, y: 0, swallow: false, ringDeg: 0 };
+const radialCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function radialItems(item) {
   const files = item.files || [];
@@ -61,14 +65,21 @@ function radialBuild(rows) {
     ${rows.map((it, i) => {
       const a = i * step;
       const [x, y] = pt(mid, a).split(' ').map(Number);
-      return `<g class="rw-cell${it.why ? ' off' : ''}" data-i="${i}" style="--i:${i}">
+      const ux = Math.cos(rad(a)) * 6, uy = Math.sin(rad(a)) * 6; // 选中时往外探出 6px
+      return `<g class="rw-cell${it.why ? ' off' : ''}" data-i="${i}" style="--i:${i};--dx:${ux.toFixed(1)}px;--dy:${uy.toFixed(1)}px">
         <path class="rw-bg" d="${sector(a - step / 2 + GAP, a + step / 2 - GAP, R_IN, R_OUT)}"/>
         <path class="rw-ico" transform="translate(${(x - 12).toFixed(1)} ${(y - 19).toFixed(1)})" d="${RADIAL_ICON[it.icon]}"/>
         <text x="${x.toFixed(1)}" y="${(y + 17).toFixed(1)}">${esc(it.label)}</text>
       </g>`;
     }).join('')}
-    <circle class="rw-hub" r="${R_IN - 6}"/>
-    <text class="rw-hub-t" y="-1"></text><text class="rw-hub-s" y="15"></text>
+    <path class="rw-needle" d="M0 ${-(R_IN - 1)}L-5 ${-(R_IN - 9)}L5 ${-(R_IN - 9)}Z"/>
+    <g class="rw-hub-g">
+      <circle class="rw-hub" r="${R_IN - 6}"/>
+      <clipPath id="rwHubClip"><circle r="${R_IN - 8}"/></clipPath>
+      <image class="rw-hub-cover" x="${-(R_IN - 8)}" y="${-(R_IN - 8)}" width="${(R_IN - 8) * 2}" height="${(R_IN - 8) * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#rwHubClip)"/>
+      <path class="rw-hub-ico" transform="translate(-9 -30) scale(.75)" d=""/>
+      <text class="rw-hub-t" y="2"></text><text class="rw-hub-s" y="17"></text>
+    </g>
   </svg>`;
 }
 
@@ -92,6 +103,16 @@ function radialShow(item, x, y) {
   radial.ring = el.querySelector('.rw-ring');
   radial.hubT = el.querySelector('.rw-hub-t');
   radial.hubS = el.querySelector('.rw-hub-s');
+  radial.hubG = el.querySelector('.rw-hub-g');
+  radial.hubIco = el.querySelector('.rw-hub-ico');
+  radial.needle = el.querySelector('.rw-needle');
+  // 中心圆：没选格子时显示这个素材的封面，确认右键的是哪一个
+  const cover = el.querySelector('.rw-hub-cover');
+  if (item.cover) cover.setAttribute('href', thumbURL(item, item.cover, 160));
+  else cover.remove();
+  el.classList.toggle('has-cover', !!item.cover);
+  // 被拖的卡片描边，其余卡片变暗
+  radialSpot(radial.card = radial.start?.card || null);
   radial.hot = -2;
   radialHot(-1);
   el.hidden = false;
@@ -105,11 +126,20 @@ function radialHot(i) {
   radial.hot = i;
   const n = radial.rows.length, step = 360 / n;
   radial.cells.forEach((c, k) => c.classList.toggle('hot', k === i));
+  radial.el.classList.toggle('picking', i >= 0);
   if (i < 0) {
     radial.ring.classList.remove('show');
-    radial.hubT.textContent = shownTitle(radial.item).slice(0, 8);
-    radial.hubS.textContent = '松开取消';
+    radial.hubIco.setAttribute('d', '');
+    radial.hubT.textContent = radial.item.cover ? '' : shownTitle(radial.item).slice(0, 8);
+    radial.hubS.textContent = radial.item.cover ? '' : '松开取消';
     return;
+  }
+  // 换格：中心圆弹一下，换成这一格的图标；灰掉的格子抖一下
+  const row0 = radial.rows[i];
+  radial.hubIco.setAttribute('d', RADIAL_ICON[row0.icon] || '');
+  if (!radialCalm()) {
+    radial.hubG.classList.remove('tick'); void radial.hubG.getBBox(); radial.hubG.classList.add('tick');
+    if (row0.why) { const c = radial.cells[i]; c.classList.remove('shake'); void c.getBBox(); c.classList.add('shake'); }
   }
   // 外圈指示弧按最短方向转过去
   let d = i * step - (radial.ringDeg % 360);
@@ -125,17 +155,102 @@ function radialHot(i) {
 
 function radialTrack(x, y) {
   const dx = x - radial.x, dy = y - radial.y;
-  if (Math.hypot(dx, dy) < RADIAL.R_IN - 10) { radialHot(-1); return; }
-  const n = radial.rows.length;
   const deg = (Math.atan2(dy, dx) * 180 / Math.PI + 90 + 360) % 360;
+  const near = Math.hypot(dx, dy) < RADIAL.R_IN - 10;
+  radial.needle.style.transform = `rotate(${deg}deg)`; // 小三角跟着鼠标的角度连续转（不对齐到格子）
+  radial.needle.classList.toggle('show', !near);
+  if (near) { radialHot(-1); return; }
+  const n = radial.rows.length;
   radialHot(Math.round(deg / (360 / n)) % n);
 }
 
 function radialClose(picked) {
   if (!radial.open) return;
   radial.open = false;
-  radial.el.className = 'rw ' + (picked ? 'picked' : 'out');
+  radial.el.classList.remove('on');
+  radial.el.classList.add(picked ? 'picked' : 'out');
+  radialSpot(null);
   setTimeout(() => { if (!radial.open) radial.el.hidden = true; }, 260);
+}
+
+// radialSpot：被拖的卡片描边，其余卡片变暗（card 为空时恢复）
+function radialSpot(card) {
+  document.querySelectorAll('.card.rw-focus').forEach((c) => c.classList.remove('rw-focus'));
+  document.body.classList.toggle('rw-dim', !!card && !radialCalm());
+  if (card) card.classList.add('rw-focus');
+}
+
+// radialCellCenter：第 i 格的中心在屏幕上的位置（反馈动效从这里出发）
+function radialCellCenter(i) {
+  const n = radial.rows.length, a = (i * 360 / n - 90) * Math.PI / 180, r = (RADIAL.R_IN + RADIAL.R_OUT) / 2;
+  return { x: radial.x + Math.cos(a) * r, y: radial.y + Math.sin(a) * r };
+}
+
+// radialStamp：标好无公开来源后，在还看得见的那几张卡片上盖一个「已标记」印章（一次标很多个时只盖前 6 张）
+function radialStamp(ids) {
+  if (radialCalm()) return;
+  const cards = ids.map((id) => state.items.findIndex((i) => i.id === id)).filter((i) => i >= 0)
+    .map((i) => document.querySelector(`.card[data-index="${i}"]`)).filter(Boolean).slice(0, 6);
+  for (const card of cards) {
+    const box = card.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > innerHeight) continue;
+    const stamp = document.createElement('div');
+    stamp.className = 'rw-fx rw-fx-stamp';
+    stamp.textContent = '已标记';
+    stamp.style.left = box.left + box.width / 2 + 'px'; stamp.style.top = box.top + box.width * 0.45 + 'px';
+    document.body.appendChild(stamp);
+    stamp.animate([{ transform: 'translate(-50%,-50%) rotate(-12deg) scale(1.8)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-12deg) scale(1)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-50%) rotate(-12deg) scale(1)', opacity: 1, offset: 0.75 }, { transform: 'translate(-50%,-50%) rotate(-12deg) scale(1)', opacity: 0 }], { duration: 1100, easing: 'ease-out' })
+      .finished.catch(() => {}).finally(() => stamp.remove());
+  }
+}
+
+// radialFx：执行时卡片上的反馈。收藏：星星飞到卡片右上角，落下时迸出小星（取消收藏：灰星掉下去）；
+// 下载：箭头从卡片飞向右上角；魔法咒语：卡片四周闪一圈光点；标记无公开来源：选好原因、标好后盖「已标记」印章（radialStamp）；
+// 在 BOOTH 上找 / 打开：卡片轻轻弹一下。减少动态效果时不播。
+function radialFx(kind, card, item, from) {
+  if (radialCalm() || !card || !card.isConnected) return;
+  const box = card.getBoundingClientRect();
+  const make = (cls, html, x, y) => {
+    const el = document.createElement('div');
+    el.className = 'rw-fx ' + cls;
+    el.innerHTML = html;
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    document.body.appendChild(el);
+    return el;
+  };
+  const svg = (d, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}"><path d="${d}"/></svg>`;
+  const done = (anim, el) => anim.finished.catch(() => {}).finally(() => el.remove());
+  if (kind === 'star') {
+    const fav = !item.fav; // 执行前的状态：没收藏的这次是收藏
+    const tx = box.right - 22, ty = box.top + 22;
+    if (fav) {
+      const star = make('rw-fx-star', svg(RADIAL_ICON.star), from.x, from.y);
+      const anim = star.animate([{ transform: 'translate(-50%,-50%) scale(1)', offset: 0 }, { transform: `translate(calc(${tx - from.x}px - 50%), calc(${ty - from.y - 40}px - 50%)) scale(1.3)`, offset: 0.55 }, { transform: `translate(calc(${tx - from.x}px - 50%), calc(${ty - from.y}px - 50%)) scale(.9)` }], { duration: 560, easing: 'cubic-bezier(.3,.7,.4,1)' });
+      done(anim, star).then(() => {
+        for (let k = 0; k < 7; k++) {
+          const a = k / 7 * Math.PI * 2, s = make('rw-fx-spark', svg(RADIAL_ICON.star), tx, ty);
+          done(s.animate([{ transform: 'translate(-50%,-50%) scale(.6)', opacity: 1 }, { transform: `translate(calc(${Math.cos(a) * 34}px - 50%), calc(${Math.sin(a) * 34}px - 50%)) scale(.2) rotate(90deg)`, opacity: 0 }], { duration: 520, easing: 'ease-out' }), s);
+        }
+      });
+    } else {
+      const star = make('rw-fx-star off', svg(RADIAL_ICON.star), tx, ty);
+      done(star.animate([{ transform: 'translate(-50%,-50%) rotate(0)', opacity: 1 }, { transform: 'translate(-50%, 60px) rotate(40deg)', opacity: 0 }], { duration: 600, easing: 'cubic-bezier(.5,0,.8,.5)' }), star);
+    }
+  } else if (kind === 'download') {
+    const sx = box.left + box.width / 2, sy = box.top + box.height / 2;
+    const arrow = make('rw-fx-arrow', svg(RADIAL_ICON.download), sx, sy);
+    done(arrow.animate([{ transform: 'translate(-50%,-50%) scale(1.2)', opacity: 1 }, { transform: `translate(calc(${innerWidth - 40 - sx}px - 50%), calc(${30 - sy}px - 50%)) scale(.5)`, opacity: 0.2 }], { duration: 700, easing: 'cubic-bezier(.5,0,.3,1)' }), arrow);
+  } else if (kind === 'spell') {
+    const cx = box.left + box.width / 2, cy = box.top + box.height / 2, r = Math.min(box.width, box.height) / 2;
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * Math.PI * 2, s = make('rw-fx-dot', '', cx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.6);
+      done(s.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 1 }, { transform: `translate(calc(${Math.cos(a) * r * 0.5}px - 50%), calc(${Math.sin(a) * r * 0.5}px - 50%)) scale(1)`, opacity: 0 }], { duration: 650, delay: k * 18, easing: 'ease-out', fill: 'backwards' }), s);
+    }
+  } else if (kind === 'nosource') {
+    // 标记要先选原因：印章等标好了再盖（radialStamp，sources.js 的 setNoSource 里调）
+  } else {
+    card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+  }
 }
 
 function bindRadial() {
@@ -143,7 +258,7 @@ function bindRadial() {
     if (event.pointerType !== 'mouse' || event.button !== 2 || !$('detail').hidden) return;
     const card = event.target.closest('.card[data-index]');
     const item = card && state.items[Number(card.dataset.index)];
-    radial.start = item ? { x: event.clientX, y: event.clientY, item } : null;
+    radial.start = item ? { x: event.clientX, y: event.clientY, item, card } : null;
   });
   window.addEventListener('pointermove', (event) => {
     if (radial.open) { radialTrack(event.clientX, event.clientY); return; }
@@ -163,7 +278,9 @@ function bindRadial() {
     const row = radial.rows[radial.hot];
     if (!row) { radialClose(false); return; }
     if (row.why) { toast(row.label + '：' + row.why); radialClose(false); return; }
+    const card = radial.card, item = radial.item, at = radialCellCenter(radial.hot);
     radialClose(true);
+    radialFx(row.icon, card, item, at);
     row.run();
   });
   // 用了圆盘就不弹右键菜单（捕获阶段，比 menu.js 的先到）

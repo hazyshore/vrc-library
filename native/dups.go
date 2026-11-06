@@ -10,7 +10,9 @@ import (
 )
 
 // 可能重复的素材：
-//   - 同一个文件：文件名（不分大小写）和大小都相同的压缩包出现在不同素材里；
+//   - 同一个文件：文件名（不分大小写）和大小都相同的压缩包出现在不同素材里。多模型都能用的素材
+//     （比如同一款发型）在「单模型适配」下给不同模型各放一份是故意的，不算（0.148.17）；同一个模型下放了两份、
+//     或者单模型和多模型分类里各放一份仍算；
 //   - 已解压（kind = unzip）：压缩包和它解压出来的文件夹（名字一样、大小差不多）各算一个素材；
 //   - 同一个 BOOTH 商品：同一个商品号、同一个版本出现在不同分类文件夹里。多模型版（FullSet 等）和
 //     「单模型适配」下某个模型的单独版是不同购买选项，不算；同一文件夹里按包拆开的也不算。
@@ -65,7 +67,7 @@ func (lib *library) buildDups() {
 	fileLinked := map[string]bool{}
 	mergeable := map[string]bool{}
 
-	byFile := map[string]string{}
+	byFile := map[string][]string{}
 	byBooth := map[string][]*Item{}
 	for _, item := range items {
 		if item.Kind == "image" || item.Kind == "pack" {
@@ -76,11 +78,19 @@ func (lib *library) buildDups() {
 				continue
 			}
 			key := strings.ToLower(f.Name) + "\x00" + strconv.FormatInt(f.Size, 10)
-			if other, ok := byFile[key]; ok && other != item.ID {
+			for _, other := range byFile[key] {
+				if other == item.ID {
+					continue
+				}
+				// 单模型适配下不同模型的文件夹里各放一份：给每个模型都备一份，不算重复
+				if a, b := avatarOf[other], avatarOf[item.ID]; a != "" && b != "" && a != b {
+					continue
+				}
 				union(other, item.ID)
 				fileLinked[other], fileLinked[item.ID] = true, true
-			} else if !ok {
-				byFile[key] = item.ID
+			}
+			if !containsString(byFile[key], item.ID) {
+				byFile[key] = append(byFile[key], item.ID)
 			}
 		}
 		if item.Booth != "" && len(item.Files) > 0 {

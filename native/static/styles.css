@@ -2521,8 +2521,35 @@ html.desktop .scanbar { top: 0; }
 .rw-wheel::before { content: ""; position: absolute; inset: 14px; border-radius: 50%; backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
 .rw-wheel svg { position: relative; display: block; width: 292px; height: 292px; stroke: none; overflow: visible; font: 600 12px var(--font-ui); } /* 盖掉全局 svg（20px 图标、描边）；292 = (R_OUT + 14) × 2 */
 .rw-disc { fill: color-mix(in srgb, var(--surface) 88%, transparent); stroke: var(--line); filter: drop-shadow(0 16px 36px rgba(0, 0, 0, .22)); }
-.rw-cell { opacity: 0; transition: transform .22s cubic-bezier(.2, 1.2, .4, 1); }
-.rw.on .rw-cell { opacity: 1; transition: opacity .18s ease-out calc(var(--i) * 22ms), transform .22s cubic-bezier(.2, 1.2, .4, 1); }
+/* 各格从圆心依次长出来；选中的往外探出；松开执行时选中格放大、其余收回圆心 */
+.rw-cell { opacity: 0; scale: .55; transform-box: view-box; transform-origin: 0 0; transition: scale .2s, translate .2s cubic-bezier(.2, 1.4, .4, 1); }
+.rw.on .rw-cell { opacity: 1; scale: 1; transition: opacity .18s ease-out calc(var(--i) * 26ms), scale .34s cubic-bezier(.2, 1.35, .35, 1) calc(var(--i) * 26ms), translate .2s cubic-bezier(.2, 1.4, .4, 1); }
+.rw.on .rw-cell.hot:not(.off) { translate: var(--dx) var(--dy); }
+.rw.picked .rw-cell:not(.hot) { opacity: 0; scale: .6; transition: opacity .16s ease-in, scale .2s ease-in; }
+.rw.picked .rw-cell.hot { opacity: 1; scale: 1.12; translate: var(--dx) var(--dy); }
+.rw-cell.shake { animation: rw-shake .32s ease-in-out; }
+@keyframes rw-shake { 25% { translate: -3px 0; } 50% { translate: 3px 0; } 75% { translate: -2px 0; } }
+/* 跟手的小三角、中心圆（封面 / 图标弹一下） */
+.rw-needle { fill: var(--accent); opacity: 0; transition: opacity .12s; }
+.rw-needle.show { opacity: .9; }
+.rw-hub-g { transform-box: view-box; transform-origin: 0 0; }
+.rw-hub-g.tick { animation: rw-tick .26s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes rw-tick { 0% { scale: .92; } 100% { scale: 1; } }
+.rw-hub-cover { opacity: 1; transition: opacity .15s; }
+.rw.picking .rw-hub-cover { opacity: 0; }
+.rw-hub-ico { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 被拖的卡片描边、其余变暗 */
+body.rw-dim .grid .card:not(.rw-focus) { opacity: .45; filter: saturate(.6); transition: opacity .2s, filter .2s; }
+.card.rw-focus .cover { box-shadow: 0 0 0 3px var(--accent), 0 10px 26px rgba(0, 0, 0, .2); }
+/* 执行时的反馈 */
+.rw-fx { position: fixed; z-index: 3000; pointer-events: none; transform: translate(-50%, -50%); }
+.rw-fx svg { display: block; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rw-fx-star svg { width: 30px; height: 30px; fill: #ffc531; stroke: #e0a400; }
+.rw-fx-star.off svg { fill: #c3c8d0; stroke: #9aa1ab; }
+.rw-fx-spark svg { width: 14px; height: 14px; fill: #ffd34d; stroke: none; }
+.rw-fx-arrow svg { width: 34px; height: 34px; stroke: var(--accent); stroke-width: 2.4; }
+.rw-fx-dot { width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle, #fff 0 30%, #a77bff 60%, transparent 72%); box-shadow: 0 0 14px 3px rgba(167, 123, 255, .85); }
+.rw-fx-stamp { padding: 4px 14px; border: 3px solid var(--danger); border-radius: 8px; color: var(--danger); font-weight: 800; font-size: 20px; letter-spacing: .1em; background: rgba(255, 255, 255, .75); }
 .rw-bg { fill: color-mix(in srgb, var(--ink) 3%, transparent); transition: fill .15s; }
 .rw-ico { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
 .rw-cell text { fill: var(--ink); text-anchor: middle; transition: fill .15s; }
@@ -2535,7 +2562,7 @@ html.desktop .scanbar { top: 0; }
 .rw-hub { fill: var(--surface); stroke: var(--line); }
 .rw-hub-t { fill: var(--ink); text-anchor: middle; font-size: 12.5px; }
 .rw-hub-s { fill: var(--muted); text-anchor: middle; font-size: 10.5px; font-weight: 500; }
-@media (prefers-reduced-motion: reduce) { .rw-wheel, .rw-cell, .rw-ring { transition: opacity .1s !important; } .rw.on .rw-wheel, .rw .rw-wheel { transform: translate(-50%, -50%) !important; } }
+@media (prefers-reduced-motion: reduce) { .rw-wheel, .rw-cell, .rw-ring { transition: opacity .1s !important; } .rw.on .rw-wheel, .rw .rw-wheel { transform: translate(-50%, -50%) !important; } .rw-cell, .rw.on .rw-cell, .rw.picked .rw-cell { scale: 1 !important; translate: none !important; animation: none !important; } .rw-hub-g.tick { animation: none; } }
 
 /* 公告板 */
 .notice-dot { width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--danger); }

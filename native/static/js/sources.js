@@ -207,6 +207,7 @@ async function setNoSource(ids, reason, done) {
     toast(reason
       ? `已把 ${r.changed} 个素材标记为无公开来源（${NO_SOURCE_LABEL[reason]}）${r.skipped ? `，${r.skipped} 个已有来源的没改` : ''}。可在「质量检查… → 无公开来源」中撤销`
       : `已撤销 ${r.changed} 个素材的「无公开来源」`);
+    if (reason && r.changed && typeof radialStamp === 'function') radialStamp(ids); // 卡片上盖「已标记」印章
     if (selection.on) setSelecting(false);
     if (state.detail && !$('detail').hidden && ids.includes(state.detail.id)) {
       state.detail.noSource = reason;

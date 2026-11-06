@@ -42,6 +42,15 @@ func TestDuplicates(t *testing.T) {
 	// 名字一样但没有相同商品号：不算
 	write("衣装/女仆/LongNameWithoutBooth.zip", big[:61<<10])
 	write("衣装/泳装/LongNameWithoutBooth.zip", big[:62<<10])
+	// 同一个压缩包给单模型下不同模型各放一份（多模型都能用的发型）：不算（0.148.17）
+	write("单模型适配 Single/Maya/发型 Hair/anaka_fairy.rar", big[:88<<10])
+	write("单模型适配 Single/Kikyo/发型 Hair/anaka_fairy.rar", big[:88<<10])
+	// 同一个压缩包在同一个模型下放了两份：算
+	write("单模型适配 Single/Maya/发型 Hair/Twin.rar", big[:89<<10])
+	write("单模型适配 Single/Maya/饰品/Twin.rar", big[:89<<10])
+	// 单模型下一份、多模型分类里一份：算
+	write("单模型适配 Single/Kikyo/衣服/Coat.rar", big[:91<<10])
+	write("衣装/未整理/Coat.rar", big[:91<<10])
 	// 小文件同名同大小：不算
 	write("衣装/女仆/readme.zip", []byte("tiny"))
 	write("衣装/泳装/readme.zip", []byte("tiny"))
@@ -54,7 +63,8 @@ func TestDuplicates(t *testing.T) {
 			kinds[item.Title] = d.Kind
 		}
 	}
-	want := map[string]string{"Maid": "file", "1234567_Coat v1": "booth", "1234567_Coat v2": "booth", "7777777_Skirt": "booth", "7777777_Skirt v2": "booth", "【汎用プリセット】アニメ調影強化マテリアル": "booth", "【GIFT】_【Full Pack】【汎用プリセット】アニメ調影強化マテリアル": "booth"}
+	want := map[string]string{"Maid": "file", "Twin": "file", "Coat": "file", "1234567_Coat v1": "booth", "1234567_Coat v2": "booth", "7777777_Skirt": "booth", "7777777_Skirt v2": "booth", "【汎用プリセット】アニメ調影強化マテリアル": "booth", "【GIFT】_【Full Pack】【汎用プリセット】アニメ調影強化マテリアル": "booth"}
+	// 标题一样的（Twin、Coat 各两份）在 kinds 里只占一个键
 	if len(kinds) != len(want) {
 		t.Fatalf("重复标记不对：%v", kinds)
 	}

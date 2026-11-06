@@ -314,7 +314,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .merge-preview h4 { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .file.plain { grid-template-columns: auto minmax(0, 1fr); }
 /* 右键菜单 */
-.ctx-menu { position: fixed; z-index: 50; min-width: 196px; max-width: 280px; margin: 0; padding: 5px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(10, 16, 22, .22), 0 2px 6px rgba(10, 16, 22, .1); font-size: 13.5px; }
+.ctx-menu { position: fixed; z-index: 195; /* 高于所有窗口（以图搜源 160、商店 190），从窗口里弹的菜单才看得见；低于提示条 */ min-width: 196px; max-width: 280px; margin: 0; padding: 5px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(10, 16, 22, .22), 0 2px 6px rgba(10, 16, 22, .1); font-size: 13.5px; }
 .ctx-menu a, .ctx-menu button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; }
 @media (hover: hover) { .ctx-menu a:hover, .ctx-menu button:hover, .ctx-menu a:focus-visible, .ctx-menu button:focus-visible, .ctx-menu a:focus, .ctx-menu button:focus { background: var(--accent-soft); color: var(--accent); outline: none; } }
 .ctx-menu svg { width: 16px; height: 16px; color: var(--muted); }

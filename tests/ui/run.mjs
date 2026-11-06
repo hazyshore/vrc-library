@@ -1585,13 +1585,16 @@ try {
         const shown=!$('sourceNoSource').hidden;
         $('sourceNoSource').click();
         await __t.until(()=>!$('ctxMenu').hidden,3000,'原因菜单');
+        // 菜单要在窗口上面看得见（0.148.18 时被以图搜源窗口挡住了）
+        const mb=$('ctxMenu').getBoundingClientRect();
+        const onTop=$('ctxMenu').contains(document.elementFromPoint(mb.left+mb.width/2, mb.top+mb.height/2));
         const opts=[...$('ctxMenu').querySelectorAll('button')].map(b=>b.textContent);
         [...$('ctxMenu').querySelectorAll('button')].find(b=>b.textContent.includes('商店已下架')).click();
         await __t.until(()=>posts.length===1,3000,'标记');
         const sent=posts[0].reason==='delisted'&&posts[0].ids.length===1&&posts[0].ids[0]===first;
         await __t.until(()=>sourceState.row&&sourceState.row.item.id!==first,5000,'跳到下一个');
         const moved=sourceState.row.item.id===second||sourceState.row.item.id!==first;
-        return {links,shown,menu:opts.length===4,sent,moved};
+        return {links,shown,onTop,menu:opts.length===4,sent,moved};
       }finally{window.fetch=old;hideMenu();closeSources();}
     `);
     expect(Object.values(r).every(Boolean),JSON.stringify(r));

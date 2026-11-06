@@ -1640,8 +1640,8 @@
         </label>
         <div class="source-actions"><input id="sourceBoothQuery" placeholder="输入商品名或封面上的文字" aria-label="BOOTH 候选搜索词"><button class="btn" id="sourceBoothSearch" type="button">搜索 BOOTH 候选</button></div>
         <div id="sourceCandidates" class="source-candidates"></div>
-        <p class="set-help">点候选，左边就换成它的商品图。请核对作者和适配版本后再确认；也可用下面的入口补充查找。</p>
-        <div class="source-actions"><a class="btn" id="sourceDownload" download="cover.jpg">下载当前封面</a><a class="btn" href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens ↗</a><a class="btn" href="https://www.bing.com/images" target="_blank" rel="noopener noreferrer">Bing 图搜 ↗</a></div>
+        <p class="set-help">点候选，左边就换成它的商品图。请核对作者和适配版本后再确认；实在找不到的，点下面「标记为无公开来源…」，会自动跳到下一个。</p>
+        <div class="source-actions"><a class="btn" id="sourceDownload" download="cover.jpg">下载当前封面</a><button class="btn" id="sourceNoSource" type="button" title="自制、未公开发售、商店已下架、来源未知：标好后不再出现在这个清单里，自动跳到下一个">标记为无公开来源…</button></div>
         <!-- 手动添加候选的入口按用户要求去掉（表单保留给前端测试和以后需要时用） -->
         <details id="sourceAddDetails" hidden><summary>添加商品候选（BOOTH / Gumroad / 其他商店）</summary>
           <form id="sourceAddForm" class="source-add">

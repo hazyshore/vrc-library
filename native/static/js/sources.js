@@ -67,6 +67,7 @@ function renderSourceLocal() {
   const name = item.images[Number($('sourceLocalSelect').value) || 0];
   $('sourceLocalImage').innerHTML = name ? `<img src="${thumbURL(item, name, 720)}" alt="本地预览图">` : '<span>没有本地封面</span>';
   $('sourceDownload').hidden = !name;
+  $('sourceNoSource').hidden = !can('booth') || isGuestUser() || Boolean(item.booth || item.source || item.noSource);
   if (name) $('sourceDownload').href = thumbURL(item, name, 1600);
   $('sourceReviewed').checked = false; updateSourceConfirm();
 }
@@ -123,6 +124,15 @@ function bindSources() {
   bindSourceAuto();
   bindNoSource();
   $('sourceQueueBtn').addEventListener('click', () => openSources());
+  // 找不到的直接标无公开来源：标好后这个素材从清单里消失，选中下一个（原来这里是 Google Lens / Bing 的外链，用不上，0.148.18 换掉）
+  $('sourceNoSource').addEventListener('click', (e) => {
+    const row = sourceState.row;
+    if (!row || sourceState.busy) return;
+    const at = sourceState.rows.indexOf(row);
+    const next = sourceState.rows[at + 1] || sourceState.rows[at - 1];
+    const r = e.currentTarget.getBoundingClientRect();
+    noSourceMenu([row.item.id], r.left, r.bottom + 4, () => loadSources(next ? next.item.id : ''));
+  });
   $('detail').addEventListener('click', e => { if (e.target.closest('[data-source-find]')) openSources(state.detail); });
   document.querySelectorAll('[data-close-source]').forEach(el => el.addEventListener('click', closeSources));
   $('sourceItems').addEventListener('click', e => { const el = e.target.closest('[data-source-row]'); if (el && !sourceState.busy) selectSourceRow(sourceState.rows[Number(el.dataset.sourceRow)]); });

@@ -1570,6 +1570,33 @@ try {
     expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('以图搜源：Google Lens / Bing 外链换成「标记为无公开来源…」，选原因后标好并跳到下一个', async () => {
+    const r=await page.eval(`
+      await openSources();
+      await __t.until(()=>sourceState.rows.length>1&&sourceState.row,5000,'清单');
+      const links=!document.querySelector('#sourceDialog a[href*="lens.google"]')&&!document.querySelector('#sourceDialog a[href*="bing.com"]');
+      const first=sourceState.row.item.id, second=sourceState.rows[1].item.id;
+      const old=window.fetch, posts=[];
+      window.fetch=async(input,options)=>{
+        if(String(input).startsWith('api/no-source')){posts.push(JSON.parse(options.body));return new Response(JSON.stringify({changed:1,skipped:0}));}
+        return old(input,options);
+      };
+      try{
+        const shown=!$('sourceNoSource').hidden;
+        $('sourceNoSource').click();
+        await __t.until(()=>!$('ctxMenu').hidden,3000,'原因菜单');
+        const opts=[...$('ctxMenu').querySelectorAll('button')].map(b=>b.textContent);
+        [...$('ctxMenu').querySelectorAll('button')].find(b=>b.textContent.includes('商店已下架')).click();
+        await __t.until(()=>posts.length===1,3000,'标记');
+        const sent=posts[0].reason==='delisted'&&posts[0].ids.length===1&&posts[0].ids[0]===first;
+        await __t.until(()=>sourceState.row&&sourceState.row.item.id!==first,5000,'跳到下一个');
+        const moved=sourceState.row.item.id===second||sourceState.row.item.id!==first;
+        return {links,shown,menu:opts.length===4,sent,moved};
+      }finally{window.fetch=old;hideMenu();closeSources();}
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
   await test('自动搜图：连接组件、自动取封面并保存候选，未经核对不绑定', async () => {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 工程顺序：大小写不同也认；没排过的接在后面，保持原来的先后；已经不在清单里的不影响。
@@ -49,5 +50,23 @@ func TestProjectOrderSaved(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(vcc); len(entries) != 0 {
 		t.Fatalf("不能动 VCC 的设置：%v", entries)
+	}
+}
+
+// 最近打开：取 Library、UserSettings 里几个 Unity 打开 / 关掉工程时会写的文件里最新的时间；一个都没有就是 0
+func TestProjectLastOpened(t *testing.T) {
+	dir := t.TempDir()
+	if projectLastOpened(dir) != 0 {
+		t.Fatal("没打开过的工程应该是 0")
+	}
+	os.MkdirAll(dir+`\Library`, 0o755)
+	os.MkdirAll(dir+`\UserSettings`, 0o755)
+	old, recent := time.Date(2026, 8, 1, 10, 0, 0, 0, time.Local), time.Date(2026, 11, 7, 16, 25, 0, 0, time.Local)
+	for f, at := range map[string]time.Time{`Library\ArtifactDB`: old, `UserSettings\EditorUserSettings.asset`: recent} {
+		os.WriteFile(dir+`\`+f, nil, 0o644)
+		os.Chtimes(dir+`\`+f, at, at)
+	}
+	if got := projectLastOpened(dir); got != recent.UnixMilli() {
+		t.Fatalf("应该取最新的：%v", time.UnixMilli(got))
 	}
 }

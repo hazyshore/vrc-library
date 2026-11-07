@@ -136,3 +136,18 @@ func TestBoardTextSize(t *testing.T) {
 		}
 	}
 }
+
+// 署名水印：不认识的位置、字体、颜色回到默认，大小超范围按 1，文字最多 60 个字
+func TestBoardSign(t *testing.T) {
+	b := savedBoard{Sign: &boardSign{Text: "  📷 " + strings.Repeat("字", 80), Pos: "top", Font: "comic", Size: 9, Color: "red"}}
+	cleanBoard(&b)
+	s := b.Sign
+	if len([]rune(s.Text)) != 60 || s.Pos != "bc" || s.Font != "hand" || s.Size != 1 || s.Color != "white" {
+		t.Fatalf("署名没清理好：%+v", s)
+	}
+	b = savedBoard{Sign: &boardSign{Text: "Photo by 小明", Pos: "br", Font: "kai", Size: 1.5, Color: "black"}}
+	cleanBoard(&b)
+	if *b.Sign != (boardSign{Text: "Photo by 小明", Pos: "br", Font: "kai", Size: 1.5, Color: "black"}) {
+		t.Fatalf("合法的要原样留下：%+v", b.Sign)
+	}
+}

@@ -48,6 +48,8 @@ type config struct {
 	Mode   string `json:"mode"`   // server | local；空：还没选过
 	Server string `json:"server"` // 连接的素材库地址
 	Root   string `json:"root"`   // 本地素材库的文件夹
+	// 连过的服务器（servers.go），起始页列出来快速切换
+	Servers []savedServer `json:"servers,omitempty"`
 
 	Current *modProject `json:"current,omitempty"` // 当前改模工程（modding.go）
 	// 「Unity 工程」页的排列顺序（工程路径）。只存在这里，不改 ALCOM / VCC 的工程清单
@@ -144,6 +146,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //
 //	GET  /            起始页
 //	GET  /projects    Unity 工程页（projects.go，只读）
+//	POST /server、/server/forget、/server/name：连接服务器（记进保存的服务器）、从列表移除、改名（servers.go）
 //	GET  /api/projects {projects:[{name, path, exists, unity, kind, packages, error}]}
 //	/api/project、/api/project/outdated、/api/packages、/api/project/op、/api/repos/update：管理包（packages.go）
 //	/api/create/options、/api/create/pick-folder、/api/create：新建工程（create.go）
@@ -156,7 +159,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	/modinfo、/api/modinfo：改模信息（modinfo.go，读插件写的 Library/VrcLibrary/modinfo.json）
 //	/ai、/api/ai/*：AI 改模 · 报错检查（aifix.go）
 //	所有 POST 都要带 X-VRC-Desktop: 1
-//	GET  /config      {mode, server, root, created, version}
+//	GET  /config      {mode, server, servers, root, created, version}
 //	POST /server      {server}：检查、保存，返回 {url}（页面先试通不通再跳过去）
 //	POST /local/pick  弹系统的选文件夹窗口，返回 {root}（取消时为空）
 //	POST /local       {root, admin, password}：保存并启动本地素材库，返回 {url}；第一次建库要填管理员用户名和密码
@@ -211,8 +214,9 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/config":
 			a.mu.Lock()
 			cfg := a.cfg
+			servers := a.cfg.serverList()
 			a.mu.Unlock()
-			writeJSON(w, 200, map[string]any{"mode": cfg.Mode, "server": cfg.Server, "root": cfg.Root, "created": a.localCreated(), "version": version})
+			writeJSON(w, 200, map[string]any{"mode": cfg.Mode, "server": cfg.Server, "servers": servers, "root": cfg.Root, "created": a.localCreated(), "version": version})
 		default:
 			http.NotFound(w, r)
 		}
@@ -222,7 +226,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var body struct{ Server, Root, Admin, Password string }
+	var body struct{ Server, Name, Root, Admin, Password string }
 	if r.URL.Path != "/local/pick" {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
@@ -236,13 +240,38 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": msg})
 			return
 		}
-		if err := a.saveConfig(func(c *config) { c.Mode, c.Server = "server", server }); err != nil {
+		if err := a.saveConfig(func(c *config) { c.Mode, c.Server = "server", server; c.useServer(server) }); err != nil {
 			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
 			return
 		}
 		a.stopLocal() // 换成连服务器：本地素材库不用了
 		a.setCurrent(server)
 		writeJSON(w, 200, map[string]string{"url": server})
+	case "/server/forget", "/server/name": // 保存的服务器：移除、改名（servers.go）
+		var found bool
+		msg := ""
+		err := a.saveConfig(func(c *config) {
+			if r.URL.Path == "/server/forget" {
+				found = c.forgetServer(body.Server)
+			} else {
+				found, msg = c.nameServer(body.Server, body.Name)
+			}
+		})
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+			return
+		}
+		if !found {
+			if msg == "" {
+				msg = "这个地址不在保存的列表里"
+			}
+			writeJSON(w, 400, map[string]string{"error": msg})
+			return
+		}
+		a.mu.Lock()
+		servers := a.cfg.serverList()
+		a.mu.Unlock()
+		writeJSON(w, 200, map[string]any{"servers": servers})
 	case "/local/pick":
 		dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "选择素材所在的文件夹"})
 		if err != nil {

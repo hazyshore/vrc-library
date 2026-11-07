@@ -17,9 +17,11 @@ const board = {
   qr: '',           // 二维码：'' 不印 | each 每件素材旁边一个（商品页）| one 整张图一个（自己填链接）
   qrOne: { content: 'list', link: '', x: 0.86, y: 0.9, size: 0.16 }, // 整张一个：内容（list 素材清单 | link 自填链接）、中心位置（按照片比例）、边长（照片宽度的比例）
   showId: false,    // 卡片 / 清单上显示 BOOTH 商品号（#1234567），别人能照着搜
+  // 署名水印：照片角落 / 底部中间一行小字，标照片来源（比如用了群友拍的图）。text 空 = 不印
+  sign: { text: '', pos: 'bc', font: 'hand', size: 1, color: 'white' },
   qrBg: 'white',    // 二维码背景：white 白底 | glass 半透明 | none 透明
   hover: -1,        // 预览时鼠标指着的素材：其他变暗、这个放大
-  fold: { saves: false, themes: false }, // 右栏折起来的区块（本机记住）
+  fold: { saves: false, themes: false, finder: false }, // 折起来的区块（本机记住）：右栏的「我的搭配」「风格」，左边整栏「添加素材」
   fx: { dim: 0, focus: [], raf: 0 }, // 高亮的过渡：dim 其他素材变暗的程度、focus[i] 第 i 件放大的程度（0–1，逐帧趋近目标）
   anim: 0,          // 正在播放动效（requestAnimationFrame 编号）
   sel: -1,
@@ -83,6 +85,11 @@ function renderBoardFold() {
     btn.closest('.board-sec').classList.toggle('folded', folded);
   }
   $('boardThemeName').textContent = board.fold.themes ? `· ${boardTheme().name}` : '';
+  // 左边「添加素材」整栏收起：只留一条竖边，画布变宽（ResizeObserver 会重新排画布）
+  const off = !!board.fold.finder;
+  $('boardDialog').querySelector('.board-body').classList.toggle('finder-off', off);
+  $('boardFinderFold').setAttribute('aria-expanded', String(!off));
+  $('boardFinderFold').title = off ? '展开「添加素材」' : '收起「添加素材」，画布变大';
 }
 
 // ---------- 草稿 ----------
@@ -91,7 +98,7 @@ function renderBoardFold() {
 function saveBoardDraft(clean) {
   board.dirty = !clean;
   try {
-    localStorage.setItem(BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, text: board.text, color: board.color, style: board.style, theme: board.theme, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg, showId: board.showId,
+    localStorage.setItem(BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, text: board.text, color: board.color, style: board.style, theme: board.theme, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg, showId: board.showId, sign: board.sign,
       savedId: board.savedId, name: board.name, photoDirty: board.photoDirty, dirty: board.dirty }));
   } catch { /* 本机存不了就算了，不影响编辑 */ }
   renderBoardState();
@@ -134,6 +141,7 @@ async function loadBoardDraft() {
       board.theme = boardThemeFrom(saved);
       board.style = boardIsList() ? 'list' : 'glow';
       boardQRFrom(saved);
+      boardSignFrom(saved.sign);
       board.savedId = /^[0-9a-f]{16}$/.test(saved.savedId || '') ? saved.savedId : '';
       board.name = String(saved.name || '');
       board.photoDirty = saved.photoDirty !== false;
@@ -252,6 +260,55 @@ function boardQRFrom(saved) {
   board.qrOne = { content: one.content === 'link' || (!one.content && link) ? 'link' : 'list', link, x: num(one.x, 0.86, 0, 1), y: num(one.y, 0.9, 0, 1), size: num(one.size, 0.16, 0.05, 0.4) };
   board.qrBg = ['white', 'glass', 'none'].includes(saved.qrBg) ? saved.qrBg : 'white';
   board.showId = !!saved.showId;
+}
+
+// 署名水印：字体（固定几种，都是 Windows / macOS 自带或常见的，中日文字自动落到楷体 / 系统字体）、位置
+const BOARD_SIGN_FONTS = {
+  hand: { name: '手写', family: '"Segoe Script", "Ink Free", "Bradley Hand", KaiTi, STKaiti, "Kaiti SC", cursive', weight: 400 },
+  kai: { name: '楷体', family: 'KaiTi, STKaiti, "Kaiti SC", BiauKai, "Segoe Script", serif', weight: 400 },
+  serif: { name: '衬线', family: 'Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", SimSun, serif', weight: 400, italic: true },
+  sans: { name: '简洁', family: '', weight: 300 }, // 跟页面字体
+};
+const BOARD_SIGN_POS = { bl: '左下', bc: '下中', br: '右下' };
+
+// boardSignFrom：从草稿 / 保存的搭配里读署名（旧的没有就是不印，样式用默认）
+function boardSignFrom(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const size = Number(s.size);
+  board.sign = {
+    text: typeof s.text === 'string' ? s.text.slice(0, 60) : '',
+    pos: BOARD_SIGN_POS[s.pos] ? s.pos : 'bc',
+    font: BOARD_SIGN_FONTS[s.font] ? s.font : 'hand',
+    size: size >= 0.5 && size <= 2.5 ? size : 1,
+    color: s.color === 'black' ? 'black' : 'white',
+  };
+}
+
+// drawBoardSign：在照片上（W×H 范围内）印署名。字号按照片宽度算，白边相框时让开白边
+function drawBoardSign(ctx, W, H, frame) {
+  const s = board.sign;
+  const text = (s.text || '').trim();
+  if (!text) return;
+  const f = BOARD_SIGN_FONTS[s.font] || BOARD_SIGN_FONTS.hand;
+  const px = Math.max(10, Math.min(W, H * 1.6) * 0.02 * s.size);
+  ctx.save();
+  ctx.font = `${f.italic ? 'italic ' : ''}${f.weight} ${px}px ${f.family || boardFont()}`;
+  ctx.textBaseline = 'alphabetic';
+  const margin = px * 0.9 + frame;
+  const x = s.pos === 'bl' ? margin : s.pos === 'br' ? W - margin : W / 2;
+  ctx.textAlign = s.pos === 'bl' ? 'left' : s.pos === 'br' ? 'right' : 'center';
+  const y = H - margin;
+  if (s.color === 'black') {
+    ctx.fillStyle = 'rgba(20,20,24,.86)';
+    ctx.shadowColor = 'rgba(255,255,255,.75)';
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.shadowColor = 'rgba(0,0,0,.55)';
+  }
+  ctx.shadowBlur = px * 0.35;
+  ctx.shadowOffsetY = px * 0.04;
+  ctx.fillText(text, x, y, W - margin * 2);
+  ctx.restore();
 }
 
 // boardBoothId：卡片对应的 BOOTH 商品号（从链接或「booth:」编号里取）
@@ -421,6 +478,12 @@ function renderBoardSide() {
   for (const b of $('boardQRContent').children) b.setAttribute('aria-pressed', String(b.dataset.boardQrc === board.qrOne.content));
   $('boardQRLink').hidden = board.qrOne.content !== 'link';
   $('boardShowId').checked = board.showId;
+  if (document.activeElement !== $('boardSignText')) $('boardSignText').value = board.sign.text;
+  $('boardSignSize').value = Math.round(board.sign.size * 100);
+  for (const b of $('boardSignFont').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignFont === board.sign.font));
+  for (const b of $('boardSignPos').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignPos === board.sign.pos));
+  for (const b of $('boardSignColor').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignColor === board.sign.color));
+  $('boardSignOpts').hidden = !board.sign.text.trim();
   renderBoardQRInfo();
   $('boardQRSize').value = Math.round(board.qrOne.size * 100);
   $('boardQRHint').hidden = board.qrBg !== 'none' || !board.qr;
@@ -776,6 +839,7 @@ function drawBoard(ctx, W, H, preview, t = null) {
     ctx.strokeRect(fw / 2, fw / 2, W - fw, H - fw);
     ctx.restore();
   }
+  drawBoardSign(ctx, W, H, theme.frame === 'white' ? Math.max(4, W * 0.022) : 0);
   if (board.qr === 'one') drawOneQR(ctx, W, H, preview, t);
   if (list) drawAssetPanel(ctx, W, H, t, dim, focus);
   if (film) drawFilmStrip(ctx, W, H, t, dim, focus);
@@ -1708,7 +1772,7 @@ async function saveBoard(asNew) {
   const name = $('boardName').value.trim() || board.name || `搭配 ${formatDate(Math.floor(Date.now() / 1000))}`;
   const id = asNew ? '' : board.savedId;
   const form = new FormData();
-  form.append('meta', JSON.stringify({ id, name, size: board.size, textSize: board.text, color: board.color, style: board.style, theme: board.theme, qrMode: board.qr, qrContent: board.qrOne.content, showId: board.showId, qrLink: board.qrOne.link, qrX: board.qrOne.x, qrY: board.qrOne.y, qrSize: board.qrOne.size, qrBg: board.qrBg, cards: board.cards }));
+  form.append('meta', JSON.stringify({ id, name, size: board.size, textSize: board.text, color: board.color, style: board.style, theme: board.theme, qrMode: board.qr, qrContent: board.qrOne.content, showId: board.showId, qrLink: board.qrOne.link, qrX: board.qrOne.x, qrY: board.qrOne.y, qrSize: board.qrOne.size, qrBg: board.qrBg, sign: board.sign, cards: board.cards }));
   if (!id || board.photoDirty) form.append('photo', board.photoBlob, 'photo');
   await boardCoversReady();
   const thumb = await boardThumb();
@@ -1749,6 +1813,7 @@ async function openSavedBoard(id) {
     board.theme = boardThemeFrom(saved);
     board.style = boardIsList() ? 'list' : 'glow';
     boardQRFrom({ qr: saved.qrMode || (saved.qr ? 'each' : ''), qrOne: { content: saved.qrContent, link: saved.qrLink, x: saved.qrX, y: saved.qrY, size: saved.qrSize }, qrBg: saved.qrBg, showId: saved.showId });
+    boardSignFrom(saved.sign);
     board.view = null;
     board.savedId = saved.id;
     board.name = saved.name || '';
@@ -1772,6 +1837,7 @@ function newBoard() {
   if (board.photo) URL.revokeObjectURL(board.photo.src);
   board.photo = null; board.photoBlob = null; board.view = null; board.cards = []; board.sel = -1;
   board.savedId = ''; board.name = ''; board.photoDirty = true;
+  board.sign.text = ''; // 新照片多半是别人拍的，署名清空；字体、位置留着
   $('boardName').value = '';
   boardPhotoStore(null);
   saveBoardDraft(true);
@@ -1924,6 +1990,26 @@ function bindBoard() {
     if (item) addBoardCard(item);
   });
   try { Object.assign(board.fold, JSON.parse(localStorage.getItem(BOARD_FOLD_KEY) || '{}')); } catch { /* 读不到就都展开 */ }
+  $('boardFinderFold').addEventListener('click', () => {
+    board.fold.finder = !board.fold.finder;
+    try { localStorage.setItem(BOARD_FOLD_KEY, JSON.stringify(board.fold)); } catch { /* 记不住也能用 */ }
+    renderBoardFold();
+    if (!board.fold.finder) $('boardQ').focus();
+  });
+  // 署名水印
+  $('boardSignText').addEventListener('input', (e) => { board.sign.text = e.target.value.slice(0, 60); saveBoardDraft(); drawBoardPreview(); });
+  $('boardSignSize').addEventListener('input', (e) => { board.sign.size = Number(e.target.value) / 100; drawBoardPreview(); });
+  $('boardSignSize').addEventListener('change', () => saveBoardDraft());
+  for (const [id, key, attr] of [['boardSignFont', 'font', 'boardSignFont'], ['boardSignPos', 'pos', 'boardSignPos'], ['boardSignColor', 'color', 'boardSignColor']]) {
+    $(id).addEventListener('click', (e) => {
+      const v = e.target.closest('button')?.dataset[attr];
+      if (!v || v === board.sign[key]) return;
+      board.sign[key] = v;
+      saveBoardDraft();
+      renderBoardSide();
+      drawBoardPreview();
+    });
+  }
   document.querySelectorAll('[data-board-fold]').forEach((btn) => btn.addEventListener('click', () => {
     const key = btn.dataset.boardFold;
     board.fold[key] = !board.fold[key];

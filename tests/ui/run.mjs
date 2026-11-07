@@ -173,6 +173,24 @@ try {
     expect(main.btn && main.cls, '登录后的首页也应认出桌面窗口：' + JSON.stringify(main));
     expect(after, '清掉标记后应恢复成浏览器的样子');
   });
+  await test('离开素材库再回来（桌面版切到 AI 改模等页面）：搜索词、开着的详情都还在；按 F5 刷新不恢复', async () => {
+    const before = await page.eval(`for (let i = 0; i < 80 && !(typeof state !== 'undefined' && state.started && state.items.length); i++) await new Promise((r) => setTimeout(r, 100));
+      const item = state.items[0];
+      const q = [...String(item.title)].slice(0, 3).join('');
+      $('searchInput').value = q; state.q = q; await reload();
+      await openDetail(state.items.find((i) => i.id === item.id) || state.items[0]);
+      return { q, id: state.detail.id }`);
+    await page.goto(base);
+    const back = await page.eval(`for (let i = 0; i < 80 && !(typeof state !== 'undefined' && state.started && state.detail); i++) await new Promise((r) => setTimeout(r, 100));
+      return { q: state.q, input: $('searchInput').value, open: !$('detail').hidden, id: state.detail && state.detail.id }`);
+    await page.send('Page.reload', {});
+    const fresh = await page.eval(`for (let i = 0; i < 80 && !(typeof state !== 'undefined' && state.started); i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 300));
+      const r = { q: state.q, open: !$('detail').hidden };
+      sessionStorage.removeItem('vrc-view'); return r`);
+    expect(back.q === before.q && back.input === before.q && back.open && back.id === before.id, '回来应恢复：' + JSON.stringify({ before, back }));
+    expect(fresh.q === '' && !fresh.open, '刷新不恢复：' + JSON.stringify(fresh));
+  });
   // 新建一个成员账号，后面用
   await page.eval(`const r = await fetch('api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
     body: JSON.stringify({ action: 'create', name: ${JSON.stringify(MEMBER.name)}, password: ${JSON.stringify(MEMBER.password)}, role: 'member' }) });
@@ -1333,6 +1351,48 @@ try {
     expect(Object.values(r).every(Boolean), JSON.stringify(r));
     writeFileSync(join(here, '../../build/board-credit.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     await page.eval(`const s = window.__boardSaved; Object.assign(board, { cards: s.cards, theme: s.theme, color: s.color, photo: s.photo, sel: s.sel, text: 1 }); closeBoard(); return true`);
+  });
+
+  await test('搭配图：左边「添加素材」能整栏收起（画布变宽）；填了署名就在照片底部中间印一行字，字体 / 位置 / 颜色可换', async () => {
+    const r = await page.eval(`
+      const saved = { cards: board.cards, theme: board.theme, photo: board.photo, sign: { ...board.sign }, fold: board.fold.finder };
+      try {
+        openBoard();
+        const c = document.createElement('canvas'); c.width = 800; c.height = 600;
+        const g = c.getContext('2d'); g.fillStyle = '#5a6a8a'; g.fillRect(0, 0, 800, 600);
+        board.photo = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = c.toDataURL(); });
+        board.cards = [];
+        document.querySelector('[data-board-theme="sweet"]').click();
+        await __t.wait(100);
+        const w1 = $('boardStage').clientWidth;
+        board.fold.finder = false; renderBoardFold();
+        $('boardFinderFold').click();
+        await __t.wait(150);
+        const w2 = $('boardStage').clientWidth;
+        const folded = board.fold.finder && $('boardFinderBody').offsetParent === null && w2 > w1 + 150;
+        const optsHidden = $('boardSignOpts').hidden;
+        const input = $('boardSignText');
+        input.value = '📷 Photo by 小明'; input.dispatchEvent(new Event('input', { bubbles: true }));
+        renderBoardSide();
+        const shown = !$('boardSignOpts').hidden && board.sign.text === '📷 Photo by 小明' && board.sign.pos === 'bc';
+        // 底部中间画了白字：比较有 / 没有署名时导出画面底部中间那一块
+        const shot = (on) => { board.sign.text = on ? '📷 Photo by 小明' : ''; const k = document.createElement('canvas'); k.width = 800; k.height = 600; drawBoard(k.getContext('2d'), 800, 600, false); const d = k.getContext('2d').getImageData(300, 540, 200, 50).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i]; return s; };
+        const drawn = shot(true) > shot(false) * 1.05;
+        document.querySelector('[data-board-sign-pos="br"]').click();
+        document.querySelector('[data-board-sign-font="kai"]').click();
+        document.querySelector('[data-board-sign-color="black"]').click();
+        const changed = board.sign.pos === 'br' && board.sign.font === 'kai' && board.sign.color === 'black' && document.querySelector('[data-board-sign-pos="br"]').getAttribute('aria-pressed') === 'true';
+        document.querySelector('[data-board-sign-pos="bc"]').click();
+        document.querySelector('[data-board-sign-font="hand"]').click();
+        document.querySelector('[data-board-sign-color="white"]').click();
+        board.sign.text = '📷 Photo by 小明'; drawBoardPreview();
+        await __t.wait(200);
+        return { folded, optsHidden, shown, drawn, changed };
+      } finally { window.__boardSaved2 = saved; }
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+    writeFileSync(join(here, '../../build/board-sign.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await page.eval(`const s = window.__boardSaved2; Object.assign(board, { cards: s.cards, theme: s.theme, photo: s.photo, sign: s.sign }); board.fold.finder = s.fold; renderBoardFold(); closeBoard(); return true`);
   });
 
   await test('照图找件：选图后开始找，按部位显示库里和 BOOTH 的候选、分件标记；「选这个」排进拼装清单，能复制成文字',async()=>{

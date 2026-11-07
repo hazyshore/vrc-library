@@ -49,6 +49,27 @@
   .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; color: var(--muted); font-size: 12px; }
   .foot a { color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
   .foot a:hover { text-decoration: underline; }
+  /* 保存的服务器（servers.go）：点一下切过去 */
+  .saved { display: grid; gap: 6px; max-height: 236px; overflow-y: auto; margin: 0 0 16px; padding: 2px; }
+  .sv { display: flex; align-items: center; gap: 4px; padding-right: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); transition: border-color .15s, background .15s; animation: fade .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 30ms); }
+  .sv:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .sv.cur { border-color: var(--accent); background: var(--accent-soft); }
+  .sv-go { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 9px 4px 9px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform .12s; }
+  .sv-go:active { transform: scale(.99); }
+  .sv-go:focus-visible { outline: none; }
+  .sv:has(.sv-go:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .sv-key { grid-row: span 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--line); color: var(--muted); font: 600 12px Consolas, monospace; }
+  .sv.cur .sv-key { background: var(--accent); color: var(--accent-ink); }
+  .sv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .sv-url { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px Consolas, "Microsoft YaHei UI", monospace; }
+  .sv-tag { grid-row: 1 / span 2; grid-column: 3; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .sv.cur .sv-tag { color: var(--accent); font-weight: 600; }
+  .sv-go input { padding: 4px 8px; font-size: 13px; }
+  .sv-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; cursor: pointer; transition: background .15s, color .15s; }
+  .sv-ic:hover { background: var(--accent-soft); color: var(--accent); }
+  .sv-ic.del:hover, .sv-ic.confirm { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+  .sv-ic.confirm { width: auto; padding: 0 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .sv-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   [hidden] { display: none !important; }
   @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
   @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
@@ -87,9 +108,13 @@
   </div>
 
   <form class="panel" id="serverPanel" hidden>
-    <label for="server">素材库地址</label>
+    <div id="savedBox" hidden>
+      <label>保存的服务器 <small style="color:var(--muted);font-weight:400">点一下切过去，也可以按数字键</small></label>
+      <div class="saved" id="saved" role="list"></div>
+    </div>
+    <label for="server" id="serverLabel">素材库地址</label>
     <input id="server" autocomplete="url" spellcheck="false" placeholder="http://192.168.1.10:18891">
-    <div class="hint">局域网填 NAS 的 IP 加端口（默认 <code>18891</code>）；外网填飞牛反向代理或自己域名的 https 地址。登录状态会记住。</div>
+    <div class="hint">局域网填 NAS 的 IP 加端口（默认 <code>18891</code>）；外网填飞牛反向代理或自己域名的 https 地址。登录状态会记住。连过的地址会保存在上面，各服务器分别记住登录。</div>
     <div class="row">
       <button class="btn primary" id="serverGo" type="submit">连接</button>
       <button class="btn" id="serverAnyway" type="button" hidden>仍然打开</button>
@@ -128,6 +153,7 @@
 const $ = (id) => document.getElementById(id);
 const switching = new URLSearchParams(location.search).has('switch');
 let cfg = {};
+let servers = []; // 保存的服务器（servers.go）
 let pending = '';
 // 打开素材库时在地址后面带上 #vrc-desktop：素材库的页面靠它认出是在桌面窗口里（显示「切换」、半透明底色）
 const MARK = '#vrc-desktop';
@@ -164,7 +190,8 @@ function choose(mode) {
   $('localGo').textContent = cfg.created ? '打开本地素材库' : '创建并打开';
   $('serverAnyway').hidden = true;
   status('');
-  const first = mode === 'server' ? $('server') : (!$('root').value ? $('pick') : !cfg.created ? $('admin') : $('localGo'));
+  const saved = $('saved').querySelector('.sv.cur [data-go]') || $('saved').querySelector('[data-go]');
+  const first = mode === 'server' ? (servers.length && saved ? saved : $('server')) : (!$('root').value ? $('pick') : !cfg.created ? $('admin') : $('localGo'));
   first.focus();
 }
 
@@ -209,13 +236,94 @@ async function openLocal() {
 }
 
 document.querySelectorAll('.choice').forEach((b) => b.addEventListener('click', () => choose(b.dataset.mode)));
-$('serverPanel').addEventListener('submit', async (event) => {
-  event.preventDefault();
+async function connect(value) {
   try {
-    const data = await post('/server', { server: $('server').value });
+    const data = await post('/server', { server: value });
     $('server').value = data.url;
     openServer(data.url);
   } catch (error) { status(error.message, true); shake(); }
+}
+$('serverPanel').addEventListener('submit', (event) => { event.preventDefault(); connect($('server').value); });
+
+/* ---------- 保存的服务器（servers.go）：点一下切过去、改名、移除 ---------- */
+const ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>';
+const ICON_DEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+let forgetAsk = -1, forgetTimer = 0;
+const escHTML = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const hostOf = (u) => { try { return new URL(u).host; } catch { return u; } };
+function ago(ms) {
+  if (!ms) return '';
+  const m = Math.floor((Date.now() - ms) / 60000), d = Math.floor(m / 1440);
+  return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.floor(m / 60)} 小时前` : d < 30 ? `${d} 天前` : new Date(ms).toLocaleDateString();
+}
+function renderSaved() {
+  $('savedBox').hidden = !servers.length;
+  $('serverLabel').textContent = servers.length ? '连接新的服务器' : '素材库地址';
+  const cur = ((cfg.mode === 'server' && cfg.server) || '').toLowerCase();
+  $('saved').innerHTML = servers.map((s, i) => {
+    const isCur = s.url.toLowerCase() === cur;
+    return `<div class="sv${isCur ? ' cur' : ''}" role="listitem" style="--n:${i}">
+      <button class="sv-go" type="button" data-go="${i}" title="切换到 ${escHTML(s.url)}"><span class="sv-key">${i < 9 ? i + 1 : '·'}</span><span class="sv-name">${escHTML(s.name || hostOf(s.url))}</span><span class="sv-tag">${isCur ? '上次用的' : escHTML(ago(s.used))}</span><span class="sv-url">${escHTML(s.url)}</span></button>
+      <button class="sv-ic" type="button" data-rename="${i}" title="改名" aria-label="给 ${escHTML(s.url)} 改名">${ICON_EDIT}</button>
+      <button class="sv-ic del${forgetAsk === i ? ' confirm' : ''}" type="button" data-forget="${i}" title="从列表移除（不影响服务器）" aria-label="移除 ${escHTML(s.url)}">${forgetAsk === i ? '确认移除？' : ICON_DEL}</button>
+    </div>`;
+  }).join('');
+}
+function startRename(i) {
+  const s = servers[i];
+  const go = $('saved').querySelector(`[data-go="${i}"]`);
+  if (!s || !go) return;
+  const box = document.createElement('div');
+  box.className = 'sv-go';
+  box.innerHTML = `<span class="sv-key">${i < 9 ? i + 1 : '·'}</span><input maxlength="40" placeholder="${escHTML(hostOf(s.url))}" aria-label="名字"><span class="sv-tag">Enter 保存</span><span class="sv-url">${escHTML(s.url)}</span>`;
+  go.replaceWith(box);
+  const input = box.querySelector('input');
+  input.value = s.name || '';
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    if (save && input.value.trim() !== (s.name || '')) {
+      try { servers = (await post('/server/name', { server: s.url, name: input.value })).servers; } catch (error) { status(error.message, true); }
+    }
+    renderSaved();
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+$('saved').addEventListener('click', async (event) => {
+  const go = event.target.closest('[data-go]'), ren = event.target.closest('[data-rename]'), del = event.target.closest('[data-forget]');
+  if (go) { const s = servers[Number(go.dataset.go)]; if (s) { $('server').value = s.url; connect(s.url); } }
+  else if (ren) startRename(Number(ren.dataset.rename));
+  else if (del) {
+    const i = Number(del.dataset.forget);
+    clearTimeout(forgetTimer);
+    if (forgetAsk !== i) { // 点两下：第一下变成「确认移除？」，3 秒内再点才移除
+      forgetAsk = i;
+      forgetTimer = setTimeout(() => { forgetAsk = -1; renderSaved(); }, 3000);
+      renderSaved();
+      return;
+    }
+    forgetAsk = -1;
+    try {
+      const url = servers[i].url;
+      servers = (await post('/server/forget', { server: url })).servers;
+      if (cfg.server && cfg.server.toLowerCase() === url.toLowerCase()) cfg.server = '';
+      status('已从列表移除 ' + url);
+    } catch (error) { status(error.message, true); }
+    renderSaved();
+  }
+});
+// 数字键 1–9：直接切到第几个（在输入框里打字时不算）
+addEventListener('keydown', (e) => {
+  if ($('serverPanel').hidden || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA)$/.test((document.activeElement && document.activeElement.tagName) || '')) return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= 9 && servers[n - 1] && !$('serverGo').disabled) { e.preventDefault(); $('server').value = servers[n - 1].url; connect(servers[n - 1].url); }
 });
 $('serverAnyway').addEventListener('click', () => { if (pending) { remember(pending + MARK); location.replace(pending + MARK); } });
 $('pick').addEventListener('click', async () => {
@@ -230,7 +338,9 @@ $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); 
   if (lastLibrary) return; // 已经在跳了
   cfg = await (await fetch('/config')).json();
   $('ver').textContent = '桌面版 ' + cfg.version;
-  $('server').value = cfg.server || '';
+  servers = cfg.servers || [];
+  $('server').value = servers.length ? '' : cfg.server || ''; // 有保存的服务器时，这一栏只用来填新的
+  renderSaved();
   $('root').value = cfg.root || '';
   choose(cfg.mode || 'server');
   // 记过用哪种方式：直接进去（从菜单「切换素材库」进来时不自动）

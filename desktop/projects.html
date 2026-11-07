@@ -18,6 +18,8 @@
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
   h1 { margin: 0; font-size: 22px; }
   .count { color: var(--muted); }
+  .when { color: var(--muted); font: 12px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  .when.now { color: var(--ok); font-weight: 600; }
   .sp { flex: 1; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform .12s, filter .15s, background .15s, color .15s, border-color .15s; }
   .btn:hover { filter: brightness(1.06); }
@@ -34,15 +36,6 @@
   .proj { padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); animation: rise .35s cubic-bezier(.2, .9, .3, 1.1) backwards; animation-delay: calc(var(--n, 0) * 40ms); }
   .proj.gone { opacity: .62; }
   .proj.gone:hover { opacity: 1; }
-  .proj.dragging { opacity: .45; }
-  .proj.drop-before { box-shadow: 0 -3px 0 var(--accent); }
-  .proj.drop-after { box-shadow: 0 3px 0 var(--accent); }
-  .grip, .to-top { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
-  .grip { margin-left: -6px; cursor: grab; }
-  .grip:active { cursor: grabbing; }
-  .to-top { cursor: pointer; }
-  .grip:hover, .to-top:hover { background: var(--accent-soft); color: var(--accent); }
-  .grip svg, .to-top svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .proj.still { animation: none; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   .name { font-size: 16px; font-weight: 700; }
@@ -449,7 +442,6 @@ function pkgChip(p) {
 }
 
 function render() {
-  if (dragFrom >= 0) return; // 拖动时不重画（每 3 秒的刷新会把手里的卡片换掉），放下后再画
   $('count').textContent = projects.length ? `${projects.length} 个` : '';
   if (!projects.length) {
     $('list').innerHTML = '<div class="empty">ALCOM / VCC 里还没有工程。先在 ALCOM 里新建或添加一个 Unity 工程，再回来刷新。</div>';
@@ -463,9 +455,8 @@ function render() {
     const rest = pkgs.filter((x) => !KNOWN[x.name]);
     const isCur = modCurrent && modCurrent.path.toLowerCase() === p.path.toLowerCase();
     return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}${still && p.path !== freshPath ? ' still' : ''}${isCur ? ' cur' : ''}" style="--n:${n}" data-proj="${n}">
-      <div class="head"><span class="grip" draggable="true" data-grip="${n}" title="按住上下拖动，调整顺序（只影响这里，不改 ALCOM / VCC）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span>
+      <div class="head">
         <span class="name">${esc(p.name)}</span>
-        ${n ? `<button class="to-top" type="button" data-top="${n}" title="置顶" aria-label="置顶 ${esc(p.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg></button>` : ''}
         ${isCur ? `<span class="tag cur" title="${esc(modCurrent.avatar ? '素体：' + modCurrent.avatar : '素材库里「导入到当前工程」导入到这里')}">当前改模</span>` : ''}
         ${p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : ''}
         ${p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : ''}
@@ -477,76 +468,33 @@ function render() {
         ${p.exists && !p.error && !isCur ? `<button class="btn sm" type="button" data-cur="${n}" title="素材库里「导入到当前工程」导入到这个工程">设为当前改模</button>` : ''}
         ${p.exists && !p.error ? `<button class="btn sm" type="button" data-manage="${n}">管理</button>`
           : `<button class="btn sm danger" type="button" data-forget="${n}" title="只从 ALCOM / VCC 的工程清单里拿掉，不删任何文件">从列表移除</button>`}</div>
-      <div class="path">${esc(p.path)}</div>
+      <div class="path">${esc(p.path)}${p.exists ? ` · ${whenLabel(p)}` : ''}</div>
       ${p.error ? `<div class="err">${esc(p.error)}</div>` : ''}
       ${pkgs.length ? `<div class="pkgs">${key.map(pkgChip).join('')}${rest.length ? `<button class="more" type="button" data-more="${n}">其他 ${rest.length} 个…</button><span hidden data-rest="${n}">${rest.map(pkgChip).join('')}</span>` : ''}</div>` : ''}
     </div>`;
   }).join('');
 }
 
-/* ---------- 排序：拖动或置顶，存在桌面版自己的设置里（/api/project/order） ---------- */
-let dragFrom = -1;
-
-function moveProject(from, to) {
-  if (from === to || !projects[from]) return;
-  const [p] = projects.splice(from, 1);
-  projects.splice(to, 0, p);
-  render();
-  post('/api/project/order', { paths: projects.map((x) => x.path) }).catch((error) => { toast(error.message, '', true); load(); });
+/* ---------- 排序：按最近打开，时间近的在上面 ---------- */
+// Unity 正开着的最前，其余按最近打开时间从近到远，看不出时间的放最后（时间一样的保持原来的先后）
+function sortProjects() {
+  projects.sort((a, b) => (b.open ? Infinity : b.lastOpened || 0) - (a.open ? Infinity : a.lastOpened || 0) || 0);
 }
 
-function clearDropMarks() {
-  document.querySelectorAll('.drop-before, .drop-after').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+// whenLabel：「最近打开 3 小时前」，鼠标放上去看具体时间
+function whenLabel(p) {
+  if (p.open) return '<span class="when now">正在用</span>';
+  if (!p.lastOpened) return '<span class="when">还没在 Unity 里打开过</span>';
+  const d = new Date(p.lastOpened), mins = Math.floor((Date.now() - p.lastOpened) / 60000);
+  const pad = (x) => String(x).padStart(2, '0');
+  const full = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.floor((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+  const rel = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : days === 0 ? `今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : days === 1 ? `昨天 ${pad(d.getHours())}:${pad(d.getMinutes())}` : days < 7 ? `${days} 天前` : d.getFullYear() === today.getFullYear() ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : full.slice(0, 10);
+  return `<span class="when" title="最近打开：${full}">最近打开 ${rel}</span>`;
 }
 
-// 卡片的上半边算放在它前面，下半边算放在它后面
-function dropSpot(event) {
-  const card = event.target.closest('[data-proj]');
-  if (!card) return null;
-  const r = card.getBoundingClientRect();
-  return { card, after: event.clientY > r.top + r.height / 2 };
-}
-
-function bindProjectDrag() {
-  const list = $('list');
-  list.addEventListener('dragstart', (event) => {
-    const grip = event.target.closest('[data-grip]');
-    if (!grip) { event.preventDefault(); return; }
-    dragFrom = Number(grip.dataset.grip);
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', '');
-    const card = grip.closest('[data-proj]');
-    event.dataTransfer.setDragImage(card, 20, 20);
-    card.classList.add('dragging');
-  });
-  list.addEventListener('dragover', (event) => {
-    if (dragFrom < 0) return;
-    const spot = dropSpot(event);
-    if (!spot) return;
-    event.preventDefault();
-    clearDropMarks();
-    spot.card.classList.add(spot.after ? 'drop-after' : 'drop-before');
-  });
-  list.addEventListener('drop', (event) => {
-    if (dragFrom < 0) return;
-    const spot = dropSpot(event);
-    if (!spot) return;
-    event.preventDefault();
-    const from = dragFrom;
-    let to = Number(spot.card.dataset.proj) + (spot.after ? 1 : 0);
-    if (from < to) to--; // 先把它拿走，后面的都往前挪一位
-    dragFrom = -1;
-    clearDropMarks();
-    if (from === to) render(); else moveProject(from, to);
-  });
-  list.addEventListener('dragend', () => {
-    if (dragFrom < 0) return; // 放下时已经处理过
-    dragFrom = -1;
-    clearDropMarks();
-    render();
-  });
-}
-bindProjectDrag();
 
 async function load() {
   $('reload').classList.add('spinning');
@@ -554,6 +502,7 @@ async function load() {
   try {
     const [list, st] = await Promise.all([get('/api/projects'), get('/api/mod/state').catch(() => ({}))]);
     projects = list.projects || [];
+    sortProjects();
     modCurrent = st.current || null;
     render();
   } catch (error) {
@@ -1339,8 +1288,6 @@ async function forgetProject(btn, p) {
 $('list').addEventListener('click', (event) => {
   const b = event.target.closest('[data-open]');
   if (b) openInUnity(projects[Number(b.dataset.open)]);
-  const top = event.target.closest('[data-top]');
-  if (top) moveProject(Number(top.dataset.top), 0);
   const forget = event.target.closest('[data-forget]');
   if (forget) forgetProject(forget, projects[Number(forget.dataset.forget)]);
   const up = event.target.closest('[data-unity-up]');

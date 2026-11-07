@@ -213,13 +213,64 @@ function bind() {
   window.addEventListener('focus', checkDiskChanges);
 }
 
+// ---------- 离开再回来时保留页面的样子 ----------
+// 桌面版从素材库切到 AI 改模、Unity 工程等页面再回来，整页是重新打开的。分类、排序、模型筛选本来就记在 localStorage，
+// 这里再把搜索词、标签 / 店铺筛选、列表滚到哪、开着的详情记进这个窗口的 sessionStorage，回来时恢复。
+// 按 F5 刷新时不恢复（刷新就是想回到干净的样子）；超过 12 小时的不用。
+const VIEW_KEY = 'vrc-view';
+function saveView() {
+  try {
+    const main = $('main'), top = main.getBoundingClientRect().top;
+    let anchor = '', offset = 0;
+    for (const card of document.querySelectorAll('.card[data-index]')) {
+      const r = card.getBoundingClientRect();
+      if (r.bottom > top + 1) { anchor = state.items[Number(card.dataset.index)]?.id || ''; offset = r.top - top; break; }
+    }
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ t: Date.now(), dir: state.dir, q: state.q, ctags: state.ctags, cat: state.cat,
+      tag: state.tag || '', shop: state.shop || '', direct: !!state.direct, count: state.items.length, anchor, offset,
+      detail: !$('detail').hidden && state.detail ? state.detail.id : '' }));
+  } catch { /* 存不了就算了，回来时是新的 */ }
+}
+function takeView() {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (nav && nav.type === 'reload') return null;
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null');
+    return v && Date.now() - v.t < 12 * 3600e3 ? v : null;
+  } catch { return null; }
+}
+// restoreView：列表先照常读第一页，再接着读到离开时那么多，滚回离开时最上面那张卡片；用户中途点了别的就停
+async function restoreView(view) {
+  await reload();
+  const token = state.token, want = Math.min(Number(view.count) || 0, 1500), until = Date.now() + 15000;
+  while (token === state.token && !state.done && state.items.length < want && Date.now() < until) {
+    if (state.loading) await new Promise((resolve) => setTimeout(resolve, 60)); else await loadMore();
+  }
+  if (token !== state.token || !view.anchor) return;
+  const at = state.items.findIndex((i) => i.id === view.anchor);
+  const card = at >= 0 && document.querySelector(`.card[data-index="${at}"]`);
+  const main = $('main');
+  if (card) main.scrollTop += card.getBoundingClientRect().top - main.getBoundingClientRect().top - (Number(view.offset) || 0);
+}
+
 async function init() {
+  addEventListener('pagehide', saveView);
   // 先取当前账号：服务器上存的显示偏好写进本地后，下面读到的就是这个账号的设置
   try { await loadMe(); } catch { return; } // 没登录时已跳到登录页
   state.expanded = new Set(store.get('expanded', []));
   state.kind = store.get('kind', '');
   state.sort = store.get('sort', 'new');
   state.dir = store.get('dir', '');
+  const view = takeView();
+  if (view) {
+    if (typeof view.dir === 'string') state.dir = view.dir;
+    state.q = String(view.q || '');
+    state.ctags = Array.isArray(view.ctags) ? view.ctags.filter((c) => c && c.key) : [];
+    state.cat = String(view.cat || '');
+    state.tag = String(view.tag || '');
+    state.shop = String(view.shop || '');
+    state.direct = !!view.direct;
+  }
   const density = store.get('density', 200);
   $('densityRange').value = density;
   document.documentElement.style.setProperty('--card', density + 'px');
@@ -284,9 +335,19 @@ async function init() {
   if (state.dir && !findNode(state.dir)) state.dir = '';
   renderTree();
   state.started = true;
-  reload();
+  if (view) {
+    $('searchInput').value = state.q;
+    renderRelChip();
+    restoreView(view);
+  } else reload();
   // 扩展返回的素材链接。详情接口仍会检查当前账号可见范围，不依赖当前列表筛选。
   const linkedItem = new URLSearchParams(location.search).get('item');
+  if (!linkedItem && view && view.detail) { // 离开时开着的详情
+    try {
+      const data = await api('api/item?id=' + encodeURIComponent(view.detail));
+      await openDetail(data.item);
+    } catch { /* 素材不在了就不开 */ }
+  }
   if (linkedItem) {
     try {
       const data = await api('api/item?id=' + encodeURIComponent(linkedItem));

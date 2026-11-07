@@ -133,6 +133,7 @@ func (a *desktopApp) postMatch(ctx context.Context, project, base string, cred *
 //	GET  /api/modinfo/assets?path=            改模信息的素材清单：{items, building, done, total, files, server, imports}；
 //	                                         没有凭证或凭证失效时 {needToken: true}
 //	GET  /api/modinfo/assets/thumb?id=&n=     清单里的封面（经桌面程序带上凭证去取）
+//	GET  /api/ai/booth-items?ids=1,2          AI 改模回复里的 BOOTH 商品号对应库里哪些素材 {items:[{booth,id,title,cover,avatars}], server}
 //	POST /api/modinfo/assets/save {name, text, path}   弹「另存为」（默认在工程文件夹里）存署名文本 / CSV；取消时 {saved: ""}
 func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) bool {
 	switch {
@@ -244,6 +245,34 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Header().Set("Cache-Control", "private, max-age=86400")
 		_, _ = io.Copy(w, io.LimitReader(res.Body, 8<<20))
+	case r.Method == http.MethodGet && r.URL.Path == "/api/ai/booth-items":
+		// AI 改模回复里提到的 BOOTH 商品号 → 库里的素材（素材库的 desktop-dl/booth，0.148.21 起有）。
+		// 查不到、没有凭证、素材库太旧时回空列表，页面上就不显示卡片
+		empty := map[string]any{"items": []any{}}
+		base, cred := a.pickCred()
+		ids := strings.Split(r.URL.Query().Get("ids"), ",")
+		if cred == nil || len(ids) == 0 || len(ids) > 60 {
+			writeJSON(w, 200, empty)
+			return true
+		}
+		payload, _ := json.Marshal(map[string]any{"ids": ids})
+		req, _ := http.NewRequestWithContext(r.Context(), "POST", base+"desktop-dl/booth", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+cred.Token)
+		res, err := nasClient.Do(req)
+		if err != nil {
+			writeJSON(w, 200, empty)
+			return true
+		}
+		defer res.Body.Close()
+		var out struct {
+			Items []json.RawMessage `json:"items"`
+		}
+		if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out) != nil {
+			writeJSON(w, 200, empty)
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"items": out.Items, "server": base})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/modinfo/assets/save":
 		var body struct{ Name, Text, Path string }
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&body); err != nil {

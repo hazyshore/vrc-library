@@ -56,10 +56,20 @@ type savedBoard struct {
 	QRX       float64     `json:"qrX"`
 	QRY       float64     `json:"qrY"`
 	QRSize    float64     `json:"qrSize"`
-	QRBg      string      `json:"qrBg"`      // white | glass | none
-	QRContent string      `json:"qrContent"` // 整张一个：list 素材清单 | link 自填链接
-	ShowID    bool        `json:"showId"`    // 卡片上显示 BOOTH 商品号
+	QRBg      string      `json:"qrBg"`           // white | glass | none
+	QRContent string      `json:"qrContent"`      // 整张一个：list 素材清单 | link 自填链接
+	ShowID    bool        `json:"showId"`         // 卡片上显示 BOOTH 商品号
+	Sign      *boardSign  `json:"sign,omitempty"` // 署名水印（0.148.21）
 	Cards     []boardCard `json:"cards"`
+}
+
+// boardSign：照片上的一行署名（标照片来源）。Text 空 = 不印
+type boardSign struct {
+	Text  string  `json:"text"`
+	Pos   string  `json:"pos"`   // bl 左下 | bc 下中 | br 右下
+	Font  string  `json:"font"`  // hand 手写 | kai 楷体 | serif 衬线 | sans 简洁
+	Size  float64 `json:"size"`  // 字号倍数 0.5～2.5
+	Color string  `json:"color"` // white | black
 }
 
 const (
@@ -130,6 +140,21 @@ func cleanBoard(b *savedBoard) {
 	}
 	if b.QRBg != "glass" && b.QRBg != "none" {
 		b.QRBg = "white"
+	}
+	if s := b.Sign; s != nil {
+		s.Text = boardClip(s.Text, 60)
+		if s.Pos != "bl" && s.Pos != "br" {
+			s.Pos = "bc"
+		}
+		if s.Font != "kai" && s.Font != "serif" && s.Font != "sans" {
+			s.Font = "hand"
+		}
+		if s.Size < 0.5 || s.Size > 2.5 || s.Size != s.Size {
+			s.Size = 1
+		}
+		if s.Color != "black" {
+			s.Color = "white"
+		}
 	}
 	if !boardThemes[b.Theme] {
 		b.Theme = ""

@@ -96,6 +96,18 @@
   .msg.md th, .msg.md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
   .msg.md th { background: var(--code); }
   .msg.md a { color: var(--accent, #2f7fe0); }
+  /* AI 回复里提到的 BOOTH 商品号：库里有的变成链接，回复下面列出素材卡片，点了打开素材库的详情页（libRefs） */
+  .msg .lib-ref { color: var(--accent, #2f7fe0); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+  .lib-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .lib-cards > b { flex-basis: 100%; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .lib-card { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 4px 10px; width: 236px; max-width: 100%; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--field, rgba(255,255,255,.7)); color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: border-color .15s, transform .12s, box-shadow .15s; animation: libIn .3s ease-out backwards; animation-delay: calc(var(--n, 0) * 40ms); }
+  .msg.md a.lib-card { color: inherit; text-decoration: none; }
+  .lib-card:hover { border-color: var(--accent, #2f7fe0); box-shadow: 0 6px 18px rgba(0,0,0,.08); transform: translateY(-1px); }
+  .lib-card:active { transform: scale(.98); }
+  .lib-card .cv { grid-row: span 2; width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--line); }
+  .lib-card .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+  .lib-card .s { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+  @keyframes libIn { from { opacity: 0; transform: translateY(6px); } }
   .msg.user { align-self: flex-end; background: rgba(47, 127, 224, .16); border-color: transparent; }
   .msg.error { border-color: transparent; background: rgba(214, 69, 69, .14); }
   /* 一轮操作合成一张卡；读取、修改、有风险用颜色区分 */
@@ -512,6 +524,73 @@ function mdRender(src) {
   return out.join('');
 }
 
+// ---------- 回复里的 BOOTH 商品号 → 素材库里的素材 ----------
+// 认「BOOTH 8131412」「BOOTH号 8131412」「商品号 8131412」「#8131412」和 booth.pm 商品链接；
+// 一起问桌面程序（/api/ai/booth-items → 素材库 desktop-dl/booth），库里有的：正文里的号变成链接，回复下面列出带封面的卡片，点了打开素材库的详情页。
+const LIB_REF_RE = /(booth\.pm\/(?:[a-z-]+\/)?items\/|BOOTH\s*(?:号|商品号|ID)?\s*[#：:]?\s*|商品号\s*[#：:]?\s*|#)(\d{5,9})(?!\d)/gi;
+const libRef = { cache: new Map(), queue: [], timer: 0, server: '' };
+function libRefIds(text) {
+  const ids = new Set();
+  for (const m of String(text || '').matchAll(LIB_REF_RE)) ids.add(m[2]);
+  return [...ids].slice(0, 60);
+}
+function libRefs(el, text) {
+  const ids = libRefIds(text);
+  if (!ids.length) return;
+  libRef.queue.push({ el, ids });
+  clearTimeout(libRef.timer);
+  libRef.timer = setTimeout(libRefFlush, 60); // 打开页面时一下子来很多条：攒一下一起问
+}
+async function libRefFlush() {
+  const jobs = libRef.queue.splice(0);
+  const ask = [...new Set(jobs.flatMap((j) => j.ids))].filter((id) => !libRef.cache.has(id));
+  for (let i = 0; i < ask.length; i += 60) {
+    const part = ask.slice(i, i + 60);
+    try {
+      const d = await (await fetch('/api/ai/booth-items?ids=' + part.join(','))).json();
+      if (d.server) libRef.server = d.server;
+      for (const id of part) libRef.cache.set(id, []);
+      for (const it of d.items || []) libRef.cache.get(it.booth)?.push(it);
+    } catch { for (const id of part) libRef.cache.set(id, []); }
+  }
+  for (const j of jobs) libRefShow(j.el, j.ids);
+}
+const libItemURL = (id) => libRef.server + '?item=' + encodeURIComponent(id) + '#vrc-desktop';
+function libRefShow(el, ids) {
+  const hits = ids.flatMap((id) => libRef.cache.get(id) || []);
+  if (!hits.length || !libRef.server) return;
+  const has = new Set(hits.map((h) => h.booth));
+  // 正文里的号变成链接（只改文字节点，代码块里的不动）
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest('pre, code, a') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const s = node.nodeValue;
+    LIB_REF_RE.lastIndex = 0;
+    if (!LIB_REF_RE.test(s)) continue;
+    LIB_REF_RE.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const m of s.matchAll(LIB_REF_RE)) {
+      if (!has.has(m[2])) continue;
+      frag.append(s.slice(last, m.index));
+      const first = libRef.cache.get(m[2])[0];
+      const a = document.createElement('a');
+      a.className = 'lib-ref'; a.href = libItemURL(first.id); a.textContent = m[0];
+      a.title = '在素材库里打开：' + first.title;
+      frag.append(a);
+      last = m.index + m[0].length;
+    }
+    if (!last) continue;
+    frag.append(s.slice(last));
+    node.replaceWith(frag);
+  }
+  const box = document.createElement('div');
+  box.className = 'lib-cards';
+  box.innerHTML = `<b>素材库里有（点开看详情）</b>` + hits.map((h, n) => `<a class="lib-card" style="--n:${n}" href="${esc(libItemURL(h.id))}" title="在素材库里打开：${esc(h.title)}">${h.cover ? `<img class="cv" src="/api/modinfo/assets/thumb?id=${encodeURIComponent(h.id)}&n=${encodeURIComponent(h.cover)}" alt="" loading="lazy" onerror="this.outerHTML='&lt;span class=&quot;cv&quot;&gt;&lt;/span&gt;'">` : '<span class="cv"></span>'}<span class="t">${esc(h.title)}</span><span class="s">BOOTH ${esc(h.booth)}${h.avatars && h.avatars.length ? ' · ' + esc(h.avatars.slice(0, 2).join('、')) : ''}</span></a>`).join('');
+  el.appendChild(box);
+}
+
 const prettyDetail = (text) => { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; } };
 // 连续的操作进同一张卡，头上写总数，点开看每一步；AI 说话后再开新卡
 function actsCard(box) {
@@ -636,7 +715,7 @@ function addEvent(e, live) {
     const el = document.createElement('div');
     el.className = 'msg ' + e.kind + (live ? ' fresh' : '');
     if (e.kind === 'shot') { el.innerHTML = '<span></span>'; el.firstChild.textContent = e.text; }
-    else if (e.kind === 'text') { el.classList.add('md'); el.innerHTML = mdRender(e.text); } // AI 的回复按 Markdown 显示
+    else if (e.kind === 'text') { el.classList.add('md'); el.innerHTML = mdRender(e.text); libRefs(el, e.text); } // AI 的回复按 Markdown 显示；提到的 BOOTH 商品号对上库里的素材
     else el.textContent = e.text;
     if (e.image) { const img = new Image(); img.src = e.image; img.alt = e.kind === 'shot' ? '模型现在的样子' : '参考图'; el.appendChild(img); }
     box.insertBefore(el, box.querySelector('.live'));

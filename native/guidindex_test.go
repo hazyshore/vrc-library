@@ -116,6 +116,16 @@ func TestProjectMatch(t *testing.T) {
 	if w := bearer("GET", "/desktop-dl/thumb?id="+url.QueryEscape(other.ID)+"&n=other.png&w=240", tok.Token, ""); w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("凭证应能取封面缩略图：%d %s", w.Code, w.Body.String())
 	}
+	// 0.148.21：按 BOOTH 商品号找库里的素材（AI 改模回复里的商品号变成素材卡片）
+	lib.mu.Lock()
+	other.Booth = "7654321"
+	lib.mu.Unlock()
+	if w := bearer("POST", "/desktop-dl/booth", tok.Token, `{"ids":["7654321","1111111","x/../1"]}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"`+other.ID+`"`) || !strings.Contains(w.Body.String(), `"cover":"other.png"`) || strings.Contains(w.Body.String(), "1111111") {
+		t.Fatalf("按商品号找素材：%d %s", w.Code, w.Body.String())
+	}
+	if w := bearer("POST", "/desktop-dl/booth", "", `{"ids":["7654321"]}`); w.Code != 401 {
+		t.Fatalf("没有凭证不能查：%d", w.Code)
+	}
 	body := `{"guids":["` + guidOf('a') + `","` + guidOf('b') + `","` + guidOf('E') + `","` + shared + `"],"ids":["` + other.ID + `"]}`
 	var res struct {
 		Items []struct {

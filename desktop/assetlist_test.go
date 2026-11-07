@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -150,5 +151,38 @@ func TestMatchTokenFlow(t *testing.T) {
 	_ = save(nas.URL, base, "vm_revoked")
 	if out := assets(); out["needToken"] != true || out["expired"] != true {
 		t.Fatalf("凭证失效时应提示重新领：%v", out)
+	}
+}
+
+// AI 改模回复里的 BOOTH 商品号：带凭证问素材库的 desktop-dl/booth；没有凭证、素材库太旧（404）时回空列表
+func TestAIBoothItems(t *testing.T) {
+	var got string
+	nas := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/lib/desktop-dl/booth" || r.Header.Get("Authorization") != "Bearer vm_good" {
+			http.NotFound(w, r)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		got = string(body)
+		w.Write([]byte(`{"items":[{"booth":"8131412","id":"a1","title":"Hazy Bloom","cover":"c.png"}]}`))
+	}))
+	defer nas.Close()
+	base := nas.URL + "/lib/"
+	a := &desktopApp{dataDir: t.TempDir(), cfg: config{Mode: "server", Server: base}, current: base}
+	get := func() string {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest("GET", "/api/ai/booth-items?ids=8131412,6126189", nil))
+		return w.Body.String()
+	}
+	if out := get(); !strings.Contains(out, `"items":[]`) {
+		t.Fatalf("没有凭证时回空：%s", out)
+	}
+	a.cfg.MatchTokens = map[string]*matchCred{base: {Token: "vm_good", Expires: time.Now().Add(time.Hour).Unix()}}
+	if out := get(); !strings.Contains(out, `"id":"a1"`) || !strings.Contains(out, `"server":"`+base+`"`) || got != `{"ids":["8131412","6126189"]}` {
+		t.Fatalf("查商品号：%s（发出去 %s）", out, got)
+	}
+	a.cfg.MatchTokens[base].Token = "vm_old"
+	if out := get(); !strings.Contains(out, `"items":[]`) {
+		t.Fatalf("素材库不认（太旧 / 凭证失效）时回空：%s", out)
 	}
 }

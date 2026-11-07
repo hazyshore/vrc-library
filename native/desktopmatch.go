@@ -6,6 +6,7 @@ package main
 // （POST /api/desktop-match-token），交给桌面程序保存；桌面程序凭它（Authorization: Bearer vm_…）来问：
 //   POST /desktop-dl/match {guids, ids}   工程用了哪些素材（guidindex.go 的 projectMatch）
 //   GET  /desktop-dl/thumb?id=&n=&w=      清单里的封面缩略图
+//   POST /desktop-dl/booth {ids}          BOOTH 商品号对应库里哪些素材（AI 改模回复里的商品号变成可点的素材卡片）
 //   POST /mcp                             桌面版 AI 查素材（mcp.go，只读）
 // 凭证只能做这几件事（下载不了文件、改不了东西），按账号发，30 天过期，只存摘要；
 // 账号停用、变成访客、改了密码都会失效。设置 → 账号里能看到并撤销（GET / POST /api/desktop-match-token）。
@@ -221,6 +222,19 @@ func (lib *library) handleDesktopMatch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, lib.projectMatch(r, body.GUIDs, body.IDs, body.Links))
 	case "thumb":
 		lib.handleThumb(w, r)
+	case "booth":
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+			return
+		}
+		var body struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"items": lib.boothLookup(r, body.IDs)})
 	default:
 		http.NotFound(w, r)
 	}

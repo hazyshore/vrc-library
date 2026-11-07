@@ -1439,6 +1439,8 @@
     <div class="board-body">
       <!-- 左：找素材（分类树 + 结果），中：画布，右：我的搭配 / 样式 / 图上的素材 -->
       <section class="board-finder" aria-label="添加素材">
+        <button class="board-finder-rail" id="boardFinderFold" type="button" aria-controls="boardFinderBody" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span>添加素材</span></button>
+        <div class="board-finder-body" id="boardFinderBody">
         <div class="board-sec-head"><b>添加素材</b>
           <span class="board-tabs" id="boardTabs" role="group" aria-label="从哪里找"><button type="button" data-board-tab="fav">★ 收藏</button><button type="button" data-board-tab="all">全部</button></span>
         </div>
@@ -1446,6 +1448,7 @@
         <div class="board-finder-cols">
           <nav class="tree board-tree" id="boardTree" aria-label="按分类找"></nav>
           <div class="board-results" id="boardResults"></div>
+        </div>
         </div>
       </section>
       <div class="board-stage" id="boardStage">
@@ -1466,6 +1469,15 @@
           <div class="board-colors" id="boardColors"></div>
           <label class="board-size">卡片大小<input type="range" id="boardSize" min="12" max="30" step="1"></label>
           <label class="board-size" title="卡片里的字放大缩小；极简署名里卡片大小只管字能写多宽">文字大小<input type="range" id="boardText" min="60" max="160" step="5"></label>
+          <div class="board-sign">
+            <label class="board-size" title="照片不是自己拍的时候标一下来源，比如「📷 小明」「Photo by xxx」；空着就不印">署名<input type="text" id="boardSignText" maxlength="60" placeholder="照片来源，如 📷 小明，空着不印"></label>
+            <div class="board-sign-opts" id="boardSignOpts" hidden>
+              <div class="board-qr-row"><span>字体</span><span class="board-tabs" id="boardSignFont" role="group" aria-label="署名字体"><button type="button" data-board-sign-font="hand">手写</button><button type="button" data-board-sign-font="kai">楷体</button><button type="button" data-board-sign-font="serif">衬线</button><button type="button" data-board-sign-font="sans">简洁</button></span></div>
+              <div class="board-qr-row"><span>位置</span><span class="board-tabs" id="boardSignPos" role="group" aria-label="署名位置"><button type="button" data-board-sign-pos="bl">左下</button><button type="button" data-board-sign-pos="bc">下中</button><button type="button" data-board-sign-pos="br">右下</button></span>
+                <span class="board-tabs" id="boardSignColor" role="group" aria-label="署名颜色"><button type="button" data-board-sign-color="white">白字</button><button type="button" data-board-sign-color="black">黑字</button></span></div>
+              <label class="board-size">署名大小<input type="range" id="boardSignSize" min="50" max="250" step="5"></label>
+            </div>
+          </div>
           <div class="board-qr">
             <div class="board-qr-row"><span>二维码</span>
               <span class="board-tabs" id="boardQRMode" role="group" aria-label="二维码"><button type="button" data-board-qr="" title="不印二维码">不印</button><button type="button" data-board-qr="each" title="每件素材旁边一个，扫码打开它的商品页">每件一个</button><button type="button" data-board-qr="one" title="整张图一个，扫码打开你填的链接；可以拖到图上任意位置">整张一个</button></span>

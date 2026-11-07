@@ -40,6 +40,31 @@ type unityProject struct {
 	Open     bool             `json:"open,omitempty"` // Unity 正开着这个工程
 	// 工程要的 Unity 没装时，可以升到的已安装版本（unityUpgradeTarget）
 	UnityUpgrade string `json:"unityUpgrade,omitempty"`
+	// LastOpened：最近一次在 Unity 里打开的时间（Unix 毫秒，projectLastOpened）；0 = 看不出来
+	LastOpened int64 `json:"lastOpened,omitempty"`
+}
+
+// projectLastFiles：Unity 打开、用着、关掉工程时会更新的文件，取最新的修改时间当「最近打开」。
+// 不靠 Unity Hub 或 ALCOM 的记录，所以从哪里打开的都算。
+var projectLastFiles = []string{
+	`Library\LastSceneManagerSetup.txt`,     // 关工程时写
+	`Library\ArtifactDB`,                    // 打开后导入资源时写
+	`UserSettings\EditorUserSettings.asset`, // 关工程时写
+	`Library\EditorUserBuildSettings.asset`,
+}
+
+// projectLastOpened：取上面几个文件里最新的修改时间（Unity 正开着的工程，页面上直接排最前、显示「正在用」）。
+func projectLastOpened(path string) int64 {
+	var last time.Time
+	for _, f := range projectLastFiles {
+		if info, err := os.Stat(filepath.Join(path, f)); err == nil && info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+	}
+	if last.IsZero() {
+		return 0
+	}
+	return last.UnixMilli()
 }
 
 // vccSettingsPath：VCC 和 ALCOM 共用的设置文件。
@@ -82,6 +107,7 @@ func listProjects(ctx context.Context) ([]unityProject, error) {
 		}
 		out[i].Exists = true
 		out[i].Open = unityHasProjectOpen(path)
+		out[i].LastOpened = projectLastOpened(path)
 		wg.Add(1)
 		go func(p *unityProject) {
 			defer wg.Done()

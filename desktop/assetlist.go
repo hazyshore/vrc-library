@@ -251,8 +251,12 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 		empty := map[string]any{"items": []any{}}
 		base, cred := a.pickCred()
 		ids := strings.Split(r.URL.Query().Get("ids"), ",")
-		if cred == nil || len(ids) == 0 || len(ids) > 60 {
+		if cred == nil || len(ids) > 60 {
 			writeJSON(w, 200, empty)
+			return true
+		}
+		if len(ids) == 1 && ids[0] == "" { // 只问素材库地址（AI 回复里的 vrclib:item 链接用）
+			writeJSON(w, 200, map[string]any{"items": []any{}, "server": base})
 			return true
 		}
 		payload, _ := json.Marshal(map[string]any{"ids": ids})

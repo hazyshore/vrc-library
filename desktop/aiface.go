@@ -54,7 +54,7 @@ func faceData(result string, into any) bool {
 
 // faceShot：vrc_face capture 的结果里取出截图，结果换成一句话（截图另外发）
 func faceShot(name string, args map[string]any, result string) (string, string) {
-	if name != "vrc_face" || args["action"] != "capture" {
+	if (name != "vrc_face" && name != "vrc_avatar") || args["action"] != "capture" {
 		return result, ""
 	}
 	var out struct {
@@ -70,6 +70,24 @@ func faceShot(name string, args map[string]any, result string) (string, string) 
 const faceShotText = "这是刚拍的模型脸部截图。有参考图时拼成了一张对比图：左边是参考图（给过 ref_box 时只取脸那块），右边是模型现在的脸（程序按网格裁到眉毛上方到下巴、左右到脸边），" +
 	"两边缩到一样高，青色横线是同样高度的刻度（每 10% 一条，中间那条深一点），右边红线是模型眼睛的高度。" +
 	"按刻度比较眼睛、眉毛、鼻子、嘴、下巴各在多高、占多大，找出最不像的两三处再调。"
+
+// aiShot：要作为下一条用户消息发给 AI 的一张图和附的话
+type aiShot struct{ image, text string }
+
+func bodyAngleName(angle string) string {
+	switch angle {
+	case "back":
+		return "背面"
+	case "side":
+		return "侧面"
+	case "three_quarter":
+		return "斜侧面"
+	}
+	return "正面"
+}
+
+// bodyShotText：全身照发给 AI 时附的话
+const bodyShotText = "这是刚拍的模型全身照（角度见上一步的 capture）。看衣服有没有穿上、有没有穿模（身体从衣服里穿出来、裙子插进腿里）、有没有漏掉或多出来的部件、颜色对不对；编辑模式下 MA 还没合并骨骼，衣服姿势可能和身体略有错位，这是正常的。"
 
 // faceCaptureInfo：capture 结果里眼睛在截图里的高度（从上往下 0～1，没有时 0）和脸的范围 [x, y, w, h]（没有时 nil）
 func faceCaptureInfo(result string) (float64, []float64) {

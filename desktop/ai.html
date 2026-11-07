@@ -456,6 +456,7 @@ function mdRender(src) {
     s = s.replace(/`([^`\n]+)`/g, (m, c) => `\u0000${codes.push(c) - 1}\u0000`); // 行内代码先拿出来，里面不再处理
     s = esc(s)
       .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, text, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`)
+      .replace(/\[([^\]\n]+)\]\(vrclib:item\/([A-Za-z0-9_-]{1,128})\)/g, (m, text, id) => `<a class="lib-ref" href="#" data-lib-item="${id}" title="在素材库里打开（详情页里可以「导入到当前工程」）">${text}</a>`)
       .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/__([^_\n]+)__/g, '<b>$1</b>')
       .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[^_\w])_([^_\n]+)_(?!\w)/g, '$1<i>$2</i>')
       .replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
@@ -532,6 +533,19 @@ function mdRender(src) {
 // 一起问桌面程序（/api/ai/booth-items → 素材库 desktop-dl/booth），库里有的：正文里的号变成链接，回复下面列出带封面的卡片，点了打开素材库的详情页。
 const LIB_REF_RE = /(booth\.pm\/(?:[a-z-]+\/)?items\/|BOOTH\s*(?:号|商品号|ID)?\s*[#：:]?\s*|商品号\s*[#：:]?\s*|#)(\d{5,9})(?!\d)/gi;
 const libRef = { cache: new Map(), queue: [], timer: 0, server: '' };
+// AI 回复里的 [素材名](vrclib:item/编号) 链接：点了打开素材库的详情页（素材库地址问桌面程序）
+async function libServer() {
+  if (!libRef.server) try { libRef.server = (await (await fetch('/api/ai/booth-items?ids=')).json()).server || ''; } catch { /* 没连上素材库 */ }
+  return libRef.server;
+}
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest('a[data-lib-item]');
+  if (!a) return;
+  e.preventDefault();
+  const server = await libServer();
+  if (!server) { toast('还没连上素材库：在桌面版里打开一次素材库再试'); return; }
+  location.href = server + '?item=' + encodeURIComponent(a.dataset.libItem) + '#vrc-desktop';
+});
 function libRefIds(text) {
   const ids = new Set();
   for (const m of String(text || '').matchAll(LIB_REF_RE)) ids.add(m[2]);

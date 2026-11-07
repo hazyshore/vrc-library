@@ -129,6 +129,7 @@ func set(names ...string) map[string]bool {
 var aiTools = []aiTool{
 	{Name: "read_compile_errors", Label: "读编译错误", Local: true, AllAuto: true, Description: "读 Unity 日志里的编译错误。Unity 没开、连不上或在安全模式时也能用。"},
 	{Name: "read_packages", Label: "查看包", Local: true, AllAuto: true, Description: "查看工程装了哪些 VPM 包和版本，以及 Unity 版本。问工程装了什么时用这个。"},
+	{Name: "recent_imports", Label: "看导入记录", Local: true, AllAuto: true, Description: "看这个工程最近从素材库导入了什么（素材名、包名、时间，最近的在前）。用户说「导入好了」之后用它确认导入的是哪个，再用 manage_asset search 找里面的 prefab。"},
 	{Name: "load_skill", Label: "读技能", Local: true, AllAuto: true, Description: "读一篇改模技能的全文（系统提示里列了有哪些）。任务对得上某篇技能时，先读再动手。", Props: map[string]string{"name": "技能名，如 outfit"}},
 	{Name: "read_file", Label: "读脚本", Local: true, AllAuto: true, Description: "读工程里的脚本或着色器。", Props: map[string]string{"file": "工程相对路径，如 Assets/Scripts/A.cs"}},
 	{Name: "edit_script", Label: "改脚本", Local: true, AllAuto: true, Description: "替换脚本或着色器里的一段文本，改之前自动备份。find 必须逐字存在且只出现一次。改完要调用 refresh_unity 让 Unity 重新编译。",
@@ -155,7 +156,7 @@ var aiTools = []aiTool{
 	{Name: "execute_menu_item", Label: "执行菜单", Description: "执行 Unity 菜单项。", Props: map[string]string{"menuPath": "菜单路径，如 GameObject/Align With View"}},
 	{Name: "manage_packages", Label: "管理包", Actions: []string{"add_package", "remove_package", "status"}, Auto: set("status"), Description: "安装或卸载 Unity 包。查看已装的包用 read_packages。add_package 返回 job_id，用 status 带上 job_id 查一次结果。", Props: map[string]string{"package": "包名", "job_id": "任务号"}},
 	{Name: "manage_build", Label: "打包构建", Description: "打包构建。", Props: map[string]string{"target": "目标平台"}},
-	{Name: "vrc_avatar", Label: "模型报告", Actions: []string{"info", "check", "menu", "animator", "physbones", "fix_pose", "add_toggle", "set_wd"}, Auto: set("info", "check", "menu", "animator", "physbones", "fix_pose", "add_toggle"),
+	{Name: "vrc_avatar", Label: "模型报告", Actions: []string{"info", "check", "menu", "animator", "physbones", "capture", "fix_pose", "add_toggle", "set_wd", "add_prefab", "setup_outfit"}, Auto: set("info", "check", "menu", "animator", "physbones", "capture", "fix_pose", "add_toggle", "add_prefab", "setup_outfit"),
 		Description: "info：一次给出模型的完整情况——有没有 Avatar Descriptor、FX 等动画层、菜单和参数（占了多少位）、装了哪些改模插件（MA、VRCFury、AAO、lilToon……）、模型下面每个子物体（衣服、头发、身体）有哪些网格和 MA 组件、网格 / 材质 / 骨骼 / PhysBone 数量和电脑版性能等级、用到的着色器。" +
 			"check：检查丢失的脚本、粉材质、空材质槽、丢了的骨骼、参数超 256 位、菜单用了没定义的参数、动画路径指向不存在的物体、MA Merge Armature 没设目标、性能 Very Poor。" +
 			"menu：表情菜单树（每个控件的类型、参数、值）、参数和各占几位、MA 菜单项和 MA 上传时会自动加的参数，估算上传后一共占多少位。" +
@@ -163,11 +164,15 @@ var aiTools = []aiTool{
 			"physbones：每个 PhysBone 的根、带动多少骨骼、Pull / Spring / Stiffness / Gravity / Immobile / 半径 / 碰撞 / 角度限制 / 能否抓取、用了哪些碰撞体；每个碰撞体的形状大小和被几个 PhysBone 用。" +
 			"以上只读。fix_pose：把身体骨骼恢复成导入时的姿势（修不是 T-Pose 的模型），dry_run=true 只看差多少。" +
 			"add_toggle：用 Modular Avatar 加一个开关（菜单「开关」里的 MA Menu Item + MA Object Toggle，开 = 显示 objects 里的物体，物体在场景里会先关掉；占 1 位同步参数；Ctrl+Z 能撤销）。" +
-			"set_wd：把一个动画控制器里所有状态的 Write Defaults 统一成开或关（会存到动画控制器文件，要用户确认）。",
+			"set_wd：把一个动画控制器里所有状态的 Write Defaults 统一成开或关（会存到动画控制器文件，要用户确认）。" +
+			"capture：拍模型全身照（angle：front / back / side / three_quarter），照片作为下一条用户消息发来，用来看衣服有没有穿上、有没有穿模（只读）。" +
+			"add_prefab：把 Assets 里的 prefab（衣服、配件）放到模型根物体下面，完整的模型 prefab 不行（Ctrl+Z 能撤销）。" +
+			"setup_outfit：对模型下面的衣服执行 Modular Avatar 的 Setup Outfit（自动加 Merge Armature、对好骨骼），和右键 → Modular Avatar → Setup Outfit 一样（Ctrl+Z 能撤销）。",
 		Props: map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "dry_run": "fix_pose 用：true 时只看差多少、不改",
 			"name": "add_toggle 用：开关在菜单里显示的名字", "objects": "add_toggle 用：要开关的物体，数组，写相对模型根物体的路径（如 [\"Outfit/Skirt\"]）",
 			"default_on": "add_toggle 用：默认开（显示）还是关，不写时按物体现在是否显示", "saved": "add_toggle 用：换模型后是否记住开关状态，默认 true",
-			"synced": "add_toggle 用：别人能不能看到开关的效果，默认 true（占 1 位）", "controller": "set_wd 用：动画控制器的名字（animator 里列的）", "on": "set_wd 用：true 全开、false 全关"}},
+			"synced": "add_toggle 用：别人能不能看到开关的效果，默认 true（占 1 位）", "controller": "set_wd 用：动画控制器的名字（animator 里列的）", "on": "set_wd 用：true 全开、false 全关",
+			"angle": "capture 用：front（默认）、back、side、three_quarter", "prefab": "add_prefab 用：Assets/ 开头的 .prefab 路径", "outfit": "setup_outfit 用：衣服在模型下面的路径（add_prefab 返回的 path）"}},
 	{Name: "vrc_face", Label: "AI 捏脸", Actions: []string{"list", "set", "capture"}, Auto: set("list", "set", "capture"),
 		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列），每个键带 hint：程序按网格算出的「部位 · 哪侧 · 怎么动 · 幅度」（如「眼 · 两侧 · 变大 · 中」「身体（不是脸）」），按 hint 挑键，不要只看名字猜；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，有参考图时程序会把参考图和截图拼成一张带刻度线的对比图，作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
 		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "weights": "set 用：对象，{形态键名: 0～100}", "angle": "capture 用：front（默认）、three_quarter 或 side", "ref_box": "capture 用，第一次拍时给：参考图里角色脸的位置 [x, y, w, h]（占整张图的比例 0～1，从左上角算，框住额头到下巴、左右耳之间），对比图就只取这块；之后不用再给"}},
@@ -225,7 +230,7 @@ func toolTitle(name string, args map[string]any) (string, string) {
 		"manage_material":   {"get_material_info": {"read", join("查看材质", base("materialPath"))}, "create": {"write", join("创建材质", base("materialPath"))}, "set_material_shader_property": {"write", join("修改材质", base("materialPath"))}, "set_material_color": {"write", join("修改材质颜色", base("materialPath"))}, "assign_material_to_renderer": {"write", join("更换材质", base("materialPath"))}, "set_renderer_color": {"write", join("修改颜色", str("target"))}},
 		"manage_asset":      {"search": {"read", join("搜索资源", str("searchPattern"))}, "get_info": {"read", join("查看资源", base("path"))}, "get_components": {"read", join("查看资源组件", base("path"))}, "create_folder": {"write", join("新建文件夹", base("path"))}, "import": {"danger", join("重新导入", base("path"))}, "modify": {"danger", join("修改资源", base("path"))}, "duplicate": {"danger", join("复制资源", base("path"))}, "move": {"danger", join("移动资源", base("path"))}, "rename": {"danger", join("重命名资源", base("path"))}, "delete": {"danger", join("删除资源", base("path"))}},
 		"manage_prefabs":    {"get_info": {"read", join("查看 Prefab", base("prefabPath"))}, "get_hierarchy": {"read", join("查看 Prefab 层级", base("prefabPath"))}},
-		"vrc_avatar":        {"info": {"read", "查看模型整体情况"}, "check": {"read", "检查模型有没有问题"}, "menu": {"read", "查看菜单和参数"}, "animator": {"read", "查看动画层和 Write Defaults"}, "physbones": {"read", "查看 PhysBone 和碰撞体"}, "fix_pose": {"write", "修复 T-Pose"}, "add_toggle": {"write", join("加开关", str("name"))}, "set_wd": {"write", join("统一 Write Defaults", str("controller"))}},
+		"vrc_avatar":        {"info": {"read", "查看模型整体情况"}, "check": {"read", "检查模型有没有问题"}, "menu": {"read", "查看菜单和参数"}, "animator": {"read", "查看动画层和 Write Defaults"}, "physbones": {"read", "查看 PhysBone 和碰撞体"}, "fix_pose": {"write", "修复 T-Pose"}, "add_toggle": {"write", join("加开关", str("name"))}, "set_wd": {"write", join("统一 Write Defaults", str("controller"))}, "capture": {"read", "拍全身照"}, "add_prefab": {"write", join("放入", base("prefab"))}, "setup_outfit": {"write", join("穿上衣服", str("outfit"))}},
 		"vrc_face":          {"list": {"read", "读取捏脸用的形态键"}, "set": {"write", "调整脸部形态键"}, "capture": {"read", "拍脸部截图"}},
 		"manage_packages":   {"status": {"read", "查询包操作结果"}, "add_package": {"danger", join("安装包", str("package"))}, "remove_package": {"danger", join("卸载包", str("package"))}},
 	}

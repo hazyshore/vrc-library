@@ -14,3 +14,4 @@
 7. `VrcAvatar.cs` 加 `fix_pose`（0.148.15）：把身体骨骼的旋转和 Hips 位置恢复成 Avatar 资源里的导入姿势，记 Undo；和插件的「修复 T-Pose」同一做法。
 8. `VrcFace.cs`（0.148.23）：`list` 给每个形态键加 `hint`（按网格位移算的部位、哪侧、往哪动 / 变大变小、幅度；动画里用到的标「动画里有」），`capture` 另外返回眼睛在图里的高度 `eyeY` 和脸的范围 `faceBox`，桌面版拼参考图和截图的对比图用。白名单文件加了一行版本注释，桌面版据此提示工程里的 AI 工具要更新。
 9. `VrcAvatar.cs`（0.148.25）：加只读的 `menu`、`animator`、`physbones`，会改的 `add_toggle`（用 MA Menu Item + Object Toggle 加开关，记 Undo）和 `set_wd`（统一动画控制器的 Write Defaults，VPM 包里的拒绝）。白名单文件的版本注释改成 0.148.25。
+10. `VrcAvatar.cs`（0.148.26）：加 `add_prefab`（放 prefab 到模型下，记 Undo）、`setup_outfit`（调 MA 的 SetupOutfit.SetupOutfitUI）、`capture`（全身照）。白名单版本注释改成 0.148.26。

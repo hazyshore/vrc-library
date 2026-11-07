@@ -114,6 +114,34 @@ func (a *desktopApp) cacheDir() string { return filepath.Join(a.dataDir, "cache"
 
 func (a *desktopApp) historyPath() string { return filepath.Join(a.dataDir, "imports.json") }
 
+// recentImports：AI 改模的 recent_imports 工具：这个工程最近导入的 10 个（最近的在前）
+func (a *desktopApp) recentImports(project string) string {
+	historyMu.Lock()
+	list := a.readHistory()[strings.ToLower(project)]
+	historyMu.Unlock()
+	type row struct {
+		Title string `json:"title"`
+		File  string `json:"file"`
+		Entry string `json:"entry,omitempty"`
+		Item  string `json:"item"`
+		Time  string `json:"time"`
+		How   string `json:"how"`
+	}
+	out := []row{}
+	for _, r := range list { // 记录里本来就是最新的在前（addHistory）
+		if len(out) >= 10 {
+			break
+		}
+		how := "打开工程时直接导入了全部内容"
+		if r.How == "dialog" {
+			how = "在开着的 Unity 里弹了导入窗口（用户可能只勾了一部分，或者还没点 Import）"
+		}
+		out = append(out, row{Title: r.Title, File: r.File, Entry: r.Entry, Item: r.Item, Time: time.Unix(r.Time, 0).Format("2006-01-02 15:04"), How: how})
+	}
+	data, _ := json.Marshal(map[string]any{"imports": out, "note": "包里的东西导入到工程的 Assets 下；用 manage_asset search 按包名或素材名找 .prefab"})
+	return string(data)
+}
+
 func (a *desktopApp) readHistory() map[string][]importRecord {
 	out := map[string][]importRecord{}
 	if data, err := os.ReadFile(a.historyPath()); err == nil {

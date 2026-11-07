@@ -27,6 +27,9 @@ namespace MCPForUnity.Editor.Tools
     //   add_toggle {target?, name, objects, default_on?, saved?, synced?}  会改（记 Undo）：用 MA 加一个开关——
     //                        模型下面「开关（VRC素材库）」子菜单里加一个 MA Menu Item（Toggle）+ MA Object Toggle，开 = 显示这些物体
     //   set_wd    {target?, controller, on}  会改（记 Undo）：把一个动画控制器里所有状态的 Write Defaults 统一成开或关
+    //   add_prefab {target?, prefab}  会改（记 Undo，0.148.26）：把 Assets 里的 prefab 放到模型根物体下面（穿衣服的第一步）
+    //   setup_outfit {target?, outfit}  会改（记 Undo）：对模型下面的衣服执行 MA 的 Setup Outfit（和右键 → Modular Avatar → Setup Outfit 一样）
+    //   capture   {target?, angle?, size?}  只读：拍全身照（front / back / side / three_quarter），返回 JPEG 的 data URL，桌面版作为下一条消息发给 AI
     // info / check / menu / animator / physbones 只读；fix_pose、add_toggle、set_wd 会改。不依赖 VRChat SDK 和各插件：用反射读，没有就跳过那一项。
     [McpForUnityTool("vrc_avatar")]
     public static class VrcAvatar
@@ -51,7 +54,10 @@ namespace MCPForUnity.Editor.Tools
                     case "physbones": return PhysBones(avatar);
                     case "add_toggle": return AddToggle(avatar, @params ?? new JObject());
                     case "set_wd": return SetWriteDefaults(avatar, p.Get("controller"), @params?["on"]);
-                    default: return new ErrorResponse("action 只能是 info、check、menu、animator、physbones、fix_pose、add_toggle 或 set_wd");
+                    case "add_prefab": return AddPrefab(avatar, p.Get("prefab"));
+                    case "setup_outfit": return SetupOutfit(avatar, p.Get("outfit"));
+                    case "capture": return CaptureBody(avatar, p.Get("angle", "front"), p.GetInt("size", 768) ?? 768);
+                    default: return new ErrorResponse("action 只能是 info、check、menu、animator、physbones、fix_pose、add_toggle、set_wd、add_prefab、setup_outfit 或 capture");
                 }
             }
             catch (Exception ex)
@@ -824,6 +830,125 @@ namespace MCPForUnity.Editor.Tools
             EditorUtility.SetDirty(hit);
             AssetDatabase.SaveAssetIfDirty(hit);
             return new SuccessResponse($"「{hit.name}」的 {total} 个状态里改了 {changed} 个，现在 Write Defaults 全{(value ? "开" : "关")}；Ctrl+Z 可以撤销", new { controller = hit.name, path = AssetDatabase.GetAssetPath(hit), changed, total, writeDefaults = value });
+        }
+
+        // ---------- add_prefab / setup_outfit ----------
+
+        static object AddPrefab(GameObject avatar, string prefabPath)
+        {
+            prefabPath = (prefabPath ?? "").Trim().Replace('\\', '/');
+            if (!prefabPath.StartsWith("Assets/", StringComparison.Ordinal) || !prefabPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                return new ErrorResponse("prefab 要写 Assets/ 开头的 .prefab 路径（用 manage_asset search 找）");
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (asset == null) return new ErrorResponse($"没有「{prefabPath}」这个 prefab");
+            var descriptorType = FindType(DescriptorType);
+            if (descriptorType != null && asset.GetComponentInChildren(descriptorType, true) != null)
+                return new ErrorResponse("这是一个完整的模型（带 Avatar Descriptor），不是衣服 / 配件，不能放到模型下面");
+            var go = PrefabUtility.InstantiatePrefab(asset, avatar.scene) as GameObject;
+            if (go == null) return new ErrorResponse("放不进场景");
+            Undo.RegisterCreatedObjectUndo(go, "AI 放入 " + asset.name);
+            Undo.SetTransformParent(go.transform, avatar.transform, "AI 放入 " + asset.name);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            EditorUtility.SetDirty(avatar);
+            bool hasArmature = go.GetComponentsInChildren<Transform>(true).Any(x => x.name.IndexOf("hips", StringComparison.OrdinalIgnoreCase) >= 0);
+            bool hasMa = go.GetComponentsInChildren<Component>(true).Any(c => c != null && Owner(c.GetType()) == "MA");
+            return new SuccessResponse($"已把「{asset.name}」放到「{avatar.name}」下面；Ctrl+Z 可以撤销", new
+            {
+                path = RelPath(avatar.transform, go.transform),
+                hasArmature,
+                hasMaComponents = hasMa,
+                next = hasArmature && !go.GetComponentsInChildren<Component>(true).Any(c => c != null && c.GetType().Name == "ModularAvatarMergeArmature")
+                    ? "这是带骨架的衣服，接着用 setup_outfit" : hasMa ? "prefab 里已经有 MA 组件，一般不用再 setup_outfit" : "没有骨架，可能是配件；要挂到某根骨骼上时用 MA Bone Proxy",
+            });
+        }
+
+        static object SetupOutfit(GameObject avatar, string outfitPath)
+        {
+            if (string.IsNullOrEmpty(outfitPath)) return new ErrorResponse("outfit 要写衣服在模型下面的路径（如 Dress）");
+            var tr = avatar.transform.Find(outfitPath);
+            if (tr == null) return new ErrorResponse($"模型下面没有「{outfitPath}」");
+            var hips = avatar.GetComponent<Animator>() is Animator an && an.isHuman ? an.GetBoneTransform(HumanBodyBones.Hips) : null;
+            if (hips != null && (hips == tr || hips.IsChildOf(tr))) return new ErrorResponse($"「{outfitPath}」是模型自己的骨架，不是衣服");
+            var editor = FindType("nadena.dev.modular_avatar.core.editor.SetupOutfit");
+            var method = editor?.GetMethod("SetupOutfitUI", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(GameObject) }, null);
+            if (method == null) return new ErrorResponse("这个工程的 Modular Avatar 没有 Setup Outfit（没装或太旧），先在「Unity 工程 → 管理」装 / 更新 MA");
+            method.Invoke(null, new object[] { tr.gameObject });
+            var merge = tr.GetComponentsInChildren<Component>(true).FirstOrDefault(c => c != null && c.GetType().Name == "ModularAvatarMergeArmature");
+            if (merge == null) return new ErrorResponse("MA 没能设置这件衣服（Unity 里可能弹了错误窗口，常见原因：衣服里找不到 Hips 骨骼、不是给人形模型做的）。请看一下 Unity 的提示");
+            EditorUtility.SetDirty(avatar);
+            return new SuccessResponse($"已对「{tr.name}」执行 MA Setup Outfit：衣服骨架会在上传 / 进 Play 时合到身体上；Ctrl+Z 可以撤销", new
+            {
+                outfit = RelPath(avatar.transform, tr),
+                mergeArmature = RelPath(avatar.transform, merge.transform),
+                note = "编辑模式下衣服骨骼还是分开的，这是正常的；进 Play 模式或用 capture 看效果",
+            });
+        }
+
+        // ---------- capture（全身照） ----------
+
+        static object CaptureBody(GameObject avatar, string angle, int size)
+        {
+            size = Mathf.Clamp(size, 256, 1024);
+            int w = size * 3 / 4, h = size;
+            var renderers = avatar.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && !(r is ParticleSystemRenderer)).ToList();
+            if (renderers.Count == 0) return new ErrorResponse("模型下面没有显示中的网格，拍不了");
+            var bounds = renderers[0].bounds;
+            foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            var root = avatar.transform;
+            // 太离谱的范围（世界固定物体、超大特效）按身高收一收：以脚底到头顶为准
+            var animator = avatar.GetComponent<Animator>();
+            var head = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head != null)
+            {
+                float height = Mathf.Max(0.3f, (head.position.y - root.position.y) * 1.15f);
+                if (bounds.size.y > height * 1.6f || bounds.size.x > height * 1.6f)
+                    bounds = new Bounds(root.position + Vector3.up * height / 2, new Vector3(height * 0.8f, height, height * 0.8f));
+            }
+            float turn = angle == "back" ? 180f : angle == "side" ? 90f : angle == "three_quarter" ? 35f : 0f;
+            Vector3 forward = Quaternion.AngleAxis(turn, Vector3.up) * Vector3.ProjectOnPlane(root.forward, Vector3.up).normalized;
+            const float fov = 30f;
+            float frameH = bounds.size.y * 1.08f, frameW = Mathf.Max(bounds.size.x, bounds.size.z) * 1.08f;
+            float half = Mathf.Max(frameH * 0.5f, frameW * 0.5f * h / w);
+            float distance = half / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) + Mathf.Max(bounds.extents.x, bounds.extents.z);
+
+            var holder = new GameObject("VrcAvatarCapture") { hideFlags = HideFlags.HideAndDontSave };
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                var cam = holder.AddComponent<Camera>();
+                cam.transform.position = bounds.center + forward * distance;
+                cam.transform.LookAt(bounds.center);
+                cam.fieldOfView = fov;
+                cam.nearClipPlane = 0.01f;
+                cam.farClipPlane = distance * 4;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.55f, 0.55f, 0.58f);
+                cam.targetTexture = rt;
+                var lightObject = new GameObject("VrcAvatarCaptureLight") { hideFlags = HideFlags.HideAndDontSave };
+                lightObject.transform.SetParent(holder.transform);
+                lightObject.transform.rotation = Quaternion.LookRotation(-forward + Vector3.down * 0.4f);
+                var light = lightObject.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.intensity = 0.9f;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                var jpg = tex.EncodeToJPG(85);
+                return new SuccessResponse("拍好了", new { image = "data:image/jpeg;base64," + Convert.ToBase64String(jpg), angle, body = true });
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(holder);
+                UnityEngine.Object.DestroyImmediate(tex);
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+            }
         }
 
         // ---------- fix_pose ----------

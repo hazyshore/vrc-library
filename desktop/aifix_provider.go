@@ -34,13 +34,14 @@ type aiProviderRuntime struct {
 	library        *aiLibrary // 这次对话连上的素材库（librarymcp.go），没连上时是 nil
 	prompt         string     // 看板娘聊天（companion.go）用自己的设定和工具，空的时候是改模助手
 	tools          []aiTool
+	packages       map[string]bool // 这个工程装了的包：资料卡只列装了的（aiskills.go）
 }
 
 func (p aiProviderRuntime) system() string {
 	if p.prompt != "" {
 		return p.prompt
 	}
-	return aiAgentPrompt + skillIndex() // 技能目录每次现读：用户改了技能文件，下次对话就生效
+	return aiAgentPrompt + skillIndex(p.packages) // 技能目录每次现读：用户改了技能文件，下次对话就生效
 }
 
 func (p aiProviderRuntime) allTools() []aiTool {

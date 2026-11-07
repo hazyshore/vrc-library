@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.148.25 · 2026-11-07
+
+- AI 改模新增三篇技能：
+  - 加开关、整理菜单、省参数：AI 能直接用 Modular Avatar 给衣服、配件加开关（菜单「开关」里，开 = 显示，可设默认开关、记不记住、别人能不能看到），参数快超 256 位时按步骤帮你省。
+  - 调 PhysBone：头发、裙子、尾巴乱飞、太硬太软、穿进身体时怎么调，碰撞体怎么加，PhysBone 太多时怎么省。
+  - 动画和 Write Defaults：表情卡住不回正、开关关了不复原这类问题，AI 先查哪个动画控制器 WD 混用，再帮你统一（改控制器文件前会先问你；VPM 包里的不改）。
+- 插件资料卡：给常用插件各写了一张卡片，讲它做什么、怎么用、关键设置、和别的插件怎么配合、常见坑。只有当前工程装了的插件才列给 AI，没装的不占地方。第一批：Avatar Optimizer（AAO）、d4rkAvatarOptimizer、Avatar Compressor、MA2BT、AvatarPoseLibrary、Avatars 3.0 Manager、BlendShape Filter、Gesture Manager、lilAvatarUtils、ThryEditor、Modular Avatar、lilToon、Poiyomi（按各插件的官方说明整理）。
+  - 你也可以在「我的技能」文件夹里给别的插件写卡片：开头多写 `kind: card` 和 `packages: 包名` 两行。
+- 「上传前优化」技能重写：先说清 AAO、d4rk、Avatar Compressor、MA2BT 各管什么、哪些能一起用，再按最拖后腿的那一项选插件。新增「加动作、姿势和表情，并测试」技能（APL、Gesture Manager）；改颜色技能补上 Poiyomi 锁定和材质清理。
+- AI 能看到的东西更细：菜单树和每个参数占几位（连 MA 上传时自动加的也估算进去）、每个动画控制器每层的 WD 情况、每个 PhysBone 的参数和用到的碰撞体。
+- 这次改了 Unity 里的 AI 工具：打开「AI 改模」时会提示工程里的 AI 工具要更新，点一下就行。
+- 修复：「Unity 工程 → 仓库」里添加镜像仓库后，上面的已添加列表偶尔不刷新，要关掉再打开才看得到。桌面版的接口都不再让窗口缓存；加完后新仓库还没出现、或包列表还没写好时会隔一会儿再读（最多等 5 秒）。
+
 ## 0.148.24 · 2026-11-07
 
 - 桌面版 AI 改模页去掉左边的 Live2D 看板娘，对话框占满整行。素材库里的看板娘不受影响。

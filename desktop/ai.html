@@ -414,7 +414,7 @@ $('settings').onclick = () => { $('setBox').hidden = !$('setBox').hidden; if (!$
 async function loadSkills() {
   try {
     const d = await get('/api/ai/skills');
-    $('skillList').innerHTML = (d.skills || []).map((s) => `<div title="${esc(s.when || '')}"><b>${esc(s.title)}</b> <span class="tag">${s.source === 'user' ? '我的' : '自带'}</span><small>${esc(s.name)}${s.when ? ' · ' + esc(s.when) : ''}</small></div>`).join('');
+    $('skillList').innerHTML = (d.skills || []).map((s) => `<div title="${esc(s.when || '')}"><b>${esc(s.title)}</b> <span class="tag">${s.source === 'user' ? '我的' : '自带'}${s.kind === 'card' ? ' · 插件资料卡' : ''}</span><small>${esc(s.name)}${s.when ? ' · ' + esc(s.when) : ''}</small></div>`).join('');
   } catch (e) { $('skillList').textContent = e.message; }
 }
 $('skillDir').onclick = async () => { try { await post('/api/ai/skills/open', {}); toast('改完不用重启，点「AI 设置」重新打开就能看到；下次对话生效'); } catch (e) { toast(e.message); } };

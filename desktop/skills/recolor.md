@@ -34,6 +34,11 @@ when: 用户要改发色、衣服颜色、瞳色，或者把几样东西的颜�
 ## Poiyomi
 - 各版本属性名不一样，一定先 get_material_info 看实际有哪些属性。
 - 常见的是主颜色 _Color，色相 _MainHueShift（0～1）配合开关 _MainHueShiftToggle，饱和度 _Saturation，亮度 _MainBrightness。
+- Poiyomi 的材质常是「锁定」状态（材质面板顶上有锁），锁定后改属性没用：请用户先在材质面板解锁再改，上传时会自动重新锁（见 card-thryeditor）。
+- 颜色要被开关 / 动画改的，锁定前要右键属性标 Animated，不然上传后动画不生效。
+
+## 换过着色器之后
+- 材质换过着色器常残留旧贴图引用，模型会变大；装了 lilAvatarUtils 时建议用户用它 Tools 页的材质清理（card-lilavatarutils）。
 
 ## 注意
 - 很多材质是商品自带的原件，改了会影响所有用这个材质的工程物体。用户在意时，先复制一份材质（manage_asset duplicate，要确认）再改副本、换到物体上（manage_material assign_material_to_renderer）。

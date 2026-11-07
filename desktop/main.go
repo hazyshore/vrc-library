@@ -349,6 +349,9 @@ func normalizeServer(raw string) (string, string) {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store") // 接口都是现读的，窗口里不能拿缓存（仓库列表加完不刷新就是这个）
+	}
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }

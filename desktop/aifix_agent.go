@@ -142,6 +142,7 @@ func (a *desktopApp) startChat(project, providerID, text string, images ...strin
 	if err != nil {
 		return err
 	}
+	provider.packages = projectPackages(project)
 	j := a.aiJobFor(project)
 	j.mu.Lock()
 	if j.status != "idle" {
@@ -385,10 +386,16 @@ func readOnlyCall(name string, args map[string]any) bool {
 	switch name {
 	case "read_compile_errors", "read_packages", "read_file", "read_console", "find_gameobjects", "get_test_job", "refresh_unity", "run_tests", "load_skill":
 		return true
-	case "vrc_avatar": // fix_pose 会改骨骼（dry_run 时不改）
+	case "vrc_avatar": // fix_pose 会改骨骼（dry_run 时不改），add_toggle、set_wd 会改
 		action, _ := args["action"].(string)
 		dry, _ := args["dry_run"].(bool)
-		return action != "fix_pose" || dry
+		switch action {
+		case "fix_pose":
+			return dry
+		case "add_toggle", "set_wd":
+			return false
+		}
+		return true
 	}
 	action, _ := args["action"].(string)
 	if name == "vrc_face" {

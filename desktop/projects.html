@@ -411,7 +411,7 @@ const post = async (path, body) => {
   return data;
 };
 const get = async (path) => {
-  const response = await fetch(path);
+  const response = await fetch(path, { cache: 'no-store' }); // 现读，不用缓存
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '读取失败');
   return data;
@@ -1021,6 +1021,20 @@ async function loadRepos() {
   renderRepos();
   loadMirrorCatalog();
 }
+// loadReposAfterAdd：刚加完仓库时再读列表；新仓库还没出现、或包列表还没写好（0 个包）时隔一会儿再读，最多等 5 秒
+async function loadReposAfterAdd(urls) {
+  const norm = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+  const want = urls.map(norm);
+  for (let i = 0; i < 8; i++) {
+    try { const data = await get('/api/repos'); rp.list = data.repos || []; rp.mirrors = data.mirrors || 0; } catch { break; }
+    const ready = want.every((u) => rp.list.some((r) => norm(r.url) === u && r.packages > 0));
+    if (ready) break;
+    renderRepos();
+    await new Promise((resolve) => setTimeout(resolve, 650));
+  }
+  renderRepos();
+  loadMirrorCatalog();
+}
 // loadMirrorCatalog：Hazyshore 镜像上还有哪些仓库没加（要联网读镜像目录，读不到用程序里带的那份）
 async function loadMirrorCatalog() {
   try { rp.catalog = (await get('/api/repos/catalog')).catalog || []; rp.catalogErr = ''; } catch (error) { rp.catalog = []; rp.catalogErr = error.message; }
@@ -1080,7 +1094,7 @@ $('repoDlg').addEventListener('click', async (event) => {
     toast(added ? `已添加 ${added} 个镜像仓库，包列表也下载好了` : '没加上', failed.length ? `${failed.length} 个没加上，检查网络后可以再点一次` : '', failed.length > 0);
     mgr.available = null;
     rp.busy = false; rp.catalog = null;
-    await loadRepos();
+    await loadReposAfterAdd(urls.filter((u) => !failed.includes(u)));
     return;
   }
   if (event.target.closest('#repoMirror')) {
@@ -1106,7 +1120,7 @@ $('repoDlg').addEventListener('click', async (event) => {
       toast('仓库已添加，包列表也下载好了');
       mgr.available = null;
       rp.showHeader = false;
-      rp.busy = false; await loadRepos();
+      rp.busy = false; await loadReposAfterAdd([url]);
     } catch (error) {
       rp.busy = false; renderRepos();
       $('repoUrl').value = url;

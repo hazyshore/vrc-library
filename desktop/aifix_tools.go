@@ -155,9 +155,19 @@ var aiTools = []aiTool{
 	{Name: "execute_menu_item", Label: "执行菜单", Description: "执行 Unity 菜单项。", Props: map[string]string{"menuPath": "菜单路径，如 GameObject/Align With View"}},
 	{Name: "manage_packages", Label: "管理包", Actions: []string{"add_package", "remove_package", "status"}, Auto: set("status"), Description: "安装或卸载 Unity 包。查看已装的包用 read_packages。add_package 返回 job_id，用 status 带上 job_id 查一次结果。", Props: map[string]string{"package": "包名", "job_id": "任务号"}},
 	{Name: "manage_build", Label: "打包构建", Description: "打包构建。", Props: map[string]string{"target": "目标平台"}},
-	{Name: "vrc_avatar", Label: "模型报告", Actions: []string{"info", "check", "fix_pose"}, Auto: set("info", "check", "fix_pose"),
-		Description: "只读。info：一次给出模型的完整情况——有没有 Avatar Descriptor、FX 等动画层、菜单和参数（占了多少位）、装了哪些改模插件（MA、VRCFury、AAO、lilToon……）、模型下面每个子物体（衣服、头发、身体）有哪些网格和 MA 组件、网格 / 材质 / 骨骼 / PhysBone 数量和电脑版性能等级、用到的着色器。check：检查丢失的脚本、粉材质、空材质槽、丢了的骨骼、参数超 256 位、菜单用了没定义的参数、动画路径指向不存在的物体、MA Merge Armature 没设目标、性能 Very Poor。fix_pose：模型停在某个动作的姿势里（不是 T-Pose / A-Pose）时，把身体骨骼恢复成导入时的姿势（只改旋转和 Hips 位置，Ctrl+Z 可撤销）；先带 dry_run: true 看差多少，只差几度的多半是手指本来的摆法，不用修。场景里有多个模型时用 target 指定。",
-		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "dry_run": "fix_pose 用：true 时只看差多少、不改"}},
+	{Name: "vrc_avatar", Label: "模型报告", Actions: []string{"info", "check", "menu", "animator", "physbones", "fix_pose", "add_toggle", "set_wd"}, Auto: set("info", "check", "menu", "animator", "physbones", "fix_pose", "add_toggle"),
+		Description: "info：一次给出模型的完整情况——有没有 Avatar Descriptor、FX 等动画层、菜单和参数（占了多少位）、装了哪些改模插件（MA、VRCFury、AAO、lilToon……）、模型下面每个子物体（衣服、头发、身体）有哪些网格和 MA 组件、网格 / 材质 / 骨骼 / PhysBone 数量和电脑版性能等级、用到的着色器。" +
+			"check：检查丢失的脚本、粉材质、空材质槽、丢了的骨骼、参数超 256 位、菜单用了没定义的参数、动画路径指向不存在的物体、MA Merge Armature 没设目标、性能 Very Poor。" +
+			"menu：表情菜单树（每个控件的类型、参数、值）、参数和各占几位、MA 菜单项和 MA 上传时会自动加的参数，估算上传后一共占多少位。" +
+			"animator：描述符各层和 MA Merge Animator 的动画控制器，每层的状态数、Write Defaults 开 / 关各几个、空状态，控制器里 WD 是否混用。" +
+			"physbones：每个 PhysBone 的根、带动多少骨骼、Pull / Spring / Stiffness / Gravity / Immobile / 半径 / 碰撞 / 角度限制 / 能否抓取、用了哪些碰撞体；每个碰撞体的形状大小和被几个 PhysBone 用。" +
+			"以上只读。fix_pose：把身体骨骼恢复成导入时的姿势（修不是 T-Pose 的模型），dry_run=true 只看差多少。" +
+			"add_toggle：用 Modular Avatar 加一个开关（菜单「开关」里的 MA Menu Item + MA Object Toggle，开 = 显示 objects 里的物体，物体在场景里会先关掉；占 1 位同步参数；Ctrl+Z 能撤销）。" +
+			"set_wd：把一个动画控制器里所有状态的 Write Defaults 统一成开或关（会存到动画控制器文件，要用户确认）。",
+		Props: map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "dry_run": "fix_pose 用：true 时只看差多少、不改",
+			"name": "add_toggle 用：开关在菜单里显示的名字", "objects": "add_toggle 用：要开关的物体，数组，写相对模型根物体的路径（如 [\"Outfit/Skirt\"]）",
+			"default_on": "add_toggle 用：默认开（显示）还是关，不写时按物体现在是否显示", "saved": "add_toggle 用：换模型后是否记住开关状态，默认 true",
+			"synced": "add_toggle 用：别人能不能看到开关的效果，默认 true（占 1 位）", "controller": "set_wd 用：动画控制器的名字（animator 里列的）", "on": "set_wd 用：true 全开、false 全关"}},
 	{Name: "vrc_face", Label: "AI 捏脸", Actions: []string{"list", "set", "capture"}, Auto: set("list", "set", "capture"),
 		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列），每个键带 hint：程序按网格算出的「部位 · 哪侧 · 怎么动 · 幅度」（如「眼 · 两侧 · 变大 · 中」「身体（不是脸）」），按 hint 挑键，不要只看名字猜；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，有参考图时程序会把参考图和截图拼成一张带刻度线的对比图，作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
 		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "weights": "set 用：对象，{形态键名: 0～100}", "angle": "capture 用：front（默认）、three_quarter 或 side", "ref_box": "capture 用，第一次拍时给：参考图里角色脸的位置 [x, y, w, h]（占整张图的比例 0～1，从左上角算，框住额头到下巴、左右耳之间），对比图就只取这块；之后不用再给"}},
@@ -215,7 +225,7 @@ func toolTitle(name string, args map[string]any) (string, string) {
 		"manage_material":   {"get_material_info": {"read", join("查看材质", base("materialPath"))}, "create": {"write", join("创建材质", base("materialPath"))}, "set_material_shader_property": {"write", join("修改材质", base("materialPath"))}, "set_material_color": {"write", join("修改材质颜色", base("materialPath"))}, "assign_material_to_renderer": {"write", join("更换材质", base("materialPath"))}, "set_renderer_color": {"write", join("修改颜色", str("target"))}},
 		"manage_asset":      {"search": {"read", join("搜索资源", str("searchPattern"))}, "get_info": {"read", join("查看资源", base("path"))}, "get_components": {"read", join("查看资源组件", base("path"))}, "create_folder": {"write", join("新建文件夹", base("path"))}, "import": {"danger", join("重新导入", base("path"))}, "modify": {"danger", join("修改资源", base("path"))}, "duplicate": {"danger", join("复制资源", base("path"))}, "move": {"danger", join("移动资源", base("path"))}, "rename": {"danger", join("重命名资源", base("path"))}, "delete": {"danger", join("删除资源", base("path"))}},
 		"manage_prefabs":    {"get_info": {"read", join("查看 Prefab", base("prefabPath"))}, "get_hierarchy": {"read", join("查看 Prefab 层级", base("prefabPath"))}},
-		"vrc_avatar":        {"info": {"read", "查看模型整体情况"}, "check": {"read", "检查模型有没有问题"}, "fix_pose": {"write", "修复 T-Pose"}},
+		"vrc_avatar":        {"info": {"read", "查看模型整体情况"}, "check": {"read", "检查模型有没有问题"}, "menu": {"read", "查看菜单和参数"}, "animator": {"read", "查看动画层和 Write Defaults"}, "physbones": {"read", "查看 PhysBone 和碰撞体"}, "fix_pose": {"write", "修复 T-Pose"}, "add_toggle": {"write", join("加开关", str("name"))}, "set_wd": {"write", join("统一 Write Defaults", str("controller"))}},
 		"vrc_face":          {"list": {"read", "读取捏脸用的形态键"}, "set": {"write", "调整脸部形态键"}, "capture": {"read", "拍脸部截图"}},
 		"manage_packages":   {"status": {"read", "查询包操作结果"}, "add_package": {"danger", join("安装包", str("package"))}, "remove_package": {"danger", join("卸载包", str("package"))}},
 	}

@@ -18,7 +18,16 @@ namespace MCPForUnity.Editor.Tools
     //   fix_pose {target?, dry_run?}  修 T-Pose（0.148.15，会改骨骼，记 Undo）：模型停在某个动作的姿势里时，
     //                    把身体骨骼的旋转和 Hips 的位置恢复成 Avatar 资源里记下的导入姿势。衣服头发自己的骨骼不碰（同名的常常不是骨骼）。
     //                    和 VRC 素材库插件「修复 T-Pose」窗口是同一个做法（com.hazyshore.vrclib 的 PoseFix.cs）。
-    // info / check 只读；fix_pose 会改骨骼。不依赖 VRChat SDK 和各插件：用反射读，没有就跳过那一项。
+    //   menu      {target?}  只读（0.148.25）：表情菜单树（每个控件的类型、参数、值）、参数列表和各占几位、MA 菜单项 / MA Parameters /
+    //                        VRCFury 组件，估算上传后（MA 自动加的参数也算上）一共占多少位
+    //   animator  {target?}  只读：描述符各层和 MA Merge Animator 的动画控制器，每层的状态数、Write Defaults 开 / 关各几个、
+    //                        空状态（没有动画）几个，控制器里 WD 是不是混用
+    //   physbones {target?}  只读：每个 PhysBone 的根、带动多少骨骼、主要参数（Pull / Spring / Stiffness / Gravity / Immobile /
+    //                        半径 / 碰撞 / 角度限制 / 能不能抓）、用了哪些碰撞体；每个碰撞体的形状、大小、被几个 PhysBone 用
+    //   add_toggle {target?, name, objects, default_on?, saved?, synced?}  会改（记 Undo）：用 MA 加一个开关——
+    //                        模型下面「开关（VRC素材库）」子菜单里加一个 MA Menu Item（Toggle）+ MA Object Toggle，开 = 显示这些物体
+    //   set_wd    {target?, controller, on}  会改（记 Undo）：把一个动画控制器里所有状态的 Write Defaults 统一成开或关
+    // info / check / menu / animator / physbones 只读；fix_pose、add_toggle、set_wd 会改。不依赖 VRChat SDK 和各插件：用反射读，没有就跳过那一项。
     [McpForUnityTool("vrc_avatar")]
     public static class VrcAvatar
     {
@@ -37,7 +46,12 @@ namespace MCPForUnity.Editor.Tools
                     case "info": return Info(avatar);
                     case "check": return Check(avatar);
                     case "fix_pose": return FixPose(avatar, @params?["dry_run"]?.Type == JTokenType.Boolean && @params["dry_run"].Value<bool>());
-                    default: return new ErrorResponse("action 只能是 info、check 或 fix_pose");
+                    case "menu": return Menu(avatar);
+                    case "animator": return AnimatorReport(avatar);
+                    case "physbones": return PhysBones(avatar);
+                    case "add_toggle": return AddToggle(avatar, @params ?? new JObject());
+                    case "set_wd": return SetWriteDefaults(avatar, p.Get("controller"), @params?["on"]);
+                    default: return new ErrorResponse("action 只能是 info、check、menu、animator、physbones、fix_pose、add_toggle 或 set_wd");
                 }
             }
             catch (Exception ex)
@@ -457,6 +471,359 @@ namespace MCPForUnity.Editor.Tools
             int errors = issues.Count(x => (string)x.GetType().GetProperty("level").GetValue(x) == "error");
             string summary = issues.Count == 0 ? $"「{avatar.name}」没发现问题" : $"「{avatar.name}」发现 {issues.Count} 个问题，其中 {errors} 个要先解决";
             return new SuccessResponse(summary, new { avatar = avatar.name, issues, performanceRank = worst });
+        }
+
+        // ---------- menu ----------
+
+        static readonly Dictionary<int, string> ControlTypes = new Dictionary<int, string>
+        {
+            { 101, "Button" }, { 102, "Toggle" }, { 103, "SubMenu" }, { 201, "TwoAxisPuppet" }, { 202, "FourAxisPuppet" }, { 203, "RadialPuppet" },
+        };
+
+        static string ControlType(object control)
+        {
+            var v = Member(control, "type");
+            if (v == null) return "?";
+            int n = Convert.ToInt32(v);
+            return ControlTypes.TryGetValue(n, out var s) ? s : v.ToString();
+        }
+
+        static List<object> MenuTree(object menu, HashSet<object> seen, int depth, ref int budget)
+        {
+            var list = new List<object>();
+            if (menu == null || depth > 6 || !seen.Add(menu) || !(Member(menu, "controls") is IEnumerable controls)) return list;
+            foreach (var c in controls)
+            {
+                if (c == null || budget-- <= 0) continue;
+                var sub = Member(c, "subMenu");
+                var subs = (Member(c, "subParameters") as IEnumerable)?.Cast<object>().Select(s => Member(s, "name") as string).Where(s => !string.IsNullOrEmpty(s)).ToList();
+                list.Add(new
+                {
+                    name = Member(c, "name") as string,
+                    type = ControlType(c),
+                    parameter = Member(Member(c, "parameter"), "name") as string,
+                    value = Member(c, "value"),
+                    subParameters = subs != null && subs.Count > 0 ? subs : null,
+                    children = sub != null ? MenuTree(sub, seen, depth + 1, ref budget) : null,
+                });
+            }
+            return list;
+        }
+
+        static int Bits(string type) => type == "Bool" ? 1 : 8;
+
+        static object Menu(GameObject avatar)
+        {
+            var descriptor = Descriptor(avatar);
+            var root = avatar.transform;
+            var ps = descriptor != null ? Parameters(descriptor, out _) : new List<ParamInfo>();
+            var known = new HashSet<string>(ps.Select(x => x.name));
+            int budget = 300;
+            var tree = descriptor != null ? MenuTree(Member(descriptor, "expressionsMenu"), new HashSet<object>(), 0, ref budget) : new List<object>();
+
+            // MA 的菜单项：参数不在描述符里的，上传时 MA 会自动加（Toggle / Button 是 Bool，Radial 是 Float）
+            var maItems = new List<object>();
+            var extra = new Dictionary<string, (string type, bool synced)>();
+            foreach (var c in avatar.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null) continue;
+                string full = c.GetType().FullName;
+                if (full == "nadena.dev.modular_avatar.core.ModularAvatarMenuItem")
+                {
+                    var control = Member(c, "Control");
+                    string type = ControlType(control), param = Member(Member(control, "parameter"), "name") as string;
+                    bool synced = Member(c, "isSynced") is bool sy && sy, saved = Member(c, "isSaved") is bool sv && sv, def = Member(c, "isDefault") is bool d && d;
+                    string label = Member(c, "label") as string;
+                    if (maItems.Count < 100)
+                        maItems.Add(new { path = RelPath(root, c.transform), label = string.IsNullOrEmpty(label) ? c.gameObject.name : label, type, parameter = param, synced, saved, isDefault = def, active = c.gameObject.activeInHierarchy });
+                    if (!string.IsNullOrEmpty(param) && !known.Contains(param) && (type == "Toggle" || type == "Button" || type == "RadialPuppet"))
+                        extra[param] = (type == "RadialPuppet" ? "Float" : "Bool", synced);
+                }
+                else if (full == "nadena.dev.modular_avatar.core.ModularAvatarParameters" && Member(c, "parameters") is IEnumerable cfgs)
+                {
+                    foreach (var cfg in cfgs)
+                    {
+                        string name = Member(cfg, "nameOrPrefix") as string, sync = Member(cfg, "syncType")?.ToString() ?? "";
+                        bool local = Member(cfg, "localOnly") is bool lo && lo, isPrefix = Member(cfg, "isPrefix") is bool ip && ip, inner = Member(cfg, "internalParameter") is bool ii && ii;
+                        if (string.IsNullOrEmpty(name) || isPrefix || known.Contains(name) || sync == "NotSynced" || sync == "") continue;
+                        extra[(inner ? c.GetInstanceID() + ":" : "") + name] = (sync, !local);
+                    }
+                }
+            }
+            var vrcfury = avatar.GetComponentsInChildren<Component>(true).Where(c => c != null && Owner(c.GetType()) == "VRCFury").Select(c => RelPath(root, c.transform)).Distinct().Take(40).ToList();
+            int cost = Cost(ps), extraCost = extra.Values.Where(x => x.synced).Sum(x => Bits(x.type));
+            return new SuccessResponse($"「{avatar.name}」：描述符参数 {cost} 位，MA 上传时大约再加 {extraCost} 位，合计约 {cost + extraCost} / 256", new
+            {
+                avatar = avatar.name,
+                menu = tree,
+                parameters = ps.Take(150).Select(x => new { x.name, x.type, x.synced, x.saved, bits = x.synced ? Bits(x.type) : 0 }).ToList(),
+                parameterBits = cost,
+                maMenuItems = maItems,
+                maAddedParameters = extra.Select(x => new { name = x.Key.Contains(":") ? x.Key.Substring(x.Key.IndexOf(':') + 1) : x.Key, type = x.Value.type, synced = x.Value.synced, bits = x.Value.synced ? Bits(x.Value.type) : 0 }).Take(100).ToList(),
+                estimatedBits = cost + extraCost,
+                limit = 256,
+                vrcfuryObjects = vrcfury,
+                note = "MA / VRCFury 上传时才生成的参数是估算（VRCFury 的开关不在这里算）；以 SDK 构建面板为准",
+            });
+        }
+
+        // ---------- animator ----------
+
+        static IEnumerable<UnityEditor.Animations.AnimatorState> States(UnityEditor.Animations.AnimatorStateMachine sm, int depth = 0)
+        {
+            if (sm == null || depth > 8) yield break;
+            foreach (var s in sm.states) if (s.state != null) yield return s.state;
+            foreach (var child in sm.stateMachines)
+                foreach (var s in States(child.stateMachine, depth + 1)) yield return s;
+        }
+
+        // 要看的动画控制器：描述符各层 + MA Merge Animator
+        static List<(string source, UnityEditor.Animations.AnimatorController controller)> Controllers(GameObject avatar)
+        {
+            var list = new List<(string, UnityEditor.Animations.AnimatorController)>();
+            var descriptor = Descriptor(avatar);
+            if (descriptor != null)
+                foreach (var l in Layers(descriptor))
+                    if (l.controller is UnityEditor.Animations.AnimatorController ac) list.Add(("描述符 " + l.type, ac));
+            foreach (var c in avatar.GetComponentsInChildren<Component>(true))
+                if (c != null && c.GetType().FullName == "nadena.dev.modular_avatar.core.ModularAvatarMergeAnimator" && Member(c, "animator") is UnityEditor.Animations.AnimatorController mac)
+                    list.Add(($"MA Merge Animator（{RelPath(avatar.transform, c.transform)}，{Member(c, "layerType")}{(Member(c, "matchAvatarWriteDefaults") is bool m && m ? "，勾了 Match Avatar Write Defaults" : "")}）", mac));
+            return list.GroupBy(x => x.Item2).Select(g => g.First()).ToList();
+        }
+
+        static object AnimatorReport(GameObject avatar)
+        {
+            var result = new List<object>();
+            int mixed = 0;
+            foreach (var (source, ac) in Controllers(avatar))
+            {
+                int on = 0, off = 0;
+                var layers = new List<object>();
+                foreach (var layer in ac.layers)
+                {
+                    var states = States(layer.stateMachine).ToList();
+                    int lon = states.Count(s => s.writeDefaultValues), loff = states.Count - lon;
+                    on += lon; off += loff;
+                    layers.Add(new
+                    {
+                        layer.name,
+                        weight = layer.defaultWeight,
+                        blending = layer.blendingMode.ToString(),
+                        states = states.Count,
+                        wdOn = lon,
+                        wdOff = loff,
+                        empty = states.Count(s => s.motion == null),
+                        blendTrees = states.Count(s => s.motion is UnityEditor.Animations.BlendTree),
+                        mask = layer.avatarMask != null ? layer.avatarMask.name : null,
+                    });
+                }
+                bool isMixed = on > 0 && off > 0;
+                if (isMixed) mixed++;
+                result.Add(new
+                {
+                    source,
+                    controller = ac.name,
+                    path = AssetDatabase.GetAssetPath(ac),
+                    parameters = ac.parameters.Length,
+                    writeDefaults = on == 0 && off == 0 ? "没有状态" : isMixed ? $"混用（开 {on}、关 {off}）" : on > 0 ? "全开" : "全关",
+                    layers = layers.Take(60).ToList(),
+                });
+            }
+            return new SuccessResponse(result.Count == 0 ? $"「{avatar.name}」没有动画控制器" : $"「{avatar.name}」：{result.Count} 个动画控制器" + (mixed > 0 ? $"，{mixed} 个 Write Defaults 混用" : "，Write Defaults 没有混用"), new
+            {
+                avatar = avatar.name,
+                controllers = result,
+                note = "WD 只看同一个控制器里是否一致；MA Merge Animator 合并时可能按自己的设置改 WD（Match Avatar Write Defaults）",
+            });
+        }
+
+        // ---------- physbones ----------
+
+        static string Num(object v) => v is float f ? (Mathf.Round(f * 100) / 100).ToString() : v?.ToString();
+
+        static object PhysBones(GameObject avatar)
+        {
+            var root = avatar.transform;
+            var all = avatar.GetComponentsInChildren<Component>(true).Where(c => c != null).ToList();
+            var bones = all.Where(c => c.GetType().Name == "VRCPhysBone").ToList();
+            var colliders = all.Where(c => c.GetType().Name == "VRCPhysBoneCollider").ToList();
+            var usedBy = colliders.ToDictionary(c => c, c => 0);
+            var list = new List<object>();
+            int transforms = 0;
+            foreach (var pb in bones)
+            {
+                var rootSet = Member(pb, "rootTransform") as Transform;
+                var start = rootSet != null ? rootSet : pb.transform; // 没设 Root Transform 时用组件所在的物体（Unity 的空引用不能用 ??）
+                var ignore = (Member(pb, "ignoreTransforms") as IEnumerable)?.OfType<Transform>().Where(x => x != null).ToList() ?? new List<Transform>();
+                int count = start.GetComponentsInChildren<Transform>(true).Count(x => !ignore.Any(i => x == i || x.IsChildOf(i)));
+                transforms += count;
+                var cols = (Member(pb, "colliders") as IEnumerable)?.OfType<Component>().Where(x => x != null).ToList() ?? new List<Component>();
+                foreach (var c in cols) if (usedBy.ContainsKey(c)) usedBy[c]++;
+                if (list.Count >= 80) continue;
+                list.Add(new
+                {
+                    path = RelPath(root, pb.transform),
+                    root = RelPath(root, start),
+                    transforms = count,
+                    enabled = pb is Behaviour b ? b.enabled : true,
+                    pull = Num(Member(pb, "pull")),
+                    spring = Num(Member(pb, "spring")),
+                    stiffness = Num(Member(pb, "stiffness")),
+                    gravity = Num(Member(pb, "gravity")),
+                    immobile = Num(Member(pb, "immobile")),
+                    radius = Num(Member(pb, "radius")),
+                    allowCollision = Member(pb, "allowCollision")?.ToString(),
+                    limitType = Member(pb, "limitType")?.ToString(),
+                    maxAngle = Num(Member(pb, "maxAngleX")),
+                    allowGrabbing = Member(pb, "allowGrabbing")?.ToString(),
+                    allowPosing = Member(pb, "allowPosing")?.ToString(),
+                    colliders = cols.Select(c => RelPath(root, c.transform)).ToList(),
+                });
+            }
+            var colList = colliders.Take(60).Select(c => new
+            {
+                path = RelPath(root, c.transform),
+                shape = Member(c, "shapeType")?.ToString(),
+                radius = Num(Member(c, "radius")),
+                height = Num(Member(c, "height")),
+                insideBounds = Member(c, "insideBounds"),
+                usedBy = usedBy[c],
+            }).ToList();
+            return new SuccessResponse($"「{avatar.name}」：{bones.Count} 个 PhysBone（带动 {transforms} 根骨骼），{colliders.Count} 个碰撞体", new
+            {
+                avatar = avatar.name,
+                physBones = list,
+                colliders = colList,
+                totals = new { physBones = bones.Count, transforms, colliders = colliders.Count },
+                limitsPC = "PhysBone 组件 Good ≤8 / Medium ≤16 / Poor ≤32；受影响骨骼 Good ≤64 / Medium ≤128 / Poor ≤256；碰撞体 Good ≤8 / Medium ≤16 / Poor ≤32",
+            });
+        }
+
+        // ---------- add_toggle ----------
+
+        static Type MaType(string name) => FindType("nadena.dev.modular_avatar.core." + name);
+
+        static object AddToggle(GameObject avatar, JObject args)
+        {
+            string name = (args["name"]?.ToString() ?? "").Trim();
+            if (name == "" || name.Length > 40) return new ErrorResponse("name 要写开关在菜单里显示的名字（1～40 个字）");
+            var paths = (args["objects"] as JArray)?.Select(x => x.ToString()).Where(x => x != "").Distinct().ToList() ?? new List<string>();
+            if (paths.Count == 0 || paths.Count > 20) return new ErrorResponse("objects 要写 1～20 个要开关的物体（相对模型根物体的路径，如 Outfit/Skirt）");
+            Type installer = MaType("ModularAvatarMenuInstaller"), item = MaType("ModularAvatarMenuItem"), toggle = MaType("ModularAvatarObjectToggle");
+            if (installer == null || item == null || toggle == null) return new ErrorResponse("这个工程没装 Modular Avatar 1.10 以上（找不到 MA Menu Item / Object Toggle），先在「Unity 工程 → 管理」装 MA");
+            var root = avatar.transform;
+            var targets = new List<GameObject>();
+            foreach (var path in paths)
+            {
+                var tr = root.Find(path);
+                if (tr == null) return new ErrorResponse($"模型下面没有「{path}」（路径从模型根物体下一层写起，用 / 分隔）");
+                if (tr == root) return new ErrorResponse("不能开关模型根物体本身");
+                var hips = avatar.GetComponent<Animator>() is Animator an && an.isHuman ? an.GetBoneTransform(HumanBodyBones.Hips) : null;
+                if (hips != null && (hips == tr || hips.IsChildOf(tr))) return new ErrorResponse($"「{path}」是身体骨架（里面有 Hips），关掉整个模型都会出问题；请指定衣服、配件这类物体");
+                var face = Member(Descriptor(avatar), "VisemeSkinnedMesh") as Component;
+                if (face != null && face.transform.IsChildOf(tr)) return new ErrorResponse($"「{path}」里有脸 / 身体网格，不能做成开关");
+                targets.Add(tr.gameObject);
+            }
+            bool defaultOn = args["default_on"]?.Type == JTokenType.Boolean ? args["default_on"].Value<bool>() : targets[0].activeSelf;
+            bool saved = args["saved"]?.Type != JTokenType.Boolean || args["saved"].Value<bool>();
+            bool synced = args["synced"]?.Type != JTokenType.Boolean || args["synced"].Value<bool>();
+            string param = "VRCLib/" + name;
+
+            int group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("AI 加开关：" + name);
+            // 子菜单：模型下面的「开关（VRC素材库）」，MA Menu Installer + MA Menu Item（SubMenu，菜单项来自子物体）
+            const string holderName = "开关（VRC素材库）";
+            var holder = root.Find(holderName)?.gameObject;
+            if (holder == null)
+            {
+                holder = new GameObject(holderName);
+                Undo.RegisterCreatedObjectUndo(holder, "AI 加开关");
+                holder.transform.SetParent(root, false);
+                Undo.AddComponent(holder, installer);
+                var sub = Undo.AddComponent(holder, item);
+                InitMenuItem(sub, 103, "", 0, "开关", true, true, false);
+            }
+            var go = new GameObject(name);
+            Undo.RegisterCreatedObjectUndo(go, "AI 加开关");
+            go.transform.SetParent(holder.transform, false);
+            var mi = Undo.AddComponent(go, item);
+            InitMenuItem(mi, 102, param, 1, name, saved, synced, defaultOn);
+            var ot = Undo.AddComponent(go, toggle);
+            var so = new SerializedObject(ot);
+            var objs = so.FindProperty("m_objects");
+            objs.arraySize = targets.Count;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var el = objs.GetArrayElementAtIndex(i);
+                el.FindPropertyRelative("Object.referencePath").stringValue = RelPath(root, targets[i].transform);
+                var target = el.FindPropertyRelative("Object.targetObject");
+                if (target != null) target.objectReferenceValue = targets[i];
+                el.FindPropertyRelative("Active").boolValue = true;
+            }
+            so.ApplyModifiedProperties();
+            // 开 = 显示：物体在场景里先关掉，由开关决定显示不显示（默认开时 MA 的预览里照样看得到）
+            foreach (var g in targets)
+                if (g.activeSelf) { Undo.RecordObject(g, "AI 加开关"); g.SetActive(false); }
+            Undo.CollapseUndoOperations(group);
+            EditorUtility.SetDirty(avatar);
+            return new SuccessResponse($"加好了开关「{name}」：在菜单「开关」里，开 = 显示 {targets.Count} 个物体，默认{(defaultOn ? "开" : "关")}{(saved ? "，换模型后记住" : "")}；Ctrl+Z 可以撤销", new
+            {
+                menuItem = RelPath(root, go.transform),
+                parameter = param,
+                defaultOn,
+                saved,
+                synced,
+                bits = synced ? 1 : 0,
+                objects = targets.Select(x => RelPath(root, x.transform)).ToList(),
+                note = "物体在场景里被关掉了，开关打开时才显示；MA 的预览会按默认值显示",
+            });
+        }
+
+        // InitMenuItem：用 SerializedObject 设 MA Menu Item（不调 MA 的内部方法）
+        static void InitMenuItem(Component c, int type, string param, float value, string label, bool saved, bool synced, bool isDefault)
+        {
+            var so = new SerializedObject(c);
+            so.FindProperty("Control.type").intValue = type;
+            so.FindProperty("Control.value").floatValue = value;
+            so.FindProperty("Control.parameter.name").stringValue = param;
+            so.FindProperty("label").stringValue = label;
+            so.FindProperty("isSaved").boolValue = saved;
+            so.FindProperty("isSynced").boolValue = synced;
+            so.FindProperty("isDefault").boolValue = isDefault;
+            so.FindProperty("automaticValue").boolValue = false;
+            so.FindProperty("MenuSource").intValue = 1; // Children（子物体当菜单项）
+            so.ApplyModifiedProperties();
+        }
+
+        // ---------- set_wd ----------
+
+        static object SetWriteDefaults(GameObject avatar, string controller, JToken on)
+        {
+            if (on == null || on.Type != JTokenType.Boolean) return new ErrorResponse("on 要写 true（全开）或 false（全关）");
+            if (string.IsNullOrEmpty(controller)) return new ErrorResponse("controller 要写动画控制器的名字（先用 animator 看有哪些）");
+            bool value = on.Value<bool>();
+            var hit = Controllers(avatar).Where(x => x.controller.name == controller).Select(x => x.controller).FirstOrDefault();
+            if (hit == null) return new ErrorResponse($"模型用到的动画控制器里没有「{controller}」，现有：{string.Join("、", Controllers(avatar).Select(x => x.controller.name).Distinct())}");
+            string assetPath = AssetDatabase.GetAssetPath(hit);
+            if (assetPath.StartsWith("Packages/", StringComparison.Ordinal))
+                return new ErrorResponse($"「{hit.name}」在 VPM 包里（{assetPath}），改不了也不该改（包更新会覆盖）。如果它是 MA Merge Animator 合并进来的，可以在那个 MA Merge Animator 上勾「Match Avatar Write Defaults」");
+            int group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("AI 统一 Write Defaults");
+            int changed = 0, total = 0;
+            foreach (var layer in hit.layers)
+                foreach (var s in States(layer.stateMachine))
+                {
+                    total++;
+                    if (s.writeDefaultValues == value) continue;
+                    Undo.RecordObject(s, "AI 统一 Write Defaults");
+                    s.writeDefaultValues = value;
+                    EditorUtility.SetDirty(s);
+                    changed++;
+                }
+            Undo.CollapseUndoOperations(group);
+            EditorUtility.SetDirty(hit);
+            AssetDatabase.SaveAssetIfDirty(hit);
+            return new SuccessResponse($"「{hit.name}」的 {total} 个状态里改了 {changed} 个，现在 Write Defaults 全{(value ? "开" : "关")}；Ctrl+Z 可以撤销", new { controller = hit.name, path = AssetDatabase.GetAssetPath(hit), changed, total, writeDefaults = value });
         }
 
         // ---------- fix_pose ----------

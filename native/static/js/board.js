@@ -18,7 +18,7 @@ const board = {
   qrOne: { content: 'list', link: '', x: 0.86, y: 0.9, size: 0.16 }, // 整张一个：内容（list 素材清单 | link 自填链接）、中心位置（按照片比例）、边长（照片宽度的比例）
   showId: false,    // 卡片 / 清单上显示 BOOTH 商品号（#1234567），别人能照着搜
   // 署名水印：照片角落 / 底部中间一行小字，标照片来源（比如用了群友拍的图）。text 空 = 不印
-  sign: { text: '', pos: 'bc', font: 'hand', size: 1, color: 'white' },
+  sign: { text: '', pos: 'bc', font: 'kai', deco: 'plain', size: 1, color: '#ffffff', x: null, y: null }, // x、y：拖过之后的中心位置（按照片比例）；没拖过按 pos 放
   qrBg: 'white',    // 二维码背景：white 白底 | glass 半透明 | none 透明
   hover: -1,        // 预览时鼠标指着的素材：其他变暗、这个放大
   fold: { saves: false, themes: false, finder: false }, // 折起来的区块（本机记住）：右栏的「我的搭配」「风格」，左边整栏「添加素材」
@@ -262,14 +262,28 @@ function boardQRFrom(saved) {
   board.showId = !!saved.showId;
 }
 
-// 署名水印：字体（固定几种，都是 Windows / macOS 自带或常见的，中日文字自动落到楷体 / 系统字体）、位置
+// 署名水印：字体只用系统自带的（Windows / macOS 都有对应的，手机上没有时退回系统字体）。
+// 以前的「手写」只有英文字母是手写体，中文会退回楷体，和「楷体」看起来一样；所以中文另给宋体、仿宋、粗黑、细体，
+// 英文手写 / 斜体留给英文名字。样式（deco）：普通、描边、印章、两边横线、竖排。
 const BOARD_SIGN_FONTS = {
-  hand: { name: '手写', family: '"Segoe Script", "Ink Free", "Bradley Hand", KaiTi, STKaiti, "Kaiti SC", cursive', weight: 400 },
-  kai: { name: '楷体', family: 'KaiTi, STKaiti, "Kaiti SC", BiauKai, "Segoe Script", serif', weight: 400 },
-  serif: { name: '衬线', family: 'Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", SimSun, serif', weight: 400, italic: true },
-  sans: { name: '简洁', family: '', weight: 300 }, // 跟页面字体
+  kai: { name: '楷体', family: 'KaiTi, STKaiti, "Kaiti SC", BiauKai, serif', weight: 400 },
+  song: { name: '宋体', family: '"Songti SC", SimSun, "Noto Serif SC", "Source Han Serif SC", "Yu Mincho", serif', weight: 400 },
+  fang: { name: '仿宋', family: 'FangSong, STFangsong, "FangSong_GB2312", "Noto Serif SC", serif', weight: 400 },
+  hei: { name: '粗黑', family: '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Yu Gothic", sans-serif', weight: 800 },
+  sans: { name: '细体', family: '"Microsoft YaHei UI Light", "Microsoft YaHei UI", "PingFang SC", "Yu Gothic UI Light", sans-serif', weight: 300, spacing: 0.18 },
+  hand: { name: '英文手写', family: '"Segoe Script", "Ink Free", "Bradley Hand", KaiTi, STKaiti, "Kaiti SC", cursive', weight: 400 },
+  serif: { name: '英文斜体', family: 'Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", SimSun, serif', weight: 400, italic: true },
 };
 const BOARD_SIGN_POS = { bl: '左下', bc: '下中', br: '右下' };
+const BOARD_SIGN_DECO = { plain: '普通', outline: '描边', seal: '印章', dash: '横线', vert: '竖排' };
+// 署名颜色的调色板（另外可以用取色器选任意颜色）
+const BOARD_SIGN_COLORS = ['#ffffff', '#16181d', '#c4262e', '#ee8fab', '#8fb4ee', '#b49aea', '#7cc8a8', '#f0c35a'];
+const BOARD_SIGN_SEAL = '#c4262e';
+// boardSignLight：颜色够不够亮（亮的配深色阴影 / 描边，暗的配浅色）
+function boardSignLight(hex) {
+  const n = parseInt(String(hex).slice(1), 16) || 0;
+  return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255 > 0.55;
+}
 
 // boardSignFrom：从草稿 / 保存的搭配里读署名（旧的没有就是不印，样式用默认）
 function boardSignFrom(s) {
@@ -278,37 +292,136 @@ function boardSignFrom(s) {
   board.sign = {
     text: typeof s.text === 'string' ? s.text.slice(0, 60) : '',
     pos: BOARD_SIGN_POS[s.pos] ? s.pos : 'bc',
-    font: BOARD_SIGN_FONTS[s.font] ? s.font : 'hand',
+    font: BOARD_SIGN_FONTS[s.font] ? s.font : 'kai',
+    deco: BOARD_SIGN_DECO[s.deco] ? s.deco : 'plain',
     size: size >= 0.5 && size <= 2.5 ? size : 1,
-    color: s.color === 'black' ? 'black' : 'white',
+    // 旧的只有白字 / 黑字
+    color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color.toLowerCase() : s.color === 'black' ? '#16181d' : '#ffffff',
+    x: Number.isFinite(s.x) && s.x >= 0 && s.x <= 1 ? s.x : null,
+    y: Number.isFinite(s.y) && s.y >= 0 && s.y <= 1 ? s.y : null,
   };
 }
 
-// drawBoardSign：在照片上（W×H 范围内）印署名。字号按照片宽度算，白边相框时让开白边
-function drawBoardSign(ctx, W, H, frame) {
+const boardSignFont = (f, px) => `${f.italic ? 'italic ' : ''}${f.weight} ${px}px ${f.family}`;
+
+// drawBoardSign：在照片上（W×H 范围内）印署名。先按样式算出占多大一块；拖过就放在拖到的位置（不出照片），没拖过按 pos 放到底部；
+// 太宽时整体缩小，白边相框时让开白边。画完把占的范围（按照片比例）记在 board.signBox，拖动时用；preview 且选中时画虚线框
+function drawBoardSign(ctx, W, H, frame, preview) {
+  board.signBox = null;
   const s = board.sign;
   const text = (s.text || '').trim();
   if (!text) return;
-  const f = BOARD_SIGN_FONTS[s.font] || BOARD_SIGN_FONTS.hand;
-  const px = Math.max(10, Math.min(W, H * 1.6) * 0.02 * s.size);
+  const f = BOARD_SIGN_FONTS[s.font] || BOARD_SIGN_FONTS.kai;
+  const chars = [...text];
+  let px = Math.max(10, Math.min(W, H * 1.6) * 0.02 * s.size);
+  const margin = Math.max(10, Math.min(W, H * 1.6) * 0.018) + frame;
   ctx.save();
-  ctx.font = `${f.italic ? 'italic ' : ''}${f.weight} ${px}px ${f.family || boardFont()}`;
-  ctx.textBaseline = 'alphabetic';
-  const margin = px * 0.9 + frame;
-  const x = s.pos === 'bl' ? margin : s.pos === 'br' ? W - margin : W / 2;
-  ctx.textAlign = s.pos === 'bl' ? 'left' : s.pos === 'br' ? 'right' : 'center';
-  const y = H - margin;
-  if (s.color === 'black') {
-    ctx.fillStyle = 'rgba(20,20,24,.86)';
-    ctx.shadowColor = 'rgba(255,255,255,.75)';
+  ctx.textBaseline = 'middle';
+  const setFont = () => { ctx.font = boardSignFont(f, px); ctx.letterSpacing = f.spacing ? `${px * f.spacing}px` : '0px'; };
+  // 各样式的版面：返回 { w, h, draw(x, y) }（x, y 是左上角）
+  const layout = () => {
+    setFont();
+    if (s.deco === 'vert') { // 竖排：一字一行
+      const lh = px * 1.12, w = Math.max(...chars.map((c) => ctx.measureText(c).width));
+      return { w, h: lh * chars.length, draw: (x, y) => chars.forEach((c, i) => ink(c, x + w / 2, y + lh * (i + 0.5), 'center')) };
+    }
+    if (s.deco === 'seal') { // 印章：1 字一格，2 字上下，3～4 字两列（从右往左读），更长的排一行
+      const cell = px * 1.15, pad = px * 0.32;
+      let cols, rows, at;
+      if (chars.length <= 1) { cols = 1; rows = 1; at = () => [0, 0]; }
+      else if (chars.length === 2) { cols = 1; rows = 2; at = (i) => [0, i]; }
+      else if (chars.length <= 4) { cols = 2; rows = 2; at = (i) => [1 - Math.floor(i / 2), i % 2]; }
+      else { cols = 0; rows = 1; at = null; }
+      const tw = at ? 0 : ctx.measureText(text).width;
+      const w = (at ? cols * cell : tw + px * 0.3) + pad * 2, h = rows * cell + pad * 2;
+      return { w, h, draw: (x, y) => {
+        const light = boardSignLight(s.color), ink2 = light ? 'rgba(20,20,24,.9)' : '#fff';
+        ctx.globalAlpha = 0.93;
+        ctx.fillStyle = s.color;
+        roundRectPath(ctx, x, y, w, h, px * 0.16); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = ink2; ctx.lineWidth = Math.max(1, px * 0.06);
+        roundRectPath(ctx, x + pad * 0.45, y + pad * 0.45, w - pad * 0.9, h - pad * 0.9, px * 0.1); ctx.stroke();
+        ctx.fillStyle = ink2;
+        if (at) chars.forEach((c, i) => { const [cx, cy] = at(i); ctx.textAlign = 'center'; ctx.fillText(c, x + pad + cell * (cx + 0.5), y + pad + cell * (cy + 0.5)); });
+        else { ctx.textAlign = 'center'; ctx.fillText(text, x + w / 2, y + h / 2); }
+      } };
+    }
+    const tw = ctx.measureText(text).width;
+    if (s.deco === 'dash') { // 两边横线：—— 洛洛 ——
+      const line = px * 1.6, gap = px * 0.5;
+      return { w: tw + (line + gap) * 2, h: px * 1.2, draw: (x, y) => {
+        const mid = y + px * 0.6;
+        ink(text, x + line + gap, mid, 'left');
+        ctx.fillStyle = s.color;
+        const lw = Math.max(1, px * 0.07);
+        ctx.fillRect(x, mid - lw / 2, line, lw);
+        ctx.fillRect(x + line + gap * 2 + tw, mid - lw / 2, line, lw);
+      } };
+    }
+    return { w: tw, h: px * 1.2, draw: (x, y) => ink(text, x, y + px * 0.6, 'left') };
+  };
+  // ink：普通 / 描边的字
+  const ink = (str, x, y, align) => {
+    ctx.textAlign = align;
+    const dark = !boardSignLight(s.color);
+    if (s.deco === 'outline') {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1.5, px * 0.16);
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,.95)' : 'rgba(20,20,24,.85)';
+      ctx.strokeText(str, x, y);
+    } else {
+      ctx.shadowColor = dark ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.55)';
+      ctx.shadowBlur = px * 0.35;
+      ctx.shadowOffsetY = px * 0.04;
+    }
+    ctx.fillStyle = s.color;
+    ctx.fillText(str, x, y);
+    ctx.shadowColor = 'transparent';
+  };
+  let box = layout();
+  const maxW = W - margin * 2, maxH = H * 0.6;
+  if (box.w > maxW || box.h > maxH) { px *= Math.min(maxW / box.w, maxH / box.h); box = layout(); }
+  let x, y;
+  if (s.x != null && s.y != null) { // 拖过：以中心放，不出照片
+    x = Math.min(W - box.w, Math.max(0, s.x * W - box.w / 2));
+    y = Math.min(H - box.h, Math.max(0, s.y * H - box.h / 2));
   } else {
-    ctx.fillStyle = 'rgba(255,255,255,.92)';
-    ctx.shadowColor = 'rgba(0,0,0,.55)';
+    x = s.pos === 'bl' ? margin : s.pos === 'br' ? W - margin - box.w : (W - box.w) / 2;
+    y = H - margin - box.h;
   }
-  ctx.shadowBlur = px * 0.35;
-  ctx.shadowOffsetY = px * 0.04;
-  ctx.fillText(text, x, y, W - margin * 2);
+  box.draw(x, y);
+  board.signBox = { x: x / W, y: y / H, w: box.w / W, h: box.h / H };
+  if (preview && board.signSel) {
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = 'rgba(47,127,224,.9)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - 4, y - 4, box.w + 8, box.h + 8);
+  }
   ctx.restore();
+}
+
+// boardSignHit：点在署名上（照片坐标）
+function boardSignHit(x, y, W, H) {
+  const b = board.signBox;
+  if (!b || !(board.sign.text || '').trim()) return null;
+  const pad = 6, bx = b.x * W, by = b.y * H, bw = b.w * W, bh = b.h * H;
+  if (x < bx - pad || x > bx + bw + pad || y < by - pad || y > by + bh + pad) return null;
+  return { kind: 'sign', i: -1, dx: bx + bw / 2 - x, dy: by + bh / 2 - y };
+}
+
+// renderBoardSignColors：署名的调色板，当前颜色描一圈；取色器显示当前颜色
+function renderBoardSignColors() {
+  const c = board.sign.color;
+  $('boardSignColors').innerHTML = BOARD_SIGN_COLORS.map((hex) => `<button type="button" class="board-swatch${hex === c ? ' on' : ''}" data-board-sign-color="${hex}" style="background:${hex}" aria-label="署名颜色 ${hex}" aria-pressed="${hex === c}"></button>`).join('') +
+    `<input type="color" id="boardSignColorPick" value="${c}" title="选别的颜色" aria-label="署名颜色">`;
+}
+
+// renderBoardSignFonts：字体按钮用各自的字体写出署名（没填时写字体名），一眼能比
+function renderBoardSignFonts() {
+  const sample = [...(board.sign.text || '').trim()].slice(0, 6).join('');
+  $('boardSignFont').innerHTML = Object.entries(BOARD_SIGN_FONTS).map(([key, f]) =>
+    `<button type="button" data-board-sign-font="${key}" aria-pressed="${key === board.sign.font}" title="${esc(f.name)}"><b style="font:${esc(boardSignFont(f, 17))};${f.spacing ? `letter-spacing:${f.spacing}em` : ''}">${esc(sample || f.name)}</b><small>${esc(f.name)}</small></button>`).join('');
 }
 
 // boardBoothId：卡片对应的 BOOTH 商品号（从链接或「booth:」编号里取）
@@ -480,9 +593,10 @@ function renderBoardSide() {
   $('boardShowId').checked = board.showId;
   if (document.activeElement !== $('boardSignText')) $('boardSignText').value = board.sign.text;
   $('boardSignSize').value = Math.round(board.sign.size * 100);
-  for (const b of $('boardSignFont').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignFont === board.sign.font));
-  for (const b of $('boardSignPos').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignPos === board.sign.pos));
-  for (const b of $('boardSignColor').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignColor === board.sign.color));
+  renderBoardSignFonts();
+  for (const b of $('boardSignDeco').children) b.setAttribute('aria-pressed', String(b.dataset.boardSignDeco === board.sign.deco));
+  for (const b of $('boardSignPos').children) b.setAttribute('aria-pressed', String(board.sign.x == null && b.dataset.boardSignPos === board.sign.pos));
+  renderBoardSignColors();
   $('boardSignOpts').hidden = !board.sign.text.trim();
   renderBoardQRInfo();
   $('boardQRSize').value = Math.round(board.qrOne.size * 100);
@@ -839,7 +953,7 @@ function drawBoard(ctx, W, H, preview, t = null) {
     ctx.strokeRect(fw / 2, fw / 2, W - fw, H - fw);
     ctx.restore();
   }
-  drawBoardSign(ctx, W, H, theme.frame === 'white' ? Math.max(4, W * 0.022) : 0);
+  drawBoardSign(ctx, W, H, theme.frame === 'white' ? Math.max(4, W * 0.022) : 0, preview && t == null);
   if (board.qr === 'one') drawOneQR(ctx, W, H, preview, t);
   if (list) drawAssetPanel(ctx, W, H, t, dim, focus);
   if (film) drawFilmStrip(ctx, W, H, t, dim, focus);
@@ -1906,6 +2020,8 @@ function boardHit(event) {
       const i = boardFilmCells(W, H).findIndex((c) => x >= c.x && x <= c.x + c.w);
       return i >= 0 ? { kind: 'row', i } : null;
     }
+    const signHit = boardSignHit(x, y, W, H);
+    if (signHit) return signHit;
     const reach = Math.max(event.pointerType === 'touch' ? 22 : 12, W * 0.022);
     for (let i = board.cards.length - 1; i >= 0; i--) {
       const g = boardGeom(board.cards[i], W, H);
@@ -1917,6 +2033,8 @@ function boardHit(event) {
     }
     return null;
   }
+  const signHit = boardSignHit(x, y, W, H);
+  if (signHit) return signHit;
   const reach = event.pointerType === 'touch' ? 22 : 12;
   for (let i = board.cards.length - 1; i >= 0; i--) {
     const card = board.cards[i], g = boardGeom(card, W, H);
@@ -1997,19 +2115,33 @@ function bindBoard() {
     if (!board.fold.finder) $('boardQ').focus();
   });
   // 署名水印
-  $('boardSignText').addEventListener('input', (e) => { board.sign.text = e.target.value.slice(0, 60); saveBoardDraft(); drawBoardPreview(); });
+  $('boardSignText').addEventListener('input', (e) => { board.sign.text = e.target.value.slice(0, 60); saveBoardDraft(); $('boardSignOpts').hidden = !board.sign.text.trim(); renderBoardSignFonts(); drawBoardPreview(); });
   $('boardSignSize').addEventListener('input', (e) => { board.sign.size = Number(e.target.value) / 100; drawBoardPreview(); });
   $('boardSignSize').addEventListener('change', () => saveBoardDraft());
-  for (const [id, key, attr] of [['boardSignFont', 'font', 'boardSignFont'], ['boardSignPos', 'pos', 'boardSignPos'], ['boardSignColor', 'color', 'boardSignColor']]) {
+  for (const [id, key, attr] of [['boardSignFont', 'font', 'boardSignFont'], ['boardSignDeco', 'deco', 'boardSignDeco'], ['boardSignPos', 'pos', 'boardSignPos'], ['boardSignColors', 'color', 'boardSignColor']]) {
     $(id).addEventListener('click', (e) => {
       const v = e.target.closest('button')?.dataset[attr];
-      if (!v || v === board.sign[key]) return;
+      if (!v) return;
+      if (key === 'pos') { board.sign.x = null; board.sign.y = null; } // 点「左下 / 下中 / 右下」：放回底部，不再用拖到的位置
+      else if (v === board.sign[key]) return;
+      // 换成印章时还是白 / 黑字：改成红色印泥
+      if (key === 'deco' && v === 'seal' && ['#ffffff', '#16181d'].includes(board.sign.color)) board.sign.color = BOARD_SIGN_SEAL;
       board.sign[key] = v;
       saveBoardDraft();
       renderBoardSide();
       drawBoardPreview();
     });
   }
+  $('boardSignColors').addEventListener('input', (e) => {
+    if (e.target.id !== 'boardSignColorPick') return;
+    board.sign.color = e.target.value.toLowerCase();
+    drawBoardPreview();
+  });
+  $('boardSignColors').addEventListener('change', (e) => {
+    if (e.target.id !== 'boardSignColorPick') return;
+    saveBoardDraft();
+    renderBoardSignColors();
+  });
   document.querySelectorAll('[data-board-fold]').forEach((btn) => btn.addEventListener('click', () => {
     const key = btn.dataset.boardFold;
     board.fold[key] = !board.fold[key];
@@ -2145,7 +2277,7 @@ function bindBoard() {
     e.preventDefault();
     const hit = boardHit(e);
     if (!hit) {
-      if (board.sel !== -1 || board.qrSel) { board.sel = -1; board.qrSel = false; renderBoardSide(); drawBoardPreview(); }
+      if (board.sel !== -1 || board.qrSel || board.signSel) { board.sel = -1; board.qrSel = false; board.signSel = false; renderBoardSide(); drawBoardPreview(); }
       if (board.view) board.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, x0: board.view.x, y0: board.view.y };
       return;
     }
@@ -2158,7 +2290,8 @@ function bindBoard() {
     }
     board.drag = hit;
     board.qrSel = hit.kind === 'qr';
-    if (hit.kind === 'qr') { if (board.sel !== -1) { board.sel = -1; renderBoardSide(); } drawBoardPreview(); return; }
+    board.signSel = hit.kind === 'sign';
+    if (hit.kind === 'qr' || hit.kind === 'sign') { if (board.sel !== -1) { board.sel = -1; renderBoardSide(); } drawBoardPreview(); return; }
     if (board.sel !== hit.i) {
       board.sel = hit.i;
       renderBoardSide();
@@ -2172,6 +2305,7 @@ function bindBoard() {
     if (!d) {
       const hit = e.pointerType === 'mouse' && boardHit(e);
       canvas.style.cursor = hit ? (hit.kind === 'pin' ? 'crosshair' : hit.kind === 'row' ? 'pointer' : 'move') : board.view ? 'grab' : '';
+      if (hit && hit.kind === 'sign') canvas.title = '拖动署名换位置'; else canvas.removeAttribute('title');
       setBoardHover(hit ? hit.i : -1);
       return;
     }
@@ -2193,6 +2327,12 @@ function bindBoard() {
     const p = boardPoint(e);
     const x = (p.x + d.dx) / p.W, y = (p.y + d.dy) / p.H;
     d.moved = true;
+    if (d.kind === 'sign') { // 署名：拖到哪就放哪（绘制时会夹在照片里）
+      board.sign.x = Math.min(1, Math.max(0, x));
+      board.sign.y = Math.min(1, Math.max(0, y));
+      drawBoardPreview();
+      return;
+    }
     if (d.kind === 'qr') {
       const hx = board.qrOne.size / 2, hy = hx * p.W / p.H;
       board.qrOne.x = Math.min(1 - hx, Math.max(hx, x));

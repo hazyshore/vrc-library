@@ -1472,9 +1472,10 @@
           <div class="board-sign">
             <label class="board-size" title="照片不是自己拍的时候标一下来源，比如「📷 小明」「Photo by xxx」；空着就不印">署名<input type="text" id="boardSignText" maxlength="60" placeholder="照片来源，如 📷 小明，空着不印"></label>
             <div class="board-sign-opts" id="boardSignOpts" hidden>
-              <div class="board-qr-row"><span>字体</span><span class="board-tabs" id="boardSignFont" role="group" aria-label="署名字体"><button type="button" data-board-sign-font="hand">手写</button><button type="button" data-board-sign-font="kai">楷体</button><button type="button" data-board-sign-font="serif">衬线</button><button type="button" data-board-sign-font="sans">简洁</button></span></div>
-              <div class="board-qr-row"><span>位置</span><span class="board-tabs" id="boardSignPos" role="group" aria-label="署名位置"><button type="button" data-board-sign-pos="bl">左下</button><button type="button" data-board-sign-pos="bc">下中</button><button type="button" data-board-sign-pos="br">右下</button></span>
-                <span class="board-tabs" id="boardSignColor" role="group" aria-label="署名颜色"><button type="button" data-board-sign-color="white">白字</button><button type="button" data-board-sign-color="black">黑字</button></span></div>
+              <div class="board-sign-fonts" id="boardSignFont" role="group" aria-label="署名字体"></div>
+              <div class="board-qr-row"><span>样式</span><span class="board-tabs" id="boardSignDeco" role="group" aria-label="署名样式"><button type="button" data-board-sign-deco="plain">普通</button><button type="button" data-board-sign-deco="outline" title="字外面描一圈边，花哨的背景上也看得清">描边</button><button type="button" data-board-sign-deco="seal" title="红色方章，两三个字的名字最好看">印章</button><button type="button" data-board-sign-deco="dash" title="—— 名字 ——">横线</button><button type="button" data-board-sign-deco="vert" title="一字一行，竖着写">竖排</button></span></div>
+              <div class="board-qr-row"><span title="在图上直接拖署名就能放到任何位置；点这几个按钮放回底部">位置（可在图上拖）</span><span class="board-tabs" id="boardSignPos" role="group" aria-label="把署名放到"><button type="button" data-board-sign-pos="bl">左下</button><button type="button" data-board-sign-pos="bc">下中</button><button type="button" data-board-sign-pos="br">右下</button></span></div>
+              <div class="board-qr-row"><span>颜色</span><span class="board-colors board-sign-colors" id="boardSignColors" role="group" aria-label="署名颜色"></span></div>
               <label class="board-size">署名大小<input type="range" id="boardSignSize" min="50" max="250" step="5"></label>
             </div>
           </div>

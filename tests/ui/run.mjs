@@ -183,7 +183,13 @@ try {
     await page.goto(base);
     const back = await page.eval(`for (let i = 0; i < 80 && !(typeof state !== 'undefined' && state.started && state.detail); i++) await new Promise((r) => setTimeout(r, 100));
       return { q: state.q, input: $('searchInput').value, open: !$('detail').hidden, id: state.detail && state.detail.id }`);
+    // 刷新：等新页面加载完再读（旧页面做个记号，免得读到还没换掉的旧页面）
+    await page.eval(`window.__oldPage = true; return true`);
     await page.send('Page.reload', {});
+    for (let i = 0; i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { if (await page.eval(`return !window.__oldPage && document.readyState === 'complete' && typeof state !== 'undefined' && !!state.started`)) break; } catch { /* 正在刷新 */ }
+    }
     const fresh = await page.eval(`for (let i = 0; i < 80 && !(typeof state !== 'undefined' && state.started); i++) await new Promise((r) => setTimeout(r, 100));
       await new Promise((r) => setTimeout(r, 300));
       const r = { q: state.q, open: !$('detail').hidden };
@@ -1370,27 +1376,43 @@ try {
         await __t.wait(150);
         const w2 = $('boardStage').clientWidth;
         const folded = board.fold.finder && $('boardFinderBody').offsetParent === null && w2 > w1 + 150;
+        board.sign = { text: '', pos: 'bc', font: 'kai', deco: 'plain', size: 1, color: '#ffffff', x: null, y: null }; renderBoardSide(); // 不受上次留下的草稿影响
         const optsHidden = $('boardSignOpts').hidden;
         const input = $('boardSignText');
         input.value = '📷 Photo by 小明'; input.dispatchEvent(new Event('input', { bubbles: true }));
         renderBoardSide();
+        // 字体按钮用各自的字体写出署名
+        const fontsShowName = [...$('boardSignFont').querySelectorAll('b')].every((b) => b.textContent === '📷 Phot') && $('boardSignFont').children.length === 7;
         const shown = !$('boardSignOpts').hidden && board.sign.text === '📷 Photo by 小明' && board.sign.pos === 'bc';
         // 底部中间画了白字：比较有 / 没有署名时导出画面底部中间那一块
         const shot = (on) => { board.sign.text = on ? '📷 Photo by 小明' : ''; const k = document.createElement('canvas'); k.width = 800; k.height = 600; drawBoard(k.getContext('2d'), 800, 600, false); const d = k.getContext('2d').getImageData(300, 540, 200, 50).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i]; return s; };
-        const drawn = shot(true) > shot(false) * 1.05;
+        const drawn = shot(true) > shot(false) * 1.02; // 白字（楷体笔画细，变化不大）
         document.querySelector('[data-board-sign-pos="br"]').click();
-        document.querySelector('[data-board-sign-font="kai"]').click();
-        document.querySelector('[data-board-sign-color="black"]').click();
-        const changed = board.sign.pos === 'br' && board.sign.font === 'kai' && board.sign.color === 'black' && document.querySelector('[data-board-sign-pos="br"]').getAttribute('aria-pressed') === 'true';
+        document.querySelector('[data-board-sign-font="song"]').click();
+        document.querySelector('[data-board-sign-deco="seal"]').click();
+        const sealRed = board.sign.color === '#c4262e'; // 白字换成印章：自动改成红色印泥
+        document.querySelector('[data-board-sign-color="#16181d"]').click();
+        const changed = sealRed && board.sign.pos === 'br' && board.sign.font === 'song' && board.sign.deco === 'seal' && board.sign.color === '#16181d' && document.querySelector('[data-board-sign-pos="br"]').getAttribute('aria-pressed') === 'true';
         document.querySelector('[data-board-sign-pos="bc"]').click();
-        document.querySelector('[data-board-sign-font="hand"]').click();
-        document.querySelector('[data-board-sign-color="white"]').click();
-        board.sign.text = '📷 Photo by 小明'; drawBoardPreview();
+        // 字体按钮用各自的字体写出署名；每种样式都画得出来（照片底部那块有变化）
+        const decosDrawn = ['plain', 'outline', 'seal', 'dash', 'vert'].every((d) => { board.sign.deco = d; return shot(true) !== shot(false); });
+        document.querySelector('[data-board-sign-font="kai"]').click();
+        document.querySelector('[data-board-sign-deco="seal"]').click();
+        document.querySelector('[data-board-sign-color="#c4262e"]').click();
+        board.sign.text = '洛洛'; renderBoardSide(); drawBoardPreview();
         await __t.wait(200);
-        return { folded, optsHidden, shown, drawn, changed };
+        return { folded, optsHidden, shown, drawn, changed, fontsShowName, decosDrawn };
       } finally { window.__boardSaved2 = saved; }
     `);
     expect(Object.values(r).every(Boolean), JSON.stringify(r));
+    // 在图上用鼠标把署名从底部中间拖到左上方：位置记下来，「下中」按钮不再亮；点「下中」放回底部
+    const at = await page.eval(`const c = $('boardCanvas').getBoundingClientRect(), v = boardView(), b = board.signBox;
+      return { x: c.left + v.x + (b.x + b.w / 2) * v.w, y: c.top + v.y + (b.y + b.h / 2) * v.h, tx: c.left + v.x + 0.25 * v.w, ty: c.top + v.y + 0.3 * v.h }`);
+    await page.mouseDrag([at.x, at.y], [at.tx, at.ty]);
+    const dragged = await page.eval(`await __t.wait(100);
+      const r = { x: board.sign.x, y: board.sign.y, saved: (JSON.parse(localStorage.getItem('vrc-board')).sign || {}).x, bcOff: document.querySelector('[data-board-sign-pos="bc"]').getAttribute('aria-pressed') !== 'true' };
+      renderBoardSide(); r.bcOff = document.querySelector('[data-board-sign-pos="bc"]').getAttribute('aria-pressed') !== 'true'; return r`);
+    expect(Math.abs(dragged.x - 0.25) < 0.03 && Math.abs(dragged.y - 0.3) < 0.03 && dragged.saved === dragged.x && dragged.bcOff, '署名应能拖动：' + JSON.stringify(dragged));
     writeFileSync(join(here, '../../build/board-sign.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     await page.eval(`const s = window.__boardSaved2; Object.assign(board, { cards: s.cards, theme: s.theme, photo: s.photo, sign: s.sign }); board.fold.finder = s.fold; renderBoardFold(); closeBoard(); return true`);
   });

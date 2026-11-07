@@ -66,6 +66,46 @@ func faceShot(name string, args map[string]any, result string) (string, string) 
 	return `{"success":true,"message":"拍好了，截图在下一条消息里"}`, out.Image
 }
 
+// faceShotText：截图（对比图）发给 AI 时附的话
+const faceShotText = "这是刚拍的模型脸部截图。有参考图时拼成了一张对比图：左边是参考图（给过 ref_box 时只取脸那块），右边是模型现在的脸（程序按网格裁到眉毛上方到下巴、左右到脸边），" +
+	"两边缩到一样高，青色横线是同样高度的刻度（每 10% 一条，中间那条深一点），右边红线是模型眼睛的高度。" +
+	"按刻度比较眼睛、眉毛、鼻子、嘴、下巴各在多高、占多大，找出最不像的两三处再调。"
+
+// faceCaptureInfo：capture 结果里眼睛在截图里的高度（从上往下 0～1，没有时 0）和脸的范围 [x, y, w, h]（没有时 nil）
+func faceCaptureInfo(result string) (float64, []float64) {
+	var out struct {
+		EyeY    float64   `json:"eyeY"`
+		FaceBox []float64 `json:"faceBox"`
+	}
+	if !faceData(result, &out) {
+		return 0, nil
+	}
+	if len(out.FaceBox) != 4 {
+		out.FaceBox = nil
+	}
+	return out.EyeY, out.FaceBox
+}
+
+// faceBoxArg：capture 的 ref_box：[x, y, w, h]，参考图里脸的位置（0～1）
+func faceBoxArg(v any) []float64 {
+	list, ok := v.([]any)
+	if !ok || len(list) != 4 {
+		return nil
+	}
+	box := make([]float64, 4)
+	for i, x := range list {
+		f, ok := x.(float64)
+		if !ok || f < 0 || f > 1 {
+			return nil
+		}
+		box[i] = f
+	}
+	if box[2] < 0.05 || box[3] < 0.05 || box[0]+box[2] > 1.001 || box[1]+box[3] > 1.001 {
+		return nil
+	}
+	return box
+}
+
 // aiImagesKept：发给 AI 时哪些消息带图：用户自己附的都带，AI 拍的截图只带最近 aiKeepShots 张
 func aiImagesKept(history []aiMsg) []bool {
 	keep := make([]bool, len(history))

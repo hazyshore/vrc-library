@@ -10,9 +10,9 @@ using UnityEngine;
 namespace MCPForUnity.Editor.Tools
 {
     // VRC 素材库加的「AI 捏脸」工具：找场景里模型的脸部网格，读写捏脸用的形态键，从正面拍一张脸。
-    //   list    {target?}                 模型、脸部网格和形态键（vrc.* 和口型用的不列）
+    //   list    {target?}                 模型、脸部网格和形态键（vrc.* 和口型用的不列）；每个键带 hint：按网格算出的部位、哪侧、怎么动、幅度
     //   set     {target?, weights}        weights = {形态键名: 0～100}，记 Undo，Ctrl+Z 能撤销
-    //   capture {target?, angle?, size?}  angle = front | three_quarter | side；返回 JPEG 的 data URL
+    //   capture {target?, angle?, size?}  angle = front | three_quarter | side；返回 JPEG 的 data URL，和眼睛在图里的高度 eyeY（从上往下 0～1）
     // 不依赖 VRChat SDK：Avatar Descriptor 用反射读，没有 SDK 时按 Humanoid Animator 找模型。
     [McpForUnityTool("vrc_face")]
     public static class VrcFace
@@ -119,10 +119,12 @@ namespace MCPForUnity.Editor.Tools
             var driven = Driven(avatar);
             var mesh = face.sharedMesh;
             var shapes = new List<object>();
+            var hints = ShapeHints(avatar, face, driven);
             for (int i = 0; i < mesh.blendShapeCount && shapes.Count < 500; i++)
             {
                 string name = mesh.GetBlendShapeName(i);
-                if (Allowed(name, driven)) shapes.Add(new { name, weight = Mathf.Round(face.GetBlendShapeWeight(i) * 10) / 10 });
+                if (Allowed(name, driven))
+                    shapes.Add(new { name, weight = Mathf.Round(face.GetBlendShapeWeight(i) * 10) / 10, hint = hints.TryGetValue(i, out var h) ? h : "" });
             }
             return new SuccessResponse($"「{avatar.name}」的脸部网格 {face.name} 有 {shapes.Count} 个可调的形态键", new
             {
@@ -130,6 +132,156 @@ namespace MCPForUnity.Editor.Tools
                 mesh = PathOf(face.transform),
                 blendShapes = shapes,
             });
+        }
+
+        // ---------- 形态键动的是哪里 ----------
+        // 形态键名常是日文或缩写，AI 看不懂。这里读每个键拉满时各顶点的位移，换到模型的坐标（上 = 头顶方向，前 = 脸朝向，
+        // 角色自己的右 = +x），左右对折（x 改成离中线的距离，往外为正），再把位移拆成「整体平移」和「相对中心往外 / 往里」两部分：
+        // 平移占大头就说往上 / 往下 / 往外 / 往里 / 往前凸 / 往后凹，否则说变大 / 变小。部位按中心的高度分段：
+        // 有眼睛骨骼时以眼睛的高度为准，没有时按脸的范围（所有脸部键动到的顶点）估。写成「眼 · 两侧 · 变大 · 中」这样一句。
+        // 只是粗略的判断，拿不准时让 AI 小幅设一下拍照看。
+        // 脸的范围（模型坐标），list 时算好记下，capture 时用来算脸在截图里的位置
+        static readonly Dictionary<int, Bounds> FaceBoxCache = new Dictionary<int, Bounds>();
+
+        struct ShapeStat { public bool moved; public Vector3 center, move, min, max; public float expand, trans, reach; public bool left, right; }
+
+        static Dictionary<int, string> ShapeHints(GameObject avatar, SkinnedMeshRenderer face, HashSet<string> driven)
+        {
+            var hints = new Dictionary<int, string>();
+            var mesh = face.sharedMesh;
+            int n = mesh.vertexCount;
+            if (n == 0 || n > 400000) return hints;
+            var toAvatar = avatar.transform.worldToLocalMatrix * face.transform.localToWorldMatrix;
+            var verts = mesh.vertices;
+            var pos = new Vector3[n];
+            for (int v = 0; v < n; v++) pos[v] = toAvatar.MultiplyPoint3x4(verts[v]);
+            var dv = new Vector3[n];
+            var dn = new Vector3[n];
+            var dt = new Vector3[n];
+            var d = new Vector3[n];
+
+            float neckY = float.NegativeInfinity, midX = 0, eyeY = float.NaN;
+            var animator = avatar.GetComponent<Animator>();
+            if (animator != null && animator.isHuman)
+            {
+                var neck = animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head);
+                if (neck != null) { var np = avatar.transform.InverseTransformPoint(neck.position); neckY = np.y; midX = np.x; }
+                var l = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+                var r = animator.GetBoneTransform(HumanBodyBones.RightEye);
+                if (l != null || r != null)
+                    eyeY = avatar.transform.InverseTransformPoint(l != null && r != null ? (l.position + r.position) * 0.5f : (l ?? r).position).y;
+            }
+
+            var stats = new Dictionary<int, ShapeStat>();
+            for (int i = 0; i < mesh.blendShapeCount && stats.Count < 500; i++)
+            {
+                if (!Allowed(mesh.GetBlendShapeName(i), driven)) continue;
+                int frames = mesh.GetBlendShapeFrameCount(i);
+                if (frames == 0) continue;
+                mesh.GetBlendShapeFrameVertices(i, frames - 1, dv, dn, dt);
+                float maxMag = 0;
+                for (int v = 0; v < n; v++) { d[v] = toAvatar.MultiplyVector(dv[v]); maxMag = Mathf.Max(maxMag, d[v].sqrMagnitude); }
+                maxMag = Mathf.Sqrt(maxMag);
+                var s = new ShapeStat { min = Vector3.positiveInfinity, max = Vector3.negativeInfinity };
+                if (maxMag < 1e-6f) { stats[i] = s; continue; }
+                float cut = maxMag * 0.15f, wsum = 0, msum = 0;
+                Vector3 center = Vector3.zero, fcenter = Vector3.zero, move = Vector3.zero;
+                for (int v = 0; v < n; v++)
+                {
+                    float m = d[v].magnitude;
+                    if (m < cut) continue;
+                    float side = pos[v].x - midX, sign = side > 0.002f ? 1 : side < -0.002f ? -1 : 0;
+                    var fp = new Vector3(Mathf.Abs(side), pos[v].y, pos[v].z);       // 对折后的位置
+                    var fd = new Vector3(d[v].x * sign, d[v].y, d[v].z);             // 对折后的位移：x 往外为正
+                    center += pos[v] * m; fcenter += fp * m; move += fd * m; wsum += m; msum += m * m;
+                    s.min = Vector3.Min(s.min, pos[v]); s.max = Vector3.Max(s.max, pos[v]);
+                    if (sign < 0) s.left = true; else if (sign > 0) s.right = true;
+                }
+                center /= wsum; fcenter /= wsum; move /= wsum;
+                float avg = msum / wsum;                                              // 动的顶点平均挪了多远
+                float expand = 0;
+                for (int v = 0; v < n; v++)
+                {
+                    float m = d[v].magnitude;
+                    if (m < cut) continue;
+                    float side = pos[v].x - midX, sign = side > 0.002f ? 1 : side < -0.002f ? -1 : 0;
+                    var fp = new Vector3(Mathf.Abs(side), pos[v].y, 0) - new Vector3(fcenter.x, fcenter.y, 0);
+                    var rest = new Vector3(d[v].x * sign, d[v].y, 0) - new Vector3(move.x, move.y, 0); // 去掉整体平移后剩下的
+                    if (fp.sqrMagnitude > 1e-10f) expand += Vector3.Dot(rest, fp.normalized) * m;
+                }
+                s.moved = true; s.center = center; s.move = move; s.reach = maxMag;
+                s.expand = expand / wsum / Mathf.Max(1e-6f, avg); s.trans = move.magnitude / Mathf.Max(1e-6f, avg);
+                stats[i] = s;
+            }
+
+            // 脸的范围：中心在脖子以上的键动到的顶点
+            var fmin = Vector3.positiveInfinity; var fmax = Vector3.negativeInfinity;
+            foreach (var s in stats.Values)
+                if (s.moved && s.center.y > neckY) { fmin = Vector3.Min(fmin, s.min); fmax = Vector3.Max(fmax, s.max); }
+            float fh = fmax.y - fmin.y, fw = fmax.x - fmin.x;
+            bool haveFace = fh > 1e-4f && fw > 1e-4f;
+            if (haveFace && (float.IsNaN(eyeY) || eyeY < fmin.y || eyeY > fmax.y)) eyeY = fmin.y + fh * 0.6f; // 没有眼睛骨骼：按脸的六成高估
+            if (haveFace) { var fb = new Bounds(); fb.SetMinMax(fmin, fmax); FaceBoxCache[face.sharedMesh.GetInstanceID()] = fb; }
+
+            foreach (var pair in stats)
+            {
+                var s = pair.Value;
+                if (!s.moved) { hints[pair.Key] = "不动（空的形态键）"; continue; }
+                if (s.center.y <= neckY || !haveFace) { hints[pair.Key] = haveFace ? "身体（不是脸）" : ""; continue; }
+                float e = (s.center.y - eyeY) / fh;                  // 相对眼睛的高度：正 = 眼睛以上
+                float spanY = (s.max.y - s.min.y) / fh, spanX = (s.max.x - s.min.x) / fw;
+                float side = Mathf.Abs(s.center.x - midX) / (fw * 0.5f);
+                string part;
+                if (spanY > 0.55f && spanX > 0.5f) part = "整张脸 / 脸型";
+                else if (side > 0.75f && e > -0.3f && e < 0.25f) part = "耳";
+                else if (e > 0.12f) part = "眉 / 额头";
+                else if (e > -0.14f) part = side > 0.6f ? "眼角 / 太阳穴" : "眼"; // 下睫毛、下眼皮也算眼
+                else if (e > -0.22f) part = side > 0.35f ? "脸颊" : "鼻";
+                else if (e > -0.42f) part = side > 0.5f ? "脸颊下部 / 腮" : "嘴";
+                else part = side > 0.45f ? "下颌" : "下巴";
+                string where = s.left && s.right ? "两侧" : s.right ? "角色右侧" : s.left ? "角色左侧" : "中间";
+                if (!(s.left && s.right) && side < 0.12f) where = "中间";
+                string how;
+                if (s.trans > 0.55f) // 整体平移为主：看平移的方向（x 已经对折，正 = 往外）
+                {
+                    var m = s.move; float ax = Mathf.Abs(m.x), ay = Mathf.Abs(m.y), az = Mathf.Abs(m.z);
+                    if (ay >= ax && ay >= az) how = m.y > 0 ? "往上" : "往下";
+                    else if (az >= ax) how = m.z > 0 ? "往前凸" : "往后凹";
+                    else how = where == "中间" ? (m.x > 0 ? "往角色右" : "往角色左") : m.x > 0 ? "往外" : "往里";
+                }
+                else if (s.expand > 0.3f) how = "变大 / 张开";
+                else if (s.expand < -0.3f) how = "变小 / 收拢";
+                else how = "变形";
+                float rel = s.reach / fh;
+                string amount = rel > 0.08f ? "大" : rel > 0.025f ? "中" : "小";
+                hints[pair.Key] = $"{part} · {where} · {how} · {amount}";
+            }
+            // 模型的动画（Avatar Descriptor 里各层的 Animator Controller）在用的形态键：多半是表情，游戏里由动画控制
+            var animated = AnimatedShapes(avatar, face);
+            foreach (var i in hints.Keys.ToList())
+                if (animated.Contains(mesh.GetBlendShapeName(i))) hints[i] = "动画里有（游戏里可能被表情 / 面部追踪覆盖） · " + hints[i];
+            return hints;
+        }
+
+        static HashSet<string> AnimatedShapes(GameObject avatar, SkinnedMeshRenderer face)
+        {
+            var names = new HashSet<string>();
+            var controllers = new List<RuntimeAnimatorController>();
+            var descriptor = Descriptor(avatar);
+            foreach (var field in new[] { "baseAnimationLayers", "specialAnimationLayers" })
+                if (Field(descriptor, field) is Array layers)
+                    foreach (var layer in layers)
+                        if (layer?.GetType().GetField("animatorController")?.GetValue(layer) is RuntimeAnimatorController c && c != null) controllers.Add(c);
+            string path = AnimationUtility.CalculateTransformPath(face.transform, avatar.transform);
+            foreach (var c in controllers)
+                foreach (var clip in c.animationClips)
+                {
+                    if (clip == null) continue;
+                    foreach (var b in AnimationUtility.GetCurveBindings(clip))
+                        if (b.type == typeof(SkinnedMeshRenderer) && b.path == path && b.propertyName.StartsWith("blendShape.", StringComparison.Ordinal))
+                            names.Add(b.propertyName.Substring("blendShape.".Length));
+                }
+            return names;
         }
 
         static object Set(GameObject avatar, SkinnedMeshRenderer face, JObject weights)
@@ -206,7 +358,40 @@ namespace MCPForUnity.Editor.Tools
                 tex.ReadPixels(new Rect(0, 0, size, size), 0, 0);
                 tex.Apply();
                 var jpg = tex.EncodeToJPG(88);
-                return new SuccessResponse("拍好了", new { image = "data:image/jpeg;base64," + Convert.ToBase64String(jpg), angle });
+                // 眼睛在图里的高度：拼对比图时画一条线（没有眼睛骨骼时不给）
+                float eyeY = 0;
+                if (animator != null && animator.isHuman)
+                {
+                    var l = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+                    var r = animator.GetBoneTransform(HumanBodyBones.RightEye);
+                    if (l != null || r != null)
+                    {
+                        var eye = l != null && r != null ? (l.position + r.position) * 0.5f : (l ?? r).position;
+                        var vp = cam.WorldToViewportPoint(eye);
+                        if (vp.z > 0 && vp.y > 0 && vp.y < 1) eyeY = Mathf.Round((1 - vp.y) * 1000) / 1000;
+                    }
+                }
+                // 脸在截图里的范围 [x, y, w, h]（从左上角算，0～1）：拼对比图时把截图也裁到脸，和参考图的脸对齐
+                float[] faceBox = null;
+                var face = FaceMesh(avatar);
+                if (face != null && face.sharedMesh != null)
+                {
+                    if (!FaceBoxCache.ContainsKey(face.sharedMesh.GetInstanceID())) ShapeHints(avatar, face, Driven(avatar));
+                    if (FaceBoxCache.TryGetValue(face.sharedMesh.GetInstanceID(), out var fb))
+                    {
+                        float x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            var corner = new Vector3((k & 1) == 0 ? fb.min.x : fb.max.x, (k & 2) == 0 ? fb.min.y : fb.max.y, (k & 4) == 0 ? fb.min.z : fb.max.z);
+                            var vp = cam.WorldToViewportPoint(avatar.transform.TransformPoint(corner));
+                            x0 = Mathf.Min(x0, vp.x); x1 = Mathf.Max(x1, vp.x); y0 = Mathf.Min(y0, 1 - vp.y); y1 = Mathf.Max(y1, 1 - vp.y);
+                        }
+                        x0 = Mathf.Clamp01(x0); y0 = Mathf.Clamp01(y0); x1 = Mathf.Clamp01(x1); y1 = Mathf.Clamp01(y1);
+                        if (x1 - x0 > 0.1f && y1 - y0 > 0.1f)
+                            faceBox = new[] { x0, y0, x1 - x0, y1 - y0 }.Select(f => Mathf.Round(f * 1000) / 1000).ToArray();
+                    }
+                }
+                return new SuccessResponse("拍好了", new { image = "data:image/jpeg;base64," + Convert.ToBase64String(jpg), angle, eyeY, faceBox });
             }
             finally
             {

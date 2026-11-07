@@ -65,11 +65,14 @@ type savedBoard struct {
 
 // boardSign：照片上的一行署名（标照片来源）。Text 空 = 不印
 type boardSign struct {
-	Text  string  `json:"text"`
-	Pos   string  `json:"pos"`   // bl 左下 | bc 下中 | br 右下
-	Font  string  `json:"font"`  // hand 手写 | kai 楷体 | serif 衬线 | sans 简洁
-	Size  float64 `json:"size"`  // 字号倍数 0.5～2.5
-	Color string  `json:"color"` // white | black
+	Text  string   `json:"text"`
+	Pos   string   `json:"pos"`         // bl 左下 | bc 下中 | br 右下
+	Font  string   `json:"font"`        // kai 楷体 | song 宋体 | fang 仿宋 | hei 粗黑 | sans 细体 | hand 英文手写 | serif 英文斜体
+	Deco  string   `json:"deco"`        // plain 普通 | outline 描边 | seal 印章 | dash 两边横线 | vert 竖排
+	Size  float64  `json:"size"`        // 字号倍数 0.5～2.5
+	Color string   `json:"color"`       // #rrggbb（0.148.22 以前只有 white | black）
+	X     *float64 `json:"x,omitempty"` // 拖过之后的中心位置（按照片比例）；没拖过时空，按 Pos 放
+	Y     *float64 `json:"y,omitempty"`
 }
 
 const (
@@ -146,14 +149,32 @@ func cleanBoard(b *savedBoard) {
 		if s.Pos != "bl" && s.Pos != "br" {
 			s.Pos = "bc"
 		}
-		if s.Font != "kai" && s.Font != "serif" && s.Font != "sans" {
-			s.Font = "hand"
+		switch s.Font {
+		case "kai", "song", "fang", "hei", "sans", "hand", "serif":
+		default:
+			s.Font = "kai"
+		}
+		switch s.Deco {
+		case "outline", "seal", "dash", "vert":
+		default:
+			s.Deco = "plain"
 		}
 		if s.Size < 0.5 || s.Size > 2.5 || s.Size != s.Size {
 			s.Size = 1
 		}
-		if s.Color != "black" {
-			s.Color = "white"
+		switch {
+		case boardColorRe.MatchString(s.Color):
+			s.Color = strings.ToLower(s.Color)
+		case s.Color == "black":
+			s.Color = "#16181d"
+		default:
+			s.Color = "#ffffff"
+		}
+		if s.X == nil || s.Y == nil || *s.X != *s.X || *s.Y != *s.Y {
+			s.X, s.Y = nil, nil
+		} else {
+			x, y := clamp01(*s.X), clamp01(*s.Y)
+			s.X, s.Y = &x, &y
 		}
 	}
 	if !boardThemes[b.Theme] {

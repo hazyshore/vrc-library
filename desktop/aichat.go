@@ -86,7 +86,7 @@ func (j *aiJob) reset() error {
 		return errors.New("AI 还在做事，先停止再开始新对话")
 	}
 	j.events, j.history, j.changed, j.context = nil, nil, 0, nil
-	j.last, j.repeats, j.shots = "", 0, nil
+	j.last, j.repeats, j.shots, j.refBox = "", 0, nil, nil
 	j.mu.Unlock()
 	if j.file != "" {
 		_ = os.Remove(j.file)

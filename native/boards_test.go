@@ -137,17 +137,29 @@ func TestBoardTextSize(t *testing.T) {
 	}
 }
 
-// 署名水印：不认识的位置、字体、颜色回到默认，大小超范围按 1，文字最多 60 个字
+// 署名水印：不认识的位置、字体、颜色回到默认，大小超范围按 1，文字最多 60 个字；旧的白字 / 黑字换成色值；拖到的位置夹在 0～1
 func TestBoardSign(t *testing.T) {
-	b := savedBoard{Sign: &boardSign{Text: "  📷 " + strings.Repeat("字", 80), Pos: "top", Font: "comic", Size: 9, Color: "red"}}
+	b := savedBoard{Sign: &boardSign{Text: "  📷 " + strings.Repeat("字", 80), Pos: "top", Font: "comic", Deco: "glitter", Size: 9, Color: "red"}}
 	cleanBoard(&b)
 	s := b.Sign
-	if len([]rune(s.Text)) != 60 || s.Pos != "bc" || s.Font != "hand" || s.Size != 1 || s.Color != "white" {
+	if len([]rune(s.Text)) != 60 || s.Pos != "bc" || s.Font != "kai" || s.Deco != "plain" || s.Size != 1 || s.Color != "#ffffff" || s.X != nil {
 		t.Fatalf("署名没清理好：%+v", s)
 	}
-	b = savedBoard{Sign: &boardSign{Text: "Photo by 小明", Pos: "br", Font: "kai", Size: 1.5, Color: "black"}}
+	b = savedBoard{Sign: &boardSign{Text: "x", Color: "black"}}
 	cleanBoard(&b)
-	if *b.Sign != (boardSign{Text: "Photo by 小明", Pos: "br", Font: "kai", Size: 1.5, Color: "black"}) {
-		t.Fatalf("合法的要原样留下：%+v", b.Sign)
+	if b.Sign.Color != "#16181d" {
+		t.Fatalf("旧的黑字：%s", b.Sign.Color)
+	}
+	x, y := 1.7, 0.25
+	b = savedBoard{Sign: &boardSign{Text: "Photo by 小明", Pos: "br", Font: "fang", Deco: "seal", Size: 1.5, Color: "#C4262E", X: &x, Y: &y}}
+	cleanBoard(&b)
+	s = b.Sign
+	if s.Text != "Photo by 小明" || s.Pos != "br" || s.Font != "fang" || s.Deco != "seal" || s.Size != 1.5 || s.Color != "#c4262e" || *s.X != 1 || *s.Y != 0.25 {
+		t.Fatalf("合法的要留下（位置夹到 0～1）：%+v", s)
+	}
+	b = savedBoard{Sign: &boardSign{Text: "x", X: &x}}
+	cleanBoard(&b)
+	if b.Sign.X != nil || b.Sign.Y != nil {
+		t.Fatal("只给了 x 没给 y：当没拖过")
 	}
 }

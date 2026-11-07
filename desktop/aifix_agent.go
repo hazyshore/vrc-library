@@ -104,6 +104,7 @@ type aiJob struct {
 	shots   []string   // 这一轮新拍的截图，下一轮作为用户消息发给 AI
 	changed int        // 改了模型的步数（自动检查用，捏脸不算）
 	context *aiContext // 最近一轮的上下文用量
+	refBox  []float64  // 参考图里脸的位置（vrc_face capture 的 ref_box），拼对比图时只取这块
 	file    string     // 对话记录存在哪（aichat.go），关掉桌面版再打开还在
 }
 
@@ -150,6 +151,9 @@ func (a *desktopApp) startChat(project, providerID, text string, images ...strin
 	ctx, cancel := context.WithCancel(context.Background())
 	j.status, j.cancel = "running", cancel
 	j.history = append(fillMissingResults(j.history), aiMsg{Role: "user", Text: text, Images: images})
+	if len(images) > 0 {
+		j.refBox = nil // 换了参考图，脸的位置要重新给
+	}
 	j.mu.Unlock()
 	first := ""
 	if len(images) > 0 {
@@ -236,7 +240,7 @@ func (a *desktopApp) runAgent(ctx context.Context, j *aiJob, p aiProviderRuntime
 		// 拍的截图：工具结果之后作为用户消息发回去（DeepSeek 只收用户消息里的图）
 		j.mu.Lock()
 		for _, shot := range j.shots {
-			j.history = append(j.history, aiMsg{Role: "user", Text: "这是刚拍的模型脸部截图，和参考图对比", Images: []string{shot}, Shot: true})
+			j.history = append(j.history, aiMsg{Role: "user", Text: faceShotText, Images: []string{shot}, Shot: true})
 		}
 		j.shots = nil
 		j.mu.Unlock()
@@ -346,6 +350,7 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 	if err != nil {
 		result = fmt.Sprintf(`{"error":%q}`, err.Error())
 	}
+	eyeY, faceBox := faceCaptureInfo(result)
 	result, shot := faceShot(call.Name, args, result)
 	if call.Name == "vrc_face" {
 		faceSessionFor(project).note(args, result, failed)
@@ -358,8 +363,16 @@ func (a *desktopApp) runCall(ctx context.Context, j *aiJob, project string, call
 	}
 	j.add(aiEvent{Kind: "tool", Text: summary, Detail: clipResult(result, 2000), Tier: tier, Verb: verb, Ms: time.Since(started).Milliseconds(), Failed: failed, Change: changed})
 	if shot != "" {
+		// 发给 AI 的是参考图和截图拼成的对比图（aifacecmp.go）；页面和捏脸工作台照旧存截图本身
 		j.mu.Lock()
-		j.shots = append(j.shots, shot)
+		if box := faceBoxArg(args["ref_box"]); box != nil {
+			j.refBox = box
+		}
+		forAI := shot
+		if cmp := faceCompare(faceReference(j.history), shot, j.refBox, faceBox, eyeY); cmp != "" {
+			forAI = cmp
+		}
+		j.shots = append(j.shots, forAI)
 		j.mu.Unlock()
 		j.add(aiEvent{Kind: "shot", Text: "当前的样子", Image: shot})
 		faceSessionFor(project).addRound(project, shot, "ai")

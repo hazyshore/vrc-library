@@ -159,8 +159,8 @@ var aiTools = []aiTool{
 		Description: "只读。info：一次给出模型的完整情况——有没有 Avatar Descriptor、FX 等动画层、菜单和参数（占了多少位）、装了哪些改模插件（MA、VRCFury、AAO、lilToon……）、模型下面每个子物体（衣服、头发、身体）有哪些网格和 MA 组件、网格 / 材质 / 骨骼 / PhysBone 数量和电脑版性能等级、用到的着色器。check：检查丢失的脚本、粉材质、空材质槽、丢了的骨骼、参数超 256 位、菜单用了没定义的参数、动画路径指向不存在的物体、MA Merge Armature 没设目标、性能 Very Poor。fix_pose：模型停在某个动作的姿势里（不是 T-Pose / A-Pose）时，把身体骨骼恢复成导入时的姿势（只改旋转和 Hips 位置，Ctrl+Z 可撤销）；先带 dry_run: true 看差多少，只差几度的多半是手指本来的摆法，不用修。场景里有多个模型时用 target 指定。",
 		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "dry_run": "fix_pose 用：true 时只看差多少、不改"}},
 	{Name: "vrc_face", Label: "AI 捏脸", Actions: []string{"list", "set", "capture"}, Auto: set("list", "set", "capture"),
-		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列）；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，截图会作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
-		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "weights": "set 用：对象，{形态键名: 0～100}", "angle": "capture 用：front（默认）、three_quarter 或 side"}},
+		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列），每个键带 hint：程序按网格算出的「部位 · 哪侧 · 怎么动 · 幅度」（如「眼 · 两侧 · 变大 · 中」「身体（不是脸）」），按 hint 挑键，不要只看名字猜；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，有参考图时程序会把参考图和截图拼成一张带刻度线的对比图，作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
+		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "weights": "set 用：对象，{形态键名: 0～100}", "angle": "capture 用：front（默认）、three_quarter 或 side", "ref_box": "capture 用，第一次拍时给：参考图里角色脸的位置 [x, y, w, h]（占整张图的比例 0～1，从左上角算，框住额头到下巴、左右耳之间），对比图就只取这块；之后不用再给"}},
 }
 
 func findTool(name string) *aiTool {

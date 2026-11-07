@@ -108,6 +108,13 @@
   .lib-card .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.35; }
   .lib-card .s { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
   @keyframes libIn { from { opacity: 0; transform: translateY(6px); } }
+  /* 对话下面一行：上下文用量（服务商报的最近一轮输入 + 输出）和「新对话」 */
+  .ctxbar { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--muted); font-size: 12.5px; min-height: 26px; }
+  .ctxbar .meter { width: 120px; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .ctxbar .meter i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--accent, #2f7fe0); transition: width .4s ease-out, background .3s; }
+  .ctxbar .meter.warn i { background: #e0a030; }
+  .ctxbar .meter.full i { background: #d14343; }
+  .ctxbar .sp { flex: 1; }
   .msg.user { align-self: flex-end; background: rgba(47, 127, 224, .16); border-color: transparent; }
   .msg.error { border-color: transparent; background: rgba(214, 69, 69, .14); }
   /* 一轮操作合成一张卡；读取、修改、有风险用颜色区分 */
@@ -215,6 +222,7 @@
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
         <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
       <div class="attach" id="attach" hidden></div>
+      <div class="ctxbar" id="ctxBar"><span id="ctxText" title="最近一轮发给 AI 的全部内容（系统提示、之前的对话、工具结果）加上它的回答。聊得越久越多，太多了 AI 会变慢、变贵，也容易忘前面的事，这时开个新对话"></span><span class="meter" id="ctxMeter" hidden><i></i></span><span class="sp"></span><button class="btn small" type="button" id="newChat" hidden title="清掉这个工程的对话记录，AI 不再记得前面聊过什么（已经做的修改不受影响）">新对话</button></div>
       <div class="compose" id="compose"><button class="btn" type="button" id="attachBtn" title="附参考图：AI 照着图捏脸（也可以直接粘贴或拖进来）">参考图</button><input type="file" id="attachFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden><textarea id="prompt" rows="1" placeholder="告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）" aria-label="告诉 AI 要做什么"></textarea><button class="btn" type="button" id="faceUndo" hidden title="把这次对话里捏过的脸恢复成捏之前的样子">退回捏脸前</button><button class="btn primary" type="button" id="send">发送</button><button class="btn" type="button" id="stop" hidden>停止</button></div>
       <p class="muted" style="margin:8px 0 0">读取和可撤销的修改会自动做，改脚本前自动备份；删除、装包、执行菜单、打包等每次问你。工程不会被自动保存。Unity 的 Ctrl+Z 可以撤销物体和材质的修改。</p>
     </div></div>
@@ -759,12 +767,39 @@ async function pollJob() {
     if (d.status === 'idle' && !pet.still) pet.rt?.gesture('hop');
   }
   $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
+  showContext(d.context);
+  $('newChat').hidden = d.status !== 'idle' || !chat.seen;
   $('faceUndo').hidden = !d.faceChanged || d.status !== 'idle';
   $('ask').hidden = !d.pending;
   if (d.pending) { $('askText').textContent = d.pending.summary; $('askArgs').textContent = d.pending.args; }
   if (d.status !== 'idle') chat.timer = setTimeout(pollJob, 700);
   else if (was !== 'idle') { showChanges(); loadHistory(); loadTools(); }
 }
+// showContext：上下文用量。知道模型的上下文多大时显示占了多少（DeepSeek 1M），不知道时只显示用了多少
+const kTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1000 ? (n / 1000).toFixed(n >= 1e5 ? 0 : 1) + 'K' : String(n)).replace('.0', '');
+function showContext(c) {
+  const meter = $('ctxMeter');
+  if (!c || !c.used) { $('ctxText').textContent = ''; meter.hidden = true; return; }
+  const pct = c.window ? c.used / c.window : 0;
+  $('ctxText').textContent = `上下文 ${kTok(c.used)}${c.window ? ` / ${kTok(c.window)}（${pct < 0.01 ? '不到 1' : Math.round(pct * 100)}%）` : ' tokens'}${c.cached ? ` · 缓存命中 ${kTok(c.cached)}` : ''}`;
+  meter.hidden = !c.window;
+  if (c.window) {
+    meter.querySelector('i').style.width = Math.max(1, Math.min(100, pct * 100)) + '%';
+    meter.classList.toggle('warn', pct >= 0.5 && pct < 0.8);
+    meter.classList.toggle('full', pct >= 0.8);
+  }
+}
+$('newChat').onclick = async () => {
+  if (!confirm('开始新对话？这个工程的对话记录会清掉，AI 不再记得前面聊过什么。已经做的修改不受影响。')) return;
+  try {
+    await post('/api/ai/new', { path: st.path });
+    clearTimeout(chat.timer);
+    chat.seen = 0; chat.changes = []; chat.loaded = false;
+    $('chat').innerHTML = '<div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」<br>附一张参考图，就能让 AI 照着图捏脸</div>';
+    pollJob();
+    $('prompt').focus();
+  } catch (e) { toast(e.message); }
+};
 async function send() {
   const images = attach.list.slice();
   const text = $('prompt').value.trim() || (images.length ? '照这张参考图给模型捏脸' : '');

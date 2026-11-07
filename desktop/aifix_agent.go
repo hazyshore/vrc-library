@@ -44,6 +44,30 @@ type aiMsg struct {
 	Raw    json.RawMessage // DeepSeek 的 assistant 消息原样带回（思考内容要一起回传）
 	Images []string        // 用户消息附的图（data URL），见 aiface.go
 	Shot   bool            // 这条是 vrc_face 拍的截图，不是用户发的
+	Usage  *aiTokenUsage   `json:",omitempty"` // 这一轮服务商报的用量（只在 assistant 消息上，不发回给服务商）
+}
+
+// aiTokenUsage：服务商报的这一轮用量。Input 是这次发过去的全部上下文（系统提示、历史、工具结果），Output 是回答（含思考）。
+type aiTokenUsage struct {
+	Input  int `json:"input"`
+	Output int `json:"output"`
+	Cached int `json:"cached,omitempty"` // 命中缓存的输入
+}
+
+// aiContext：页面上显示的上下文用量。Window 0 = 不知道这个模型的上下文多大，只显示用了多少
+type aiContext struct {
+	Used   int    `json:"used"`
+	Window int    `json:"window,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Cached int    `json:"cached,omitempty"`
+}
+
+// aiContextWindow：已知模型的上下文长度。DeepSeek 文档（api-docs.deepseek.com 的价格页）写 deepseek-flash、deepseek-v4-pro 都是 1M。
+func aiContextWindow(provider, model string) int {
+	if provider == "deepseek" || strings.HasPrefix(model, "deepseek") {
+		return 1_000_000
+	}
+	return 0
 }
 
 type aiEvent struct {
@@ -79,6 +103,8 @@ type aiJob struct {
 	library *aiLibrary // 这次对话连上的素材库
 	shots   []string   // 这一轮新拍的截图，下一轮作为用户消息发给 AI
 	changed int        // 改了模型的步数（自动检查用，捏脸不算）
+	context *aiContext // 最近一轮的上下文用量
+	file    string     // 对话记录存在哪（aichat.go），关掉桌面版再打开还在
 }
 
 func (j *aiJob) activity(text string) {
@@ -103,7 +129,8 @@ func (a *desktopApp) aiJobFor(project string) *aiJob {
 	key := strings.ToLower(filepath.Clean(project))
 	j := a.aiJobs[key]
 	if j == nil {
-		j = &aiJob{status: "idle", decide: make(chan bool, 1)}
+		j = &aiJob{status: "idle", decide: make(chan bool, 1), file: a.aiChatPath(project)}
+		j.load()
 		a.aiJobs[key] = j
 	}
 	return j
@@ -122,15 +149,17 @@ func (a *desktopApp) startChat(project, providerID, text string, images ...strin
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j.status, j.cancel = "running", cancel
-	j.history = append(j.history, aiMsg{Role: "user", Text: text, Images: images})
+	j.history = append(fillMissingResults(j.history), aiMsg{Role: "user", Text: text, Images: images})
 	j.mu.Unlock()
 	first := ""
 	if len(images) > 0 {
 		first = images[0]
 	}
 	j.add(aiEvent{Kind: "user", Text: text, Image: first})
+	j.save()
 	go func() {
 		defer cancel()
+		defer j.save() // 做完、出错、停止都存一下
 		j.activity("正在连接素材库")
 		provider.library = a.libraryConnect(ctx)
 		j.mu.Lock()
@@ -166,6 +195,9 @@ func (a *desktopApp) runAgent(ctx context.Context, j *aiJob, p aiProviderRuntime
 		}
 		j.mu.Lock()
 		j.history = append(j.history, reply)
+		if reply.Usage != nil {
+			j.context = &aiContext{Used: reply.Usage.Input + reply.Usage.Output, Window: aiContextWindow(p.id, p.model), Model: p.model, Cached: reply.Usage.Cached}
+		}
 		j.mu.Unlock()
 		if strings.TrimSpace(reply.Text) != "" {
 			j.add(aiEvent{Kind: "text", Text: reply.Text})
@@ -208,6 +240,7 @@ func (a *desktopApp) runAgent(ctx context.Context, j *aiJob, p aiProviderRuntime
 		}
 		j.shots = nil
 		j.mu.Unlock()
+		j.save() // 每一步做完存一次：工具结果已经接上，下次打开接着聊不会缺
 	}
 	return fmt.Errorf("已经执行了 %d 步还没做完，先停下来。可以继续说「接着做」", aiMaxSteps)
 }
@@ -470,7 +503,7 @@ func deepSeekTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (ai
 		model = aiDeepSeekVision // 有图时换成能看图的模型
 	}
 	// 用流式：模型思考时服务器会持续发数据，非流式请求长时间没有字节，连接可能被中途断开。
-	res, err := aiPost(ctx, aiDeepSeekBase+"/chat/completions", p.key, map[string]any{"model": model, "messages": messages, "tools": tools, "max_tokens": 8000, "stream": true})
+	res, err := aiPost(ctx, aiDeepSeekBase+"/chat/completions", p.key, map[string]any{"model": model, "messages": messages, "tools": tools, "max_tokens": 8000, "stream": true, "stream_options": map[string]any{"include_usage": true}})
 	if err != nil {
 		return aiMsg{}, &aiNetError{name: "DeepSeek", err: err}
 	}
@@ -523,6 +556,7 @@ func readDeepSeekStream(body io.Reader) (aiMsg, error) {
 	var content, reasoning strings.Builder
 	calls := []deepSeekCall{}
 	finished := false
+	var usage *aiTokenUsage
 	for scan.Scan() {
 		line := scan.Text()
 		if !strings.HasPrefix(line, "data:") {
@@ -549,8 +583,19 @@ func readDeepSeekStream(body io.Reader) (aiMsg, error) {
 					} `json:"tool_calls"`
 				} `json:"delta"`
 			} `json:"choices"`
+			Usage *struct {
+				Prompt     int `json:"prompt_tokens"`
+				Completion int `json:"completion_tokens"`
+				Hit        int `json:"prompt_cache_hit_tokens"`
+			} `json:"usage"`
 		}
-		if json.Unmarshal([]byte(data), &event) != nil || len(event.Choices) == 0 {
+		if json.Unmarshal([]byte(data), &event) != nil {
+			continue
+		}
+		if event.Usage != nil && event.Usage.Prompt > 0 { // 用量在最后一段（include_usage）
+			usage = &aiTokenUsage{Input: event.Usage.Prompt, Output: event.Usage.Completion, Cached: event.Usage.Hit}
+		}
+		if len(event.Choices) == 0 {
 			continue
 		}
 		choice := event.Choices[0]
@@ -586,7 +631,9 @@ func readDeepSeekStream(body io.Reader) (aiMsg, error) {
 		msg["tool_calls"] = calls
 	}
 	raw, _ := json.Marshal(msg)
-	return deepSeekMessage(raw)
+	reply, err := deepSeekMessage(raw)
+	reply.Usage = usage
+	return reply, err
 }
 
 func gptTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, error) {
@@ -625,11 +672,11 @@ func gptTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, 
 	if res.StatusCode != http.StatusOK {
 		return aiMsg{}, aiHTTPError("HeyRoute", res)
 	}
-	items, err := readGPTStream(res.Body)
+	items, usage, err := readGPTStreamUsage(res.Body)
 	if err != nil {
 		return aiMsg{}, err
 	}
-	reply := aiMsg{Role: "assistant", Text: gptText(items)}
+	reply := aiMsg{Role: "assistant", Text: gptText(items), Usage: usage}
 	for _, item := range items {
 		if item.Type == "function_call" {
 			reply.Calls = append(reply.Calls, aiCall{ID: item.CallID, Name: item.Name, Args: item.Arguments})

@@ -457,6 +457,12 @@ func gptText(items []gptItem) string {
 }
 
 func readGPTStream(body io.Reader) ([]gptItem, error) {
+	items, _, err := readGPTStreamUsage(body)
+	return items, err
+}
+
+// readGPTStreamUsage：同上，另外取 response.completed 里的用量
+func readGPTStreamUsage(body io.Reader) ([]gptItem, *aiTokenUsage, error) {
 	scan := bufio.NewScanner(io.LimitReader(body, 4<<20))
 	scan.Buffer(make([]byte, 4096), 4<<20)
 	var items []gptItem
@@ -469,6 +475,13 @@ func readGPTStream(body io.Reader) ([]gptItem, error) {
 			Item     gptItem `json:"item"`
 			Response struct {
 				Output []gptItem `json:"output"`
+				Usage  *struct {
+					Input   int `json:"input_tokens"`
+					Output  int `json:"output_tokens"`
+					Details struct {
+						Cached int `json:"cached_tokens"`
+					} `json:"input_tokens_details"`
+				} `json:"usage"`
 			} `json:"response"`
 		}
 		if json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(scan.Text(), "data:"))), &event) != nil {
@@ -481,10 +494,14 @@ func readGPTStream(body io.Reader) ([]gptItem, error) {
 			if len(event.Response.Output) > 0 {
 				items = event.Response.Output
 			}
-			return items, nil
+			var usage *aiTokenUsage
+			if u := event.Response.Usage; u != nil && u.Input > 0 {
+				usage = &aiTokenUsage{Input: u.Input, Output: u.Output, Cached: u.Details.Cached}
+			}
+			return items, usage, nil
 		case "response.failed", "response.incomplete", "response.error", "error":
-			return nil, errors.New("GPT 没有完成这次分析，请重试")
+			return nil, nil, errors.New("GPT 没有完成这次分析，请重试")
 		}
 	}
-	return nil, errors.New("HeyRoute 连接中断，没有收到完整结果")
+	return nil, nil, errors.New("HeyRoute 连接中断，没有收到完整结果")
 }

@@ -23,6 +23,8 @@ package main
 //	POST /api/ai/decide {path, allow}         回答需要确认的一步；POST /api/ai/stop {path}：停止
 //	POST /api/ai/chat 可带 images（data URL，最多 2 张）：AI 捏脸的参考图（aiface.go）
 //	POST /api/ai/face/restore {path}          退回这次对话捏脸前的形态键
+//	POST /api/ai/new {path}                   开始新对话（清掉这个工程的对话记录，aichat.go）
+//	job 里另有 context {used, window, model, cached}：最近一轮的上下文用量
 
 import (
 	"crypto/sha1"
@@ -338,12 +340,21 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if after >= 0 && after < len(j.events) {
 			events = append(events, j.events[after:]...)
 		}
-		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": faceSessionFor(project).changed()}
+		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": faceSessionFor(project).changed(), "context": j.context}
 		if j.status == "running" {
 			out["doing"], out["seconds"] = j.doing, int(time.Since(j.since).Seconds())
 		}
 		writeJSON(w, 200, out)
 		j.mu.Unlock()
+	case "POST new":
+		if !aiReady(w, body.Path) {
+			return true
+		}
+		if err := a.aiJobFor(body.Path).reset(); err != nil {
+			writeJSON(w, 409, map[string]string{"error": err.Error()})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
 	case "POST decide":
 		if !aiReady(w, body.Path) {
 			return true

@@ -6,8 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -190,38 +188,5 @@ func TestCompanionAPI(t *testing.T) {
 	}
 	if w := do("GET", "/api/mod/companion/nope", "", ""); w.Code != 404 {
 		t.Fatalf("没有的接口：%d", w.Code)
-	}
-}
-
-func TestServeLive2D(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "live2d")
-	_ = os.MkdirAll(filepath.Join(dir, "m"), 0o755)
-	_ = os.WriteFile(filepath.Join(dir, "renderer-v1.js"), []byte("export {}"), 0o644)
-	_ = os.WriteFile(filepath.Join(dir, "m", "a.moc3"), []byte("MOC3"), 0o644)
-	_ = os.WriteFile(filepath.Join(root, "secret.json"), []byte("{}"), 0o644)
-	old := live2dDir
-	live2dDir = func() string { return dir }
-	defer func() { live2dDir = old }()
-	a := &desktopApp{dataDir: t.TempDir()}
-	get := func(path string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		a.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		return w
-	}
-	if w := get("/live2d/renderer-v1.js"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
-		t.Fatalf("模块要有正确的类型：%d %s", w.Code, w.Header().Get("Content-Type"))
-	}
-	if w := get("/live2d/m/a.moc3"); w.Code != 200 || w.Body.String() != "MOC3" {
-		t.Fatalf("模型：%d", w.Code)
-	}
-	for _, bad := range []string{"/live2d/nope.js", "/live2d/m", "/live2d/../secret.json", "/live2d/%2e%2e/secret.json", "/live2d/x.exe"} {
-		if w := get(bad); w.Code != 404 {
-			t.Fatalf("%s 要 404：%d", bad, w.Code)
-		}
-	}
-	live2dDir = func() string { return filepath.Join(root, "nope") }
-	if w := get("/live2d/renderer-v1.js"); w.Code != 404 {
-		t.Fatalf("没有文件时 404：%d", w.Code)
 	}
 }

@@ -62,11 +62,8 @@ $ratsLicense = [IO.File]::ReadAllText((Join-Path $root 'desktop\unity-plugin\com
 $notice += "`r`n`r`nRATS Animator 信息显示代码（已改编）`r`n来源：https://github.com/rrazgriz/RATS`r`n版本：1.3.2，commit 384b3f3bc1d5b8389ed8c27fb3268b19593a5c9d`r`n改编范围：节点内标签、图层 WD、参数类型显示；接入 VRC 素材库原生图回调。`r`n`r`n" + ($ratsLicense -replace "(?<!`r)`n", "`r`n")
 $mcpLicense = [IO.File]::ReadAllText((Join-Path $root 'desktop\third_party\unity-mcp\LICENSE'))
 $notice += "`r`n`r`nMCP for Unity（已改编，改动见 third_party/unity-mcp/VENDORED.md）`r`n来源：https://github.com/CoplayDev/unity-mcp`r`n版本：10.3.1-beta.7`r`n`r`n" + ($mcpLicense -replace "(?<!`r)`n", "`r`n")
-$live2dNotice = [IO.File]::ReadAllText((Join-Path $root 'native\static\live2d\THIRD-PARTY-NOTICES.txt'))
-$notice += "`r`n`r`n" + ($live2dNotice -replace "(?<!`r)`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $out 'THIRD-PARTY-NOTICES.txt'), $notice, [Text.UTF8Encoding]::new($true))
-# AI 改模页的看板娘：运行文件和模型放在程序旁边
+# 0.148.24 起桌面版不带 Live2D（AI 改模页的看板娘去掉了）；输出目录里旧版本留下的 live2d 文件夹删掉
 $live2dOut = Join-Path $out 'live2d'
 if (Test-Path -LiteralPath $live2dOut) { Remove-Item -LiteralPath $live2dOut -Recurse -Force }
-Copy-Item -LiteralPath (Join-Path $root 'native\static\live2d') $live2dOut -Recurse
 Write-Output "已编译：$out（vrc-library-desktop.exe、vrc-library-server.exe、vrc-get.exe 放在一起）"

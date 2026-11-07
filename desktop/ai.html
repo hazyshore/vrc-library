@@ -21,11 +21,6 @@
   #chatPage { display: flex; flex-direction: column; flex: 1 1 0; min-height: 420px; }
   .chat-row { display: flex; gap: 12px; flex: 1 1 0; min-height: 0; }
   .chat-row > .card { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; margin-bottom: 0; }
-  #pet { position: relative; flex: none; align-self: flex-end; width: calc(var(--pet-h, 320px) * .625); height: var(--pet-h, 320px); }
-  #pet canvas { display: block; width: 100%; height: 100%; }
-  #pet canvas.touchable { cursor: pointer; }
-  .pet-say { position: absolute; bottom: 97%; left: 50%; z-index: 2; box-sizing: border-box; width: max-content; max-width: 180px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font-size: 12.5px; transform: translateX(-50%); pointer-events: none; }
-  @media (max-width: 860px) { #pet { display: none; } }
   #historyBox { margin-top: 12px; margin-bottom: 0; }
   #history { max-height: 150px; overflow: auto; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
@@ -217,7 +212,7 @@
   <section id="chatPage">
     <div class="note warn row" id="toolNote" hidden><span id="toolText" style="flex:1"></span><button class="btn small primary" type="button" id="toolInstall">安装 AI 工具</button></div>
     <div class="note" id="libNote" hidden></div>
-    <div class="chat-row"><div id="pet" title="点击互动，Alt+滚轮缩放"><div class="pet-say" id="petSay" hidden></div><canvas></canvas></div><div class="card">
+    <div class="chat-row"><div class="card">
       <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」<br>附一张参考图，就能让 AI 照着图捏脸</div></div>
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
         <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
@@ -610,99 +605,8 @@ function actsCard(box) {
   box.insertBefore(card, box.querySelector('.live'));
   return card;
 }
-// 看板娘（文件在程序旁边的 live2d/，desktop/companion.go 提供）：跟着 AI 的进度做表情。没有文件时不显示，别的功能不受影响
-const pet = { rt: null, frame: 0, last: 0, timer: 0, base: [], still: matchMedia('(prefers-reduced-motion: reduce)').matches, height: 320, probing: false, pokes: 0, pokeTimer: 0, sayTimer: 0 };
-// 点她时的反应，和素材库里的一样（native/static/js/companion.js）。点头是摸头，别的地方是戳，连着戳会生气
-const PET_TOUCH = {
-  patHead: { face: ['smile', '脸红'], gesture: 'nod', say: ['嘿嘿，再摸摸', '好舒服～', '头发要乱啦'] },
-  pokeBody: { face: ['＞＜', '脸红'], gesture: 'shrink', say: ['呀！', '不要戳那里！', '好痒！'] },
-  pokeAngry: { face: ['黑脸', 'pout'], gesture: 'shake', say: ['再戳就真的生气了！', '哼！'] },
-};
-const PET_SIZE = { min: 200, step: 30, ratio: .625, key: 'vrc-ai-pet-height' };
-try { pet.height = Number(localStorage.getItem(PET_SIZE.key)) || pet.height; } catch { /* 读不到就用默认大小 */ }
-// 大小：不超过对话这一行的高度，也给对话框留出宽度
-function petPlace() {
-  const row = document.querySelector('.chat-row');
-  if (!row || !$('pet')) return;
-  const most = Math.max(PET_SIZE.min, Math.min(row.clientHeight, (row.clientWidth - 12 - 420) / PET_SIZE.ratio));
-  $('pet').style.setProperty('--pet-h', Math.max(PET_SIZE.min, Math.min(pet.height, most)) + 'px');
-  if (pet.still && pet.rt) petDraw(1);
-}
-function petPoke(e) {
-  const rect = e.target.getBoundingClientRect();
-  clearTimeout(pet.pokeTimer);
-  pet.pokeTimer = setTimeout(() => { pet.pokes = 0; }, 5000);
-  const angry = ++pet.pokes >= 6;
-  if (angry) pet.pokes = 0;
-  const touch = PET_TOUCH[angry ? 'pokeAngry' : (e.clientY - rect.top) / rect.height < .26 ? 'patHead' : 'pokeBody'];
-  const line = touch.say[Math.floor(Math.random() * touch.say.length)];
-  petShow(touch.face);
-  if (!pet.still) { pet.rt.gesture(touch.gesture); pet.rt.talk(Math.min(2, line.length * .14)); }
-  $('petSay').textContent = line;
-  $('petSay').hidden = false;
-  clearTimeout(pet.sayTimer);
-  pet.sayTimer = setTimeout(() => { $('petSay').hidden = true; }, 3200);
-}
-function petShow(faces = []) {
-  pet.rt?.mood([...pet.base, ...faces]);
-  if (pet.still) petDraw(1);
-  clearTimeout(pet.timer);
-  if (faces.length) pet.timer = setTimeout(() => petShow(), 3500);
-}
-function petDraw(dt) {
-  const canvas = document.querySelector('#pet canvas');
-  const ratio = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
-  if (!w || !h) return;
-  if (canvas.width !== w) canvas.width = w;
-  if (canvas.height !== h) canvas.height = h;
-  pet.rt.draw(dt, 0, 0, pet.still);
-  if (pet.probing) { pet.probing = false; canvas.classList.toggle('touchable', pet.rt.over()); }
-}
-function petLoop(now) {
-  pet.frame = requestAnimationFrame(petLoop);
-  if (now - pet.last < 1000 / 30) return;
-  const dt = pet.last ? Math.min((now - pet.last) / 1000, .05) : 1 / 30;
-  pet.last = now;
-  petDraw(dt);
-}
-async function petStart() {
-  try {
-    const { createCompanion } = await import('/live2d/renderer-v1.js');
-    pet.rt = await createCompanion(document.querySelector('#pet canvas'), new URL('/live2d/deepseek-v1/model.model3.json', location.href), new AbortController().signal);
-    if (pet.still) petDraw(1); else pet.frame = requestAnimationFrame(petLoop);
-    const canvas = document.querySelector('#pet canvas');
-    // 透明的地方不算点到她。下一帧读这一点的透明度
-    canvas.addEventListener('pointermove', (e) => {
-      const rect = canvas.getBoundingClientRect();
-      pet.rt.probe((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
-      pet.probing = true;
-      if (pet.still) petDraw(1);
-    }, { passive: true });
-    canvas.addEventListener('pointerleave', () => canvas.classList.remove('touchable'));
-    canvas.addEventListener('click', (e) => { if (canvas.classList.contains('touchable')) petPoke(e); });
-    $('pet').addEventListener('wheel', (e) => {
-      if (!e.altKey) return;
-      e.preventDefault();
-      const shown = parseFloat($('pet').style.getPropertyValue('--pet-h')) || pet.height;
-      pet.height = Math.max(PET_SIZE.min, shown + (e.deltaY < 0 ? PET_SIZE.step : -PET_SIZE.step));
-      petPlace();
-      try { localStorage.setItem(PET_SIZE.key, String(parseFloat($('pet').style.getPropertyValue('--pet-h')))); } catch { /* 记不住就算了 */ }
-    }, { passive: false });
-    addEventListener('resize', petPlace);
-    petPlace();
-    addEventListener('pagehide', () => { cancelAnimationFrame(pet.frame); pet.rt.dispose(); pet.rt = null; });
-  } catch { $('pet').remove(); }
-}
-function petEvent(e) {
-  if (!pet.rt) return;
-  if (e.kind === 'tool' && e.failed) petShow(['流冷汗']);
-  else if (e.kind === 'tool' && e.change) { petShow(['smile']); if (!pet.still) pet.rt.gesture('nod'); }
-  else if (e.kind === 'text') { petShow(['smile']); if (!pet.still) pet.rt.talk(Math.min(4, e.text.length * .08)); }
-  else if (e.kind === 'error') { petShow(['流泪', 'sad']); if (!pet.still) pet.rt.gesture('shake'); }
-}
 // live：轮询时新来的（要动）；打开页面时读到的旧对话不动
 function addEvent(e, live) {
-  petEvent(e);
   chat.lastEvent = Date.now();
   const box = $('chat'); box.querySelector('.empty')?.remove();
   const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
@@ -754,18 +658,7 @@ async function pollJob() {
   for (const e of d.events) { addEvent(e, chat.loaded); chat.seen = e.seq; }
   chat.loaded = true;
   showLive(d);
-  // AI 想了好一会儿没动静：看板娘歪头、晃一晃，像在想事情
-  if (d.status === 'running' && !pet.still && pet.rt && Date.now() - (chat.lastEvent || 0) > 3500 && Date.now() - (pet.thought || 0) > 4200) {
-    pet.thought = Date.now();
-    pet.rt.gesture(pet.thinkSway ? 'sway' : 'tilt');
-    pet.thinkSway = !pet.thinkSway;
-  }
   const was = chat.status; chat.status = d.status;
-  if ((d.status !== 'idle') !== (was !== 'idle')) {
-    pet.base = d.status !== 'idle' ? ['加载'] : [];
-    petShow(d.status === 'idle' ? ['smile'] : []);
-    if (d.status === 'idle' && !pet.still) pet.rt?.gesture('hop');
-  }
   $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
   showContext(d.context);
   $('newChat').hidden = d.status !== 'idle' || !chat.seen;
@@ -874,7 +767,6 @@ $('askNo').onclick = decide(false);
 renderList();
 loadProjects().then(() => { loadHistory(); loadTools(); pollJob(); if (!st.path) { setHint('还没有工程。先在「Unity 工程」里添加。'); $('scan').disabled = true; } }).catch((error) => setHint(error.message));
 loadProviders().catch((error) => setHint(error.message));
-petStart();
 </script>
 </body>
 </html>

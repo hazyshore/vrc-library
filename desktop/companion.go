@@ -12,9 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -303,38 +300,4 @@ func (a *desktopApp) handleCompanionAPI(w http.ResponseWriter, r *http.Request) 
 	default:
 		http.NotFound(w, r)
 	}
-}
-
-// live2dDir：看板娘的运行文件和模型，构建时放在程序旁边（build-desktop.ps1），AI 改模页要用。
-var live2dDir = func() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(exe), "live2d")
-}
-
-var live2dTypes = map[string]string{".js": "text/javascript; charset=utf-8", ".json": "application/json", ".png": "image/png", ".moc3": "application/octet-stream"}
-
-// serveLive2D：GET /live2d/…。没有这些文件时 404，页面就不显示看板娘。
-func serveLive2D(w http.ResponseWriter, r *http.Request) {
-	rel := path.Clean(strings.TrimPrefix(r.URL.Path, "/live2d/"))
-	kind, known := live2dTypes[path.Ext(rel)]
-	if r.Method != http.MethodGet || !known || rel == "." || strings.HasPrefix(rel, "..") || strings.Contains(rel, "\\") || filepath.IsAbs(rel) {
-		http.NotFound(w, r)
-		return
-	}
-	file, err := os.Open(filepath.Join(live2dDir(), filepath.FromSlash(rel)))
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", kind)
-	http.ServeContent(w, r, "", info.ModTime(), file)
 }

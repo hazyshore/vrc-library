@@ -131,7 +131,7 @@ function cardHTML(item, index) {
   const dirLabel = cardDirLabel(item);
   let cover;
   if (item.cover) {
-    cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'placeholder',innerHTML:'<small>预览图无法读取</small>'}))">`;
+    cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else {
     cover = `<div class="placeholder">${esc((exts[0] || '无图').toUpperCase())}<small>${item.booth ? '没有预览图 · 打开可从 BOOTH 补图' : '没有预览图'}</small></div>`;
   }
@@ -173,6 +173,24 @@ function shownTitle(item, boothName) {
   const name = item.booth ? (boothName?.trim() || item.boothName?.trim()) : '';
   if (name) return name;
   return prefs.cleanTitle && item.display ? item.display : item.title;
+}
+
+function retryCardThumbnail(img) {
+  if (!img.isConnected) return;
+  const attempted = img.src;
+  const url = new URL(attempted);
+  const attempt = Number(url.searchParams.get('_retry') || 0);
+  if (attempt >= 2) {
+    const fallback = document.createElement('div');
+    fallback.className = 'placeholder';
+    fallback.innerHTML = '<small>预览图无法读取</small>';
+    img.replaceWith(fallback);
+    return;
+  }
+  url.searchParams.set('_retry', String(attempt + 1));
+  setTimeout(() => {
+    if (img.isConnected && img.src === attempted) img.src = url.href;
+  }, 700 * (attempt + 1));
 }
 
 // 卡片底部的位置：只显示比当前浏览的分类更深、且类型标签里没显示过的部分（模型、顶层分类 / 单模型的类型文件夹）

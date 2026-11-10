@@ -49,7 +49,7 @@ function radialDownload(item) {
   const link = document.createElement('a');
   link.href = rawURL(item, files[0].n, true);
   link.download = '';
-  if (typeof checkDownload === 'function' && me.quota && me.quota.limit) checkDownload({ target: link, preventDefault() {} });
+  if (inDesktop || me.quota?.limit) checkDownload({ target: link, preventDefault() {} });
   else link.click();
 }
 

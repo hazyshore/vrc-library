@@ -61,14 +61,15 @@ type config struct {
 }
 
 type desktopApp struct {
-	ctx     context.Context
-	dataDir string
-	mu      sync.Mutex
-	cfg     config
-	current string // 窗口正在用的素材库地址（「在浏览器中打开」用）
-	local   localServer
-	aiJobs  map[string]*aiJob // AI 改模的任务，按工程
-	chat    companionChat     // 看板娘聊天（companion.go）
+	ctx       context.Context
+	dataDir   string
+	mu        sync.Mutex
+	cfg       config
+	current   string // 窗口正在用的素材库地址（「在浏览器中打开」用）
+	local     localServer
+	aiJobs    map[string]*aiJob // AI 改模的任务，按工程
+	chat      companionChat     // 看板娘聊天（companion.go）
+	downloads saveDownloads
 }
 
 func main() {

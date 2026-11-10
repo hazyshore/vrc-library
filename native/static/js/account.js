@@ -202,18 +202,22 @@ function renderQuotaNote() {
 // 被限量的账号点下载：先问一声能不能开始，不能就说明原因（不然浏览器只显示「下载失败」）
 async function checkDownload(event) {
   const link = event.target.closest('a[download]');
-  if (!link || !me.quota.limit || link.dataset.checked) return;
-  event.preventDefault();
+  if (!link || (!inDesktop && !me.quota.limit) || link.dataset.checked) return;
   const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin || url.searchParams.get('dl') !== '1' || !url.pathname.endsWith('/raw')) return;
+  event.preventDefault();
   try {
-    const data = await api(`api/download-check?id=${encodeURIComponent(url.searchParams.get('id'))}&n=${encodeURIComponent(url.searchParams.get('n'))}`);
-    if (data.quota) me.quota = data.quota;
-    if (!data.ok) {
-      toast(data.error, false, 'error');
-      showToast(8000, 'error');
-      renderQuotaNote();
-      return;
+    if (me.quota.limit) {
+      const data = await api(`api/download-check?id=${encodeURIComponent(url.searchParams.get('id'))}&n=${encodeURIComponent(url.searchParams.get('n'))}`);
+      if (data.quota) me.quota = data.quota;
+      if (!data.ok) {
+        toast(data.error, false, 'error');
+        showToast(8000, 'error');
+        renderQuotaNote();
+        return;
+      }
     }
+    if (inDesktop && await deskSaveDownload(url)) return;
   } catch (error) {
     toast(error.message);
     return;
@@ -224,7 +228,12 @@ async function checkDownload(event) {
   go.dataset.checked = '1';
   go.click();
   // 记账在服务器开始发文件时，稍后刷新一下显示
-  setTimeout(async () => { try { me.quota = (await api('api/me')).quota || me.quota; renderQuotaNote(); } catch { /* 忽略 */ } }, 1500);
+  setTimeout(refreshDownloadQuota, 1500);
+}
+
+async function refreshDownloadQuota() {
+  if (!me.quota.limit) return;
+  try { me.quota = (await api('api/me')).quota || me.quota; renderQuotaNote(); } catch { /* 忽略 */ }
 }
 
 /* ---------- 操作记录 ---------- */

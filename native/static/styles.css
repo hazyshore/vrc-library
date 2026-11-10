@@ -2531,6 +2531,12 @@ html.desktop .scanbar { top: 0; }
 .desk-fit[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .imp-chip { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; color: var(--accent); background: var(--accent-soft); }
 .desk-flow { position: fixed; inset: 0; z-index: 2147483000; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
+.desk-downloads { position: fixed; right: 16px; bottom: 16px; z-index: 190; width: min(420px, calc(100vw - 32px)); padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.desk-downloads > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 5px 0; font-size: 13px; }
+.desk-downloads > div + div { border-top: 1px solid var(--line); }
+.desk-download-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.desk-downloads small { color: var(--muted); }
+.desk-downloads .btn { padding: 4px 8px; min-height: 0; }
 @keyframes desk-mod-in { from { opacity: 0; transform: translateY(-6px) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .desk-mod { animation: none; } }
 

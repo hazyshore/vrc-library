@@ -61,24 +61,35 @@ func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 		serve()
 		return
 	}
-	select {
-	case thumbSlots <- struct{}{}:
-		defer func() { <-thumbSlots }()
-	case <-r.Context().Done():
+	generated := func() bool {
+		if _, failed := thumbFailed.Load(cache); failed {
+			return false
+		}
+		select {
+		case thumbSlots <- struct{}{}:
+			defer func() { <-thumbSlots }()
+		case <-r.Context().Done():
+			return false
+		}
+		if _, err := os.Stat(cache); err == nil {
+			return true
+		}
+		if _, failed := thumbFailed.Load(cache); failed {
+			return false
+		}
+		if err := makeThumb(file, cache, width, quality); err != nil {
+			thumbFailed.Store(cache, true)
+			log.Printf("缩略图生成失败 %s：%v", file, err)
+			return false
+		}
+		return true
+	}()
+	if r.Context().Err() != nil {
 		return
 	}
-	if _, err := os.Stat(cache); err == nil {
+	if generated {
 		serve()
 		return
-	}
-	if _, failed := thumbFailed.Load(cache); !failed {
-		err = makeThumb(file, cache, width, quality)
-		if err == nil {
-			serve()
-			return
-		}
-		thumbFailed.Store(cache, true) // 同一个文件没改过就不再白解一遍
-		log.Printf("缩略图生成失败 %s：%v", file, err)
 	}
 	// Go 解不开、浏览器却能显示的图（不太规范的 JPEG、AVIF、动态 WebP 等）：不太大就直接给原图，
 	// 免得卡片空着。原图要有看原图的权限（和 /raw 一样）。

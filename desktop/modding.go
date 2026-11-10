@@ -458,6 +458,10 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != "/flow" && !strings.HasPrefix(r.URL.Path, "/api/mod/") {
 		return false
 	}
+	if r.URL.Path == saveDownloadAPI {
+		a.handleSaveDownload(w, r)
+		return true
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/mod/companion/") {
 		a.handleCompanionAPI(w, r)
 		return true

@@ -29,6 +29,7 @@ var version = "dev"
 var staticFiles embed.FS
 
 type library struct {
+	downloadPriority downloadPriority
 	sourceSearch sourceSearchJob
 	batch        batchFind           // 批量找 Booth 号（batchfind.go），有自己的锁
 	accounts     *accountStore       // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
@@ -409,9 +410,9 @@ func (lib *library) routes() http.Handler {
 	static, _ := fs.Sub(staticFiles, "static")
 	files := http.FileServer(http.FS(static))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "vrc-library:ready") })
-	mux.HandleFunc("/api/state", lib.handleState)
-	mux.HandleFunc("/api/tree", lib.handleTree)
-	mux.HandleFunc("/api/items", lib.handleItems)
+	mux.HandleFunc("/api/state", lib.downloadPriority.interactive(lib.handleState))
+	mux.HandleFunc("/api/tree", lib.downloadPriority.interactive(lib.handleTree))
+	mux.HandleFunc("/api/items", lib.downloadPriority.interactive(lib.handleItems))
 	mux.HandleFunc("/api/extension/", lib.handleExtension)
 	mux.HandleFunc("/api/extension-settings", lib.handleExtensionSettings)
 	mux.HandleFunc(botPrefix, lib.handleBot)
@@ -424,7 +425,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/board-booth", lib.handleBoardBooth)
 	mux.HandleFunc("/api/board-image", lib.handleBoardImage)
 	mux.HandleFunc("/api/boards", lib.handleBoards)
-	mux.HandleFunc("/api/item", lib.handleItem)
+	mux.HandleFunc("/api/item", lib.downloadPriority.interactive(lib.handleItem))
 	mux.HandleFunc("/api/rescan", lib.handleRescan)
 	mux.HandleFunc("/api/suggestions", lib.handleSuggestions)
 	mux.HandleFunc("/api/suggest-ai", lib.handleSuggestAI)
@@ -477,7 +478,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/mkdir", lib.handleMkdir)
 	mux.HandleFunc("/api/rmdir", lib.handleRmdir)
 	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
-	mux.HandleFunc("/thumb", lib.handleThumb)
+	mux.HandleFunc("/thumb", lib.downloadPriority.interactive(lib.handleThumb))
 	mux.HandleFunc("/raw", lib.handleRaw)
 	mux.HandleFunc("/api/upload/start", lib.handleUploadStart)
 	mux.HandleFunc("/api/upload/chunk", lib.handleUploadChunk)
@@ -1124,5 +1125,9 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", disposition+"; filename*=UTF-8''"+url.PathEscape(path.Base(name)))
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if disposition == "attachment" {
+		lib.downloadPriority.serve(w, r, info.ModTime(), handle)
+		return
+	}
 	http.ServeContent(w, r, "", info.ModTime(), handle)
 }

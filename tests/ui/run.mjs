@@ -173,6 +173,54 @@ try {
     expect(main.btn && main.cls, '登录后的首页也应认出桌面窗口：' + JSON.stringify(main));
     expect(after, '清掉标记后应恢复成浏览器的样子');
   });
+  await test('桌面手动下载在后台显示进度，详情仍能操作，取消只针对当前任务', async () => {
+    await page.eval("sessionStorage.setItem('vrc-desktop', '1'); return true");
+    try {
+      await load(page, '?desktop-download-test=1');
+      const r = await page.eval(`
+        const saved = deskFetch;
+        const calls = [];
+        let canceled = false, completed = false;
+        deskFetch = async (path, body) => {
+          if (path === deskDownloadPath && !body) return { supported: true };
+          if (path === deskDownloadPath) {
+            calls.push(body);
+            return { id: 'test-job', name: body.file, phase: 'running', done: 2048, total: 8192 };
+          }
+          if (path === deskDownloadPath + '?id=test-job') {
+            if (body) { canceled = true; return { ok: true }; }
+            return { id: 'test-job', phase: completed ? 'done' : canceled ? 'canceled' : 'running', done: 2048, total: 8192 };
+          }
+          return saved(path, body);
+        };
+        const item = state.items.find((i) => i.files?.length);
+        await openDetail(item);
+        const link = $('detailFiles').querySelector('a[download]');
+        const pathname = location.pathname;
+        link.click();
+        await __t.until(() => $('deskDownloads').textContent.includes(formatSize(2048) + ' / ' + formatSize(8192)) &&
+          !$('deskDownloads').querySelector('button').disabled, 5000, '后台下载进度');
+        closeDetail();
+        await __t.until(() => $('detail').hidden);
+        const stillRunning = !$('deskDownloads').hidden && location.pathname === pathname;
+        $('deskDownloads').querySelector('button').click();
+        await __t.until(() => $('deskDownloads').hidden, 5000, '取消后台下载');
+        await openDetail(item);
+        $('detailFiles').querySelector('a[download]').click();
+        await __t.until(() => calls.length === 2);
+        completed = true;
+        await __t.until(() => $('deskDownloads').hidden && $('toast').textContent.includes('已保存到下载文件夹'),
+          5000, '后台下载完成');
+        closeDetail();
+        return { calls, stillRunning, canceled, closed: $('detail').hidden, expected: new URL(link.href).searchParams.get('n') };
+      `);
+      expect(r.stillRunning && r.canceled && r.closed && r.calls.length === 2 &&
+        r.calls.every((call) => call.file === r.expected && call.ticket.startsWith('vd_')), JSON.stringify(r));
+    } finally {
+      await page.eval("sessionStorage.removeItem('vrc-desktop'); return true");
+      await load(page);
+    }
+  });
   await test('离开素材库再回来（桌面版切到 AI 改模等页面）：搜索词、开着的详情都还在；按 F5 刷新不恢复', async () => {
     const before = await page.eval(`for (let i = 0; i < 80 && !(typeof state !== 'undefined' && state.started && state.items.length); i++) await new Promise((r) => setTimeout(r, 100));
       const item = state.items[0];

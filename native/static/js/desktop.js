@@ -85,6 +85,99 @@ async function deskFetch(path, body) {
   if (!res.ok) throw new Error(data.error || '桌面版返回 ' + res.status);
   return data;
 }
+
+const deskDownloadPath = '/api/mod/save-download';
+const deskDownloads = new Map();
+let deskDownloadSupported;
+
+// 桌面端将响应流写到 Windows 下载文件夹，WebView 不打开内置下载浮层。
+async function deskSaveDownload(url) {
+  if (deskDownloadSupported === undefined) {
+    deskDownloadSupported = await deskFetch(deskDownloadPath).then((r) => Boolean(r.supported), (error) => {
+      if (error.message === '桌面版返回 404') return false;
+      throw error;
+    });
+  }
+  if (!deskDownloadSupported) return false;
+  const file = url.searchParams.get('n');
+  const key = url.href;
+  if (deskDownloads.has(key)) return true;
+  const row = { name: file, done: 0, total: 0 };
+  deskDownloads.set(key, row);
+  renderDeskDownloads();
+  try {
+    let ticket;
+    try {
+      ticket = await api('api/desktop-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: url.searchParams.get('id'), file }) });
+    } catch (error) {
+      // 旧服务端的访客不支持文件票据，原下载入口仍会重新核对咒语权限。
+      if (isGuestUser()) return false;
+      throw error;
+    }
+    if (ticket.file !== file) return false; // 旧服务端只签发改模票据
+    const job = await deskFetch(deskDownloadPath, { base: new URL('.', location.href).href, ticket: ticket.ticket, file });
+    Object.assign(row, job);
+    renderDeskDownloads();
+    setTimeout(() => refreshDownloadQuota(), 1200);
+    void watchDeskDownload(key, row);
+    return true;
+  } finally {
+    if (!row.id) { deskDownloads.delete(key); renderDeskDownloads(); }
+  }
+}
+
+async function watchDeskDownload(key, row) {
+  let failures = 0;
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    try {
+      Object.assign(row, await deskFetch(deskDownloadPath + '?id=' + encodeURIComponent(row.id)));
+      failures = 0;
+    } catch {
+      if (++failures < 4) continue;
+      toast('无法读取下载进度，请查看 Windows 下载文件夹');
+      break;
+    }
+    if (row.phase === 'running') { renderDeskDownloads(); continue; }
+    if (row.phase === 'done') toast('已保存到下载文件夹：' + row.name);
+    else if (row.phase === 'canceled') toast('已取消下载：' + row.name);
+    else toast(row.error || '下载失败', false, 'error');
+    break;
+  }
+  deskDownloads.delete(key);
+  renderDeskDownloads();
+  refreshDownloadQuota();
+}
+
+function renderDeskDownloads() {
+  const panel = $('deskDownloads');
+  panel.hidden = !deskDownloads.size;
+  // 更新现有进度节点，保留键盘焦点与正在按下的取消按钮。
+  for (const el of [...panel.children]) if (![...deskDownloads.values()].some((row) => row.element === el)) el.remove();
+  for (const row of deskDownloads.values()) {
+    if (!row.element) {
+      const el = document.createElement('div');
+      el.innerHTML = '<span class="desk-download-name"></span><small></small><button class="btn" type="button">取消</button>';
+      el.lastElementChild.onclick = async () => {
+        row.canceling = true;
+        renderDeskDownloads();
+        try { await deskFetch(deskDownloadPath + '?id=' + encodeURIComponent(row.id), {}); }
+        catch (error) { row.canceling = false; toast(error.message); renderDeskDownloads(); }
+      };
+      panel.appendChild(el);
+      row.element = el;
+    }
+    const [name, progress, cancel] = row.element.children;
+    name.textContent = row.name;
+    name.title = row.name;
+    const done = row.done > 0 ? formatSize(row.done) : '0 B';
+    progress.textContent = row.canceling ? '正在取消…' : row.total > 0
+      ? done + ' / ' + formatSize(row.total)
+      : row.done > 0 ? done : '正在连接…';
+    cancel.disabled = !row.id || Boolean(row.canceling);
+  }
+}
 // 窗口的标题栏和 Mica 跟着素材库的深浅色（desktop/windowtheme.go）；旧版桌面版没有这个接口，失败不用管
 function deskWindowTheme() {
   deskFetch('/api/mod/window-theme', { theme: document.documentElement.dataset.theme || '' }).catch(() => {});

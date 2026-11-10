@@ -53,6 +53,10 @@ func TestSpellUnlocksDownload(t *testing.T) {
 	if raw(guest, twin, "Twin.zip") != 403 {
 		t.Fatal("访客没有下载权限时不能下载")
 	}
+	fileTicketBody := `{"id":"`+twin.ID+`","file":"Twin.zip"}`
+	if w := do("POST", "/api/desktop-ticket", fileTicketBody, guest); w.Code != 403 {
+		t.Fatalf("未解锁不能领取文件票据：%d", w.Code)
+	}
 	if w := do("POST", "/api/spell", `{"id":"`+twin.ID+`"}`, guest); w.Code != 403 {
 		t.Fatalf("访客不能念咒语给别人：%d", w.Code)
 	}
@@ -64,6 +68,19 @@ func TestSpellUnlocksDownload(t *testing.T) {
 	}
 	if raw(guest, twin, "Twin.zip") != 200 {
 		t.Fatal("解锁后应能下载这个素材")
+	}
+	w := do("POST", "/api/desktop-ticket", fileTicketBody, guest)
+	var ticket struct{ Ticket, File string }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &ticket) != nil || ticket.File != "Twin.zip" || ticket.Ticket == "" {
+		t.Fatalf("解锁后应能领取单文件票据：%d %s", w.Code, w.Body.String())
+	}
+	if w := do("GET", "/desktop-dl/file?n=Twin.zip&t="+ticket.Ticket, "", ""); w.Code != 200 {
+		t.Fatalf("单文件票据下载失败：%d", w.Code)
+	}
+	for _, path := range []string{"/desktop-dl/contents?", "/desktop-dl/file?n=Other.zip&", "/desktop-dl/file?n=Twin.zip&entry=A.unitypackage&"} {
+		if w := do("GET", path+"t="+ticket.Ticket, "", ""); w.Code != 404 {
+			t.Fatalf("单文件票据不能扩大范围：%d %s", w.Code, path)
+		}
 	}
 	if raw(guest, other, "Other.zip") != 403 {
 		t.Fatal("别的素材照样不能下载")

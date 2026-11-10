@@ -37,6 +37,7 @@ const (
 type desktopTicket struct {
 	user    string
 	item    string
+	file    string // 手动下载只授权这一个原文件，不能列目录或取内部条目
 	expires time.Time
 }
 
@@ -52,16 +53,23 @@ func (lib *library) handleDesktopTicket(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var body struct {
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		File string `json:"file"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
 		return
 	}
 	a := currentUser(r)
-	if a == nil || a.Role == roleGuest {
+	if a == nil || (a.Role == roleGuest && body.File == "") {
 		writeJSON(w, 403, map[string]string{"error": "访客账号不能用桌面版导入"})
 		return
+	}
+	if body.File != "" {
+		if _, _, ok := lib.resolveFileFor(r, body.ID, body.File); !ok {
+			writeJSON(w, 404, map[string]string{"error": "文件不存在或不可见"})
+			return
+		}
 	}
 	lib.mu.RLock()
 	item := lib.item(body.ID)
@@ -87,9 +95,9 @@ func (lib *library) handleDesktopTicket(w http.ResponseWriter, r *http.Request) 
 			delete(desktopTickets.m, k)
 		}
 	}
-	desktopTickets.m[sha256Hex(ticket)] = &desktopTicket{user: a.Name, item: id, expires: expires}
+	desktopTickets.m[sha256Hex(ticket)] = &desktopTicket{user: a.Name, item: id, file: body.File, expires: expires}
 	desktopTickets.Unlock()
-	writeJSON(w, 200, map[string]any{"ticket": ticket, "expires": expires.Unix()})
+	writeJSON(w, 200, map[string]any{"ticket": ticket, "expires": expires.Unix(), "file": body.File})
 }
 
 // desktopPackage：压缩包里的一个 unitypackage。
@@ -127,6 +135,10 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 	desktopTickets.Unlock()
 	if t == nil {
 		writeJSON(w, 401, map[string]string{"error": "下载票据无效或已过期，请在素材库里重新点一次"})
+		return
+	}
+	if t.file != "" && (r.URL.Path != desktopDLPath+"file" || query.Get("n") != t.file || query.Get("entry") != "" || len(query["archive"]) != 0) {
+		http.NotFound(w, r)
 		return
 	}
 	a := lib.accounts.userByName(t.user)
@@ -190,7 +202,7 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "缺少 unitypackage 路径"})
 			return
 		}
-		file, _, ok := lib.resolveFile(id, name)
+		file, _, ok := lib.resolveFileFor(r, id, name)
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -212,7 +224,7 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 			key = key + "\x00" + strings.Join(append(append([]string(nil), chain...), entry), "\x00")
 			label += " 里的 " + path.Base(entry)
 		}
-		if r.Method == http.MethodGet && (rc != nil || r.Header.Get("Range") == "") { // 只有整文件支持续传
+		if r.Method == http.MethodGet { // startDownload 会按当天的文件键给续传去重
 			if q, err := lib.accounts.startDownload(a.Name, key, size); err != nil {
 				lib.activity.download(a.Name, "quota\x00"+key, "下载额度已用完，没能下载「"+title+"」的 "+label)
 				refuseQuota(w, q)
@@ -230,15 +242,16 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer handle.Close()
-			http.ServeContent(w, r, "", info.ModTime(), handle) // 整个文件：支持断点续传
+			lib.downloadPriority.serve(w, r, info.ModTime(), handle) // 整个文件：支持断点续传
 			return
 		}
 		// 压缩包里的一项：边解压边发，不支持续传
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		w.Header().Set("X-Accel-Buffering", "no")
 		if r.Method == http.MethodHead {
 			return
 		}
-		_, _ = io.Copy(w, rc)
+		_, _ = io.Copy(w, bulkDownloadReader{r.Context(), &lib.downloadPriority, rc})
 	default:
 		http.NotFound(w, r)
 	}

@@ -3,12 +3,55 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestFetchSelectedPackageBatch(t *testing.T) {
+	dir := t.TempDir()
+	material, model := filepath.Join(dir, "material.unitypackage"), filepath.Join(dir, "model.unitypackage")
+	writePackage(t, material, map[string][2]string{gMat: {"Assets/Hair.mat", "%YAML 1.1\nMaterial:"}})
+	writePackage(t, model, map[string][2]string{gPrefab: {"Assets/Eku.prefab", "%YAML 1.1\nGameObject:\n  m_Material: {guid: " + gMat + "}"}})
+	requests := make(chan string, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/desktop-dl/file" || r.URL.Query().Get("n") != "Fullset.zip" || r.URL.Query().Get("entry") != "Hair.unitypackage" {
+			http.Error(w, "wrong request", 400)
+			return
+		}
+		name := r.URL.Query().Get("archive")
+		requests <- name
+		switch name {
+		case "共享材质.zip":
+			http.ServeFile(w, r, material)
+		case "Eku.zip":
+			http.ServeFile(w, r, model)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	app := &desktopApp{dataDir: dir}
+	job := &modJob{Records: []importRecord{
+		{Server: server.URL, Item: "hair", File: "Fullset.zip", Archives: []string{"共享材质.zip"}, Entry: "Hair.unitypackage"},
+		{Server: server.URL, Item: "hair", File: "Fullset.zip", Archives: []string{"Eku.zip"}, Entry: "Hair.unitypackage"},
+	}}
+	app.fetchPackages(context.Background(), job, server.URL+"/", "test", make([]modPackage, 2))
+	if job.Phase != "ready" || len(job.Files) != 2 || job.Files[0] == job.Files[1] || len(requests) != 2 {
+		t.Fatalf("两次定向下载应缓存为不同的文件：%+v", job)
+	}
+	if first, second := <-requests, <-requests; first != "共享材质.zip" || second != "Eku.zip" {
+		t.Fatal(first, second)
+	}
+	if len(job.Scan.Assets) != 2 || len(job.Scan.Refs) != 0 {
+		t.Fatalf("材质包的 GUID 可满足模型包引用：%+v", job.Scan)
+	}
+}
 
 const (
 	gMat     = "11111111111111111111111111111111"

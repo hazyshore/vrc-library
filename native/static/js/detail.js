@@ -147,10 +147,11 @@ async function setFolderMode(folderPath, mode) {
 
 function renderDetail(item, data) {
   const booth = data && data.booth;
-  $('detailTitle').textContent = shownTitle(item);
+  const title = shownTitle(item, booth?.name);
+  $('detailTitle').textContent = title;
   $('detail').classList.toggle('unlocked', Boolean(item.unlocked)); // 念咒语解锁了：下载按钮照常显示
   if (item.adult) $('detailTitle').insertAdjacentHTML('afterbegin', adultBadge(item));
-  const raw = shownTitle(item) !== item.title;
+  const raw = title !== item.title;
   $('detailRaw').hidden = !raw;
   $('detailRaw').textContent = raw ? item.title : '';
   $('detailPath').textContent = data ? data.nasPath : '读取中…';
@@ -160,7 +161,7 @@ function renderDetail(item, data) {
   if (booth && booth.category) shop.push(`<span class="dot">·</span><span class="cat">${esc(booth.category)}</span>`);
   $('shopLine').innerHTML = shop.join('');
 
-  const boothName = booth && booth.name && booth.name.trim() !== item.title.trim() && booth.name.trim() !== shownTitle(item) ? booth.name : '';
+  const boothName = booth && booth.name && booth.name.trim() !== item.title.trim() && booth.name.trim() !== title ? booth.name : '';
   $('boothName').hidden = !boothName;
   $('boothName').textContent = boothName ? 'BOOTH：' + boothName : '';
 

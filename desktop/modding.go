@@ -8,7 +8,7 @@ package main
 //     2. 检查：读这个包引用了哪些着色器 / 脚本（unitypackage.go），工程里没有的对上 GUID 表（guids.go），列出缺的包；
 //        缺的包由 flow.html 调 /api/project/op 用 vrc-get 装（仓库没加的先问用户再加）；
 //     3. 导入：Unity 没开这个工程 → Unity.exe -projectPath 工程 -importPackage 包（打开工程并直接导入全部内容）；
-//              已经开着 → Unity.exe -openfile 包（和双击 unitypackage 一样，在开着的 Unity 里弹出导入窗口，可以挑）。
+//              已经开着 → 由目标工程的插件接收请求并弹出导入窗口。
 //   「当前改模工程」记在 desktop.json，素材库页面顶栏显示「正在改：…」；每次导入记在 imports.json（工程 → 导入过的素材）。
 // 导入默认不备份（用户定的）；flow.html 里有「导入前备份」开关，开了先走 backup.go 的备份。
 
@@ -19,13 +19,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,25 +46,38 @@ type modProject struct {
 }
 
 type importRecord struct {
-	Item   string `json:"item"`
-	Title  string `json:"title"`
-	File   string `json:"file"`
-	Entry  string `json:"entry,omitempty"`
-	Server string `json:"server"`
-	Time   int64  `json:"time"`
-	How    string `json:"how"` // launch：打开工程时直接导入 | dialog：交给开着的 Unity 弹导入窗口
+	Item     string   `json:"item"`
+	Title    string   `json:"title"`
+	File     string   `json:"file"`
+	Entry    string   `json:"entry,omitempty"`
+	Archives []string `json:"archives,omitempty"`
+	Server   string   `json:"server"`
+	Time     int64    `json:"time"`
+	How      string   `json:"how"` // launch：打开工程时直接导入 | dialog：交给开着的 Unity 弹导入窗口
 }
 
 type modJob struct {
-	ID    string       `json:"id"`
-	Phase string       `json:"phase"` // download | scan | ready | error | canceled
-	Done  int64        `json:"done"`
-	Total int64        `json:"total"`
-	Error string       `json:"error,omitempty"`
-	Scan  *packageScan `json:"-"`
-	File  string       `json:"-"`
-	Rec   importRecord `json:"-"`
-	stop  context.CancelFunc
+	ID      string         `json:"id"`
+	Phase   string         `json:"phase"` // download | scan | ready | error | canceled
+	Done    int64          `json:"done"`
+	Total   int64          `json:"total"`
+	Error   string         `json:"error,omitempty"`
+	Scan    *packageScan   `json:"-"`
+	Files   []string       `json:"-"`
+	Records []importRecord `json:"-"`
+	Index   int            `json:"index"`
+
+	ctx          context.Context
+	stop         context.CancelFunc
+	project      string
+	importing    bool
+	importResult unityImportResult
+}
+
+type modPackage struct {
+	File, Entry string
+	Archives    []string
+	Size        int64
 }
 
 var (
@@ -150,19 +164,18 @@ func (a *desktopApp) readHistory() map[string][]importRecord {
 	return out
 }
 
-func (a *desktopApp) addHistory(project string, rec importRecord) {
+func (a *desktopApp) addHistory(project string, records ...importRecord) {
 	historyMu.Lock()
 	defer historyMu.Unlock()
 	h := a.readHistory()
 	key := strings.ToLower(project)
 	list := h[key]
-	for i := 0; i < len(list); i++ { // 同一个包再导入一次：只留最新的
-		if list[i].Item == rec.Item && list[i].File == rec.File && list[i].Entry == rec.Entry {
-			list = append(list[:i], list[i+1:]...)
-			i--
-		}
-	}
-	h[key] = append([]importRecord{rec}, list...)
+	list = slices.DeleteFunc(list, func(old importRecord) bool {
+		return slices.ContainsFunc(records, func(rec importRecord) bool {
+			return old.Item == rec.Item && old.File == rec.File && old.Entry == rec.Entry && slices.Equal(old.Archives, rec.Archives)
+		})
+	})
+	h[key] = append(slices.Clone(records), list...)
 	data, _ := json.MarshalIndent(h, "", "  ")
 	tmp := a.historyPath() + ".tmp"
 	if os.WriteFile(tmp, data, 0o600) == nil {
@@ -180,8 +193,8 @@ func (a *desktopApp) pruneCache() {
 	}
 }
 
-// fetchPackage：下载（或用缓存）并读一遍包。在后台跑。
-func (a *desktopApp) fetchPackage(ctx context.Context, job *modJob, base, ticket string, size int64) {
+// fetchPackages：依次下载选中的包，并合并依赖检查。全部准备好之后才会交给 Unity。
+func (a *desktopApp) fetchPackages(ctx context.Context, job *modJob, base, ticket string, packages []modPackage) {
 	set := func(fn func(j *modJob)) {
 		modMu.Lock()
 		fn(job)
@@ -196,28 +209,88 @@ func (a *desktopApp) fetchPackage(ctx context.Context, job *modJob, base, ticket
 			}
 		})
 	}
-	sum := sha1.Sum([]byte(job.Rec.Server + "\x00" + job.Rec.Item + "\x00" + job.Rec.File + "\x00" + job.Rec.Entry))
-	file := filepath.Join(a.cacheDir(), hex.EncodeToString(sum[:10])+".unitypackage")
 	if err := os.MkdirAll(a.cacheDir(), 0o700); err != nil {
 		fail(err)
 		return
 	}
 	a.pruneCache()
+	var files []string
+	scan := &packageScan{Assets: map[string]string{}, Refs: map[string][]string{}}
+	for i, rec := range job.Records {
+		set(func(j *modJob) { j.Index, j.Phase, j.Done, j.Total = i, "download", 0, packages[i].Size })
+		file, err := a.downloadModPackage(ctx, base, ticket, rec, packages[i].Size, set)
+		if err != nil {
+			fail(fmt.Errorf("%s：%w", modPackageLabel(rec), err))
+			return
+		}
+		info, err := os.Stat(file)
+		if err != nil {
+			fail(err)
+			return
+		}
+		set(func(j *modJob) { j.Phase, j.Done, j.Total = "scan", 0, info.Size() })
+		one, err := scanUnityPackage(file, func(n int64) {
+			if ctx.Err() == nil {
+				set(func(j *modJob) { j.Done = n })
+			}
+		})
+		if ctx.Err() != nil {
+			fail(ctx.Err())
+			return
+		}
+		if err != nil {
+			fail(fmt.Errorf("%s：%w", modPackageLabel(rec), err))
+			return
+		}
+		files = append(files, file)
+		for guid, path := range one.Assets {
+			scan.Assets[guid] = path
+		}
+		for guid, refs := range one.Refs {
+			for _, ref := range refs {
+				if len(scan.Refs[guid]) < 3 && !contains(scan.Refs[guid], ref) {
+					scan.Refs[guid] = append(scan.Refs[guid], ref)
+				}
+			}
+		}
+	}
+	for guid := range scan.Assets {
+		delete(scan.Refs, guid)
+	}
+	set(func(j *modJob) { j.Phase, j.Scan, j.Files, j.Done = "ready", scan, files, j.Total })
+}
+
+func modPackageLabel(rec importRecord) string {
+	if rec.Entry != "" {
+		return filepath.Base(rec.Entry)
+	}
+	return filepath.Base(rec.File)
+}
+
+func (a *desktopApp) downloadModPackage(ctx context.Context, base, ticket string, rec importRecord, size int64, set func(func(*modJob))) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	key := rec.Server + "\x00" + rec.Item + "\x00" + rec.File + "\x00"
+	if len(rec.Archives) > 0 {
+		key += strings.Join(rec.Archives, "\x00") + "\x00"
+	}
+	sum := sha1.Sum([]byte(key + rec.Entry))
+	file := filepath.Join(a.cacheDir(), hex.EncodeToString(sum[:10])+".unitypackage")
 	if info, err := os.Stat(file); err != nil || size <= 0 || info.Size() != size {
-		q := url.Values{"t": {ticket}, "n": {job.Rec.File}}
-		if job.Rec.Entry != "" {
-			q.Set("entry", job.Rec.Entry)
+		q := url.Values{"t": {ticket}, "n": {rec.File}}
+		if rec.Entry != "" {
+			q.Set("entry", rec.Entry)
+			q["archive"] = rec.Archives
 		}
 		req, _ := http.NewRequestWithContext(ctx, "GET", base+"desktop-dl/file?"+q.Encode(), nil)
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
-			fail(errors.New("连不上素材库：" + err.Error()))
-			return
+			return "", errors.New("连不上素材库：" + err.Error())
 		}
 		defer res.Body.Close()
 		if res.StatusCode != 200 {
-			fail(errors.New(serverError(res)))
-			return
+			return "", errors.New(serverError(res))
 		}
 		total := res.ContentLength
 		if total <= 0 {
@@ -226,8 +299,7 @@ func (a *desktopApp) fetchPackage(ctx context.Context, job *modJob, base, ticket
 		set(func(j *modJob) { j.Total = total })
 		tmp, err := os.CreateTemp(a.cacheDir(), ".part-*")
 		if err != nil {
-			fail(err)
-			return
+			return "", err
 		}
 		_, err = io.Copy(tmp, &countingReader{r: res.Body, tick: func(n int64) { set(func(j *modJob) { j.Done = n }) }})
 		tmp.Close()
@@ -241,33 +313,13 @@ func (a *desktopApp) fetchPackage(ctx context.Context, job *modJob, base, ticket
 		}
 		if err != nil {
 			_ = os.Remove(tmp.Name())
-			fail(err)
-			return
+			return "", err
 		}
 	} else {
 		now := time.Now()
 		_ = os.Chtimes(file, now, now)
 	}
-	info, err := os.Stat(file)
-	if err != nil {
-		fail(err)
-		return
-	}
-	set(func(j *modJob) { j.Phase, j.Done, j.Total, j.File = "scan", 0, info.Size(), file })
-	scan, err := scanUnityPackage(file, func(n int64) {
-		if ctx.Err() == nil {
-			set(func(j *modJob) { j.Done = n })
-		}
-	})
-	if ctx.Err() != nil {
-		fail(ctx.Err())
-		return
-	}
-	if err != nil {
-		fail(err)
-		return
-	}
-	set(func(j *modJob) { j.Phase, j.Scan, j.Done = "ready", scan, info.Size() })
+	return file, nil
 }
 
 // serverError：素材库返回的错误信息（JSON 的 error 或纯文字）。
@@ -389,26 +441,6 @@ func findUnity(project string) (exe, version, msg string) {
 	return exe, version, msg
 }
 
-// importIntoUnity：交给 Unity 导入，返回 launch | dialog。
-func importIntoUnity(project, pkg string) (string, error) {
-	exe, _, msg := findUnity(project)
-	if exe == "" {
-		return "", errors.New(msg)
-	}
-	how := "launch"
-	cmd := exec.Command(exe, "-projectPath", project, "-importPackage", pkg)
-	if unityHasProjectOpen(project) {
-		how = "dialog"
-		cmd = exec.Command(exe, "-openfile", pkg)
-	}
-	cmd.Dir = project
-	if err := cmd.Start(); err != nil {
-		return "", errors.New("启动 Unity 失败：" + err.Error())
-	}
-	go func() { _ = cmd.Wait() }()
-	return how, nil
-}
-
 // handleModAPI：
 //
 //	GET  /flow                  改模的步骤页（盖在素材库页面上的 iframe；#bridge 时只把当前工程告诉素材库页面）
@@ -417,11 +449,11 @@ func importIntoUnity(project, pkg string) (string, error) {
 //	GET  /api/mod/history?path= 这个工程导入过的素材
 //	POST /api/mod/current       {path, avatar, item}：设为当前改模工程；path 为空时清掉
 //	POST /api/mod/contents      {base, ticket}：问素材库这个素材有哪些 unitypackage
-//	POST /api/mod/fetch         {base, ticket, item, title, file, entry, size}：开始下载并读包，返回 {job}
+//	POST /api/mod/fetch         {base, ticket, item, title, packages}：开始下载并读包，返回 {job}
 //	GET  /api/mod/job           下载 / 读包进度
 //	POST /api/mod/cancel
-//	POST /api/mod/inspect       {path}：这个包导入这个工程还缺什么
-//	POST /api/mod/import        {path}：交给 Unity 导入，记进导入记录
+//	POST /api/mod/inspect       {path, job}：为这个下载任务锁定工程并检查依赖
+//	POST /api/mod/import        {path, job}：交给锁定的工程导入，收到回执后记进导入记录
 func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != "/flow" && !strings.HasPrefix(r.URL.Path, "/api/mod/") {
 		return false
@@ -496,11 +528,16 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	var body struct {
-		Path, Avatar, Item, Title string
-		Base, Ticket, File, Entry string
-		Size                      int64
+		Path, Avatar, Item, Title, Job string
+		Base, Ticket, File, Entry      string
+		Size                           int64
+		Packages                       []modPackage
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil && r.URL.Path != "/api/mod/cancel" {
+	limit := int64(16 << 10)
+	if r.URL.Path == "/api/mod/fetch" {
+		limit = 512 << 10
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&body); err != nil && r.URL.Path != "/api/mod/cancel" {
 		writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
 		return true
 	}
@@ -534,7 +571,7 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute) // 大的 7z 读文件表要一会儿
 		defer cancel()
-		req, _ := http.NewRequestWithContext(ctx, "GET", base+"desktop-dl/contents?t="+url.QueryEscape(body.Ticket), nil)
+		req, _ := http.NewRequestWithContext(ctx, "GET", base+"desktop-dl/contents?nested=1&t="+url.QueryEscape(body.Ticket), nil)
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": "连不上素材库：" + err.Error()})
@@ -557,24 +594,38 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 400, map[string]string{"error": "只能从桌面版窗口里打开的素材库导入"})
 			return true
 		}
-		if body.File == "" || (body.Entry == "" && !strings.EqualFold(filepath.Ext(body.File), ".unitypackage")) {
-			writeJSON(w, 400, map[string]string{"error": "请选一个 unitypackage"})
+		packages := body.Packages
+		if len(packages) == 0 && body.File != "" {
+			packages = []modPackage{{File: body.File, Entry: body.Entry, Size: body.Size}}
+		}
+		if len(packages) == 0 || len(packages) > 64 {
+			writeJSON(w, 400, map[string]string{"error": "请选择 1 到 64 个 unitypackage"})
 			return true
 		}
+		records := make([]importRecord, 0, len(packages))
+		seen := map[string]bool{}
+		for _, p := range packages {
+			key := p.File + "\x00" + strings.Join(p.Archives, "\x00") + "\x00" + p.Entry
+			if !validModPackage(p) || seen[key] {
+				writeJSON(w, 400, map[string]string{"error": "选中的 unitypackage 路径无效或重复"})
+				return true
+			}
+			seen[key] = true
+			records = append(records, importRecord{Item: clip(body.Item, 80), Title: clip(body.Title, 300), File: p.File, Entry: p.Entry, Archives: p.Archives, Server: base})
+		}
 		ctx, cancel := context.WithCancel(context.Background())
-		job := &modJob{ID: strconv.FormatInt(time.Now().UnixNano(), 36), Phase: "download", stop: cancel,
-			Rec: importRecord{Item: clip(body.Item, 80), Title: clip(body.Title, 300), File: body.File, Entry: body.Entry, Server: base}}
+		job := &modJob{ID: strconv.FormatInt(time.Now().UnixNano(), 36), Phase: "download", ctx: ctx, stop: cancel, Records: records}
 		modMu.Lock()
 		if modCurrent != nil && modCurrent.stop != nil && (modCurrent.Phase == "download" || modCurrent.Phase == "scan") {
 			modCurrent.stop() // 一次只做一个：新的顶掉旧的
 		}
 		modCurrent = job
 		modMu.Unlock()
-		go a.fetchPackage(ctx, job, base, body.Ticket, body.Size)
+		go a.fetchPackages(ctx, job, base, body.Ticket, packages)
 		writeJSON(w, 200, map[string]string{"job": job.ID})
 	case "/api/mod/cancel":
 		modMu.Lock()
-		if modCurrent != nil && modCurrent.stop != nil {
+		if modCurrent != nil && modCurrent.ID == body.Job && modCurrent.stop != nil {
 			modCurrent.stop()
 		}
 		modMu.Unlock()
@@ -586,31 +637,83 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		modMu.Lock()
 		job := modCurrent
-		var scan *packageScan
-		var file string
-		var rec importRecord
-		if job != nil && job.Phase == "ready" {
-			scan, file, rec = job.Scan, job.File, job.Rec
+		if job == nil || job.ID != body.Job || job.Phase != "ready" || job.ctx.Err() != nil {
+			modMu.Unlock()
+			writeJSON(w, 409, map[string]string{"error": "下载任务已取消或被替换，请重新开始导入"})
+			return true
 		}
-		modMu.Unlock()
-		if scan == nil {
-			writeJSON(w, 409, map[string]string{"error": "包还没准备好"})
+		project := body.Path
+		if r.URL.Path == "/api/mod/inspect" && job.project == "" {
+			job.project = project
+		}
+		if !strings.EqualFold(job.project, project) {
+			modMu.Unlock()
+			writeJSON(w, 409, map[string]string{"error": "这个下载任务的目标工程不一致，请重新开始导入"})
 			return true
 		}
 		if r.URL.Path == "/api/mod/inspect" {
-			writeJSON(w, 200, inspect(body.Path, scan))
+			scan := job.Scan
+			modMu.Unlock()
+			writeJSON(w, 200, inspect(project, scan))
 			return true
 		}
-		how, err := importIntoUnity(body.Path, file)
+		if job.importing {
+			modMu.Unlock()
+			writeJSON(w, 409, map[string]string{"error": "正在向目标工程提交导入，请等待 Unity 响应"})
+			return true
+		}
+		if result := job.importResult; result.How != "" {
+			modMu.Unlock()
+			writeJSON(w, 200, result)
+			return true
+		}
+		job.importing = true
+		project, files, records := job.project, job.Files, slices.Clone(job.Records)
+		modMu.Unlock()
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		stop := context.AfterFunc(job.ctx, cancel)
+		defer stop()
+		result, err := importIntoUnity(ctx, project, files)
+		if err == nil && result.How != "manual" {
+			now := time.Now().Unix()
+			for i := range records {
+				records[i].Time, records[i].How = now, result.How
+			}
+			a.addHistory(project, records...)
+		}
+		modMu.Lock()
+		job.importing = false
+		if result.How != "manual" {
+			job.importResult = result
+		}
+		modMu.Unlock()
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return true
 		}
-		rec.Time, rec.How = time.Now().Unix(), how
-		a.addHistory(body.Path, rec)
-		writeJSON(w, 200, map[string]string{"how": how})
+		writeJSON(w, 200, result)
 	default:
 		http.NotFound(w, r)
+	}
+	return true
+}
+
+func validModPackage(p modPackage) bool {
+	validName := func(name string) bool { return name != "" && len(name) <= 4096 && !strings.ContainsRune(name, 0) }
+	if !validName(p.File) || p.Size < 0 || len(p.Archives) > 3 {
+		return false
+	}
+	if p.Entry == "" {
+		return len(p.Archives) == 0 && strings.EqualFold(filepath.Ext(p.File), ".unitypackage")
+	}
+	if !validName(p.Entry) || !strings.EqualFold(filepath.Ext(p.Entry), ".unitypackage") {
+		return false
+	}
+	for _, name := range p.Archives {
+		if !validName(name) {
+			return false
+		}
 	}
 	return true
 }

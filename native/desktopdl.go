@@ -4,8 +4,8 @@ package main
 //
 // 桌面版窗口里打开的素材库页面有登录 Cookie，但真正下载、解包、交给 Unity 的是桌面程序自己（Go），它没有 Cookie。
 // 所以页面先用自己的登录换一张下载票据（POST /api/desktop-ticket {id}），交给桌面程序，桌面程序拿票据来取：
-//   GET /desktop-dl/contents?t=   这个素材有哪些文件，压缩包里有哪些 unitypackage（zip / rar / 7z 现读文件表）
-//   GET /desktop-dl/file?t=&n=&entry=   下载一个文件；带 entry 时只取出压缩包里的这一个 unitypackage（不用把整个包传过去）
+//   GET /desktop-dl/contents?t=&nested=1   列出素材内的 unitypackage，nested=1 时递归列出子包
+//   GET /desktop-dl/file?t=&n=&archive=&entry=   按 archive（可重复）和 entry 定向取出一个 unitypackage
 // 票据只对这一个素材有效，30 分钟过期，只存摘要；每次用都按票据的账号重新检查下载权限，额度和下载记录照 /raw 一样算。
 // 访客不能换票据（桌面版改模要下载原文件）。
 
@@ -94,8 +94,9 @@ func (lib *library) handleDesktopTicket(w http.ResponseWriter, r *http.Request) 
 
 // desktopPackage：压缩包里的一个 unitypackage。
 type desktopPackage struct {
-	Entry string `json:"entry"`
-	Size  int64  `json:"size"`
+	Entry    string   `json:"entry"`
+	Size     int64    `json:"size"`
+	Archives []string `json:"archives,omitempty"`
 }
 
 type desktopFile struct {
@@ -156,12 +157,22 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, a))
 	switch strings.TrimPrefix(r.URL.Path, desktopDLPath) {
 	case "contents":
+		ctx, cancel := context.WithTimeout(r.Context(), 110*time.Second)
+		defer cancel()
+		nested := query.Get("nested") == "1"
 		out := []desktopFile{}
 		for _, f := range files {
 			ext := strings.ToLower(path.Ext(f.Name))
 			df := desktopFile{Name: f.Name, Size: f.Size, Package: ext == ".unitypackage"}
 			if listable(f.Name) {
-				pkgs, err := archivePackages(filepath.Join(base, filepath.FromSlash(f.Name)))
+				file := filepath.Join(base, filepath.FromSlash(f.Name))
+				var pkgs []desktopPackage
+				var err error
+				if nested {
+					pkgs, err = nestedDesktopPackages(ctx, file, lib.dataDir)
+				} else {
+					pkgs, err = archivePackages(file)
+				}
 				if err != nil {
 					df.Error = err.Error()
 				}
@@ -171,9 +182,14 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, df)
 		}
-		writeJSON(w, 200, map[string]any{"id": id, "title": title, "files": out})
+		writeJSON(w, 200, map[string]any{"id": id, "title": title, "files": out, "nested": nested})
 	case "file":
 		name, entry := query.Get("n"), query.Get("entry")
+		chain := query["archive"]
+		if len(chain) > 0 && entry == "" {
+			writeJSON(w, 400, map[string]string{"error": "缺少 unitypackage 路径"})
+			return
+		}
 		file, _, ok := lib.resolveFile(id, name)
 		if !ok {
 			http.NotFound(w, r)
@@ -187,14 +203,16 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 		key, size, label := downloadKey(file), info.Size(), path.Base(name)
 		var rc io.ReadCloser
 		if entry != "" {
-			if rc, size, err = openArchiveEntry(file, entry); err != nil {
+			rc, size, err = openNestedDesktopPackage(r.Context(), file, lib.dataDir, chain, entry)
+			if err != nil {
 				writeJSON(w, 404, map[string]string{"error": err.Error()})
 				return
 			}
 			defer rc.Close()
-			key, label = key+"\x00"+entry, path.Base(name)+" 里的 "+path.Base(entry)
+			key = key + "\x00" + strings.Join(append(append([]string(nil), chain...), entry), "\x00")
+			label += " 里的 " + path.Base(entry)
 		}
-		if r.Method == http.MethodGet && r.Header.Get("Range") == "" { // 续传不重复记
+		if r.Method == http.MethodGet && (rc != nil || r.Header.Get("Range") == "") { // 只有整文件支持续传
 			if q, err := lib.accounts.startDownload(a.Name, key, size); err != nil {
 				lib.activity.download(a.Name, "quota\x00"+key, "下载额度已用完，没能下载「"+title+"」的 "+label)
 				refuseQuota(w, q)

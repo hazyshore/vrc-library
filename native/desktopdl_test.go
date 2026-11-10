@@ -26,6 +26,13 @@ func TestDesktopTicket(t *testing.T) {
 		fw, _ := zw.Create(name)
 		_, _ = fw.Write([]byte(body))
 	}
+	nested, err := zw.Create("Full/Eku.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nested.Write(desktopArchiveFixture(t, archiveFixtureMember{"Eku.unitypackage", []byte("ONLY-EKU"), zip.Store})); err != nil {
+		t.Fatal(err)
+	}
 	_ = zw.Close()
 	_ = zf.Close()
 	lib := newTestLibrary(t, root)
@@ -65,6 +72,14 @@ func TestDesktopTicket(t *testing.T) {
 	w = get("/desktop-dl/file?" + tq + "&n=avatar.zip&entry=" + url.QueryEscape("Avatar/Avatar_v1.unitypackage"))
 	if w.Code != 200 || w.Body.String() != "PACKAGE-BYTES" {
 		t.Fatalf("应只取出这一个 unitypackage：%d %q", w.Code, w.Body.String())
+	}
+	w = get("/desktop-dl/contents?nested=1&" + tq)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"archives":["Full/Eku.zip"]`) {
+		t.Fatalf("应列出子包路径：%d %s", w.Code, w.Body.String())
+	}
+	w = get("/desktop-dl/file?" + tq + "&n=avatar.zip&archive=Full%2FEku.zip&entry=Eku.unitypackage")
+	if w.Code != 200 || w.Body.String() != "ONLY-EKU" || w.Header().Get("Content-Length") != "8" {
+		t.Fatalf("只发送选中的包：%d %q", w.Code, w.Body.String())
 	}
 	if w = get("/desktop-dl/file?" + tq + "&n=avatar.zip&entry=" + url.QueryEscape("Avatar/readme.txt")); w.Code == 200 {
 		t.Fatal("只能取出 unitypackage")

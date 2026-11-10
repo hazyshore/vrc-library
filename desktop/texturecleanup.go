@@ -259,10 +259,15 @@ func (a *desktopApp) serveCleanupImage(w http.ResponseWriter, r *http.Request) {
 
 // focusUnity：把开着这个工程的 Unity 窗口提到前面（标题以「工程文件夹名 - 」开头）。用户刚在桌面版里点过按钮，系统允许切前台。
 func focusUnity(project string) {
+	focusUnityWindow(project, 0)
+}
+
+// 导入回执带有进程 ID，两个工程的文件夹同名时也能定位正确的窗口。
+func focusUnityWindow(project string, pid uint32) {
 	name := filepath.Base(filepath.Clean(project))
 	enumMu.Lock()
 	unityTitle, unityFound = name+" - ", 0
-	procEnumWindows.Call(unityCB, 0)
+	procEnumWindows.Call(unityCB, uintptr(pid))
 	h := unityFound
 	enumMu.Unlock()
 	if h == 0 {
@@ -280,7 +285,7 @@ var (
 	procShowWindow    = user32.NewProc("ShowWindow")
 	unityTitle        string // 受 enumMu 保护
 	unityFound        uintptr
-	unityCB           = windows.NewCallback(func(h, _ uintptr) uintptr {
+	unityCB           = windows.NewCallback(func(h, targetPID uintptr) uintptr {
 		visible, _, _ := procIsWindowVisible.Call(h)
 		owner, _, _ := procGetWindow.Call(h, 4) // GW_OWNER
 		if visible == 0 || owner != 0 {
@@ -289,11 +294,14 @@ var (
 		var buf [512]uint16
 		n, _, _ := procGetWindowText.Call(h, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 		title := string(utf16.Decode(buf[:n]))
-		if !strings.HasPrefix(title, unityTitle) || !strings.Contains(title, "Unity") {
+		if (targetPID == 0 && !strings.HasPrefix(title, unityTitle)) || !strings.Contains(title, "Unity") {
 			return 1
 		}
 		var pid uint32
 		procGetWindowThreadPID.Call(h, uintptr(unsafe.Pointer(&pid)))
+		if targetPID != 0 && uintptr(pid) != targetPID {
+			return 1
+		}
 		p, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 		if err != nil {
 			return 1

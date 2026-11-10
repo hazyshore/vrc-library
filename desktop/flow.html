@@ -43,7 +43,8 @@
   /* 选包、选工程：一行一个，点了高亮 */
   .opts { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
   .opt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: inherit; font: inherit; text-align: left; cursor: pointer; animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 30ms); transition: border-color .15s, background .15s; }
-  .opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .opt[aria-pressed="true"], .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .opt input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
   .opt .dot { width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 50%; transition: border .15s; }
   .opt[aria-pressed="true"] .dot { border: 4.5px solid var(--accent); }
   .opt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -200,7 +201,7 @@ function show() {
 }
 function close() {
   if (running && !confirm('还在进行中，确定关掉吗？（已经交给 Unity 的不受影响）')) return;
-  if (running) api('/api/mod/cancel', {}).catch(() => {});
+  if (running && job.id) api('/api/mod/cancel', { job: job.id }).catch(() => {});
   $('box').className = 'out';
   setTimeout(() => parent.postMessage({ type: 'vrc-mod-close' }, parentOrigin || '*'), 170); // 只是「关掉我」，不带数据
 }
@@ -221,16 +222,25 @@ async function begin(msg) {
   setErr('');
   show();
   try {
-    const [contents] = await Promise.all([
-      api('/api/mod/contents', { base: msg.base, ticket: msg.ticket }),
-      loadState(),
-    ]);
+    const contents = await api('/api/mod/contents', { base: msg.base, ticket: msg.ticket });
     job.packages = [];
     for (const f of contents.files || []) {
       if (f.package) job.packages.push({ file: f.name, entry: '', size: f.size, label: base(f.name), from: '' });
-      for (const p of f.packages || []) job.packages.push({ file: f.name, entry: p.entry, size: p.size, label: base(p.entry), from: base(f.name) });
-      if (f.error && !(f.packages || []).length) job.unreadable = (job.unreadable || []).concat(base(f.name) + '：' + f.error);
+      for (const p of f.packages || []) {
+        const archives = p.archives || [];
+        const source = [f.name, ...archives];
+        job.packages.push({ file: f.name, entry: p.entry, archives, size: p.size, label: base(p.entry),
+          from: source.map(base).join(' → '), fromPath: source.join(' → ') });
+      }
+      if (f.error) job.unreadable = (job.unreadable || []).concat(base(f.name) + '：' + f.error);
     }
+    job.nested = contents.nested;
+    for (const p of job.packages) {
+      const name = [p.label, ...(p.archives || []).map(base)].join(' ');
+      p.first = /先装|先安装|先に|最初に|(?:install|import)[ _-]+first/i.test(name);
+      p.material = p.first || /(?:^|[ _.-])materials?(?:[ _.-]|$)|共用材质|共通マテリアル/i.test(name);
+    }
+    job.packages.sort((a, b) => Number(b.first) - Number(a.first) || Number(b.material) - Number(a.material));
     if (msg.cmd === 'start') await startForm(); else await importForm();
   } catch (e) {
     $('form').innerHTML = '';
@@ -243,35 +253,48 @@ async function begin(msg) {
 // 选哪个包：默认选最大的（一般是完整版；「本体」「lilToon 版」「MA 版」分开时让用户自己挑）
 // 默认选哪个包：名字里带上要导入的工程的素体名 / 工程名的那个（一个素材按模型分了好几个包时，比如
 // 「…_Milfy&Eku_1.0」「…_Shinano_1.0」）；都对不上时选最大的（一般是完整版）
-function bestPackage(prefer) {
-  const words = [...new Set((prefer || []).flatMap((w) => String(w || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length >= 3 && /\p{L}/u.test(w)))]; // 纯数字（日期、版本号）不算
-  const hit = job.packages.findIndex((p) => { const t = (p.label + ' ' + p.from).toLowerCase(); return words.some((w) => t.includes(w)); });
-  if (hit >= 0) return hit;
-  let best = 0;
-  job.packages.forEach((p, i) => { if (p.size > job.packages[best].size) best = i; });
-  return best;
+function defaultPackages(prefer) {
+  const tokens = (name) => String(name || '').toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const words = (prefer || []).flatMap(tokens).filter((w) => (w.length >= 3 || /[^\x00-\x7F]/.test(w)) && /\p{L}/u.test(w));
+  const common = job.packages.filter((p) => p.first);
+  const materials = job.packages.filter((p) => p.material);
+  if (!common.length && materials.length === 1) common.push(materials[0]);
+  const candidates = job.packages.filter((p) => !p.material);
+  const matches = candidates.filter((p) => {
+    const names = tokens([p.label, ...(p.archives || []).map(base), base(p.file)].join(' '));
+    return words.some((w) => names.includes(w));
+  });
+  if (matches.length === 1) common.push(matches[0]);
+  else if (candidates.length === 1) common.push(candidates[0]);
+  if (!common.length && job.packages.length === 1) common.push(job.packages[0]);
+  return new Set(common);
 }
-function selectPackage(i) {
-  job.pick = i;
-  document.querySelectorAll('[data-pkg]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.pkg) === i)));
-  const el = document.querySelector(`[data-pkg="${i}"]`);
-  if (el) el.scrollIntoView({ block: 'nearest' });
+function checkedPackages() {
+  return [...document.querySelectorAll('[data-pkg]:checked')].map((box) => job.packages[Number(box.dataset.pkg)]);
+}
+function updatePackageCount() {
+  const packages = checkedPackages();
+  if ($('pkgCount')) {
+    const bytes = packages.reduce((n, p) => n + p.size, 0);
+    $('pkgCount').textContent = packages.length > 64 ? '一次最多可导入 64 个包' : packages.length ? '已选 ' + packages.length + ' 个 · ' + size(bytes) : '请勾选需要的包';
+  }
+  return packages.length > 0 && packages.length <= 64;
 }
 function packageChooser(prefer) {
+  const why = job.unreadable ? '<details><summary>部分压缩包未能读取</summary>' + job.unreadable.map((s) => '<code>' + esc(s) + '</code>').join('') + '</details>' : '';
   if (!job.packages.length) {
-    const why = job.unreadable ? '<details><summary>读不了的压缩包</summary>' + job.unreadable.map((s) => '<code>' + esc(s) + '</code>').join('') + '</details>' : '';
-    return '<div class="note warn">这个素材里没找到 unitypackage（可能是 .blend、FBX 之类，或者在加密 / 分卷的压缩包里，要先在电脑上解压）。</div>' + why;
+    const hint = job.nested ? '可能只含 FBX / PSD，或包在加密、分卷的压缩包中。' : '如果素材在子压缩包里，请把素材库服务端更新到 0.148.29 或以上。';
+    return '<div class="note warn">没有找到 unitypackage。' + hint + '</div>' + why;
   }
-  const best = bestPackage(prefer);
-  job.pick = best;
-  return '<label class="l">要导入的包</label><div class="opts" id="pkgs">' + job.packages.map((p, i) => `
-    <button class="opt" type="button" data-pkg="${i}" aria-pressed="${i === best}" style="--n:${i}"><span class="dot"></span>
-      <span><b>${esc(p.label)}</b><small>${p.from ? '在 ' + esc(p.from) + ' 里' : '单独的文件'}</small></span><span class="sz">${size(p.size)}</span></button>`).join('') + '</div>';
+  const selected = defaultPackages(prefer);
+  return '<div class="l" id="pkgLabel">要导入的包（可多选）</div><div class="opts" id="pkgs" role="group" aria-labelledby="pkgLabel">' + job.packages.map((p, i) => `
+    <label class="opt" style="--n:${Math.min(i, 12)}"><input type="checkbox" data-pkg="${i}"${selected.has(p) ? ' checked' : ''}>
+      <span><b title="${esc(p.label)}">${esc(p.label)}${p.material ? ' <span class="tag">' + (p.first ? '先导入' : '材质') + '</span>' : ''}</b><small title="${esc(p.fromPath || p.from)}">${p.from ? esc(p.from) : '单独的文件'}</small></span><span class="sz">${size(p.size)}</span></label>`).join('') + '</div><p class="hint" id="pkgCount" aria-live="polite"></p>' + why;
 }
 function bindChooser(sel, key, after) {
   document.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll(sel).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    job[key] = Number(b.dataset[key === 'pick' ? 'pkg' : 'proj']);
+    job[key] = Number(b.dataset.proj);
     if (after) after();
   }));
 }
@@ -284,12 +307,11 @@ async function startForm() {
   const unity = [...new Set(opt.templates.filter((t) => t.kind === 'avatars').map((t) => t.unity))];
   job.unity = unity.find((v) => opt.installed.includes(v)) || unity[0];
   const name = (item.model || item.title || 'Avatar').replace(ILLEGAL, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-  $('form').innerHTML = packageChooser() + `
+  $('form').innerHTML = packageChooser([item.model, name]) + `
     <label class="l" for="pname">工程名</label><input class="f" id="pname" value="${esc(name)}" spellcheck="false">
     <label class="l" for="ploc">放在</label><div class="loc"><input class="f" id="ploc" value="${esc(opt.location)}" spellcheck="false"><button class="btn" type="button" id="pick">选择…</button></div>
     <label class="l">Unity 版本（Avatar 模板）</label><div class="chips" id="unity">${unity.map((v) => `<button class="chip" type="button" data-v="${esc(v)}" aria-pressed="${v === job.unity}"><i class="${opt.installed.includes(v) ? 'on' : ''}"></i>${esc(v)}</button>`).join('')}</div>
     <p class="hint">绿点：这台电脑装了这个版本。新工程会加进 ALCOM / VCC 的工程清单${opt.alcomRunning ? '（ALCOM 开着：重开后才看得到）' : ''}，建好后设为「当前改模工程」。</p>`;
-  bindChooser('[data-pkg]', 'pick');
   document.querySelectorAll('#unity .chip').forEach((c) => c.addEventListener('click', () => {
     document.querySelectorAll('#unity .chip').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
     job.unity = c.dataset.v;
@@ -300,7 +322,9 @@ async function startForm() {
   };
   $('foot').innerHTML = '<button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="button" id="go">开始改模</button>';
   $('cancel').onclick = close;
-  $('go').disabled = !job.packages.length;
+  const sync = () => { $('go').disabled = !updatePackageCount(); };
+  document.querySelectorAll('[data-pkg]').forEach((box) => box.addEventListener('change', sync));
+  sync();
   $('go').onclick = () => {
     const pname = $('pname').value.trim();
     if (!pname || ILLEGAL.test(pname)) { setErr('工程名不能为空，也不能有 \\ / : * ? " < > | 这些字符'); ILLEGAL.lastIndex = 0; return; }
@@ -311,32 +335,40 @@ async function startForm() {
 
 // ---------- 导入到工程：选工程 ----------
 async function importForm() {
-  const list = (await api('/api/mod/projects')).projects;
-  job.projects = list;
-  job.proj = Math.max(0, list.findIndex((p) => current && p.Path.toLowerCase() === current.path.toLowerCase()));
+  const [projects] = await Promise.all([api('/api/mod/projects'), loadState()]);
+  const isCurrent = (p) => Boolean(current && p.Path.toLowerCase() === current.path.toLowerCase());
+  const rank = (p) => isCurrent(p) ? 2 : p.Open ? 1 : 0;
+  const list = projects.projects.sort((a, b) => rank(b) - rank(a));
+  job.proj = list.length === 1 ? 0 : list.findIndex(isCurrent);
   let backupOn = false;
   try { backupOn = localStorage.getItem('vrclib.mod.backup') === '1'; } catch { /* 没有存储：默认不备份 */ }
   const projHTML = list.length ? '<label class="l">导入到</label><div class="opts" id="projs">' + list.map((p, i) => `
     <button class="opt" type="button" data-proj="${i}" aria-pressed="${i === job.proj}" style="--n:${i}"><span class="dot"></span>
-      <span><b>${esc(p.Name)}${current && p.Path.toLowerCase() === current.path.toLowerCase() ? ' <span class="tag">当前改模</span>' : ''}${p.Open ? ' <span class="tag ok">Unity 开着</span>' : ''}</b><small>${esc(p.Path)}</small></span><span class="sz">${esc(p.Unity)}</span></button>`).join('') + '</div>'
+      <span><b>${esc(p.Name)}${isCurrent(p) ? ' <span class="tag">当前改模</span>' : ''}${p.Open ? ' <span class="tag ok">Unity 开着</span>' : ''}</b><small>${esc(p.Path)}</small></span><span class="sz">${esc(p.Unity)}</span></button>`).join('') + '</div>'
     : '<div class="note warn">还没有 Unity 工程。先在一个模型上点「用它开始改模」，或者在「Unity 工程」页新建。</div>';
-  const preferFor = (p) => (p ? [p.Name].concat(current && p.Path.toLowerCase() === current.path.toLowerCase() ? [current.avatar] : []) : []);
+  const preferFor = (p) => (p ? [p.Name].concat(isCurrent(p) ? [current.avatar] : []) : []);
   $('form').innerHTML = packageChooser(preferFor(list[job.proj])) + projHTML + `
     <label class="check"><input type="checkbox" id="bk"${backupOn ? ' checked' : ''}>导入前先备份这个工程（和「备份」同一种 zip）</label>
     <div class="note" id="how"></div>`;
   const how = () => {
     const p = list[job.proj];
-    $('how').hidden = !p;
-    if (p) $('how').textContent = p.Open ? 'Unity 开着这个工程：会在 Unity 里弹出导入窗口，可以挑要导入的内容。' : 'Unity 没开这个工程：会打开工程并直接导入包里的全部内容（打开要一会儿）。';
+    $('how').textContent = p ? '目标工程：' + p.Path + '。交给 Unity 前会重新检查这个工程是否已打开。' : '请先选择要导入的工程。';
+    $('go').disabled = !updatePackageCount() || !p;
+    $('go').textContent = p ? '导入到「' + p.Name + '」' : '导入';
   };
-  bindChooser('[data-pkg]', 'pick');
-  bindChooser('[data-proj]', 'proj', () => { how(); if (job.packages.length > 1) selectPackage(bestPackage(preferFor(list[job.proj]))); });
-  how();
-  if (job.packages.length > 1) selectPackage(job.pick); // 选中的包滚到看得见的地方
+  let pickedManually = false;
+  document.querySelectorAll('[data-pkg]').forEach((box) => box.addEventListener('change', () => { pickedManually = true; how(); }));
+  bindChooser('[data-proj]', 'proj', () => {
+    if (!pickedManually) {
+      const selected = defaultPackages(preferFor(list[job.proj]));
+      document.querySelectorAll('[data-pkg]').forEach((box) => { box.checked = selected.has(job.packages[Number(box.dataset.pkg)]); });
+    }
+    how();
+  });
   $('bk').onchange = () => { try { localStorage.setItem('vrclib.mod.backup', $('bk').checked ? '1' : '0'); } catch { /* 记不住就算了 */ } };
   $('foot').innerHTML = '<button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="button" id="go">导入</button>';
   $('cancel').onclick = close;
-  $('go').disabled = !job.packages.length || !list.length;
+  how();
   $('go').onclick = () => runImport(list[job.proj], $('bk').checked);
 }
 
@@ -360,17 +392,21 @@ const bar = (pct) => `<div class="track${pct < 0 ? ' any' : ''}"><i style="width
 
 // 下载并读包；返回时包已经准备好
 async function fetchPkg(id) {
-  const p = job.packages[job.pick];
+  const packages = job.selected;
   const item = job.item || {};
   stepState(id, 'now', '连接素材库…');
-  await api('/api/mod/fetch', { base: job.base, ticket: job.ticket, item: item.id, title: item.title, file: p.file, entry: p.entry, size: p.size });
+  const started = await api('/api/mod/fetch', { base: job.base, ticket: job.ticket, item: item.id, title: item.title,
+    packages: packages.map(({ file, entry, archives, size }) => ({ file, entry, archives, size })) });
+  job.id = started.job;
   for (;;) {
     await sleep(350);
     const j = (await api('/api/mod/job')).job;
-    if (!j) throw new Error('下载任务不见了');
-    if (j.phase === 'download') stepState(id, 'now', `下载 ${esc(p.label)}　${size(j.done)} / ${size(j.total) || '?'}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
-    else if (j.phase === 'scan') stepState(id, 'now', '读取包里的内容…' + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
-    else if (j.phase === 'ready') { stepState(id, 'ok', p.label + '（' + size(p.size) + '）'); return; }
+    if (!j || j.id !== job.id) throw new Error('下载任务已被替换，请重新开始导入');
+    const p = packages[j.index];
+    const position = (j.index + 1) + '/' + packages.length;
+    if (j.phase === 'download') stepState(id, 'now', `下载 ${position}　${esc(p.label)}　${size(j.done)} / ${size(j.total) || '?'}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
+    else if (j.phase === 'scan') stepState(id, 'now', `读取 ${position}　${esc(p.label)}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
+    else if (j.phase === 'ready') { stepState(id, 'ok', '已准备好 ' + packages.length + ' 个包'); return; }
     else throw new Error(j.error || '下载失败');
   }
 }
@@ -378,7 +414,7 @@ async function fetchPkg(id) {
 // 检查依赖、装缺的包。返回 false：用户还要处理（页面上留着按钮）
 async function deps(id, path) {
   stepState(id, 'now', '读取包里引用的着色器和插件…');
-  const r = await api('/api/mod/inspect', { path });
+  const r = await api('/api/mod/inspect', { path, job: job.id });
   const lines = [];
   if (r.uses.length) lines.push('用到：' + r.uses.join('、') + '（工程里已有）');
   if (r.existing) lines.push(`包里有 ${r.existing} 个文件工程里已经有了（导入时会更新它们）`);
@@ -442,9 +478,30 @@ async function installDep(i, m, path) {
 }
 
 async function toUnity(id, path) {
-  stepState(id, 'now', '启动 Unity…');
-  const r = await api('/api/mod/import', { path });
-  stepState(id, 'ok', r.how === 'dialog' ? '已交给开着的 Unity：去 Unity 里看导入窗口，挑好后点 Import。' : '正在打开工程并导入（第一次打开要几分钟，Unity 窗口出来前别关它）。');
+  stepState(id, 'now', '正在联系目标工程：' + path);
+  const r = await api('/api/mod/import', { path, job: job.id });
+  if (r.how === 'manual') {
+    running = false;
+    stepState(id, 'fail', '目标工程需要安装或更新 VRC 素材库工具。也可以在该工程里用 Assets → Import Package → Custom Package，粘贴下面的路径。');
+    $('after').innerHTML = (r.packagePaths || [r.packagePath]).map((file, i) =>
+      `<label class="l" for="manual-${i}">${esc(job.selected[i].label)}</label><input class="f" data-manual id="manual-${i}" readonly value="${esc(file)}">`).join('');
+    document.querySelectorAll('[data-manual]').forEach((box) => { box.onclick = () => box.select(); });
+    $('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button><button class="btn primary" type="button" id="retryImport">安装 / 更新插件并继续</button>';
+    $('cancel').onclick = close;
+    $('retryImport').onclick = async () => {
+      $('retryImport').disabled = true;
+      running = true;
+      try {
+        stepState(id, 'now', '正在给目标工程安装 / 更新插件：' + path);
+        await api('/api/plugin/install', { path });
+        if (await toUnity(id, path)) finished('已将素材交给「' + base(path) + '」。');
+      } catch (e) { failed(id, e); }
+    };
+    return false;
+  }
+  $('after').innerHTML = '';
+  stepState(id, 'ok', r.how === 'dialog' ? '目标工程已收到 ' + job.selected.length + ' 个包。请在 Unity 中按顺序确认每个导入窗口。' : '正在打开目标工程并导入（第一次打开要几分钟）。');
+  return true;
 }
 
 function finished(text) {
@@ -462,6 +519,7 @@ function failed(id, e) {
 }
 
 async function runStart(name, location) {
+  job.selected = checkedPackages();
   running = true;
   setErr('');
   steps([['create', '新建工程（Avatar 模板，装 VRChat SDK）'], ['fetch', '下载模型包'], ['deps', '检查依赖'], ['unity', '打开 Unity 并导入模型']]);
@@ -481,15 +539,17 @@ async function runStart(name, location) {
     at = 'deps';
     await deps('deps', path);
     at = 'unity';
-    await toUnity('unity', path);
+    if (!await toUnity('unity', path)) return;
     finished('「' + name + '」已设为当前改模工程。之后在素材库里看到衣服、头发，点「导入到当前工程」就行。');
   } catch (e) { failed(at, e); }
 }
 
 async function runImport(p, backup) {
+  job.selected = checkedPackages();
   running = true;
   setErr('');
-  const list = [['fetch', '下载'], ['deps', '检查依赖'], ['unity', p.Open ? '交给 Unity 导入' : '打开 Unity 并导入']];
+  $('sub').textContent = [job.item?.title, '目标：' + p.Path].filter(Boolean).join('　·　');
+  const list = [['fetch', '下载'], ['deps', '检查依赖'], ['unity', '交给「' + p.Name + '」导入']];
   if (backup) list.unshift(['backup', '备份工程']);
   steps(list);
   let at = backup ? 'backup' : 'fetch';
@@ -511,9 +571,8 @@ async function runImport(p, backup) {
     at = 'deps';
     await deps('deps', p.Path);
     at = 'unity';
-    if (!current || current.path.toLowerCase() !== p.Path.toLowerCase()) await api('/api/mod/current', { path: p.Path });
-    await toUnity('unity', p.Path);
-    finished('导入记录可以在「Unity 工程」页这个工程的「管理」里看到。');
+    if (!await toUnity('unity', p.Path)) return;
+    finished('已将素材交给「' + p.Name + '」。导入记录可以在这个工程的「管理」里看到。');
   } catch (e) { failed(at, e); }
 }
 

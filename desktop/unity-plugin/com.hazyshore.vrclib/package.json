@@ -1,7 +1,7 @@
 {
   "name": "com.hazyshore.vrclib",
   "displayName": "VRC 素材库工具",
-  "version": "0.23.0",
+  "version": "0.25.0",
   "unity": "2022.3",
   "description": "改模工具：Animator 信息显示、工作区增强（文件夹与层级）、性能检查、修复 T-Pose、改模信息与工程瘦身（场景依赖追踪、未使用资源组、保护目录和备份恢复）。由 VRC 素材库桌面版安装。",
   "author": {

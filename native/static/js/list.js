@@ -168,8 +168,10 @@ function shortName(name) {
 
 const PERSON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
 
-// 卡片和详情标题：默认显示精简标题（去掉促销、适配人数、FULL SET 等），可在设置里关闭
-function shownTitle(item) {
+// 有已关联的 BOOTH 商品名时优先显示，原始文件名留在详情和提示里。
+function shownTitle(item, boothName) {
+  const name = item.booth ? (boothName?.trim() || item.boothName?.trim()) : '';
+  if (name) return name;
   return prefs.cleanTitle && item.display ? item.display : item.title;
 }
 

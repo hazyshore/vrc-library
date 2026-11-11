@@ -5,11 +5,13 @@ package main
 // VRChat 官方和精选仓库是 vrc-get / ALCOM 内置的，不在 userRepos 里，这里也不管。
 
 import (
+	_ "embed"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -34,63 +36,47 @@ var mirrorRepos = []string{
 
 // mirrorEntry：镜像目录里的一个仓库（vpm.hazyshore.com/data/repositories.json）。
 type mirrorEntry struct {
-	Name     string `json:"name"`
-	Display  string `json:"displayName"`
-	Provider string `json:"provider"`
-	Upstream string `json:"upstream"`
-	Mirror   string `json:"mirror"`
-	Packages int    `json:"packages"`
-	HaveUp   bool   `json:"haveUpstream,omitempty"` // 已经加了原站的这个仓库
+	Name         string          `json:"name"`
+	Display      string          `json:"displayName"`
+	Provider     string          `json:"provider"`
+	Upstream     string          `json:"upstream"`
+	Mirror       string          `json:"mirror"`
+	Packages     int             `json:"packages"`
+	HaveUp       bool            `json:"haveUpstream,omitempty"` // 已经加了原站的这个仓库
+	Summary      string          `json:"summary,omitempty"`
+	PackageNotes []mirrorPackage `json:"packageNotes,omitempty"`
+}
+
+type mirrorPackage struct {
+	Name string `json:"name"`
+	packagePresentation
 }
 
 const mirrorBase = "https://vpm.hazyshore.com/vpm/"
 
-// mirrorBuiltin：镜像目录读不到时用的（2026-11-05 镜像上的 34 个仓库）。
+// 2026-11-11 镜像索引中的仓库与包。断网时也可以查看中文用途。
+//
+//go:embed mirror_package_catalog.json
+var mirrorBuiltinJSON []byte
+
 var mirrorBuiltin = func() []mirrorEntry {
-	rows := []struct {
-		name, display, provider, upstream string
-		packages                          int
-	}{
-		{"official", "VRChat Official SDK", "VRChat", "https://packages.vrchat.com/official?download", 4},
-		{"curated", "VRChat Curated Packages", "VRChat", "https://packages.vrchat.com/curated?download", 8},
-		{"lilxyzw", "lilToon / lilxyzw", "lilxyzw", "https://lilxyzw.github.io/vpm-repos/vpm.json", 11},
-		{"nadena", "Modular Avatar / nadena", "bd_ / nadena", "https://vpm.nadena.dev/vpm.json", 4},
-		{"poiyomi", "Poiyomi Shaders", "Poiyomi", "https://poiyomi.github.io/vpm/index.json", 3},
-		{"vrcfury", "VRCFury", "VRCFury", "https://vcc.vrcfury.com", 1},
-		{"anatawa12", "Avatar Optimizer / anatawa12", "anatawa12", "https://vpm.anatawa12.com/vpm.json", 14},
-		{"avatar-pose-library", "Avatar Pose Library", "hhotatea", "https://hhotatea.github.io/AvatarPoseLibrary/index.json", 1},
-		{"azukimochi", "Azukimochi Tools", "Azukimochi", "https://azukimochi.github.io/vpm-repos/index.json", 2},
-		{"blendshape-filter", "BlendShape Filter", "roasun", "https://raw.githubusercontent.com/roasunda/blendshapefilter-vpm/main/index.json", 1},
-		{"chocopoi", "Chocopoi Tools", "poi", "https://raw.githubusercontent.com/poi-vrc/vpm-listing/main/source.json", 3},
-		{"cyantrigger", "CyanTrigger", "CyanLaser", "https://cyanlaser.github.io/CyanTrigger/index.json", 2},
-		{"d4rk", "d4rk Avatar Optimizer", "d4rkpl4y3r", "https://d4rkc0d3r.github.io/vpm-repos/main.json", 1},
-		{"facs", "FACS Utilities", "FACS01", "https://facs01-01.github.io/FACS-VPM-Listing/index.json", 1},
-		{"guribo", "Guribo TLP", "Guribo", "https://Guribo.github.io/TLP/index.json", 8},
-		{"hai-vr", "Hai-vr Tools", "Haï~", "https://hai-vr.github.io/vpm-listing/index.json", 28},
-		{"hoyotoon", "HoyoToon", "HoyoToon / Meliodas", "https://hoyotoon.github.io/vpm/index.json", 1},
-		{"jlchntoz", "Explosive Theorem Lab", "JLChnToZ / Vistanz", "https://xtlcdn.github.io/vpm/index.json", 14},
-		{"kawaii-posing", "Kawaii Posing", "UniSaki Studio", "https://unisakistudio.github.io/KawaiiPosing/index.json", 2},
-		{"kurotu", "Kurotu Packages", "kurotu", "https://kurotu.github.io/vpm-repos/vpm.json", 4},
-		{"lastation", "Lastation NSFW Locomotion", "Lastation VRChat (NSFW)", "https://lastationvrchat.github.io/Lastation-Package-Listing/index.json", 1},
-		{"limitex", "Avatar Compressor / Limitex", "Limitex", "https://vpm.limitex.dev/", 2},
-		{"narazaka", "Narazaka Tools", "Narazaka", "https://vpm.narazaka.net/index.json", 83},
-		{"ramtype0", "Ram.Type-0 Packages", "Ram.Type-0", "https://ramtype0.github.io/VpmRepository/index.json", 1},
-		{"razgriz", "Raz's VPM Repo", "Razgriz", "https://vpm.razgriz.one/index.json", 2},
-		{"redsim", "RED_SIM VRChat Assets", "RED_SIM", "https://redsim.github.io/vpmlisting/index.json", 3},
-		{"sps-configurator", "SPS Configurator", "wholesomevr", "https://wholesomevr.github.io/SPS-Configurator/index.json", 1},
-		{"suzuryg", "FaceEmo / suzuryg", "suzuryg", "https://suzuryg.github.io/vpm-repos/vpm.json", 1},
-		{"textranstool", "TexTransTool", "ReinaSakiria", "https://raw.githubusercontent.com/ReinaS-64892/vpm.rs64.net/main/vpm.json", 9},
-		{"thry", "Thry's VPM Listing", "Thryrallo", "https://vpm.thry.dev/index.json", 1},
-		{"tliks", "Ao_425 Tools", "Ao_425 / Tliks", "https://tliks.github.io/vpm-repos/index.json", 9},
-		{"vrcft-templates", "VRCFT - Jerry's Templates", "Adjerry91 / VRCFaceTracking", "https://adjerry91.github.io/VRCFaceTracking-Templates/index.json", 1},
-		{"whiteflare", "Whiteflare Tools", "whiteflare", "https://whiteflare.github.io/vpm-repos/vpm.json", 4},
-		{"z3y", "z3y's Packages", "z3y", "https://z3y.github.io/vpm-package-listing/index.json", 8},
+	var entries []mirrorEntry
+	if err := json.Unmarshal(mirrorBuiltinJSON, &entries); err != nil {
+		panic(err)
 	}
-	out := make([]mirrorEntry, len(rows))
-	for i, r := range rows {
-		out[i] = mirrorEntry{Name: r.name, Display: r.display, Provider: r.provider, Upstream: r.upstream, Mirror: mirrorBase + r.name + "/vpm.json", Packages: r.packages}
+	return entries
+}()
+
+var mirrorRepoNotes, mirrorPackageNotes = func() (map[string]string, map[string]packageNote) {
+	repos := make(map[string]string, len(mirrorBuiltin))
+	packages := map[string]packageNote{}
+	for _, repo := range mirrorBuiltin {
+		repos[repo.Name] = repo.Summary
+		for _, pkg := range repo.PackageNotes {
+			packages[pkg.Name] = packageNote{summary: pkg.Summary, documentation: pkg.DocumentationURL}
+		}
 	}
-	return out
+	return repos, packages
 }()
 
 var mirrorCatalogURL = "https://vpm.hazyshore.com/data/repositories.json"
@@ -114,7 +100,7 @@ func mirrorCatalog() []mirrorEntry {
 		var d struct {
 			Repositories []struct {
 				Name, DisplayName, Provider, Upstream, Mirror, State string
-				Packages                                         json.RawMessage
+				Packages                                             json.RawMessage
 			} `json:"repositories"`
 		}
 		if res.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&d) == nil && len(d.Repositories) > 0 {
@@ -124,17 +110,12 @@ func mirrorCatalog() []mirrorEntry {
 				if !strings.HasPrefix(r.Mirror, mirrorBase) || r.Name == "" {
 					continue
 				}
-				e := mirrorEntry{Name: r.Name, Display: r.DisplayName, Provider: r.Provider, Upstream: r.Upstream, Mirror: r.Mirror}
-				var pkgs []json.RawMessage
-				var obj map[string]json.RawMessage
-				if json.Unmarshal(r.Packages, &pkgs) == nil {
-					e.Packages = len(pkgs)
-				} else if json.Unmarshal(r.Packages, &obj) == nil {
-					e.Packages = len(obj)
-				} else {
-					json.Unmarshal(r.Packages, &e.Packages)
-				}
-				got = append(got, e)
+				count, notes := mirrorPackageList(r.Packages)
+				got = append(got, mirrorEntry{
+					Name: r.Name, Display: r.DisplayName, Provider: r.Provider,
+					Upstream: r.Upstream, Mirror: r.Mirror, Summary: mirrorRepoNotes[r.Name],
+					Packages: count, PackageNotes: notes,
+				})
 			}
 			if len(got) > 0 {
 				list = got
@@ -144,6 +125,47 @@ func mirrorCatalog() []mirrorEntry {
 	}
 	mirrorCache.list, mirrorCache.at = list, time.Now()
 	return list
+}
+
+func mirrorPackageList(raw json.RawMessage) (int, []mirrorPackage) {
+	var records []json.RawMessage
+	var list []packageManifestInfo
+	if json.Unmarshal(raw, &records) == nil {
+		for _, record := range records {
+			var info packageManifestInfo
+			_ = json.Unmarshal(record, &info)
+			list = append(list, info)
+		}
+	} else {
+		// 旧镜像索引有时只给数量，或用包 ID 作为对象键。
+		var byName map[string]json.RawMessage
+		if json.Unmarshal(raw, &byName) != nil {
+			var count int
+			_ = json.Unmarshal(raw, &count)
+			return count, nil
+		}
+		for name, record := range byName {
+			var info packageManifestInfo
+			_ = json.Unmarshal(record, &info)
+			info.Name = name
+			list = append(list, info)
+		}
+	}
+	out := make([]mirrorPackage, 0, len(list))
+	for _, info := range list {
+		if !packageName.MatchString(info.Name) {
+			continue
+		}
+		pkg := mirrorPackage{Name: info.Name, packagePresentation: info.presentation(info.Name)}
+		if pkg.DisplayName == "" {
+			pkg.DisplayName = pkg.Name
+		}
+		out = append(out, pkg)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].DisplayName) < strings.ToLower(out[j].DisplayName)
+	})
+	return len(list), out
 }
 
 // mirrorChoices：镜像目录里还没加的仓库；已经加了原站的标出来（再加镜像会有两份同样的包）。

@@ -27,6 +27,7 @@ type projectPackage struct {
 	Name      string `json:"name"`
 	Installed string `json:"installed,omitempty"` // Packages 文件夹里实际装着的版本
 	Locked    string `json:"locked,omitempty"`    // vpm-manifest.json 里锁定的版本
+	packagePresentation
 }
 
 type unityProject struct {

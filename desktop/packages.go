@@ -160,12 +160,11 @@ type outdatedPackage struct {
 }
 
 type availablePackage struct {
-	Name        string `json:"name"`
-	DisplayName string `json:"displayName,omitempty"`
-	Version     string `json:"version"` // 最新的正式版（没有正式版时用最新的预览版）
-	Description string `json:"description,omitempty"`
-	Author      string `json:"author,omitempty"`
-	Repo        string `json:"repo,omitempty"`
+	Name    string `json:"name"`
+	Version string `json:"version"` // 最新的正式版（没有正式版时用最新的预览版）
+	Author  string `json:"author,omitempty"`
+	Repo    string `json:"repo,omitempty"`
+	packagePresentation
 }
 
 // availablePackages：读仓库缓存，每个包取最新的正式版（pre：预览版也算）。同一个包出现在几个仓库里时取版本高的。
@@ -186,9 +185,8 @@ func availablePackages(pre bool) ([]availablePackage, error) {
 				Name     string `json:"name"`
 				Packages map[string]struct {
 					Versions map[string]struct {
-						DisplayName string          `json:"displayName"`
-						Description string          `json:"description"`
-						Author      json.RawMessage `json:"author"`
+						packageManifestInfo
+						Author json.RawMessage `json:"author"`
 					} `json:"versions"`
 				} `json:"packages"`
 			} `json:"repo"`
@@ -220,7 +218,7 @@ func availablePackages(pre bool) ([]availablePackage, error) {
 				continue
 			}
 			m := pkg.Versions[latest]
-			best[name] = availablePackage{Name: name, DisplayName: m.DisplayName, Version: latest, Description: m.Description, Author: authorName(m.Author), Repo: cache.Repo.Name}
+			best[name] = availablePackage{Name: name, Version: latest, Author: authorName(m.Author), Repo: cache.Repo.Name, packagePresentation: m.presentation(name)}
 		}
 	}
 	out := make([]availablePackage, 0, len(best))
@@ -331,6 +329,7 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 		p := unityProject{Name: filepath.Base(path), Path: path, Exists: true}
 		exe, _ := os.Executable()
 		projectInfo(r.Context(), filepath.Join(filepath.Dir(exe), vrcGetExe), &p)
+		loadProjectPackageNotes(&p)
 		deps, missing := dependencyInfo(path)
 		writeJSON(w, 200, map[string]any{"project": p, "unityOpen": unityHasProjectOpen(path), "requiredBy": deps, "missing": missing})
 	case r.Method == http.MethodGet && r.URL.Path == "/api/project/outdated":

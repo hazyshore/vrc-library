@@ -85,6 +85,16 @@
   .row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
   .row .t small code { font-family: Consolas, monospace; }
   .row .a { display: flex; align-items: center; gap: 6px; }
+  .pkg-row { row-gap: 3px; }
+  .pkg-details { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12.5px; line-height: 1.5; }
+  .pkg-summary { min-width: 0; overflow-wrap: anywhere; }
+  .pkg-summary.original { color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .pkg-doc { flex: none; color: var(--accent); white-space: nowrap; text-decoration: none; }
+  .pkg-doc:hover, .pkg-doc:focus-visible { text-decoration: underline; }
+  @media (max-width: 480px) {
+    .pkg-row .t { grid-column: 1 / -1; }
+    .pkg-row .a { grid-column: 1 / -1; grid-row: 3; justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
+  }
   .ver { font: 12px Consolas, monospace; color: var(--muted); }
   .new { padding: 1px 7px; border-radius: 6px; background: var(--ok-soft); color: var(--ok); font: 600 12px Consolas, monospace; }
   .row.busy { border-color: var(--accent); background: linear-gradient(90deg, var(--field), var(--accent-soft), var(--field)); background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
@@ -143,16 +153,23 @@
   .repo-head { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   /* 镜像目录：Hazyshore 镜像上还没加的仓库 */
   .mir { margin-top: 14px; }
-  .mir-head { display: flex; align-items: center; gap: 10px; }
+  .mir-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .mir-head b { font-size: 14px; }
   .mir-head span { color: var(--muted); font-size: 12.5px; }
   .mir-head .btn { margin-left: auto; }
   .mir-list { max-height: 280px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; }
-  .mir-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .mir-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
   .mir-row:first-child { border-top: 0; }
   .mir-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
   .mir-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
   .mir-row small i { font-style: normal; color: var(--warn, #b25d00); }
+  .mir-summary { margin-top: 2px; font-size: 12.5px; overflow-wrap: anywhere; }
+  .mir-packages { grid-column: 1 / -1; min-width: 0; }
+  .mir-packages summary { width: fit-content; color: var(--accent); font-size: 12px; cursor: pointer; }
+  .mir-packages summary:hover { text-decoration: underline; }
+  .mir-package-list { margin-top: 5px; padding-left: 8px; border-left: 2px solid var(--line); max-height: 180px; overflow-y: auto; overscroll-behavior: contain; }
+  .mir-package { padding: 5px 4px; }
+  .mir-package + .mir-package { border-top: 1px solid var(--line); }
   .more-link { margin-top: 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0; }
   /* ---------- 新建工程对话框 ---------- */
   .dlg { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(15, 18, 24, .28); opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -333,7 +350,7 @@
       <h3>已安装 <span id="dCount"></span></h3>
       <div id="dInstalled"></div>
       <h3>添加软件包</h3>
-      <div class="search"><input id="dQuery" placeholder="搜索名字或包 ID，例如 Modular Avatar、liltoon" spellcheck="false">
+      <div class="search"><input id="dQuery" placeholder="搜索名称、包 ID 或用途，例如 卡通着色器" spellcheck="false">
         <button class="btn sm" id="dRepos" type="button" title="从仓库重新下载包列表（vrc-get update）">刷新仓库</button></div>
       <div id="dResults"></div>
       <h3 id="dImpHead" hidden>导入过的素材 <span id="dImpCount"></span></h3>
@@ -523,10 +540,28 @@ try { mgr.pre = localStorage.getItem('vrclib.desktop.prerelease') === '1'; } cat
 const preQ = () => (mgr.pre ? '&pre=1' : '');
 const bk = { path: '', job: null, list: [], dir: '', timer: 0, fresh: '' }; // 备份：在后台跑，关掉面板也不停
 
-function displayName(name) {
-  const hit = mgr.available && mgr.available.find((p) => p.name === name);
-  return KNOWN[name] || (hit && hit.displayName) || name;
+function availableInfo(name) {
+  return mgr.available?.find((p) => p.name === name) || {};
 }
+
+function displayName(name) {
+  return KNOWN[name] || mgr.project?.packages?.find((p) => p.name === name)?.displayName || availableInfo(name).displayName || name;
+}
+
+function packageDetails(pkg, fallback = {}) {
+  const summary = pkg.summary || fallback.summary;
+  const description = summary || pkg.description || fallback.description;
+  const link = pkg.documentationUrl || fallback.documentationUrl || '';
+  return `<div class="pkg-details"><span class="pkg-summary${summary ? '' : ' original'}"${!summary && description ? ` title="${esc(description)}"` : ''}>${esc(description || '暂无用途说明')}</span>
+    ${/^https?:\/\//i.test(link) ? `<a class="pkg-doc" href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(pkg.displayName || pkg.name || '')} 原始说明">原始说明 ↗</a>` : ''}</div>`;
+}
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('.pkg-doc');
+  if (!link || typeof window.runtime?.BrowserOpenURL !== 'function') return;
+  event.preventDefault();
+  window.runtime.BrowserOpenURL(link.href);
+});
 
 async function openManager(p) {
   Object.assign(mgr, { path: p.path, project: p, outdated: [], confirm: '' });
@@ -569,9 +604,9 @@ function renderPlugin() {
     : !i.installed ? '<button class="btn sm primary" type="button" data-plugin="install">安装</button>'
     : (old ? '<button class="btn sm primary" type="button" data-plugin="install">更新</button>' : '')
       + `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? '确认卸载？' : '卸载'}</button>`;
-  $('dPlugin').innerHTML = `<div class="row"><div class="t"><b>VRC 素材库工具</b>
-    <small>性能检查：Unity 菜单「VRC 素材库 → 性能检查」，或层级窗口里右键 Avatar · ${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small></div>
-    <div class="a">${act}</div></div>`;
+  $('dPlugin').innerHTML = `<div class="row pkg-row"><div class="t"><b>VRC 素材库工具</b>
+    <small>${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small></div>
+    <div class="a">${act}</div>${i.summary ? packageDetails(i) : ''}</div>`;
 }
 $('dPlugin').addEventListener('click', async (event) => {
   const b = event.target.closest('[data-plugin]');
@@ -652,12 +687,14 @@ function renderManager(flash) {
     : pkgs.map((x, n) => {
       const confirming = mgr.confirm === x.name;
       const deps = mgr.requiredBy[x.name] || []; // 被依赖的也能卸（包坏了时要用），但要说清楚谁会受影响
-      return `<div class="row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
-        <div class="t"><b>${esc(displayName(x.name))}</b><small><code>${esc(x.name)}</code></small></div>
+      const name = displayName(x.name);
+      return `<div class="row pkg-row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
+        <div class="t"><b title="${esc(name)}">${esc(name)}</b><small><code>${esc(x.name)}</code></small></div>
         <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(x.name)}" data-cur="${esc(x.installed || x.locked || '')}" title="选择别的版本（升级或降级）">${esc(x.installed || x.locked || '?')}</button>
           ${newer[x.name] ? `<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
           <button class="btn sm" type="button" data-op="reinstall" data-name="${esc(x.name)}" title="重新下载并安装这个版本，包出问题时用。对包里文件的改动会丢失">重装</button>
           <button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}"${deps.length ? ` title="${esc('被 ' + deps.map(displayName).join('、') + ' 依赖，卸载后它们会出错，之后可以补装')}"` : ''}>${confirming ? (deps.length ? '仍要卸载？' : '确认卸载？') : '卸载'}</button></div>
+        ${packageDetails({ ...x, displayName: name }, availableInfo(x.name))}
       </div>`;
     }).join('') || '<div class="hint">还没有装任何 VPM 包。</div>');
   renderResults(flash);
@@ -682,11 +719,12 @@ function renderResults(flash) {
   if (!mgr.available) { $('dResults').innerHTML = '<div class="skel row"></div><div class="skel row"></div>'; return; }
   const installed = new Set((mgr.project && mgr.project.packages || []).map((x) => x.name));
   const q = $('dQuery').value.trim().toLowerCase();
-  const hits = mgr.available.filter((p) => !installed.has(p.name) && (!q || p.name.toLowerCase().includes(q) || (p.displayName || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q)));
+  const hits = mgr.available.filter((p) => !installed.has(p.name) && (!q || [p.name, p.displayName, p.summary, p.description].some((text) => text?.toLowerCase().includes(q))));
   if (!mgr.available.length) { $('dResults').innerHTML = '<div class="hint">没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。</div>'; return; }
-  $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => `<div class="row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${n}">
-      <div class="t"><b>${esc(p.displayName || p.name)}</b><small title="${esc(p.description || '')}"><code>${esc(p.name)}</code>${p.repo ? ' · ' + esc(p.repo) : ''}${p.description ? ' · ' + esc(p.description) : ''}</small></div>
+  $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => `<div class="row pkg-row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${n}">
+      <div class="t"><b title="${esc(p.displayName || p.name)}">${esc(p.displayName || p.name)}</b><small><code>${esc(p.name)}</code>${p.repo ? ' · ' + esc(p.repo) : ''}</small></div>
       <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button><button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button></div>
+      ${packageDetails(p)}
     </div>`).join('') + (hits.length > 60 ? `<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '') + (!hits.length ? '<div class="hint">没有找到。可能不在你添加的仓库里，或者已经装了。</div>' : '');
 }
 
@@ -1044,6 +1082,14 @@ async function loadMirrorCatalog() {
   try { rp.catalog = (await get('/api/repos/catalog')).catalog || []; rp.catalogErr = ''; } catch (error) { rp.catalog = []; rp.catalogErr = error.message; }
   if ($('repoDlg').classList.contains('open')) renderRepos();
 }
+function mirrorPackagePreview(packages) {
+  if (!packages?.length) return '';
+  return `<details class="mir-packages"><summary>查看软件包（${packages.length}）</summary>
+    <div class="mir-package-list">${packages.map((pkg) => {
+      const name = esc(pkg.displayName || pkg.name);
+      return `<div class="mir-package"><b title="${name}">${name}</b>${packageDetails(pkg)}</div>`;
+    }).join('')}</div></details>`;
+}
 function mirrorHTML() {
   if (rp.catalog === null) return '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>正在读镜像目录…</span></div></div>';
   if (!rp.catalog.length) return rp.catalogErr ? `<div class="mir"><div class="hint">读不到镜像目录：${esc(rp.catalogErr)}</div></div>` : '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>都已经加上了</span></div></div>';
@@ -1051,8 +1097,10 @@ function mirrorHTML() {
   return `<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>还没加 ${rp.catalog.length} 个 · 国内直连，包也从镜像下载</span>
       ${fresh ? `<button class="btn sm" type="button" id="mirAll"${rp.busy ? ' disabled' : ''} title="已经加了原站的那几个不重复加">全部添加（${fresh} 个）</button>` : ''}</div>
     <div class="mir-list">${rp.catalog.map((m) => `<div class="mir-row">
-      <div><b>${esc(m.displayName || m.name)}</b><small>${esc(m.provider || '')}${m.packages ? ` · ${m.packages} 个包` : ''}${m.haveUpstream ? ' · <i>已经加了原站，再加镜像会有两份同样的包</i>' : ''}</small></div>
+      <div><b>${esc(m.displayName || m.name)}</b><small>${esc(m.provider || '')}${m.packages ? ` · ${m.packages} 个包` : ''}${m.haveUpstream ? ' · <i>已经加了原站，再加镜像会有两份同样的包</i>' : ''}</small>
+        ${m.summary ? `<div class="mir-summary">${esc(m.summary)}</div>` : ''}</div>
       <button class="btn sm" type="button" data-mir-add="${esc(m.mirror)}"${rp.busy ? ' disabled' : ''}>添加</button>
+      ${mirrorPackagePreview(m.packageNotes)}
     </div>`).join('')}</div></div>`;
 }
 function renderRepos() {

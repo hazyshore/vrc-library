@@ -24,6 +24,16 @@ Claude Code 这类支持 MCP 的 AI 客户端可以查询素材库：搜索素�
 
 原画及拆分：神宫凉子；Live2D 建模：霓虹猫_NeonNeko；来源：神宫凉子免费配布模型。模型由用户提供并确认获得授权，保留原包使用须知。运行库使用官方 Cubism SDK for Web R4，构建与许可说明见 [Live2D 接入说明](docs/live2d.md)。
 
+## Unity 工程里的插件说明（0.148.41）
+
+在桌面版「Unity 工程 → 管理」查看已安装和可添加插件的用途。点「原始说明」可打开作者的文档或项目页面，也可以用「贴图压缩」「卡通着色器」等中文用途搜索可添加的插件。尚未收录的第三方包显示作者提供的简介。
+
+从 0.148.42 起，「Unity 工程 → 仓库」中的 Hazyshore 镜像列表可以展开「查看软件包」，添加前就能查看中文用途和原始说明。内置目录覆盖 2026-11-11 镜像索引的 36 个仓库、241 个包，断网时也能查看。
+
+## 插件汉化（Unity 插件 0.27.1）
+
+在桌面版「Unity 工程 → 管理」更新 VRC 素材库工具。EreMorph 检查器和 MochiFitter 主窗口、网格编辑器的语言下拉框提供「日本語」「English」「简体中文」。柔影着色器（ふんわり影シェーダー）可在「VRC 素材库 → 插件汉化」切换中文，同一菜单也可以一键为已安装的插件启用中文。中文偏好按本机工程记忆。汉化依赖 VRChat SDK 的 Harmony，未匹配的文字沿用插件原语言。
+
 ## 合并相同 PhysBone（Unity 插件 0.26.0）
 
 在 Unity 打开「VRC 素材库 → 合并相同 PhysBone」，拖入整个 Avatar 或衣服、头发的父级。工具预览同父级、设置一致的组和预计减少的组件数。勾选后创建 Avatar Optimizer 合并配置，可用 Ctrl+Z 撤销。AAO 在预览或构建副本时合并，原场景的骨骼层级和 PhysBone 组件保留。需要 VRChat Avatars SDK 和 Avatar Optimizer 1.9 或以上。可抓取的组默认不勾选，合并后同组一次只能抓取一条链。
@@ -485,7 +495,7 @@ python scripts\make_fixture.py build\fixture-library
   - 以后贴图改色也做在这个插件里。
 - **工程排序**（0.144.2，「Unity 工程」页）：0.148.21 起固定按「最近打开」排（拖动排序和置顶去掉了）：路径后面显示最近在 Unity 里打开的时间（正开着的显示「正在用」），最近打开的排上面、正开着的最前；时间取工程里 `Library\LastSceneManagerSetup.txt`、`Library\ArtifactDB`、`UserSettings\EditorUserSettings.asset`、`Library\EditorUserBuildSettings.asset` 里最新的修改时间（`desktop/projects.go` 的 `projectLastOpened`），从哪里打开的都算；时间一样的按 ALCOM / VCC 清单里的先后。0.144.2–0.148.20 可以拖动、置顶自己排（旧顺序还存在桌面版设置的 `projectOrder` 里，只在时间相同时用来定先后）。工程文件夹不在了、或读不了时没有「管理」，卡片上直接有「从列表移除」，点两下确认，不删任何文件。
 - **装包排队**（0.114.2，「管理」面板）：可以连着点好几个「添加」（卸载、升级、降级也一样），按顺序一个个装（vrc-get 同一时间只能改一个工程），每行标出排队中 / 安装中 / 完成 / 失败，排队中的再点一下取消；全部做完才刷新一次工程，失败的汇总提示。
-- **VPM 仓库**（0.113.0，「Unity 工程」页顶栏「仓库」）：列出添加过的仓库（名称、网址、包数），可以添加（填网址，私有仓库可以加鉴权请求头）和删除（点两下确认）。和 ALCOM / VCC 共用，由 vrc-get 的 `repo add` / `repo remove` 完成；VRChat 官方和精选仓库是内置的，不在列表里。0.148.12 起下面列出「Hazyshore 镜像里的仓库」：读 `https://vpm.hazyshore.com/data/repositories.json`（只认镜像域名下的地址，10 分钟内用上次读到的；读不到用 `desktop/repos.go` 里带的 34 个），已加的不列；每个可单独「添加」，「全部添加」会跳过已经加了原站的（标「已经加了原站」），逐个交给 `repo add`。
+- **VPM 仓库**（0.113.0，「Unity 工程」页顶栏「仓库」）：列出添加过的仓库（名称、网址、包数），可以添加（填网址，私有仓库可以加鉴权请求头）和删除（点两下确认）。和 ALCOM / VCC 共用，由 vrc-get 的 `repo add` / `repo remove` 完成；VRChat 官方和精选仓库是内置的，不在列表里。0.148.12 起下面列出「Hazyshore 镜像里的仓库」：读 `https://vpm.hazyshore.com/data/repositories.json`（只认镜像域名下的地址，10 分钟内用上次读到的；读不到时使用内置镜像目录），已加的不列；每个可单独「添加」，「全部添加」会跳过已经加了原站的（标「已经加了原站」），逐个交给 `repo add`。
 - **指定版本、降级、预览版**（0.113.0，「管理」面板）：点包的版本号弹出这个包的所有版本（标出升级 / 当前 / 降级），选新的就升级、选旧的就降级；「添加软件包」里也能点版本号选要装的版本。「显示预览版」开关（记在这台电脑上）打开后，版本列表、检查更新、「添加」、「全部升级」都把 beta / rc 算进去。
 - **迁移工程**（0.113.0，「管理」面板）：旧式工程（用 unitypackage 装的 VRChat SDK，有 `Assets/VRCSDK`、没有 VPM 清单）显示「迁移到 VPM」，Unity 2019 的工程显示「迁移到 Unity 2022」（要先在 Unity Hub 装 2022.3，有 2022.3.22f1 就用它）。点两下确认，先自动备份整个工程（和「备份」同一种 zip），备份成功才交给 vrc-get `migrate vpm` / `migrate unity2022` 原地迁移；Unity 开着这个工程时不迁移。在后台跑，面板上显示「① 备份 ② 迁移」进度和 vrc-get 的输出。迁移到 Unity 2022 会在后台打开 Unity，要几分钟。
 - **在 Unity 中打开**（0.112.0，工程卡片上）：按工程的 `ProjectVersion.txt` 找对应版本的 Unity——`settings.json` 的 `unityEditors`、Unity Hub 的默认安装位置和它的「其他安装位置」（`%APPDATA%\UnityHub\secondaryInstallPath.json`），启动 `Unity.exe -projectPath 工程`（和 ALCOM 一样不加别的参数）。按钮在 Unity 真正打开工程前显示「正在启动…」，打开后变成「Unity 已打开」；已经开着的不会再开第二个。没装这个版本时提示去 Unity Hub 装，并列出已装的版本。

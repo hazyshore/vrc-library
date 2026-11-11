@@ -139,6 +139,6 @@ func handlePluginAPI(w http.ResponseWriter, r *http.Request) bool {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return true
 	}
-	writeJSON(w, 200, map[string]any{"installed": installedPluginVersion(project), "latest": pluginVersion(), "name": pluginName, "unityOpen": unityHasProjectOpen(project)})
+	writeJSON(w, 200, map[string]any{"installed": installedPluginVersion(project), "latest": pluginVersion(), "name": pluginName, "unityOpen": unityHasProjectOpen(project), "summary": packageNotes[pluginName].summary})
 	return true
 }

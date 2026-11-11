@@ -280,7 +280,7 @@ func archivePackages(file string) (out []desktopPackage, err error) {
 		}
 		defer reader.Close()
 		for _, f := range reader.File {
-			add(zipName(f), int64(f.UncompressedSize64))
+			add(zipName(f, file), int64(f.UncompressedSize64))
 		}
 	case strings.HasSuffix(lower, ".rar"):
 		files, err := rardecode.List(file)
@@ -321,7 +321,7 @@ func openArchiveEntry(file, entry string) (io.ReadCloser, int64, error) {
 			return nil, 0, err
 		}
 		for _, f := range reader.File {
-			if zipName(f) != entry {
+			if zipName(f, file) != entry {
 				continue
 			}
 			if f.Flags&0x1 != 0 {

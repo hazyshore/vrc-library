@@ -2,12 +2,15 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"path"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/bodgit/sevenzip"
@@ -116,7 +119,7 @@ func listArchive(file string) (paths []string, booth string, err error) {
 		}
 		defer reader.Close()
 		for _, f := range reader.File {
-			name := zipName(f)
+			name := zipName(f, file)
 			names = append(names, name)
 			if len(texts) < maxNoteReads && noteEntry(name, int64(f.UncompressedSize64)) && f.Flags&0x1 == 0 { // 0x1：加密
 				texts[name] = readEntry(f.Open)
@@ -156,19 +159,65 @@ func listArchive(file string) (paths []string, booth string, err error) {
 	return relevantPaths(names), archiveBooth(texts), nil
 }
 
-// zipName：没有 UTF-8 标记的日文压缩包多为 Shift_JIS，中文压缩包多为 GBK。
-func zipName(f *zip.File) string {
+// zipName：优先使用 ZIP 声明的 Unicode 名称。旧包的 Shift_JIS 和 GBK 有重叠，
+// 两种编码都能解码时，用压缩包本身的名称确认哪一种保留了商品名。
+func zipName(f *zip.File, archive string) string {
 	name := f.Name
-	if !f.NonUTF8 && utf8.ValidString(name) {
+	if f.Flags&0x800 != 0 && utf8.ValidString(name) {
 		return name
 	}
-	if decoded, err := japanese.ShiftJIS.NewDecoder().String(name); err == nil && !strings.ContainsRune(decoded, utf8.RuneError) {
-		return decoded
+	if unicodeName := zipUnicodePath(f.Extra, name); unicodeName != "" {
+		return unicodeName
 	}
-	if decoded, err := simplifiedchinese.GBK.NewDecoder().String(name); err == nil {
-		return decoded
+	if utf8.ValidString(name) {
+		return name
+	}
+	sjis, sjisErr := japanese.ShiftJIS.NewDecoder().String(name)
+	gbk, gbkErr := simplifiedchinese.GBK.NewDecoder().String(name)
+	sjisOK := sjisErr == nil && !strings.ContainsRune(sjis, utf8.RuneError)
+	gbkOK := gbkErr == nil && !strings.ContainsRune(gbk, utf8.RuneError)
+	if gbkOK && (!sjisOK || zipNameMatchesArchive(gbk, archive) && !zipNameMatchesArchive(sjis, archive)) {
+		return gbk
+	}
+	if sjisOK {
+		return sjis
+	}
+	if gbkErr == nil {
+		return gbk
 	}
 	return strings.ToValidUTF8(name, "?")
+}
+
+// Info-ZIP Unicode Path (0x7075) 包含原文件名的 CRC32，防止拿到过期或不匹配的名称。
+func zipUnicodePath(extra []byte, rawName string) string {
+	for len(extra) >= 4 {
+		tag, size := binary.LittleEndian.Uint16(extra), int(binary.LittleEndian.Uint16(extra[2:]))
+		extra = extra[4:]
+		if size > len(extra) {
+			break
+		}
+		field := extra[:size]
+		extra = extra[size:]
+		if tag != 0x7075 || len(field) <= 5 || field[0] != 1 ||
+			binary.LittleEndian.Uint32(field[1:]) != crc32.ChecksumIEEE([]byte(rawName)) {
+			continue
+		}
+		name := string(field[5:])
+		if utf8.ValidString(name) && !strings.ContainsRune(name, 0) {
+			return name
+		}
+	}
+	return ""
+}
+
+func zipNameMatchesArchive(name, archive string) bool {
+	base := path.Base(strings.ReplaceAll(archive, "\\", "/"))
+	for _, word := range strings.FieldsFunc(base, func(r rune) bool { return !unicode.Is(unicode.Han, r) }) {
+		if utf8.RuneCountInString(word) >= 2 && strings.Contains(name, word) {
+			return true
+		}
+	}
+	return false
 }
 
 // relevantPaths 只留前三层目录和模型相关文件（unitypackage、prefab、fbx 等），贴图之类不看，避免颜色名误判。

@@ -30,7 +30,7 @@ type desktopMember struct {
 }
 
 // 先读目录。外层 ZIP 里直接存储的子 ZIP 用区段读取，列目录时不用解压或复制整个子包。
-func desktopMembers(file string, section *io.SectionReader) ([]desktopMember, func(), error) {
+func desktopMembers(file, archiveName string, section *io.SectionReader) ([]desktopMember, func(), error) {
 	var members []desktopMember
 	if section != nil || strings.EqualFold(path.Ext(file), ".zip") {
 		if section == nil {
@@ -43,7 +43,7 @@ func desktopMembers(file string, section *io.SectionReader) ([]desktopMember, fu
 				f.Close()
 				return nil, nil, err
 			}
-			members, _, err = desktopMembers(file, io.NewSectionReader(f, 0, info.Size()))
+			members, _, err = desktopMembers(file, archiveName, io.NewSectionReader(f, 0, info.Size()))
 			if err != nil {
 				f.Close()
 				return nil, nil, err
@@ -58,7 +58,7 @@ func desktopMembers(file string, section *io.SectionReader) ([]desktopMember, fu
 			if f.FileInfo().IsDir() {
 				continue
 			}
-			m := desktopMember{name: zipName(f), size: int64(f.UncompressedSize64), open: f.Open}
+			m := desktopMember{name: zipName(f, archiveName), size: int64(f.UncompressedSize64), open: f.Open}
 			if f.Flags&1 != 0 {
 				m.open = func() (io.ReadCloser, error) { return nil, errEncryptedEntry }
 			} else if f.Method == zip.Store && strings.EqualFold(path.Ext(m.name), ".zip") {
@@ -133,7 +133,7 @@ func (w *desktopArchiveWalk) enter(m desktopMember) ([]desktopMember, func(), er
 	}
 	w.opened++
 	if m.section != nil {
-		return desktopMembers(m.name, m.section)
+		return desktopMembers(m.name, m.name, m.section)
 	}
 	if m.size < 0 || m.size > desktopNestedSize || m.size > w.bytesLeft {
 		return nil, nil, errors.New("子压缩包超过可展开的大小上限")
@@ -164,7 +164,7 @@ func (w *desktopArchiveWalk) enter(m desktopMember) ([]desktopMember, func(), er
 		err = errors.New("子压缩包大小与目录不符")
 	}
 	if err == nil {
-		members, closeArchive, openErr := desktopMembers(tmp.Name(), nil)
+		members, closeArchive, openErr := desktopMembers(tmp.Name(), m.name, nil)
 		if openErr == nil {
 			keep = true
 			return members, func() { closeArchive(); _ = os.Remove(tmp.Name()) }, nil
@@ -195,7 +195,7 @@ func nestedDesktopPackages(ctx context.Context, file, scratch string) (out []des
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	members, closeArchive, err := desktopMembers(file, nil)
+	members, closeArchive, err := desktopMembers(file, file, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +269,7 @@ func openNestedDesktopPackage(ctx context.Context, file, scratch string, chain [
 			cleanup()
 		}
 	}()
-	members, closeArchive, err := desktopMembers(file, nil)
+	members, closeArchive, err := desktopMembers(file, file, nil)
 	if err != nil {
 		return nil, 0, err
 	}

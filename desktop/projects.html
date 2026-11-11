@@ -66,8 +66,12 @@
   .open .veil { opacity: 1; pointer-events: auto; }
   .open .drawer { transform: none; box-shadow: -24px 0 60px rgba(0, 0, 0, .14); } /* 关着时没有阴影，不然会从窗口右边漏出来 */
   .d-head { padding: 20px 22px 12px; border-bottom: 1px solid var(--line); }
-  .d-title { display: flex; align-items: center; gap: 8px; }
-  .d-title .name { font-size: 18px; }
+  .d-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+  .d-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .d-heading .name { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }
+  .d-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .d-tags:empty { display: none; }
+  .d-tags .tag { white-space: nowrap; }
   .x { margin-left: auto; padding: 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
   .x:hover { background: var(--line); color: var(--ink); }
   .x svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -306,7 +310,7 @@
   <div class="veil" id="veil"></div>
   <aside class="drawer" aria-label="管理软件包">
     <div class="d-head">
-      <div class="d-title"><span class="name" id="dName"></span><span id="dTags"></span>
+      <div class="d-title"><div class="d-heading"><span class="name" id="dName"></span><span class="d-tags" id="dTags"></span></div>
         <button class="x" id="dClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="path" id="dPath"></div>
       <div class="note" id="dNote" hidden>Unity 正在打开这个工程。改动后 Unity 会自动重新导入，也可以先关掉 Unity 再改。</div>
@@ -633,7 +637,7 @@ async function refreshProject(online) {
 
 function renderManager(flash) {
   const p = mgr.project || {};
-  $('dTags').innerHTML = (p.kind ? `<span class="tag">${KIND[p.kind]}</span> ` : '') + (p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : '');
+  $('dTags').innerHTML = (p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : '') + (p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : '');
   const newer = Object.fromEntries(mgr.outdated.map((o) => [o.package_name, o.newer_version]));
   const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0) || displayName(a.name).localeCompare(displayName(b.name)));
   $('dCount').textContent = pkgs.length ? `· ${pkgs.length}` : '';

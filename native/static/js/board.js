@@ -41,6 +41,10 @@ const BOARD_COLORS = ['#ee8fab', '#8fb4ee', '#b49aea', '#7cc8a8', '#f0b062', '#9
 const BOARD_KEY = 'vrc-board';
 const BOARD_FOLD_KEY = 'vrc-board-fold';
 const BOARD_MAX_EXPORT = 2400; // 导出最长边
+const BOARD_VIDEO_LONG_EDGE = 3840;
+const BOARD_VIDEO_MAX_PIXELS = 3840 * 2160;
+const BOARD_VIDEO_FPS = 30;
+const boardVideoCovers = new WeakMap();
 
 function openBoard() {
   $('boardDialog').hidden = false;
@@ -821,7 +825,7 @@ function strokePartial(ctx, pts, p) {
 }
 
 function drawCover(ctx, card, x, y, side) {
-  const img = boardCover(card);
+  const img = boardVideoCovers.get(ctx)?.get(card) || boardCover(card);
   if (img) {
     const s = Math.min(img.naturalWidth, img.naturalHeight);
     ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, x, y, side, side);
@@ -1762,56 +1766,135 @@ function playBoardAnim() {
   board.anim = requestAnimationFrame(frame);
 }
 
-// recordBoardVideo：把动效录成视频（浏览器支持 MP4 就录 MP4，否则 WebM），按实际时长录，最长边 1600
-async function recordBoardVideo() {
-  if (!board.photo) { toast('先选一张拍照图片'); return; }
-  if (!board.cards.length) { toast('图上还没有素材'); return; }
-  const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-  const mime = window.MediaRecorder && types.find((m) => MediaRecorder.isTypeSupported(m));
-  if (!mime) { toast('这个浏览器不支持录视频，换 Chrome / Edge 试试'); return; }
-  await boardCoversReady();
-  let W = board.photo.naturalWidth, H = board.photo.naturalHeight;
+function boardVideoSize(longEdge) {
+  const { naturalWidth: W, naturalHeight: H } = board.photo;
   const full = boardCanvasSize(W, H);
-  const scale = Math.min(1, 1600 / Math.max(full.w, full.h));
-  W = Math.round(W * scale / 2) * 2; H = Math.round(H * scale / 2) * 2;
+  const scale = Math.min(1, longEdge / Math.max(full.w, full.h), Math.sqrt(BOARD_VIDEO_MAX_PIXELS / (full.w * full.h)));
+  return { w: Math.max(1, Math.floor(W * scale)), h: Math.max(1, Math.floor(H * scale)) };
+}
+
+async function prepareBoardVideoCovers(W) {
+  const covers = new Map();
+  const highResolution = boardCardSize(W).w > 520 && board.cards.length * 1600 ** 2 <= 32e6;
+  const width = highResolution ? 1600 : 720;
+  let timeout;
+  try {
+    await Promise.race([
+      Promise.all(board.cards.map(async (card) => {
+        if (!card.cover && !card.image) return;
+        boardCover(card); // 高清封面失败时仍可用编辑器里的预览图。
+        const image = card.image ? board.covers.get(card.id) : new Image();
+        if (!card.image) image.src = boardCardSrc(card, width);
+        try {
+          await image.decode();
+          if (image.naturalWidth) covers.set(card, image);
+        } catch { /* 无法加载这张封面 */ }
+      })),
+      new Promise((resolve) => { timeout = setTimeout(resolve, 8000); }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+  return new Map(covers);
+}
+
+async function captureBoardVideo(W, H, mime, covers, duration) {
   const canvas = document.createElement('canvas');
   const size = boardCanvasSize(W, H);
   canvas.width = size.w + size.w % 2; canvas.height = size.h + size.h % 2; // 视频编码要求宽高是偶数
   const ctx = canvas.getContext('2d');
-  drawBoard(ctx, W, H, false, 0);
-  const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8e6 });
-  const chunks = [];
-  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  const stopped = new Promise((r) => { recorder.onstop = r; });
-  const total = boardAnimLength() + 1.5; // 画完后停 1.5 秒
-  $('boardVideo').disabled = true;
-  toast(`正在录制动效（约 ${Math.ceil(total)} 秒），先别切走这个页面`);
-  recorder.start();
-  const start = performance.now();
-  // 用定时器而不是 requestAnimationFrame：页面切到后台时 rAF 会停，录到一半就卡住；定时器只是变慢，照样能录完
-  await new Promise((done) => {
-    const frame = () => {
-      const t = (performance.now() - start) / 1000;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawBoard(ctx, W, H, false, Math.min(t, boardAnimLength()));
-      if (t >= total) { done(); return; }
-      setTimeout(frame, 1000 / 30);
-    };
-    frame();
-  });
-  recorder.stop();
-  await stopped;
-  $('boardVideo').disabled = false;
-  const blob = new Blob(chunks, { type: mime.split(';')[0] });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  const d = new Date();
-  a.download = `搭配图-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  if (!ctx) throw new Error('无法创建视频画布');
+  ctx.imageSmoothingQuality = 'high';
+  boardVideoCovers.set(ctx, covers);
+  const paint = (t) => {
+    drawBoard(ctx, W, H, false, Math.min(t, duration));
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  };
+  paint(0);
+  const stream = canvas.captureStream(BOARD_VIDEO_FPS);
+  const bitrate = Math.min(64e6, Math.max(8e6, Math.round(canvas.width * canvas.height * BOARD_VIDEO_FPS * 0.4)));
+  let timer;
+  try {
+    const track = stream.getVideoTracks()[0];
+    if (track && 'contentHint' in track) track.contentHint = 'detail';
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
+    const chunks = [];
+    const blob = await new Promise((resolve, reject) => {
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = (event) => reject(event.error || new Error('视频编码失败'));
+      recorder.onstop = () => {
+        if (chunks.length) resolve(new Blob(chunks, { type: recorder.mimeType.split(';')[0] || mime.split(';')[0] }));
+        else reject(new Error('视频编码没有生成文件'));
+      };
+      recorder.start();
+      const start = performance.now();
+      // 定时器在页面进后台时仍可结束录制。
+      const frame = () => {
+        try {
+          const t = (performance.now() - start) / 1000;
+          paint(t);
+          if (t >= duration + 1.5) recorder.stop();
+          else timer = setTimeout(frame, 1000 / BOARD_VIDEO_FPS);
+        } catch (error) { reject(error); }
+      };
+      frame();
+    });
+    return blob;
+  } finally {
+    clearTimeout(timer);
+    stream.getTracks().forEach((videoTrack) => videoTrack.stop());
+  }
+}
+
+// 优先按照片原尺寸录制。浏览器无法编码当前尺寸时，依次试其他格式和较小的尺寸。
+async function recordBoardVideo() {
+  if (!board.photo) { toast('先选一张拍照图片'); return; }
+  if (!board.cards.length) { toast('图上还没有素材'); return; }
+  const button = $('boardVideo');
+  if (button.disabled) return;
+  const types = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  const formats = window.MediaRecorder && types.filter((mime) => MediaRecorder.isTypeSupported(mime));
+  if (!formats?.length) { toast('这个浏览器不支持录视频，换 Chrome / Edge 试试'); return; }
+  button.disabled = true;
+  try {
+    toast('正在加载高清封面…');
+    const covers = await prepareBoardVideoCovers(boardVideoSize(BOARD_VIDEO_LONG_EDGE).w);
+    const duration = boardAnimLength();
+    const sizes = new Set();
+    let blob;
+    for (const cap of [BOARD_VIDEO_LONG_EDGE, 2560, 1920]) {
+      const { w, h } = boardVideoSize(cap);
+      const key = `${w}×${h}`;
+      if (sizes.has(key)) continue;
+      sizes.add(key);
+      const full = boardCanvasSize(w, h);
+      toast(`正在导出 ${full.w + full.w % 2}×${full.h + full.h % 2} 视频（约 ${Math.ceil(duration + 1.5)} 秒）`);
+      for (const mime of formats) {
+        try {
+          blob = await captureBoardVideo(w, h, mime, covers, duration);
+          break;
+        } catch { /* 当前编码格式或尺寸不可用 */ }
+      }
+      if (blob) break;
+    }
+    if (!blob) throw new Error('视频导出失败，请换 Chrome / Edge 试试');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const d = new Date();
+    a.download = `搭配图-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.${blob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // boardBlob：导出用的 PNG（照片原尺寸，最长边不超过 BOARD_MAX_EXPORT）

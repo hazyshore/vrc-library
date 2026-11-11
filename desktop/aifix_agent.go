@@ -46,13 +46,15 @@ type aiMsg struct {
 	Images []string        // 用户消息附的图（data URL），见 aiface.go
 	Shot   bool            // 这条是 vrc_face 拍的截图，不是用户发的
 	Usage  *aiTokenUsage   `json:",omitempty"` // 这一轮服务商报的用量（只在 assistant 消息上，不发回给服务商）
+	Model  string          `json:",omitempty"` // 实际调用的模型
 }
 
 // aiTokenUsage：服务商报的这一轮用量。Input 是这次发过去的全部上下文（系统提示、历史、工具结果），Output 是回答（含思考）。
 type aiTokenUsage struct {
-	Input  int `json:"input"`
-	Output int `json:"output"`
-	Cached int `json:"cached,omitempty"` // 命中缓存的输入
+	Input        int  `json:"input"`
+	Output       int  `json:"output"`
+	Cached       int  `json:"cached,omitempty"`
+	CacheUnknown bool `json:"cacheUnknown,omitempty"`
 }
 
 // aiContext：页面上显示的上下文用量。Window 0 = 不知道这个模型的上下文多大，只显示用了多少
@@ -106,7 +108,12 @@ type aiJob struct {
 	changed int        // 改了模型的步数（自动检查用，捏脸不算）
 	context *aiContext // 最近一轮的上下文用量
 	refBox  []float64  // 参考图里脸的位置（vrc_face capture 的 ref_box），拼对比图时只取这块
-	file    string     // 对话记录存在哪（aichat.go），关掉桌面版再打开还在
+
+	file             string // 对话记录存在哪（aichat.go），关掉桌面版再打开还在
+	fileMu           sync.Mutex
+	sessionID        string
+	created, updated int64
+	usage            []aiUsageRecord
 }
 
 func (j *aiJob) activity(text string) {
@@ -145,6 +152,11 @@ func (a *desktopApp) startChat(project, providerID, text string, images ...strin
 	}
 	provider.packages = projectPackages(project)
 	j := a.aiJobFor(project)
+	pricingProvider := aiProviderRuntime{id: provider.id, key: provider.key}
+	provider.quote = func(model string) *aiUnitPrice {
+		return a.cachedAIPrice(pricingProvider, model, time.Time{})
+	}
+	provider.onUsage = j.recordUsage
 	j.mu.Lock()
 	if j.status != "idle" {
 		j.mu.Unlock()
@@ -202,7 +214,7 @@ func (a *desktopApp) runAgent(ctx context.Context, j *aiJob, p aiProviderRuntime
 		j.mu.Lock()
 		j.history = append(j.history, reply)
 		if reply.Usage != nil {
-			j.context = &aiContext{Used: reply.Usage.Input + reply.Usage.Output, Window: aiContextWindow(p.id, p.model), Model: p.model, Cached: reply.Usage.Cached}
+			j.context = &aiContext{Used: reply.Usage.Input + reply.Usage.Output, Window: aiContextWindow(p.id, reply.Model), Model: reply.Model, Cached: reply.Usage.Cached}
 		}
 		j.mu.Unlock()
 		if strings.TrimSpace(reply.Text) != "" {
@@ -481,8 +493,20 @@ func (e *aiNetError) Error() string {
 var aiRetryDelay = 3 * time.Second
 
 func aiTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (aiMsg, error) {
+	if p.id == "deepseek" && aiHasImages(history) && !strings.Contains(p.model, "flash") {
+		p.model = aiDeepSeekVision // 有图时使用实际请求模型的报价。
+	}
 	for attempt := 0; ; attempt++ {
+		var price *aiUnitPrice
+		if p.quote != nil {
+			price = p.quote(p.model)
+		}
+		at := time.Now()
 		reply, err := aiTurnOnce(ctx, p, history)
+		reply.Model = p.model
+		if p.onUsage != nil {
+			p.onUsage(at, p.model, price, reply.Usage, err != nil)
+		}
 		var netErr *aiNetError
 		if err == nil || !errors.As(err, &netErr) || attempt >= 2 || ctx.Err() != nil {
 			return reply, err
@@ -527,12 +551,8 @@ func deepSeekTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (ai
 	for _, t := range p.allTools() {
 		tools = append(tools, map[string]any{"type": "function", "function": map[string]any{"name": t.Name, "description": t.Description, "parameters": toolSchema(t)}})
 	}
-	model := p.model
-	if aiHasImages(history) && !strings.Contains(model, "flash") {
-		model = aiDeepSeekVision // 有图时换成能看图的模型
-	}
 	// 用流式：模型思考时服务器会持续发数据，非流式请求长时间没有字节，连接可能被中途断开。
-	res, err := aiPost(ctx, aiDeepSeekBase+"/chat/completions", p.key, map[string]any{"model": model, "messages": messages, "tools": tools, "max_tokens": 8000, "stream": true, "stream_options": map[string]any{"include_usage": true}})
+	res, err := aiPost(ctx, aiDeepSeekBase+"/chat/completions", p.key, map[string]any{"model": p.model, "messages": messages, "tools": tools, "max_tokens": 8000, "stream": true, "stream_options": map[string]any{"include_usage": true}})
 	if err != nil {
 		return aiMsg{}, &aiNetError{name: "DeepSeek", err: err}
 	}
@@ -542,6 +562,7 @@ func deepSeekTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (ai
 	}
 	if !strings.Contains(res.Header.Get("Content-Type"), "text/event-stream") {
 		var out struct {
+			Usage   *deepSeekTokenUsage `json:"usage"`
 			Choices []struct {
 				Message json.RawMessage `json:"message"`
 			} `json:"choices"`
@@ -549,7 +570,9 @@ func deepSeekTurn(ctx context.Context, p aiProviderRuntime, history []aiMsg) (ai
 		if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out) != nil || len(out.Choices) == 0 {
 			return aiMsg{}, errors.New("DeepSeek 返回的内容看不懂")
 		}
-		return deepSeekMessage(out.Choices[0].Message)
+		reply, err := deepSeekMessage(out.Choices[0].Message)
+		reply.Usage = out.Usage.tokens()
+		return reply, err
 	}
 	return readDeepSeekStream(res.Body)
 }
@@ -561,6 +584,29 @@ type deepSeekCall struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
 	} `json:"function"`
+}
+
+type deepSeekTokenUsage struct {
+	Prompt     int  `json:"prompt_tokens"`
+	Completion int  `json:"completion_tokens"`
+	Hit        *int `json:"prompt_cache_hit_tokens"`
+	Miss       *int `json:"prompt_cache_miss_tokens"`
+}
+
+func (u *deepSeekTokenUsage) tokens() *aiTokenUsage {
+	if u == nil || u.Prompt <= 0 || u.Completion < 0 {
+		return nil
+	}
+	tokens := &aiTokenUsage{Input: u.Prompt, Output: u.Completion}
+	switch {
+	case u.Hit != nil && *u.Hit >= 0 && *u.Hit <= u.Prompt:
+		tokens.Cached = *u.Hit
+	case u.Miss != nil && *u.Miss >= 0 && *u.Miss <= u.Prompt:
+		tokens.Cached = u.Prompt - *u.Miss
+	default:
+		tokens.CacheUnknown = u.Prompt > 0
+	}
+	return tokens
 }
 
 func deepSeekMessage(raw json.RawMessage) (aiMsg, error) {
@@ -612,17 +658,13 @@ func readDeepSeekStream(body io.Reader) (aiMsg, error) {
 					} `json:"tool_calls"`
 				} `json:"delta"`
 			} `json:"choices"`
-			Usage *struct {
-				Prompt     int `json:"prompt_tokens"`
-				Completion int `json:"completion_tokens"`
-				Hit        int `json:"prompt_cache_hit_tokens"`
-			} `json:"usage"`
+			Usage *deepSeekTokenUsage `json:"usage"`
 		}
 		if json.Unmarshal([]byte(data), &event) != nil {
 			continue
 		}
-		if event.Usage != nil && event.Usage.Prompt > 0 { // 用量在最后一段（include_usage）
-			usage = &aiTokenUsage{Input: event.Usage.Prompt, Output: event.Usage.Completion, Cached: event.Usage.Hit}
+		if event.Usage != nil { // 用量在最后一段（include_usage）
+			usage = event.Usage.tokens()
 		}
 		if len(event.Choices) == 0 {
 			continue

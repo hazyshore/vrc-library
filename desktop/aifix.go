@@ -165,9 +165,9 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	var body struct {
-		Path, Issue, Provider, Key, Model, ID, Text string
-		Clear, Remove, Allow                        bool
-		Images                                      []string
+		Path, Issue, Provider, Key, Model, ID, Text, Session string
+		Clear, Remove, Allow                                 bool
+		Images                                               []string
 		aiEdit
 	}
 	if r.Method == http.MethodPost {
@@ -181,6 +181,55 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}
 	switch r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/ai/") {
+	case "GET exchange-rates":
+		rates := a.aiExchange.rates(r.Context())
+		if rates == nil {
+			writeJSON(w, 503, map[string]string{"error": "暂时无法获取汇率"})
+			return true
+		}
+		writeJSON(w, 200, rates)
+	case "GET pricing":
+		provider, model := r.URL.Query().Get("provider"), r.URL.Query().Get("model")
+		p := aiProviderRuntime{id: provider}
+		if provider == "deepseek" {
+			if configured, err := a.aiProvider(provider); err == nil {
+				p = configured
+			}
+		}
+		writeJSON(w, 200, map[string]any{"price": a.aiPrice(r.Context(), p, model, time.Time{})})
+	case "GET sessions", "GET usage":
+		project := r.URL.Query().Get("path")
+		if !aiReady(w, project) {
+			return true
+		}
+		j := a.aiJobFor(project)
+		j.fileMu.Lock()
+		j.mu.Lock()
+		sessions := j.sessionsLocked()
+		current := j.sessionID
+		records := j.usage
+		if r.URL.Query().Get("scope") == "project" {
+			records = nil
+			for _, session := range sessions {
+				records = append(records, session.Usage...)
+			}
+		}
+		usage := summarizeAIUsage(records)
+		for i := range sessions {
+			sessions[i].Usage = nil
+		}
+		j.mu.Unlock()
+		j.fileMu.Unlock()
+		writeJSON(w, 200, map[string]any{"current": current, "sessions": sessions, "usage": usage})
+	case "POST sessions/switch":
+		if !aiReady(w, body.Path) {
+			return true
+		}
+		if err := a.aiJobFor(body.Path).switchChat(body.ID); err != nil {
+			writeJSON(w, 409, map[string]string{"error": err.Error()})
+			return true
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
 	case "GET skills": // AI 设置里列出技能
 		writeJSON(w, 200, map[string]any{"skills": loadSkills(), "dir": aiSkillsDir})
 	case "POST skills/open":
@@ -336,7 +385,8 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if after >= 0 && after < len(j.events) {
 			events = append(events, j.events[after:]...)
 		}
-		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": faceSessionFor(project).changed(), "context": j.context}
+		out := map[string]any{"status": j.status, "pending": j.pending, "events": events, "faceChanged": faceSessionFor(project).changed(), "context": j.context,
+			"session": j.sessionID, "title": chatSummary(j.snapshotChat()).Title, "usage": summarizeAIUsage(j.usage)}
 		if j.status == "running" {
 			out["doing"], out["seconds"] = j.doing, int(time.Since(j.since).Seconds())
 		}

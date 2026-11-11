@@ -35,6 +35,8 @@ type aiProviderRuntime struct {
 	prompt         string     // 看板娘聊天（companion.go）用自己的设定和工具，空的时候是改模助手
 	tools          []aiTool
 	packages       map[string]bool // 这个工程装了的包：资料卡只列装了的（aiskills.go）
+	quote          func(string) *aiUnitPrice
+	onUsage        func(time.Time, string, *aiUnitPrice, *aiTokenUsage, bool)
 }
 
 func (p aiProviderRuntime) system() string {

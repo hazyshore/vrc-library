@@ -179,12 +179,101 @@
   ::-webkit-scrollbar-thumb { background: var(--float-bar) padding-box; border: 3px solid transparent; border-radius: 10px; }
   ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(128, 128, 128, .75); }
   html { scrollbar-gutter: stable; } /* 内容长短变化、弹窗锁定滚动时页面不左右跳 */
+  .ai-workspace { display: grid; grid-template-columns: 208px minmax(0, 1fr) 248px; gap: 16px; box-sizing: border-box; width: min(1780px, 100%); height: max(620px, 100dvh); margin: auto; padding: 24px; }
+  .ai-workspace > .wrap { width: 100%; min-width: 0; min-height: 0; height: 100%; padding: 0; }
+  .ai-workspace #chatPage { min-height: 0; }
+  .ai-workspace:has(#setBox:not([hidden])) { height: auto; min-height: 100dvh; }
+  .ai-workspace:has(#setBox:not([hidden])) > .wrap { height: auto; }
+  .ai-workspace:has(#setBox:not([hidden])) #chatPage { min-height: 420px; }
+  .ai-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); backdrop-filter: blur(18px); }
+  .side-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  .side-head h2 { margin: 0; flex: 1; font-size: 15px; }
+  .side-head .btn { padding: 4px 8px; font-size: 12px; }
+  .side-caption { margin: -6px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .session-search { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 10px; }
+  .session-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+  .session-group { margin: 12px 8px 5px; font-size: 11.5px; color: var(--muted); }
+  .session-group:first-child { margin-top: 0; }
+  .session-item { display: block; width: 100%; margin: 0 0 5px; padding: 9px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .session-item[aria-current="true"] { border-color: color-mix(in srgb, var(--accent) 28%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .session-item b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+  .session-item small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .session-empty { padding: 24px 8px; font-size: 12.5px; color: var(--muted); text-align: center; }
+  .side-foot { padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+  .usage-side { overflow: auto; }
+  .usage-scope { width: 100%; min-height: 32px; padding: 4px 8px; font-size: 12.5px; }
+  .usage-currency { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .usage-currency select { width: auto; min-width: 0; }
+  .fx-note { margin: -5px 0 0; font-size: 11.5px; color: var(--muted); }
+  .fx-note a { color: var(--accent); }
+  .usage-cost { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .usage-cost > small { display: block; color: var(--muted); font-size: 12px; }
+  .usage-cost strong { display: block; margin: 2px 0; font: 600 27px/1.4 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.025em; color: var(--accent); }
+  .usage-cost p { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
+  .usage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; }
+  .usage-grid dt { color: var(--muted); font-size: 11.5px; }
+  .usage-grid dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .usage-grid { margin: 0; }
+  .usage-grid > div { min-width: 0; }
+  .usage-section { padding-top: 12px; border-top: 1px solid var(--line); }
+  .usage-section h3 { margin: 0 0 8px; font-size: 12px; }
+  .usage-chart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .usage-chart-head h3 { margin: 0; }
+  .usage-chart-head select { min-width: 0; padding: 3px 6px; font-size: 11.5px; }
+  .usage-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; height: 86px; align-items: end; }
+  .usage-chart > div { display: flex; flex-direction: column; justify-content: end; align-items: center; min-height: 0; height: 100%; gap: 5px; }
+  .usage-chart i { display: block; width: 100%; max-width: 20px; min-height: 3px; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--accent) 72%, transparent); }
+  .usage-chart span { font-size: 9px; color: var(--muted); white-space: nowrap; }
+  .usage-chart i.zero { background: var(--line); }
+  .cost-bar { display: flex; height: 6px; margin: 0 0 8px; overflow: hidden; border-radius: 6px; background: var(--line); }
+  .cost-bar i { background: var(--part); }
+  .cost-legend { display: grid; gap: 3px; margin-bottom: 8px; }
+  .cost-legend div { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+  .cost-legend i { width: 6px; height: 6px; border-radius: 2px; background: var(--part); }
+  .cost-legend b { margin-left: auto; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .usage-side .ctxbar { display: block; margin: 0; min-height: 0; font-size: 11.5px; }
+  .usage-side .ctxbar .meter { display: block; width: 100%; margin-top: 8px; }
+  .price-details { padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+  .price-details p { margin: 0 0 8px; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+  .price-details dl { margin: 8px 0; font-size: 12px; }
+  .price-details dl div { display: flex; justify-content: space-between; gap: 6px; }
+  .price-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .price-details a { color: var(--accent); font-size: 11.5px; }
+  .usage-notice { font-size: 11.5px; color: var(--muted); }
+  .side-toggle { display: none; }
+  #sideBackdrop { display: none; }
+  .session-item:focus-visible, .ai-side .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (hover: hover) { .session-item:hover { background: var(--code); } }
+  @media (max-width: 1250px) {
+    .ai-workspace { grid-template-columns: minmax(0, 1fr) 232px; padding: 20px; gap: 12px; }
+    .sessions-side { display: none; }
+    #sessionsToggle { display: inline-flex; }
+    body.sessions-open .sessions-side { display: flex; position: fixed; z-index: 31; inset: 16px auto 16px 16px; width: 230px; background: var(--field); }
+    body.sessions-open #sideBackdrop { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(15,18,24,.22); border: 0; }
+  }
+  @media (max-width: 980px) {
+    .ai-workspace { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .usage-side { display: none; }
+    #usageToggle { display: inline-flex; }
+    body.usage-open .usage-side { display: flex; position: fixed; z-index: 31; inset: 16px 16px 16px auto; width: 240px; background: var(--field); }
+    body.usage-open #sideBackdrop { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(15,18,24,.22); border: 0; }
+  }
 </style>
 </head>
 <body>
+<div class="ai-workspace">
+<aside class="ai-side sessions-side" aria-label="会话">
+  <div class="side-head"><h2>会话</h2><button class="btn" id="newChat" type="button">＋ 新对话</button></div>
+  <p class="side-caption" id="sessionProject"></p>
+  <input class="session-search" id="sessionSearch" type="search" placeholder="搜索会话" aria-label="搜索会话">
+  <div class="session-list" id="sessionList"></div>
+  <div class="side-foot" id="sessionFoot">对话保存在这台电脑上</div>
+</aside>
 <div class="wrap">
   <div class="bar">
     <h1>AI 改模</h1><span class="muted">报错检查与修复</span><span class="sp"></span>
+    <button class="btn side-toggle" id="sessionsToggle" type="button" aria-expanded="false">会话</button>
+    <button class="btn side-toggle" id="usageToggle" type="button" aria-expanded="false">用量</button>
     <select id="proj" aria-label="Unity 工程" hidden></select>
     <select id="model" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
     <select id="version" aria-label="模型版本"></select>
@@ -217,7 +306,6 @@
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
         <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
       <div class="attach" id="attach" hidden></div>
-      <div class="ctxbar" id="ctxBar"><span id="ctxText" title="最近一轮发给 AI 的全部内容（系统提示、之前的对话、工具结果）加上它的回答。聊得越久越多，太多了 AI 会变慢、变贵，也容易忘前面的事，这时开个新对话"></span><span class="meter" id="ctxMeter" hidden><i></i></span><span class="sp"></span><button class="btn small" type="button" id="newChat" hidden title="清掉这个工程的对话记录，AI 不再记得前面聊过什么（已经做的修改不受影响）">新对话</button></div>
       <div class="compose" id="compose"><button class="btn" type="button" id="attachBtn" title="附参考图：AI 照着图捏脸（也可以直接粘贴或拖进来）">参考图</button><input type="file" id="attachFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden><textarea id="prompt" rows="1" placeholder="告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）" aria-label="告诉 AI 要做什么"></textarea><button class="btn" type="button" id="faceUndo" hidden title="把这次对话里捏过的脸恢复成捏之前的样子">退回捏脸前</button><button class="btn primary" type="button" id="send">发送</button><button class="btn" type="button" id="stop" hidden>停止</button></div>
       <p class="muted" style="margin:8px 0 0">读取和可撤销的修改会自动做，改脚本前自动备份；删除、装包、执行菜单、打包等每次问你。工程不会被自动保存。Unity 的 Ctrl+Z 可以撤销物体和材质的修改。</p>
     </div></div>
@@ -233,6 +321,39 @@
   </section>
   <div class="card" id="historyBox" hidden><b>脚本改动记录</b><div id="history"></div></div>
 </div>
+<aside class="ai-side usage-side" aria-label="用量与成本">
+  <div class="side-head"><h2>用量与成本</h2><button class="btn" id="priceToggle" type="button" aria-expanded="false" aria-controls="priceDetails">报价</button></div>
+  <div class="price-details" id="priceDetails" hidden>
+    <p id="priceModel"></p>
+    <p id="priceStatus" role="status"></p>
+    <dl id="priceRates" hidden>
+      <div><dt>普通输入</dt><dd id="priceInput"></dd></div>
+      <div><dt>缓存输入</dt><dd id="priceCached"></dd></div>
+      <div><dt>输出</dt><dd id="priceOutput"></dd></div>
+    </dl>
+    <a id="priceSource" target="_blank" rel="noopener noreferrer" hidden>DeepSeek 官方价格页</a>
+  </div>
+  <select class="usage-scope" id="usageScope" aria-label="用量统计范围"><option value="session">本会话</option><option value="project">本工程全部会话</option></select>
+  <label class="usage-currency" for="usageCurrency">显示币种
+    <select class="usage-scope" id="usageCurrency">
+      <option value="">原币种</option><option value="CNY">人民币 CNY</option><option value="JPY">日元 JPY</option>
+      <option value="USD">美元 USD</option><option value="SGD">新加坡元 SGD</option><option value="EUR">欧元 EUR</option>
+    </select>
+  </label>
+  <p class="fx-note" id="fxNote" hidden><span id="fxStatus"></span> <a id="fxSource" target="_blank" rel="noopener noreferrer" hidden>欧洲央行</a></p>
+  <div class="usage-cost"><small>估算费用</small><strong id="usageCost">—</strong><p id="usageCostNote">按服务商报价估算</p></div>
+  <dl class="usage-grid">
+    <div><dt>输入 tokens</dt><dd id="usageInput">0</dd></div><div><dt>输出 tokens</dt><dd id="usageOutput">0</dd></div>
+    <div><dt>缓存命中</dt><dd id="usageCached">—</dd></div><div><dt>调用次数</dt><dd id="usageCalls">0</dd></div>
+  </dl>
+  <div class="usage-notice" id="usageMissing" hidden></div>
+  <div class="usage-section" id="costSection" hidden><h3>费用构成</h3><div id="costParts"></div></div>
+  <div class="usage-section"><div class="usage-chart-head"><h3>近 7 天</h3><select id="usageMetric" aria-label="趋势指标"><option value="tokens">Tokens</option></select></div><div class="usage-chart" id="usageChart"></div></div>
+  <div class="usage-section"><h3>当前上下文</h3><div class="ctxbar" id="ctxBar"><span id="ctxText">发送消息后显示</span><span class="meter" id="ctxMeter" hidden><i></i></span></div></div>
+  <div class="side-foot">用量来自服务商返回的 token，费用按请求时的报价估算。</div>
+</aside>
+</div>
+<button id="sideBackdrop" type="button" aria-label="关闭侧栏"></button>
 <div id="toast" role="status"></div>
 <script>
 { // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
@@ -306,10 +427,10 @@ async function saveProvider(body) {
   st.providers = (await post('/api/ai/config', body)).providers;
   renderSettings();
 }
-const chooseProvider = (id) => { $('model').value = id; $('setProvider').value = id; renderSettings(); loadModels(id); };
+const chooseProvider = (id) => { $('model').value = id; $('setProvider').value = id; renderSettings(); loadPrice(); loadModels(id); };
 $('model').onchange = () => chooseProvider($('model').value);
 $('setProvider').onchange = () => chooseProvider($('setProvider').value);
-$('version').onchange = () => saveProvider({ provider: $('model').value, model: $('version').value }).catch((error) => toast(error.message));
+$('version').onchange = () => saveProvider({ provider: $('model').value, model: $('version').value }).then(loadPrice).catch((error) => toast(error.message));
 $('setVersion').onchange = () => {
   $('setCustomRow').hidden = $('setVersion').value !== OTHER;
   if ($('setVersion').value === OTHER) { $('setCustom').value = ''; $('setCustom').focus(); }
@@ -420,10 +541,237 @@ async function loadSkills() {
 $('skillDir').onclick = async () => { try { await post('/api/ai/skills/open', {}); toast('改完不用重启，点「AI 设置」重新打开就能看到；下次对话生效'); } catch (e) { toast(e.message); } };
 $('scan').onclick = async () => { await scan(); st.scanned = true; renderList(); };
 $('proj').onchange = () => { st.path = $('proj').value; st.issues = []; st.results = {}; st.cur = ''; st.scanned = false; setHint(''); renderList(); renderDetail(); loadHistory(); loadTools();
-  chat.seen = 0; chat.status = 'idle'; chat.changes = []; chat.loaded = false; $('chat').innerHTML = ''; pollJob(); };
+  resetChatView(); loadSessions().then(pollJob).catch((error) => toast(error.message)); };
 
 // ---------- 让 AI 动手 ----------
-const chat = { seen: 0, status: 'idle', timer: 0, changes: [] };
+const chat = { seen: 0, status: 'idle', timer: 0, changes: [], session: '', generation: 0, sessions: [] };
+function resetChatView() {
+  clearTimeout(chat.timer);
+  chat.generation++;
+  chat.seen = 0; chat.status = 'idle'; chat.changes = []; chat.loaded = false; chat.session = '';
+  $('chat').innerHTML = '<div class="empty"><b>说说要做什么</b>比如「把报错修掉」「给模型换件衣服」<br>附一张参考图，就能让 AI 照着图捏脸</div>';
+  $('prompt').value = ''; attach.list = []; renderAttach();
+  $('ask').hidden = true;
+  $('send').hidden = false; $('stop').hidden = true;
+  showContext(null);
+  renderUsage(null);
+}
+
+async function loadSessions() {
+  const path = st.path, generation = chat.generation;
+  if (!path) { chat.sessions = []; renderSessions(); return; }
+  const data = await get('/api/ai/sessions?' + q());
+  if (path !== st.path || generation !== chat.generation) return;
+  chat.session = data.current;
+  chat.sessions = data.sessions || [];
+  renderSessions();
+  if ($('usageScope').value === 'session') renderUsage(data.usage);
+  else await loadUsage();
+}
+
+function renderSessions() {
+  $('sessionProject').textContent = $('proj').selectedOptions[0]?.textContent || '';
+  const search = $('sessionSearch').value.trim().toLowerCase();
+  const list = chat.sessions.filter((s) => s.title.toLowerCase().includes(search));
+  let group = '';
+  $('sessionList').innerHTML = list.map((s) => {
+    const date = s.updated ? new Date(s.updated * 1000) : new Date();
+    const day = date.toLocaleDateString();
+    const label = day === new Date().toLocaleDateString() ? '今天' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const heading = group === day ? '' : '<div class="session-group">' + esc(label) + '</div>';
+    group = day;
+    return heading + '<button class="session-item" type="button" data-session="' + esc(s.id) + '" aria-current="' + (s.id === chat.session) +
+      '" title="' + esc(s.title) + '"' + (chat.status !== 'idle' ? ' disabled' : '') + '><b>' + esc(s.title) +
+      '</b><small>' + esc([s.messages ? s.messages + ' 轮对话' : '等待开始', s.model].filter(Boolean).join(' · ')) + '</small></button>';
+  }).join('') || '<div class="session-empty">' + (search ? '没有找到这个会话' : '开始对话后会保存在这里') + '</div>';
+  $('newChat').disabled = !st.path || chat.status !== 'idle';
+}
+$('sessionSearch').oninput = renderSessions;
+$('sessionList').onclick = async (event) => {
+  const row = event.target.closest('[data-session]');
+  if (!row || row.dataset.session === chat.session || chat.status !== 'idle') return;
+  row.disabled = true;
+  try {
+    await post('/api/ai/sessions/switch', { path: st.path, id: row.dataset.session });
+    resetChatView();
+    showPage('chat');
+    await loadSessions();
+    await pollJob();
+    closeSides();
+  } catch (error) { toast(error.message); renderSessions(); }
+};
+
+const currencySigns = { CNY: '¥', JPY: 'JP¥', USD: '$', SGD: 'S$', EUR: '€' };
+const currencySign = (currency) => currencySigns[currency] || currency + ' ';
+function costText(currency, value) {
+  const sign = currencySign(currency);
+  return value > 0 && value < 0.0001 ? '< ' + sign + '0.0001' : sign + Number(value).toFixed(value >= 1 ? 2 : 4);
+}
+let rawUsage, displayedUsage, shownPrice, exchangeRates, exchangeRequest;
+function currencyConversion(source) {
+  const target = $('usageCurrency').value;
+  const rates = exchangeRates?.rates;
+  if (source === target || !rates?.[source] || !rates[target]) return { currency: source, rate: 1 };
+  return { currency: target, rate: rates[target] / rates[source] };
+}
+function convertAmounts(amounts) {
+  const result = {};
+  for (const [source, value] of Object.entries(amounts || {})) {
+    const { currency, rate } = currencyConversion(source);
+    result[currency] = (result[currency] || 0) + value * rate;
+  }
+  return result;
+}
+function usageInDisplayCurrency(data) {
+  const parts = {};
+  for (const [source, values] of Object.entries(data.parts || {})) {
+    const { currency, rate } = currencyConversion(source);
+    const entry = parts[currency] ||= {};
+    for (const [key, value] of Object.entries(values)) entry[key] = (entry[key] || 0) + value * rate;
+  }
+  return { ...data, costs: convertAmounts(data.costs), parts,
+    days: (data.days || []).map((day) => ({ ...day, costs: convertAmounts(day.costs) })) };
+}
+async function applyDisplayCurrency() {
+  const target = $('usageCurrency').value;
+  $('fxNote').hidden = !target;
+  $('fxSource').hidden = true;
+  if (target) {
+    $('fxStatus').textContent = '正在获取汇率…';
+    try {
+      exchangeRequest ||= get('/api/ai/exchange-rates').finally(() => { exchangeRequest = null; });
+      exchangeRates = await exchangeRequest;
+    } catch { /* 保留本次打开页面时取得的汇率 */ }
+    if (target !== $('usageCurrency').value) return;
+    if (exchangeRates?.rates?.[target]) {
+      $('fxStatus').textContent = '按 ' + exchangeRates.date + ' 参考汇率折算';
+      $('fxSource').href = exchangeRates.source;
+      $('fxSource').hidden = false;
+    } else {
+      $('fxStatus').textContent = '汇率暂不可用，金额保留原币';
+    }
+  }
+  renderUsage(rawUsage);
+  if (shownPrice) renderPrice(shownPrice);
+}
+try {
+  const savedCurrency = localStorage.getItem('ai-display-currency');
+  if (Object.hasOwn(currencySigns, savedCurrency)) $('usageCurrency').value = savedCurrency;
+} catch { /* 使用默认显示 */ }
+$('usageCurrency').onchange = () => {
+  try { localStorage.setItem('ai-display-currency', $('usageCurrency').value); } catch { /* 当前页面仍可切换 */ }
+  applyDisplayCurrency();
+};
+function renderUsage(data) {
+  rawUsage = data;
+  const d = usageInDisplayCurrency(data || {});
+  displayedUsage = d;
+  const costs = Object.entries(d.costs || {});
+  $('usageCost').textContent = costs.length ? costs.map(([currency, value]) => costText(currency, value)).join(' / ') : '—';
+  const costNotes = [d.unpriced ? d.unpriced + ' 次请求未计价' : '', d.legacy ? '含 ' + d.legacy + ' 次旧版估算' : ''].filter(Boolean);
+  $('usageCostNote').textContent = costNotes.join(' · ') || '按服务商报价估算';
+  $('usageInput').textContent = kTok(d.input || 0);
+  $('usageOutput').textContent = kTok(d.output || 0);
+  $('usageCached').textContent = d.input ? Math.round((d.cached || 0) / d.input * 100) + '%' : '—';
+  $('usageCached').title = (d.cached || 0).toLocaleString() + ' / ' + (d.input || 0).toLocaleString() + ' 输入 tokens';
+  $('usageCalls').textContent = (d.calls || 0).toLocaleString();
+  $('usageMissing').textContent = [d.failed ? d.failed + ' 次失败' : '', d.missing ? d.missing + ' 次缺少 token 统计' : ''].filter(Boolean).join(' · ');
+  $('usageMissing').hidden = !$('usageMissing').textContent;
+  const parts = [['cached', '缓存输入', '--good'], ['input', '普通输入', '--warn'], ['output', '输出', '--accent']];
+  $('costParts').innerHTML = costs.filter(([,total]) => total > 0).map(([currency,total]) => {
+    const values = d.parts?.[currency] || {};
+    return '<div class="cost-bar">' + parts.map(([key,,color]) => '<i style="--part:var(' + color + ');width:' +
+      ((values[key] || 0) / total * 100) + '%"></i>').join('') + '</div><div class="cost-legend">' +
+      parts.map(([key,label,color]) => '<div><i style="--part:var(' + color + ')"></i>' + label +
+        '<b>' + esc(costText(currency, values[key] || 0)) + '</b></div>').join('') + '</div>';
+  }).join('');
+  $('costSection').hidden = !$('costParts').innerHTML;
+  const metric = $('usageMetric').value;
+  $('usageMetric').innerHTML = '<option value="tokens">Tokens</option>' + costs.map(([currency]) =>
+    '<option value="' + esc(currency) + '">' + currencySign(currency) + ' 费用</option>').join('');
+  if ([...$('usageMetric').options].some((option) => option.value === metric)) $('usageMetric').value = metric;
+  else if (metric !== 'tokens' && costs.length) $('usageMetric').value = costs[0][0];
+  renderUsageChart();
+}
+
+function renderUsageChart() {
+  const metric = $('usageMetric').value, days = displayedUsage?.days || [];
+  const values = days.map((day) => metric === 'tokens' ? day.tokens || 0 : day.costs?.[metric] || 0);
+  const peak = Math.max(...values, 0.000001);
+  $('usageChart').innerHTML = days.map((day, i) => {
+    const value = values[i];
+    const label = metric === 'tokens' ? value.toLocaleString() + ' tokens' : costText(metric, value);
+    return '<div title="' + esc(day.day + ' · ' + label + ' · ' + (day.calls || 0) + ' 次调用') +
+      '"><i class="' + (value ? '' : 'zero') + '" style="height:' + Math.max(3, value / peak * 64) + 'px"></i><span>' + esc(day.day.slice(5)) + '</span></div>';
+  }).join('');
+}
+$('usageMetric').onchange = renderUsageChart;
+
+async function loadUsage() {
+  if (!st.path) { renderUsage(null); return; }
+  const path = st.path, generation = chat.generation, scope = $('usageScope').value;
+  const d = await get('/api/ai/usage?' + q() + '&scope=' + scope);
+  if (path === st.path && generation === chat.generation && scope === $('usageScope').value) renderUsage(d.usage);
+}
+$('usageScope').onchange = () => loadUsage().catch((error) => toast(error.message));
+
+async function loadPrice() {
+  const provider = $('model').value, model = $('version').value;
+  shownPrice = null;
+  $('priceModel').textContent = (provider === 'deepseek' ? 'DeepSeek' : 'HeyRoute') + ' · ' + model;
+  $('priceRates').hidden = true;
+  $('priceSource').hidden = true;
+  $('priceStatus').textContent = model ? '正在查询报价…' : '请选择模型';
+  if (!model) return;
+  try {
+    const d = await get('/api/ai/pricing?provider=' + encodeURIComponent(provider) + '&model=' + encodeURIComponent(model));
+    if (provider !== $('model').value || model !== $('version').value) return;
+    const price = d.price;
+    if (!price) {
+      $('priceStatus').textContent = '当前模型没有可用的报价';
+      return;
+    }
+    shownPrice = price;
+    renderPrice(price);
+    if (price.source) {
+      $('priceSource').href = price.source;
+      $('priceSource').textContent = 'DeepSeek 官方价格页' + (price.asOf ? ' · ' + price.asOf : '');
+      $('priceSource').hidden = false;
+    }
+  } catch {
+    if (provider === $('model').value && model === $('version').value) $('priceStatus').textContent = '报价暂时无法获取';
+  }
+}
+function renderPrice(price) {
+  const { currency, rate } = currencyConversion(price.currency);
+  const converted = currency !== price.currency;
+  const label = price.snapshot ? '官方报价快照' : '官方报价';
+  $('priceStatus').textContent = [label, price.tier, currency + ' / 百万 tokens',
+    converted ? '由 ' + price.currency + ' 折算' : ''].filter(Boolean).join(' · ');
+  for (const field of ['Input', 'Cached', 'Output']) {
+    const value = price[field.toLowerCase()] * rate;
+    $('price' + field).textContent = currencySign(currency) + value.toLocaleString(undefined, { maximumFractionDigits: 8 });
+  }
+  $('priceRates').hidden = false;
+}
+$('priceToggle').onclick = () => {
+  $('priceDetails').hidden = !$('priceDetails').hidden;
+  $('priceToggle').setAttribute('aria-expanded', String(!$('priceDetails').hidden));
+  loadPrice();
+};
+function closeSides() {
+  document.body.classList.remove('sessions-open', 'usage-open');
+  $('sessionsToggle').setAttribute('aria-expanded', 'false');
+  $('usageToggle').setAttribute('aria-expanded', 'false');
+}
+for (const side of ['sessions', 'usage']) $(side + 'Toggle').onclick = () => {
+  const open = !document.body.classList.contains(side + '-open');
+  closeSides();
+  document.body.classList.toggle(side + '-open', open);
+  $(side + 'Toggle').setAttribute('aria-expanded', String(open));
+};
+$('sideBackdrop').onclick = closeSides;
+addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSides(); });
 function showPage(page) {
   $('chatPage').hidden = page !== 'chat'; $('checkPage').hidden = page === 'chat';
   $('tabChat').classList.toggle('on', page === 'chat'); $('tabCheck').classList.toggle('on', page !== 'chat');
@@ -665,28 +1013,42 @@ function showChanges() {
 async function pollJob() {
   clearTimeout(chat.timer);
   if (!st.path) return;
-  const path = st.path;
+  const path = st.path, generation = chat.generation;
   let d;
-  try { d = await get('/api/ai/job?' + q() + '&after=' + chat.seen); } catch { chat.timer = setTimeout(pollJob, 2000); return; }
-  if (path !== st.path) return;
-  for (const e of d.events) { addEvent(e, chat.loaded); chat.seen = e.seq; }
+  try { d = await get('/api/ai/job?' + q() + '&after=' + chat.seen); }
+  catch { if (path === st.path && generation === chat.generation) chat.timer = setTimeout(pollJob, 2000); return; }
+  if (path !== st.path || generation !== chat.generation) return;
+  if (chat.session && d.session && d.session !== chat.session) {
+    resetChatView();
+    await loadSessions();
+    return pollJob();
+  }
+  chat.session = d.session || chat.session;
+  for (const e of d.events) if (e.seq > chat.seen) { addEvent(e, chat.loaded); chat.seen = e.seq; }
   chat.loaded = true;
   showLive(d);
   const was = chat.status; chat.status = d.status;
   $('send').hidden = d.status !== 'idle'; $('stop').hidden = d.status === 'idle';
   showContext(d.context);
-  $('newChat').hidden = d.status !== 'idle' || !chat.seen;
+  $('newChat').disabled = d.status !== 'idle';
+  if (d.title) {
+    const current = chat.sessions.find((s) => s.id === chat.session);
+    if (current) current.title = d.title;
+  }
+  renderSessions();
+  if ($('usageScope').value === 'session') renderUsage(d.usage);
+  else loadUsage().catch(() => {});
   $('faceUndo').hidden = !d.faceChanged || d.status !== 'idle';
   $('ask').hidden = !d.pending;
   if (d.pending) { $('askText').textContent = d.pending.summary; $('askArgs').textContent = d.pending.args; }
   if (d.status !== 'idle') chat.timer = setTimeout(pollJob, 700);
-  else if (was !== 'idle') { showChanges(); loadHistory(); loadTools(); }
+  else if (was !== 'idle') { showChanges(); loadHistory(); loadTools(); loadSessions().catch(() => {}); }
 }
 // showContext：上下文用量。知道模型的上下文多大时显示占了多少（DeepSeek 1M），不知道时只显示用了多少
 const kTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1000 ? (n / 1000).toFixed(n >= 1e5 ? 0 : 1) + 'K' : String(n)).replace('.0', '');
 function showContext(c) {
   const meter = $('ctxMeter');
-  if (!c || !c.used) { $('ctxText').textContent = ''; meter.hidden = true; return; }
+  if (!c || !c.used) { $('ctxText').textContent = '发送消息后显示'; meter.hidden = true; return; }
   const pct = c.window ? c.used / c.window : 0;
   $('ctxText').textContent = `上下文 ${kTok(c.used)}${c.window ? ` / ${kTok(c.window)}（${pct < 0.01 ? '不到 1' : Math.round(pct * 100)}%）` : ' tokens'}${c.cached ? ` · 缓存命中 ${kTok(c.cached)}` : ''}`;
   meter.hidden = !c.window;
@@ -697,13 +1059,14 @@ function showContext(c) {
   }
 }
 $('newChat').onclick = async () => {
-  if (!confirm('开始新对话？这个工程的对话记录会清掉，AI 不再记得前面聊过什么。已经做的修改不受影响。')) return;
+  if (!st.path || chat.status !== 'idle') return;
   try {
     await post('/api/ai/new', { path: st.path });
-    clearTimeout(chat.timer);
-    chat.seen = 0; chat.changes = []; chat.loaded = false;
-    $('chat').innerHTML = '<div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」<br>附一张参考图，就能让 AI 照着图捏脸</div>';
-    pollJob();
+    resetChatView();
+    showPage('chat');
+    await loadSessions();
+    await pollJob();
+    closeSides();
     $('prompt').focus();
   } catch (e) { toast(e.message); }
 };
@@ -713,6 +1076,7 @@ async function send() {
   if (!text || chat.status !== 'idle') return;
   const provider = $('model').value;
   if (!st.providers[provider]?.hasKey) { $('setBox').hidden = false; toast('先填这个服务商的 API Key'); return; }
+  loadPrice();
   try { await post('/api/ai/chat', { path: st.path, provider, text, images }); $('prompt').value = ''; attach.list = []; renderAttach(); chat.status = 'running'; pollJob(); }
   catch (error) { toast(error.message); }
 }
@@ -779,8 +1143,9 @@ $('askYes').onclick = decide(true);
 $('askNo').onclick = decide(false);
 
 renderList();
-loadProjects().then(() => { loadHistory(); loadTools(); pollJob(); if (!st.path) { setHint('还没有工程。先在「Unity 工程」里添加。'); $('scan').disabled = true; } }).catch((error) => setHint(error.message));
+loadProjects().then(async () => { loadHistory(); loadTools(); await loadSessions(); pollJob(); if (!st.path) { setHint('还没有工程。先在「Unity 工程」里添加。'); $('scan').disabled = true; } }).catch((error) => setHint(error.message));
 loadProviders().catch((error) => setHint(error.message));
+if ($('usageCurrency').value) applyDisplayCurrency();
 </script>
 </body>
 </html>

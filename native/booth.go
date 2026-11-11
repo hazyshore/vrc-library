@@ -259,7 +259,7 @@ func (lib *library) boothLoop() {
 		}
 		// 先把已抓到、但还没写进下载说明的资料写回去（不访问网络）。
 		if id := lib.nextNoteBackfill(); id != "" {
-			if !lib.writeNotesFor(id) {
+			if !lib.writeNotesFor(id) && lib.nextNoteBackfill() == id {
 				lib.waitBooth(30 * time.Second)
 			}
 			continue

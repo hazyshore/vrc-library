@@ -86,11 +86,13 @@ func galleryNeeded(item *Item, info *boothInfo) bool {
 func (lib *library) nextGalleryItem() *Item {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) || time.Now().Before(lib.imagePausedUntil) {
+	now := time.Now()
+	if lib.index == nil || now.Before(lib.imagePausedUntil) {
 		return nil
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || len(item.Parts) > 0 || lib.galleryTried[galleryKey(item)] || lib.renameHeldLocked(item.ID) {
+		if item.Booth == "" || len(item.Parts) > 0 || lib.galleryTried[galleryKey(item)] ||
+			lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteGallery, item, now) {
 			continue
 		}
 		if galleryNeeded(item, lib.boothCache[item.Booth]) {
@@ -120,7 +122,8 @@ func (lib *library) galleryPendingCount() int {
 func (lib *library) fillGallery(item *Item) error {
 	key := galleryKey(item)
 	lib.mu.Lock()
-	if lib.galleryTried[key] || item.Root >= len(lib.roots) || lib.renameHeldLocked(item.ID) {
+	if lib.galleryTried[key] || item.Root >= len(lib.roots) || lib.renameHeldLocked(item.ID) ||
+		lib.boothWriteDelayedLocked(boothWriteGallery, item, time.Now()) {
 		lib.mu.Unlock()
 		return nil
 	}
@@ -188,11 +191,15 @@ func (lib *library) fillGallery(item *Item) error {
 		}
 	}
 	if failure == nil {
+		delete(lib.boothWriteIssues, boothWriteKey(boothWriteGallery, item))
 		if info.GalleryDone == nil {
 			info.GalleryDone = map[string]bool{}
 		}
 		info.GalleryDone[key] = true
 		lib.boothSinceSave++
+	} else if isBoothFileError(failure) {
+		lib.recordBoothWriteIssueLocked(boothWriteGallery, item, "", failure)
+		delete(lib.galleryTried, key)
 	}
 	lib.galleryAdded += len(saved)
 	lib.mu.Unlock()
@@ -200,18 +207,9 @@ func (lib *library) fillGallery(item *Item) error {
 		log.Printf("已从 BOOTH 补 %d 张商品图：%s", len(saved), item.Base)
 	}
 	if failure != nil {
-		if isPermissionError(failure) {
-			lib.mu.Lock()
-			lib.noteError = "授权目录是只读的，无法把 BOOTH 商品图写进素材文件夹。把授权改为「读写」并重启应用。"
-			lib.noteBlockedUntil = time.Now().Add(30 * time.Minute)
-			delete(lib.galleryTried, key)
-			lib.mu.Unlock()
-		} else {
-			lib.pauseImages(failure)
-		}
-		return failure
+		lib.pauseImages(failure)
 	}
-	return nil
+	return failure
 }
 
 // downloadGalleryImage 下载一张商品图；非图片（如视频封面以外的内容）跳过；超过 2 MB 转成宽 1600 像素的 JPEG。

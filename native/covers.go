@@ -163,11 +163,13 @@ func existingImage(base, stem string) string {
 func (lib *library) nextCoverItem() *Item {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) || time.Now().Before(lib.imagePausedUntil) || lib.settings.NoCoverFill {
+	now := time.Now()
+	if lib.index == nil || now.Before(lib.imagePausedUntil) || lib.settings.NoCoverFill {
 		return nil
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || item.Cover != "" || item.Kind == "image" || lib.coverTried[item.ID] || lib.renameHeldLocked(item.ID) {
+		if item.Booth == "" || item.Cover != "" || item.Kind == "image" || lib.coverTried[item.ID] ||
+			lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteCover, item, now) {
 			continue
 		}
 		if info := lib.boothCache[item.Booth]; info != nil && info.Status == "ok" {
@@ -180,7 +182,8 @@ func (lib *library) nextCoverItem() *Item {
 // fillCover 给一个素材补图；旧缓存没有图片地址时先读一次商品 JSON。
 func (lib *library) fillCover(item *Item) error {
 	lib.mu.Lock()
-	if lib.coverTried[item.ID] || item.Cover != "" || item.Root >= len(lib.roots) || lib.renameHeldLocked(item.ID) {
+	if lib.coverTried[item.ID] || item.Cover != "" || item.Root >= len(lib.roots) ||
+		lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteCover, item, time.Now()) {
 		lib.mu.Unlock()
 		return nil
 	}
@@ -217,8 +220,8 @@ func (lib *library) fillCover(item *Item) error {
 	saved, err := downloadCovers(base, item, item.Booth, urls)
 	lib.touchWatch(item.Root, item.Base)
 	endOwnWrite()
+	lib.mu.Lock()
 	if len(saved) > 0 {
-		lib.mu.Lock()
 		// 下载期间可能刚换上新扫描的索引：按 ID 同时更新当前索引里的那一条。
 		for _, it := range lib.currentItems(item) {
 			for _, name := range saved {
@@ -231,22 +234,21 @@ func (lib *library) fillCover(item *Item) error {
 			}
 		}
 		lib.coversAdded++
-		lib.mu.Unlock()
+	}
+	if err == nil || len(saved) > 0 {
+		delete(lib.boothWriteIssues, boothWriteKey(boothWriteCover, item))
+	} else if isBoothFileError(err) {
+		lib.recordBoothWriteIssueLocked(boothWriteCover, item, "", err)
+		delete(lib.coverTried, item.ID)
+	}
+	lib.mu.Unlock()
+	if len(saved) > 0 {
 		log.Printf("已从 BOOTH 补图：%s ← %s", path.Join(item.Base, saved[0]), item.Booth)
 	}
 	if err != nil {
-		if isPermissionError(err) {
-			lib.mu.Lock()
-			lib.noteError = "授权目录是只读的，无法把 BOOTH 资料和预览图写进素材文件夹。把授权改为「读写」并重启应用。"
-			lib.noteBlockedUntil = time.Now().Add(30 * time.Minute)
-			delete(lib.coverTried, item.ID)
-			lib.mu.Unlock()
-		} else {
-			lib.pauseImages(err)
-		}
-		return err
+		lib.pauseImages(err)
 	}
-	return nil
+	return err
 }
 
 // imageRefused：图片服务器说请求太多（429）——只暂停下图 10 分钟。
@@ -290,7 +292,9 @@ func (lib *library) pauseBooth(err error) {
 func (lib *library) ensureCover(item *Item) {
 	lib.mu.RLock()
 	enabled := lib.settings.BoothEnabled && !lib.settings.NoCoverFill
-	paused := time.Now().Before(lib.boothPausedUntil) || time.Now().Before(lib.noteBlockedUntil) || time.Now().Before(lib.imagePausedUntil)
+	now := time.Now()
+	paused := now.Before(lib.boothPausedUntil) || now.Before(lib.imagePausedUntil) ||
+		lib.boothWriteDelayedLocked(boothWriteCover, item, now)
 	need := item.Booth != "" && item.Cover == "" && item.Kind != "image" && !lib.coverTried[item.ID]
 	lib.mu.RUnlock()
 	if enabled && !paused && need {

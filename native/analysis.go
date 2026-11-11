@@ -695,10 +695,13 @@ func (lib *library) analysisState() map[string]any {
 	state := map[string]any{"listed": listed, "total": lib.analysisTotal, "running": lib.analysisRunning}
 	if lib.index != nil {
 		done, total := lib.boothProgress()
+		writeError, writeFailures := lib.boothWriteStatusLocked()
 		state["booth"] = map[string]any{
 			"enabled": lib.settings.BoothEnabled, "done": done, "total": total, "running": lib.boothRunning,
 			"error": lib.boothError, "pausedUntil": lib.boothPausedUntil,
-			"noteError": lib.noteError, "noteWritten": lib.noteWritten, "notePending": lib.notePendingCount(),
+			"noteError": writeError, "noteWritten": lib.noteWritten, "notePending": lib.notePendingCount(),
+			"noteRetry": writeFailures[boothWriteNote], "coverRetry": writeFailures[boothWriteCover],
+			"galleryRetry": writeFailures[boothWriteGallery], "imagePaused": time.Now().Before(lib.imagePausedUntil),
 			"coversAdded": lib.coversAdded, "coverPending": lib.coverPendingCount(),
 			"gallery": lib.settings.BoothGallery, "galleryAdded": lib.galleryAdded, "galleryPending": lib.galleryPendingCount(),
 		}

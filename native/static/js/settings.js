@@ -87,12 +87,12 @@ function renderProgress() {
   const b = a.booth;
   const rows = [];
   if (b) rows.push(progressRow('BOOTH 资料', b.done, b.total, b.enabled ? (b.running ? '获取中' : '') : '未开启'));
-  if (b && (b.noteWritten || b.notePending)) rows.push(progressRow('写进下载说明', b.done - (b.notePending || 0), b.done, b.noteError ? '已暂停' : ''));
-  if (b && (b.coversAdded || b.coverPending)) rows.push(progressRow('补预览图', b.coversAdded || 0, (b.coversAdded || 0) + (b.coverPending || 0), b.noteError ? '已暂停' : ''));
+  if (b && (b.noteWritten || b.notePending)) rows.push(progressRow('写进下载说明', b.done - (b.notePending || 0), b.done, b.noteRetry ? `${b.noteRetry} 项待重试` : ''));
+  if (b && (b.coversAdded || b.coverPending)) rows.push(progressRow('补预览图', b.coversAdded || 0, (b.coversAdded || 0) + (b.coverPending || 0), b.imagePaused ? '已暂停' : b.coverRetry ? `${b.coverRetry} 项待重试` : ''));
   $('boothProgress').innerHTML = rows.join('');
   if (b) {
     $('galleryStatus').textContent = b.gallery
-      ? `本次已下载 ${(b.galleryAdded || 0).toLocaleString()} 张，还有 ${(b.galleryPending || 0).toLocaleString()} 个素材待补。`
+      ? `本次已下载 ${(b.galleryAdded || 0).toLocaleString()} 张，还有 ${(b.galleryPending || 0).toLocaleString()} 个素材待补。${b.galleryRetry ? `其中 ${b.galleryRetry} 项待重试。` : ''}`
       : (b.galleryPending ? `开启后约有 ${(b.galleryPending || 0).toLocaleString()} 个素材可以补图。` : '');
   }
   const status = $('boothStatus');

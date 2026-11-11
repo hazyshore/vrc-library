@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -252,25 +251,26 @@ func writeBoothNote(base string, item *Item, id string, info *boothInfo, intro s
 }
 
 func isPermissionError(err error) bool {
-	return errors.Is(err, fs.ErrPermission) || strings.Contains(strings.ToLower(fmt.Sprint(err)), "read-only file system")
+	return errors.Is(err, fs.ErrPermission) || isReadOnlyFilesystem(err)
 }
 
-// writeNotesFor 给使用这个商品号的每个素材写说明。返回是否全部成功（只读授权时为 false）。
+// writeNotesFor 给使用这个商品号的每个素材写说明。返回是否全部处理完。
 func (lib *library) writeNotesFor(id string) bool {
 	lib.mu.RLock()
 	info := lib.boothCache[id]
-	blocked := time.Now().Before(lib.noteBlockedUntil) || lib.settings.NoNoteWrite
+	blocked := lib.settings.NoNoteWrite
 	type target struct {
 		item *Item
 		base string
 	}
 	var targets []target
-	held := false // 有素材在等改名：这次先不写它，也不把这个商品记成「说明已写完」
+	pending := false
+	now := time.Now()
 	if info != nil && lib.index != nil && !blocked {
 		for _, item := range lib.index.Items {
 			if item.Booth == id && item.Kind != "image" && item.Root < len(lib.roots) {
-				if lib.renameHeldLocked(item.ID) {
-					held = true
+				if lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteNote, item, now) {
+					pending = true
 					continue
 				}
 				targets = append(targets, target{item, displayPath(lib.roots[item.Root], item.Base)})
@@ -282,60 +282,63 @@ func (lib *library) writeNotesFor(id string) bool {
 		return false
 	}
 	intro := lib.readBoothIntro(id)
-	ok := true
 	for _, t := range targets {
 		beginOwnWrite()
 		name, created, err := writeBoothNote(t.base, t.item, id, info, intro)
 		lib.touchWatch(t.item.Root, t.item.Base)
 		endOwnWrite()
+		lib.mu.Lock()
 		switch {
 		case err == nil:
+			delete(lib.boothWriteIssues, boothWriteKey(boothWriteNote, t.item))
 			if created {
-				lib.mu.Lock()
 				for _, it := range lib.currentItems(t.item) {
 					if !containsString(it.Notes, name) {
 						it.Notes = append(it.Notes, name)
 					}
 				}
-				lib.mu.Unlock()
 			}
 		case errors.Is(err, errNoteSkipped):
+			delete(lib.boothWriteIssues, boothWriteKey(boothWriteNote, t.item))
 			log.Printf("跳过说明 %s：%v", filepath.Join(t.base, name), err)
 		default:
-			ok = false
-			lib.mu.Lock()
-			if isPermissionError(err) {
-				lib.noteError = "授权目录是只读的，BOOTH 资料只保存在应用数据目录。把授权改为「读写」并重启应用后，会写进各素材的下载说明。"
-				lib.noteBlockedUntil = time.Now().Add(30 * time.Minute)
-			} else {
-				lib.noteError = "写入下载说明失败：" + err.Error()
-				lib.noteBlockedUntil = time.Now().Add(10 * time.Minute)
+			pending = true
+			if cached := lib.boothCache[id]; cached != nil {
+				cached.NoteDone = false
 			}
-			lib.mu.Unlock()
-			log.Printf("写入说明 %s 失败：%v", filepath.Join(t.base, name), err)
-			return false
+			lib.recordBoothWriteIssueLocked(boothWriteNote, t.item, name, err)
 		}
+		lib.mu.Unlock()
 	}
-	if ok {
+	if !pending {
 		lib.mu.Lock()
-		if cached := lib.boothCache[id]; cached != nil && !held {
+		if cached := lib.boothCache[id]; cached != nil {
 			cached.NoteDone = true
 		}
 		lib.noteWritten += len(targets)
 		lib.mu.Unlock()
 	}
-	return ok
+	return !pending
 }
 
 // nextNoteBackfill：已抓到但还没写进说明的商品（例如旧版本只存在应用里的资料）。
 func (lib *library) nextNoteBackfill() string {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	if lib.index == nil || time.Now().Before(lib.noteBlockedUntil) || lib.settings.NoNoteWrite {
+	if lib.index == nil || lib.settings.NoNoteWrite {
 		return ""
 	}
+	now := time.Now()
+	// 同一 BOOTH 商品的其它文件夹已经在这一轮处理过，等失败的那份到期再重选商品。
+	cooling := map[string]bool{}
+	for job, issue := range lib.boothWriteIssues {
+		if job.kind == boothWriteNote && now.Before(issue.retryAt) {
+			cooling[job.booth] = true
+		}
+	}
 	for _, item := range lib.order {
-		if item.Booth == "" || item.Kind == "image" || lib.renameHeldLocked(item.ID) {
+		if item.Booth == "" || cooling[item.Booth] || item.Kind == "image" || item.Root >= len(lib.roots) ||
+			lib.renameHeldLocked(item.ID) {
 			continue
 		}
 		if info := lib.boothCache[item.Booth]; boothDone(info) && !info.NoteDone {

@@ -94,8 +94,7 @@ type library struct {
 	boothError       string
 	boothSinceSave   int
 
-	noteError        string
-	noteBlockedUntil time.Time
+	boothWriteIssues map[boothWriteJob]boothWriteIssue
 	imagePausedUntil time.Time // 图片服务器拒绝访问或连不上：只暂停补图和下商品图，不影响搜索和补资料
 	noteWritten      int
 	coverTried       map[string]bool
@@ -306,6 +305,12 @@ func (lib *library) install(index *Index) {
 	lib.singleRoot, lib.singleDir, lib.singleNames = singleRoot, singleDir, singleNames
 	lib.applyArchiveBooth(index.Items)
 	lib.applySources(index.Items)
+	for job := range lib.boothWriteIssues {
+		item := byID[job.item]
+		if item == nil || item.Booth != job.booth || job.kind == boothWriteCover && item.Cover != "" {
+			delete(lib.boothWriteIssues, job)
+		}
+	}
 	lib.fillMatchTimesLocked(index.Items)
 	lib.strays = lib.computeStraysLocked(index.Items)
 	lib.coverTried = map[string]bool{} // 新索引里仍没有封面的素材可以再试（已存在的图直接用，不重复下载）

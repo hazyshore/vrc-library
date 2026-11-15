@@ -17,7 +17,14 @@ namespace Hazyshore.VrcLibrary.Editor
 
         static void InstallLanguagePicker(Target target, Assembly assembly)
         {
-            if (target.Id == "fuwa" || InstalledPickers.Contains(target.Id)) return;
+            if (target.Id == "fuwa" || target.Id == "mesh" || InstalledPickers.Contains(target.Id)) return;
+
+            if (target.Id == "ava")
+            {
+                InstallAvaPoPickers(target, assembly);
+                InstalledPickers.Add(target.Id);
+                return;
+            }
 
             MethodInfo picker;
             string prefix;

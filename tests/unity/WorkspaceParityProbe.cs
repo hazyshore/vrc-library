@@ -61,6 +61,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 var grandchild = new GameObject("Grandchild"); grandchild.transform.SetParent(child.transform);
                 var other = new GameObject("Other Parent"); new GameObject("Other Child").transform.SetParent(other.transform);
                 EditorSceneManager.SaveScene(scene,Root + "/A.unity");
+                HierarchyGuides(parent,child,grandchild);
                 ObjectAndPrefab(parent,child); TeamScene(parent,child); SceneIdentity(parent); SceneSelection();
                 NativeControls(projectWindow,hierarchyWindow); HoverAndPalette(hierarchyWindow); History(projectWindow); BookmarkOrder(); LegacyTeam(); CustomIcons();
                 var icons = WorkspaceIcons.Available.ToArray(); Check(icons.Length > 500,"完整内置图标目录可枚举，不局限已使用图标"); Check(icons.Any(x => x == "Camera Icon") && icons.Any(x => x == "BoxCollider Icon"),"图标目录包含跨类别内置图标");
@@ -73,6 +74,29 @@ namespace Hazyshore.VrcLibrary.Editor
             {
                 rules = false; WorkspacePaletteSession.Current?.Finish(false); JsonUtility.FromJsonOverwrite(snapshot,data); data.Persist();
                 EditorSceneManager.SaveOpenScenes(); WorkspaceNativeWindow.Sync();
+            }
+        }
+        static void HierarchyGuides(GameObject parent, GameObject child, GameObject grandchild)
+        {
+            var sibling = new GameObject("A sibling");
+            sibling.transform.SetParent(parent.transform);
+            try
+            {
+                WorkspaceHierarchyGuides.Clear();
+                Check(!WorkspaceHierarchyGuides.Get(child.transform,false).last,"层级引导线按原生 Transform 顺序延续");
+                Check(WorkspaceHierarchyGuides.Get(child.transform,true).last,"按名称排序使用独立的同级末项");
+                Check((WorkspaceHierarchyGuides.Get(grandchild.transform,false).vertical & 2u) != 0,
+                    "下级物体显示未结束的上级分支");
+                sibling.hideFlags = HideFlags.HideInHierarchy;
+                WorkspaceHierarchyGuides.Clear();
+                Check(WorkspaceHierarchyGuides.Get(child.transform,false).last &&
+                    (WorkspaceHierarchyGuides.Get(grandchild.transform,false).vertical & 2u) == 0,
+                    "缓存失效后隐藏的同级物体不延长分支");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sibling);
+                WorkspaceHierarchyGuides.Clear();
             }
         }
         static void PaletteAndInheritance()

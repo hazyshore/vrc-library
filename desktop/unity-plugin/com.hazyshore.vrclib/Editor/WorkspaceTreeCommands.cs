@@ -157,7 +157,13 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (window) window.ShowNotification(new GUIContent("当前 Unity 的树接口不兼容，请使用原生展开箭头。")); return false;
             }
         }
-        internal static GameObject DefaultParent => typeof(SceneView).GetMethod("GetDefaultParentObjectIfSet", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(null, null) is Transform t ? t.gameObject : null;
+        static readonly Func<Transform> getDefaultParent = BindDefaultParent();
+        static Func<Transform> BindDefaultParent()
+        {
+            var method = typeof(SceneView).GetMethod("GetDefaultParentObjectIfSet", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            return method == null ? null : Delegate.CreateDelegate(typeof(Func<Transform>), method, false) as Func<Transform>;
+        }
+        internal static GameObject DefaultParent => getDefaultParent?.Invoke() is Transform t && t ? t.gameObject : null;
         // editingTextField 只管 IMGUI；UI Toolkit 的输入框要看当前窗口的焦点。
         static bool TypingInUIToolkit()
         {

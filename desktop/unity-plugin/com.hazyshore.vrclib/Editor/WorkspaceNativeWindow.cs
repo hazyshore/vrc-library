@@ -22,6 +22,11 @@ namespace Hazyshore.VrcLibrary.Editor
         }
         static readonly Dictionary<int, Binding> bindings = new Dictionary<int, Binding>();
         internal static EditorWindow Current { get; private set; }
+        static WorkspaceHierarchyGuides.View? hierarchyGuideView;
+        internal static WorkspaceHierarchyGuides.View HierarchyGuideView =>
+            hierarchyGuideView ?? (hierarchyGuideView = WorkspaceHierarchyGuides.ReadView(Current)).Value;
+        static bool NeedsHierarchyRows(bool hierarchy) => hierarchy &&
+            (WorkspaceAppearanceData.instance.Options(true).activation || WorkspaceAppearanceData.instance.Options(true).lines);
         static WorkspaceNativeWindow() { AssemblyReloadEvents.beforeAssemblyReload += RestoreAll; }
         internal static void Sync()
         {
@@ -29,7 +34,7 @@ namespace Hazyshore.VrcLibrary.Editor
             {
                 var b = pair.Value;
                 bool navigation = WorkspaceAppearanceData.instance.navigation && WorkspaceAppearanceData.instance.Options(b.hierarchy).navigation;
-                bool enabled = b.window && (navigation || b.hierarchy && WorkspaceAppearanceData.instance.Options(true).activation) && (b.hierarchy ? WorkspaceAppearance.HierarchyEnabled : WorkspaceAppearance.FoldersEnabled);
+                bool enabled = b.window && (navigation || NeedsHierarchyRows(b.hierarchy)) && (b.hierarchy ? WorkspaceAppearance.HierarchyEnabled : WorkspaceAppearance.FoldersEnabled);
                 if (!enabled || navigation != b.navigation || !ReferenceEquals(WorkspaceTreeCommands.Member(b.host,"m_OnGUI"),b.wrapper)) { Restore(b); bindings.Remove(pair.Key); }
             }
             foreach (var w in Resources.FindObjectsOfTypeAll<EditorWindow>())
@@ -38,7 +43,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (!h && w.GetType().Name != "ProjectBrowser") continue;
                 if (bindings.ContainsKey(w.GetInstanceID())) continue;
                 bool navigation = WorkspaceAppearanceData.instance.navigation && WorkspaceAppearanceData.instance.Options(h).navigation;
-                if ((!navigation && !(h && WorkspaceAppearanceData.instance.Options(true).activation)) || !(h ? WorkspaceAppearance.HierarchyEnabled : WorkspaceAppearance.FoldersEnabled)) continue;
+                if ((!navigation && !NeedsHierarchyRows(h)) || !(h ? WorkspaceAppearance.HierarchyEnabled : WorkspaceAppearance.FoldersEnabled)) continue;
                 var host = WorkspaceTreeCommands.Member(w,"m_Parent");
                 var actual = WorkspaceTreeCommands.Member(host,"actualView") as EditorWindow;
                 if (actual && actual != w) continue;
@@ -56,7 +61,10 @@ namespace Hazyshore.VrcLibrary.Editor
         static void Draw(Binding b)
         {
             if (!b.window) return;
-            var previous = Current; Current = b.window;
+            var previous = Current;
+            var previousGuideView = hierarchyGuideView;
+            Current = b.window;
+            hierarchyGuideView = null;
             var pos = WorkspaceTreeCommands.Member(b.window, "m_Pos");
             try
             {
@@ -86,7 +94,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 finally { GUI.EndGroup(); }
                 if (b.hierarchy) WorkspaceHierarchyActivation.AfterGUI(b.window);
             }
-            finally { Current = previous; }
+            finally { Current = previous; hierarchyGuideView = previousGuideView; }
         }
         static void InvokeOriginal(Binding b)
         {

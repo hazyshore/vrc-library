@@ -60,7 +60,7 @@ namespace Hazyshore.VrcLibrary.Editor
         }
         static void OnUndo() { WorkspaceTeamStorage.RestoreUndo(); WorkspaceAppearanceData.instance.Persist(); }
         static void Clear() { folderCache.Clear(); pending.Clear(); queued.Clear(); WorkspaceFolderSizes.MarkDirty(); WorkspaceSources.Forget(); Refresh(); }
-        static void ClearObjects() { components.Clear(); objectMarks.Clear(); WorkspaceHierarchyInsight.Clear(); }
+        static void ClearObjects() { components.Clear(); objectMarks.Clear(); WorkspaceHierarchyInsight.Clear(); WorkspaceHierarchyGuides.Clear(); }
         static void ObjectsChanged(ref ObjectChangeEventStream stream)
         {
             for (int i = 0; i < stream.length; i++)
@@ -232,10 +232,10 @@ namespace Hazyshore.VrcLibrary.Editor
         {
             if (children && Event.current.type == EventType.Repaint) WorkspaceIcons.Draw(new Rect(rect.x-15.5f,rect.y,16,rect.height),WorkspaceTreeCommands.Expanded(window,hierarchy).Contains(id) ? "IN_foldout_on" : "IN_foldout",Color.white);
         }
-        static void Lines(Rect rect, int id, EditorWindow window, bool hierarchy)
+        static void ProjectLines(Rect rect, int id, EditorWindow window)
         {
             if (Event.current.type != EventType.Repaint || rect.height > 22) return;
-            var tree = WorkspaceTreeCommands.Tree(window,hierarchy); var item = WorkspaceTreeCommands.Call(tree,"FindItem",id) ?? WorkspaceTreeCommands.Call(WorkspaceTreeCommands.Member(tree,"data"),"FindItem",id);
+            var tree = WorkspaceTreeCommands.Tree(window,false); var item = WorkspaceTreeCommands.Call(tree,"FindItem",id) ?? WorkspaceTreeCommands.Call(WorkspaceTreeCommands.Member(tree,"data"),"FindItem",id);
             var parent = WorkspaceTreeCommands.Member(item,"parent"); int level = 0;
             var line = new Color(.5f,.5f,.5f,.3f);
             for (var child = item; parent != null && level < 32; child = parent,parent = WorkspaceTreeCommands.Member(parent,"parent"),level++)
@@ -304,7 +304,7 @@ namespace Hazyshore.VrcLibrary.Editor
             string name = folder ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path);
             if (painted || options.minimal && folder && !listArea) ClearName(rect,name,selected,window);
             if (!listArea) Underlay(rect,mark,options,selected,window,false,options.minimal);
-            if (!listArea && options.lines) Lines(rect,id,window,false);
+            if (!listArea && options.lines) ProjectLines(rect,id,window);
             var info = folder ? Info(path) : null;
             string icon = !string.IsNullOrEmpty(mark?.icon) ? mark.icon : options.automaticIcons ? info?.icon : "";
             bool backgroundMode = !listArea && (options.backgrounds || options.minimal);
@@ -413,7 +413,9 @@ namespace Hazyshore.VrcLibrary.Editor
             if (!go)
             {
                 WorkspaceTreeCommands.Observe(window,id,new Rect(0,rect.y,rect.xMax,rect.height));
-                var scene = Enumerable.Range(0,SceneManager.sceneCount).Select(SceneManager.GetSceneAt).FirstOrDefault(s => s.handle == id); if (!scene.IsValid() || !options.sceneSelector) return;
+                if (!options.sceneSelector) return;
+                var scene = Enumerable.Range(0,SceneManager.sceneCount).Select(SceneManager.GetSceneAt).FirstOrDefault(s => s.handle == id);
+                if (!scene.IsValid()) return;
                 var button = new Rect(rect.x,rect.y,Math.Max(0,rect.width - 25),rect.height);
                 if (e.type == EventType.MouseUp && e.button == 0 && button.Contains(e.mousePosition)) { WorkspaceSceneSelector.Open(rect,scene); e.Use(); }
                 if (e.type == EventType.Repaint) GUI.Label(new Rect(rect.xMax - 20,rect.y,18,rect.height),"▾",EditorStyles.miniLabel);
@@ -422,22 +424,30 @@ namespace Hazyshore.VrcLibrary.Editor
             float prefabColumn = HierarchyCallbackInset(); rect.xMax += prefabColumn;
             WorkspaceTreeCommands.Observe(window,id,new Rect(0,rect.y,rect.xMax,rect.height));
             if (!objectMarks.TryGetValue(id,out var mark)) objectMarks[id] = mark = WorkspaceAppearanceStore.Object(go);
-            bool selected = Selection.gameObjects.Contains(go), hovered = new Rect(0,rect.y,rect.xMax,rect.height).Contains(e.mousePosition);
+            bool selected = Selection.Contains(id), hovered = new Rect(0,rect.y,rect.xMax,rect.height).Contains(e.mousePosition);
             bool painted = mark?.color.a > 0;
+            bool defaultParent = WorkspaceTreeCommands.DefaultParent == go;
             if (painted) ClearName(rect,go.name,selected,window);
             Underlay(rect,mark,options,selected,window,true,true);
-            if (options.lines) Lines(rect,id,window,true);
-            NameAndIcon(rect,id,go.name,PrefabUtility.IsPartOfPrefabInstance(go) ? "Prefab Icon" : "GameObject Icon",mark,options.minimal,selected,window,go.activeInHierarchy,PrefabUtility.IsPartOfPrefabInstance(go),painted,WorkspaceTreeCommands.DefaultParent == go);
+            if (e.type == EventType.Repaint)
+            {
+                if (options.lines) WorkspaceHierarchyGuides.Draw(rect,go.transform,window);
+                if (painted || options.minimal || defaultParent || !string.IsNullOrEmpty(mark?.icon))
+                {
+                    bool prefab = PrefabUtility.IsPartOfPrefabInstance(go);
+                    NameAndIcon(rect,id,go.name,prefab ? "Prefab Icon" : "GameObject Icon",mark,options.minimal,selected,window,go.activeInHierarchy,prefab,painted,defaultParent);
+                }
+            }
             if (painted) Foldout(rect,id,go.transform.childCount>0,window,true);
             var insight = options.problems || options.meshStats ? WorkspaceHierarchyInsight.Get(go) : null;
             string stats = options.meshStats ? insight?.Stats : null;
-            float nameEnd = rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + 20;
             bool flagged = options.problems && insight != null && insight.problem.Length + insight.childProblem.Length > 0;
+            float nameEnd = options.minimap || stats != null || flagged || defaultParent
+                ? rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + 20 : 0;
             if (flagged && e.type == EventType.Repaint) ProblemMark(new Rect(nameEnd,rect.y+2,12,12),insight);
             if (options.minimap || stats != null)
             {
-                var item = WorkspaceTreeCommands.Call(WorkspaceTreeCommands.Tree(window,true),"FindItem",id);
-                bool prefabButton = WorkspaceTreeCommands.Member(item,"showPrefabModeButton") is bool show ? show : PrefabUtility.IsAnyPrefabInstanceRoot(go) && !PrefabUtility.IsPartOfModelPrefab(go);
+                bool prefabButton = PrefabUtility.IsAnyPrefabInstanceRoot(go) && !PrefabUtility.IsPartOfModelPrefab(go);
                 float right = rect.xMax-2-(prefabButton ? prefabColumn : 0), labelEnd = nameEnd + 10 + (flagged ? 14 : 0);
                 float statsWidth = stats != null ? EditorStyles.miniLabel.CalcSize(new GUIContent(stats)).x : 0;
                 if (options.minimap)
@@ -454,14 +464,19 @@ namespace Hazyshore.VrcLibrary.Editor
                     GUI.Label(new Rect(right-statsWidth-4,rect.y,statsWidth,rect.height),stats,StatsStyle);
             }
             if (options.activation) WorkspaceHierarchyActivation.Collect(window,go,rect);
-            if (WorkspaceTreeCommands.DefaultParent == go)
+            if (defaultParent)
             {
-                float x = rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + (options.minimal && string.IsNullOrEmpty(mark?.icon) ? 4 : 20);
+                float x = nameEnd - (options.minimal && string.IsNullOrEmpty(mark?.icon) ? 16 : 0);
                 GUI.Label(new Rect(x,rect.y,85,rect.height),"Default parent",EditorStyles.miniLabel);
                 if (hovered && GUI.Button(new Rect(x + 78,rect.y,16,rect.height),"×",GUIStyle.none)) EditorUtility.ClearDefaultParentObject();
             }
-            var targets = Selection.gameObjects.Contains(go) ? Selection.gameObjects : new[] { go };
-            AltGesture(window,id,rect,targets.Cast<UnityEngine.Object>().ToArray(),() => WorkspacePalette.ShowObjects(rect,targets));
+            if ((e.type == EventType.MouseDown && e.alt && e.button == 0 && rect.Contains(e.mousePosition)) ||
+                ((e.type == EventType.MouseDrag || e.type == EventType.MouseUp) && window &&
+                    gestures.TryGetValue(window.GetInstanceID(),out var gesture) && gesture.id == id))
+            {
+                var targets = selected ? Selection.gameObjects : new[] { go };
+                AltGesture(window,id,rect,targets,() => WorkspacePalette.ShowObjects(rect,targets));
+            }
             Zebra(rect,options,selected);
             WorkspaceReveals.Draw(id,new Rect(0,rect.y,rect.xMax,rect.height));
         }

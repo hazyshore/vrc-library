@@ -28,7 +28,8 @@ def main():
     data = args.unity.parent / 'Data'
     refs = list((data / 'NetStandard' / 'ref' / '2.1.0').glob('*.dll')) + list((data / 'Managed' / 'UnityEngine').glob('*.dll'))
     sources = list((root / 'desktop' / 'unity-plugin' / 'com.hazyshore.vrclib' / 'Editor').glob('*.cs'))
-    sources += list((root / 'tests' / 'unity').glob('*.cs'))
+    # PhysBoneMergeProbe 有自己的 VRChat SDK / NDMF 临时工程。
+    sources += [p for p in (root / 'tests' / 'unity').glob('*.cs') if p.name != 'PhysBoneMergeProbe.cs']
     dll = project / 'Assets' / 'Editor' / 'TextureCleanupProbe.dll'
     # 用 DLL 运行探针，避免测试代码里的夹具路径被当成真实项目的动态加载引用。
     options = ['/nostdlib+', '/target:library', '/langversion:9', '/define:VRCLIB_CLEANUP_TESTS', '/out:' + str(dll)]

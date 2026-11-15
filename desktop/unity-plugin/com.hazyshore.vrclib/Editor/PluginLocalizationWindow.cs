@@ -13,7 +13,7 @@ namespace Hazyshore.VrcLibrary.Editor
         static void Open()
         {
             var window = GetWindow<PluginLocalizationWindow>("插件汉化");
-            window.minSize = new Vector2(440, 245);
+            window.minSize = new Vector2(440, 285);
         }
 
         void OnGUI()

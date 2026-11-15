@@ -31,29 +31,39 @@ namespace Hazyshore.VrcLibrary.Editor
             new Target { Id = "ere", Label = "EreMorph", Assembly = "EreMorph.Editor" },
             new Target { Id = "mochi", Label = "MochiFitter", Assembly = "OutfitRetargetingSystem" },
             new Target { Id = "fuwa", Label = "柔影着色器（ふんわり影シェーダー）", Assembly = "FUKA.FuwaShadow.Editor" },
+            new Target { Id = "ava", Label = "AvaPo!", Assembly = "AvaPo.Editor" },
+            new Target { Id = "mesh", Label = "Mesh Separator（网格分离）" },
         };
 
         [Serializable] sealed class Entry { public string key, text; }
         [Serializable] sealed class CatalogData
         {
-            public Entry[] ere, mochi, fuwa;
+            public Entry[] ere, mochi, fuwa, ava, mesh;
             public string[] mochiMethods, mochiTypes;
+            public string[] avaMethods;
         }
 
         sealed class Catalog
         {
-            public readonly Dictionary<string, string> Ere, Mochi, Fuwa;
+            public readonly Dictionary<string, string> Ere, Mochi, Fuwa, Ava, Mesh;
             public readonly string[] MochiMethods, MochiTypes;
             public readonly string[] FuwaMethods;
+            public readonly string[] AvaMethods, MeshMethods;
+            public readonly HashSet<string> AvaValues;
 
             public Catalog(CatalogData data)
             {
                 Ere = Map(data.ere);
                 Mochi = Map(data.mochi);
                 Fuwa = Map(data.fuwa);
+                Ava = Map(data.ava);
+                AvaValues = new HashSet<string>(Ava.Values, StringComparer.Ordinal);
+                Mesh = Map(data.mesh);
                 MochiMethods = data.mochiMethods ?? Array.Empty<string>();
                 MochiTypes = data.mochiTypes ?? Array.Empty<string>();
                 FuwaMethods = Fuwa.Keys.Select(k => k.Substring(0, k.LastIndexOf('|'))).Distinct().ToArray();
+                AvaMethods = data.avaMethods ?? Array.Empty<string>();
+                MeshMethods = Mesh.Keys.Select(k => k.Substring(0, k.LastIndexOf('|'))).Distinct().ToArray();
             }
 
             static Dictionary<string, string> Map(Entry[] entries)
@@ -71,7 +81,14 @@ namespace Hazyshore.VrcLibrary.Editor
         static string Owner(Target target) => "com.hazyshore.vrclib.localization." + target.Id;
         static Assembly FindAssembly(string name) =>
             AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == name);
-        internal static bool Installed(Target target) => FindAssembly(target.Assembly) != null;
+        static Assembly FindTargetAssembly(Target target)
+        {
+            if (target.Id != "mesh") return FindAssembly(target.Assembly);
+            return AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a =>
+                a.GetType("MeshSeparatorRestoreState", false) != null &&
+                a.GetType("MeshSeparator", false)?.IsSubclassOf(typeof(EditorWindow)) == true);
+        }
+        internal static bool Installed(Target target) => FindTargetAssembly(target) != null;
         internal static bool IsEnabled(Target target) => Enabled.Contains(target.Id);
         internal static bool HarmonyAvailable =>
 #if VRCLIB_HAS_VRCHAT_SDK
@@ -89,7 +106,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (!HarmonyAvailable) return;
                 foreach (var target in Targets)
                 {
-                    var assembly = FindAssembly(target.Assembly);
+                    var assembly = FindTargetAssembly(target);
                     if (assembly == null) continue;
                     try
                     {
@@ -109,7 +126,7 @@ namespace Hazyshore.VrcLibrary.Editor
         {
 #if VRCLIB_HAS_VRCHAT_SDK
             if (enabled == IsEnabled(target)) return;
-            var assembly = FindAssembly(target.Assembly) ?? throw new InvalidOperationException("这个工程里没有加载该插件。");
+            var assembly = FindTargetAssembly(target) ?? throw new InvalidOperationException("这个工程里没有加载该插件。");
             InstallLanguagePicker(target, assembly);
             var harmony = new Harmony(Owner(target));
             if (enabled)
@@ -146,6 +163,13 @@ namespace Hazyshore.VrcLibrary.Editor
                         case "fuwa":
                             if (PatchMethods(harmony, assembly, catalog.FuwaMethods, nameof(FuwaInstructions)) == 0)
                                 throw new InvalidOperationException("找不到这个版本的柔影着色器 Inspector。");
+                            break;
+                        case "ava":
+                            PatchAvaPo(harmony, assembly);
+                            break;
+                        case "mesh":
+                            if (PatchMethods(harmony, assembly, catalog.MeshMethods, nameof(MeshInstructions)) == 0)
+                                throw new InvalidOperationException("找不到这个版本的 Mesh Separator 窗口。");
                             break;
                     }
                 }
@@ -203,6 +227,11 @@ namespace Hazyshore.VrcLibrary.Editor
             try
             {
                 if (target.Id == "ere") RefreshEreLanguage(assembly);
+                if (target.Id == "ava") RefreshAvaPoLanguage(assembly);
+                if (target.Id == "mesh")
+                    foreach (var window in Resources.FindObjectsOfTypeAll<EditorWindow>())
+                        if (window.GetType().Assembly == assembly && window.GetType().FullName == "MeshSeparator")
+                            window.titleContent = new GUIContent(IsEnabled(target) ? "Mesh Separator · 网格分离" : "Mesh Separator");
                 if (target.Id == "mochi")
                 {
                     assembly.GetType("OutfitRetargetingSystem")?.GetMethod("SyncUiLanguageFromPrefs", Methods)?.Invoke(null, null);

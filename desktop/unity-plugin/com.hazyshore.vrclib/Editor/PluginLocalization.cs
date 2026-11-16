@@ -90,6 +90,13 @@ namespace Hazyshore.VrcLibrary.Editor
         }
         internal static bool Installed(Target target) => FindTargetAssembly(target) != null;
         internal static bool IsEnabled(Target target) => Enabled.Contains(target.Id);
+        internal static bool IsPreparing(Target target) =>
+#if VRCLIB_HAS_VRCHAT_SDK
+            target == AvaPoTarget && avaPoPreparation != null;
+#else
+            false;
+#endif
+        internal static string AvaPoError { get; private set; }
         internal static bool HarmonyAvailable =>
 #if VRCLIB_HAS_VRCHAT_SDK
             FindAssembly("0Harmony") != null;
@@ -125,6 +132,11 @@ namespace Hazyshore.VrcLibrary.Editor
         internal static void SetEnabled(Target target, bool enabled)
         {
 #if VRCLIB_HAS_VRCHAT_SDK
+            if (IsPreparing(target))
+            {
+                if (!enabled) CancelAvaPoPreparation();
+                return;
+            }
             if (enabled == IsEnabled(target)) return;
             var assembly = FindTargetAssembly(target) ?? throw new InvalidOperationException("这个工程里没有加载该插件。");
             InstallLanguagePicker(target, assembly);
@@ -136,6 +148,11 @@ namespace Hazyshore.VrcLibrary.Editor
                     var text = AssetDatabase.LoadAssetAtPath<TextAsset>(CatalogPath);
                     if (text == null) throw new InvalidOperationException("VRC 素材库的汉化字典没有加载。");
                     catalog = new Catalog(JsonUtility.FromJson<CatalogData>(text.text));
+                }
+                if (target == AvaPoTarget)
+                {
+                    PrepareAvaPo(assembly, harmony);
+                    return;
                 }
                 try
                 {
@@ -164,9 +181,6 @@ namespace Hazyshore.VrcLibrary.Editor
                             if (PatchMethods(harmony, assembly, catalog.FuwaMethods, nameof(FuwaInstructions)) == 0)
                                 throw new InvalidOperationException("找不到这个版本的柔影着色器 Inspector。");
                             break;
-                        case "ava":
-                            PatchAvaPo(harmony, assembly);
-                            break;
                         case "mesh":
                             if (PatchMethods(harmony, assembly, catalog.MeshMethods, nameof(MeshInstructions)) == 0)
                                 throw new InvalidOperationException("找不到这个版本的 Mesh Separator 窗口。");
@@ -178,15 +192,12 @@ namespace Hazyshore.VrcLibrary.Editor
                     harmony.UnpatchAll(harmony.Id);
                     throw;
                 }
-                Enabled.Add(target.Id);
             }
             else
             {
                 harmony.UnpatchAll(harmony.Id);
-                Enabled.Remove(target.Id);
             }
-            EditorPrefs.SetBool(Key(target), enabled);
-            RefreshViews(target, assembly);
+            CompleteLanguageChange(target, assembly, enabled);
 #else
             throw new InvalidOperationException("插件汉化需要加载 VRChat SDK 中的 Harmony。");
 #endif
@@ -195,10 +206,28 @@ namespace Hazyshore.VrcLibrary.Editor
 #if VRCLIB_HAS_VRCHAT_SDK
         static HarmonyMethod PatchMethod(string name) => new HarmonyMethod(typeof(PluginLocalization).GetMethod(name, Methods));
 
+        static void CompleteLanguageChange(Target target, Assembly assembly, bool enabled)
+        {
+            if (enabled) Enabled.Add(target.Id);
+            else Enabled.Remove(target.Id);
+            EditorPrefs.SetBool(Key(target), enabled);
+            RefreshViews(target, assembly);
+        }
+
         static int PatchMethods(Harmony harmony, Assembly assembly, IEnumerable<string> methods, string patch)
         {
             int count = 0;
             var transpiler = PatchMethod(patch);
+            foreach (var method in FindPatchableMethods(assembly, methods, patch == nameof(MochiInstructions)))
+            {
+                PatchTranspiler(harmony, method, transpiler);
+                count++;
+            }
+            return count;
+        }
+
+        static IEnumerable<MethodBase> FindPatchableMethods(Assembly assembly, IEnumerable<string> methods, bool skipComplexHandlers = false)
+        {
             foreach (var path in methods)
             {
                 int separator = path.LastIndexOf('|');
@@ -213,13 +242,16 @@ namespace Hazyshore.VrcLibrary.Editor
                     if (body == null) continue;
                     // SDK 所带 Harmony 在 Mono 上无法重新生成部分含多重异常处理的状态机。
                     // MochiFitter 的语言前缀仍适用于这些方法中的非内联调用。
-                    if (patch == nameof(MochiInstructions) && body.ExceptionHandlingClauses.Count > 1) continue;
-                    try { harmony.Patch(method, transpiler: transpiler); }
-                    catch (Exception e) { throw new InvalidOperationException("无法切换 " + type.Name + "." + name + " 的语言。", e); }
-                    count++;
+                    if (skipComplexHandlers && body.ExceptionHandlingClauses.Count > 1) continue;
+                    yield return method;
                 }
             }
-            return count;
+        }
+
+        static void PatchTranspiler(Harmony harmony, MethodBase method, HarmonyMethod transpiler)
+        {
+            try { harmony.Patch(method, transpiler: transpiler); }
+            catch (Exception e) { throw new InvalidOperationException("无法切换 " + method.DeclaringType.Name + "." + method.Name + " 的语言。", e); }
         }
 
         static void RefreshViews(Target target, Assembly assembly)

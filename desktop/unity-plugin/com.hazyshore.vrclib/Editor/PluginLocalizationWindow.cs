@@ -26,17 +26,18 @@ namespace Hazyshore.VrcLibrary.Editor
                 {
                     bool installed = PluginLocalization.Installed(target);
                     bool enabled = PluginLocalization.IsEnabled(target);
+                    bool preparing = PluginLocalization.IsPreparing(target);
                     using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
                     {
                         EditorGUILayout.LabelField(target.Label, EditorStyles.boldLabel);
-                        EditorGUILayout.LabelField(!installed ? "未安装" : enabled ? "简体中文" : "原语言",
+                        EditorGUILayout.LabelField(!installed ? "未安装" : preparing ? "正在启用" : enabled ? "简体中文" : "原语言",
                             EditorStyles.miniLabel, GUILayout.Width(63));
                         using (new EditorGUI.DisabledScope(!installed || !available))
                         {
-                            if (GUILayout.Button(enabled ? "恢复原语言" : "启用中文", GUILayout.Width(91)))
+                            if (GUILayout.Button(enabled || preparing ? "恢复原语言" : "启用中文", GUILayout.Width(91)))
                             {
                                 error = null;
-                                SetLanguage(target, !enabled);
+                                SetLanguage(target, !enabled && !preparing);
                             }
                         }
                     }
@@ -44,7 +45,7 @@ namespace Hazyshore.VrcLibrary.Editor
 
                 EditorGUILayout.Space();
                 using (new EditorGUI.DisabledScope(!available || !PluginLocalization.Targets.Any(t =>
-                    PluginLocalization.Installed(t) && !PluginLocalization.IsEnabled(t))))
+                    PluginLocalization.Installed(t) && !PluginLocalization.IsEnabled(t) && !PluginLocalization.IsPreparing(t))))
                 {
                     if (GUILayout.Button("为已安装插件启用中文"))
                     {
@@ -58,6 +59,8 @@ namespace Hazyshore.VrcLibrary.Editor
                     EditorGUILayout.HelpBox("未加载 Harmony。请确认 VRChat SDK 已在当前工程中正常加载。", MessageType.Warning);
                 if (!string.IsNullOrEmpty(error))
                     EditorGUILayout.HelpBox(error.TrimEnd(), MessageType.Error);
+                if (!string.IsNullOrEmpty(PluginLocalization.AvaPoError))
+                    EditorGUILayout.HelpBox(PluginLocalization.AvaPoError, MessageType.Error);
             }
         }
 

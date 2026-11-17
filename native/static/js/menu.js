@@ -53,21 +53,35 @@ async function pickModelCategoryName(parent) {
     const key = (name) => name.normalize('NFKC').toLowerCase()
       .replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 0x60))
       .trim().replace(/\s+/g, ' ');
-    const existing = new Set((findNode(parent)?.children || []).map((node) => key(node.name)));
+    const existing = new Map((findNode(parent)?.children || []).map((node) => [key(node.name), node.name]));
+    const shown = new Set();
+    let existingCount = 0;
     for (const { name, aliases = [] } of plan.rows) {
       const normalized = key(name);
-      if (!normalized || [name, ...aliases].some((label) => existing.has(key(label)))) continue;
-      existing.add(normalized);
+      if (!normalized || shown.has(normalized)) continue;
+      shown.add(normalized);
+      const match = [name, ...aliases].map((label) => existing.get(key(label))).find(Boolean);
       const button = document.createElement('button');
       button.type = 'button';
+      button.dataset.presetName = name;
       button.textContent = name;
+      if (match) {
+        existingCount++;
+        button.disabled = true;
+        button.title = `已存在分类「${match}」`;
+        const label = document.createElement('small');
+        label.textContent = '已存在';
+        button.append(label);
+      }
       button.addEventListener('click', () => {
         input.value = name;
         input.scrollIntoView({ block: 'nearest' });
       });
       presets.append(button);
     }
-    status.textContent = presets.childElementCount ? '' : '预设分类都已存在';
+    status.textContent = presets.childElementCount
+      ? `共 ${presets.childElementCount} 个预设，${existingCount} 个已存在`
+      : '尚未配置预设，可以直接输入分类名称';
   }).catch(() => {
     if (!request.signal.aborted) status.textContent = '预设加载失败，可以直接输入分类名称';
   });

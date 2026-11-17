@@ -1629,9 +1629,11 @@ try {
       model.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 120 }));
       $('ctxMenu').querySelector('[data-ctx]').click();
       const presets = $('modelCategoryPresets');
-      const preset = (name) => [...presets.children].find((el) => el.textContent === name);
+      const preset = (name) => [...presets.children].find((el) => el.dataset.presetName === name);
       await __t.until(() => preset('本体 Base'));
-      const skipsExisting = !preset('衣服 Clothes');
+      const showsExisting = preset('衣服 Clothes')?.disabled && preset('衣服 Clothes').textContent.includes('已存在');
+      preset('衣服 Clothes').click();
+      const ignoresExisting = !$('modelCategoryName').value;
       preset('本体 Base').click();
       const name = $('modelCategoryName');
       const filled = name.value === '本体 Base';
@@ -1641,11 +1643,11 @@ try {
 
       $('newCategoryBtn').click();
       await __t.until(() => preset('发型 Hair'));
-      const resets = !preset('本体 Base') && !name.value;
+      const resets = preset('本体 Base')?.disabled && !name.value;
       name.value = '测试自定义分类';
       create.click();
       await __t.until(() => !!findNode(parent + '/测试自定义分类'));
-      return { skipsExisting, filled, resets };
+      return { showsExisting, ignoresExisting, filled, resets };
     `);
     expect(Object.values(r).every(Boolean), JSON.stringify(r));
     expect(['本体 Base', '测试自定义分类'].every((name) => statSync(join(libRoot, parent.slice(2), name)).isDirectory()), '应在模型下建立文件夹');

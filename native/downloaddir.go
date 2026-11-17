@@ -121,6 +121,11 @@ func (m *dirModel) neighbors(title string, tags []string, category, within, skip
 }
 
 func (lib *library) suggestDownloadDir(title string, tags []string, category string) *dirSuggestion {
+	return lib.suggestDir(title, tags, category, nil, nil)
+}
+
+// allowed 非空时只向这些正式分类推荐；整理未整理素材时使用本轮的新模型。
+func (lib *library) suggestDir(title string, tags []string, category string, allowed map[string]bool, model *dirModel) *dirSuggestion {
 	m := lib.queryMatcher()
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
@@ -144,10 +149,10 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 		score := 0
 		var why []string
 		for _, c := range node.Children {
-			if c.Path == skip {
+			if c.Path == skip || inboxDir.MatchString(c.Path) {
 				continue
 			}
-			if words := nameHits(c.Name); len(words) > 0 {
+			if words := nameHits(c.Name); len(words) > 0 && (allowed == nil || allowed[c.Path]) {
 				if s := len(words)*10 + depth; s > score {
 					out, score, why = c, s, []string{strings.Join(words, "、") + " → " + c.Name}
 				}
@@ -162,7 +167,9 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 	}
 	// 相似素材投票：within 下面（为空时是全部，除 skip 下面）挑票最多的分类
 	vote := func(within, skip string) *dirSuggestion {
-		model := lib.dirModel
+		if model == nil {
+			model = lib.dirModel
+		}
 		if model == nil {
 			return nil
 		}
@@ -172,6 +179,9 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 		count := map[string]int{}
 		for _, nb := range near {
 			c := model.cat[nb.id]
+			if allowed != nil && !allowed[c] {
+				continue
+			}
 			votes[c] += nb.sim
 			count[c]++
 			if example[c] == "" {
@@ -209,6 +219,18 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 	if lib.singleDir != "" {
 		singlePath = treePath(lib.singleRoot, lib.singleDir)
 	}
+	if allowed != nil {
+		singlePath = ""
+		var names []string
+		for p := range allowed {
+			parts := strings.Split(p, "/")
+			if len(parts) >= 3 && isSingleDirName(parts[1]) {
+				singlePath = strings.Join(parts[:2], "/")
+				names = append(names, parts[2])
+			}
+		}
+		m = newMatcher(names, lib.aliasText())
+	}
 	// 1. 单模型专用
 	if singlePath != "" && !multiAvatar.MatchString(title) {
 		found := map[string]bool{}
@@ -227,6 +249,12 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 			}
 			if node := findNode(lib.tree, singlePath+"/"+avatar); node != nil {
 				why := []string{"商品名里是 " + avatar + " 专用"}
+				// 未整理跨目录分类先看模型下的类型名，避免相似衣服样本压过明确的妆容关键词。
+				if allowed != nil {
+					if sub, _, w := best(node, 1, ""); sub != nil {
+						return &dirSuggestion{Path: sub.Path, Name: sub.Name, Why: append(why, w...)}
+					}
+				}
 				if s := vote(node.Path, ""); s != nil && s.Path != node.Path {
 					s.Why = append(why, s.Why...)
 					return s
@@ -234,7 +262,10 @@ func (lib *library) suggestDownloadDir(title string, tags []string, category str
 				if sub, _, w := best(node, 1, ""); sub != nil {
 					return &dirSuggestion{Path: sub.Path, Name: sub.Name, Why: append(why, w...)}
 				}
-				return &dirSuggestion{Path: node.Path, Name: node.Name, Why: why}
+				if allowed == nil || allowed[node.Path] {
+					return &dirSuggestion{Path: node.Path, Name: node.Name, Why: why}
+				}
+				return nil
 			}
 		}
 	}

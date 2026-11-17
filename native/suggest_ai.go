@@ -58,9 +58,6 @@ var aiSuggest = struct {
 
 // aiSuggestionFor：这个素材的 AI 建议（素材还在原来的文件夹里时才有）
 func aiSuggestionFor(item *Item) []suggestion {
-	if inboxDir.MatchString(item.Dir) {
-		return nil
-	}
 	aiSuggest.Lock()
 	defer aiSuggest.Unlock()
 	if a, ok := aiSuggest.m[item.ID]; ok && a.dir == treePath(item.Root, item.Dir) && !inboxDir.MatchString(a.s.Path) {
@@ -86,17 +83,15 @@ type aiTarget struct {
 }
 
 type aiCandidate struct {
-	item  *Item
-	info  *boothInfo
-	paths []string
-	cover string // 封面文件（没有 BOOTH 资料时附小图）
+	item    *Item
+	info    *boothInfo
+	paths   []string
+	cover   string          // 封面文件（没有 BOOTH 资料时附小图）
+	allowed map[string]bool // 待整理跨目录推荐时的模型约束；nil 表示普通子分类。
 }
 
 // startAISuggest：开始给 dir 里没建议的素材跑 AI。已经有在跑的就不开新的。
 func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
-	if inboxDir.MatchString(dir) {
-		return nil, errors.New("待整理目录里的文件夹还不是已确认的分类，请先移到合适的大分类再使用整理建议")
-	}
 	lib.assistant.Lock()
 	lib.assistantLoad()
 	conf := lib.assistant.conf
@@ -116,8 +111,12 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 		return nil, errors.New("「单模型适配」里按资源种类分，不用 AI 建议")
 	}
 	nodes := in.targets(node)
-	if len(nodes) < 2 {
-		return nil, errors.New("这个分类下面不到两个子分类，没有可选的")
+	inbox := inboxDir.MatchString(dir)
+	if inbox {
+		nodes = in.inboxTargets(dir)
+	}
+	if len(nodes) == 0 {
+		return nil, errors.New("没有可用的分类目录")
 	}
 	lib.mu.RLock()
 	plan, _ := lib.planFor(dir)
@@ -128,6 +127,11 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 	var targets []aiTarget
 	for _, c := range nodes {
 		t := aiTarget{node: c, rule: rules[c.Name]}
+		if inbox {
+			copy := *c
+			copy.Name = strings.SplitN(c.Path, "/", 2)[1]
+			t.node = &copy
+		}
 		for p, items := range in.byPath {
 			if inboxDir.MatchString(p) || (p != c.Path && !strings.HasPrefix(p, c.Path+"/")) {
 				continue
@@ -146,6 +150,9 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 			continue
 		}
 		c := aiCandidate{item: item, info: lib.boothCache[item.Booth]}
+		if inbox {
+			c.allowed = in.inboxAllowed(item, nodes)
+		}
 		if item.Root < len(lib.roots) {
 			base := displayPath(lib.roots[item.Root], item.Base)
 			for _, f := range item.Files {
@@ -238,6 +245,15 @@ func aiClassify(ctx context.Context, conf assistantConfig, targets []aiTarget, b
 	var images []map[string]any
 	for i, c := range batch {
 		fmt.Fprintf(&text, "[%d] 标题：%s\n", i+1, c.item.Title)
+		if c.allowed != nil {
+			var choices []string
+			for _, target := range targets {
+				if c.allowed[target.node.Path] {
+					choices = append(choices, target.node.Name)
+				}
+			}
+			fmt.Fprintf(&text, "    该素材只可选择这些分类路径：%s；没有合适的则留空。\n", strings.Join(choices, "；"))
+		}
 		if info := c.info; info != nil && info.Status == "ok" {
 			if info.Name != "" {
 				fmt.Fprintf(&text, "    BOOTH 商品名：%s\n", info.Name)
@@ -313,6 +329,9 @@ func aiClassify(ctx context.Context, conf assistantConfig, targets []aiTarget, b
 		}
 		node := byName[strings.TrimSpace(r.Category)]
 		if idx < 1 || idx > len(batch) || node == nil || r.Confidence < aiSuggestMinConf {
+			continue
+		}
+		if allowed := batch[idx-1].allowed; allowed != nil && !allowed[node.Path] {
 			continue
 		}
 		why := []string{"AI：" + firstRunes(strings.TrimSpace(r.Reason), 60)}

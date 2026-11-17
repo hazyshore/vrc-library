@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -13,6 +14,76 @@ import (
 	"testing"
 	"time"
 )
+
+func TestInboxAIUsesPathsAndModelConstraint(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "单模型适配 Single/Salt/贴图 Texture/a.zip",
+		"单模型适配 Single/Sio/贴图 Texture/b.zip", "衣服/Coat.zip",
+		"未整理/Salt Makeup.zip", "未整理/Unknown.zip")
+	lib := newTestLibrary(t, root)
+	defer func() {
+		aiSuggest.Lock()
+		aiSuggest.m = map[string]aiSuggestion{}
+		aiSuggest.job = nil
+		aiSuggest.Unlock()
+	}()
+	in := lib.suggestInputs()
+	nodes := in.inboxTargets("0/未整理")
+	item := findItem(t, lib, "Salt Makeup")
+	var targets []aiTarget
+	for _, node := range nodes {
+		copy := *node
+		copy.Name = strings.SplitN(node.Path, "/", 2)[1]
+		targets = append(targets, aiTarget{node: &copy})
+	}
+	wrong := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(data), "单模型适配 Single/Salt/贴图 Texture") {
+			t.Error("AI 应收到完整目标路径")
+		}
+		model := "Salt"
+		if wrong {
+			model = "Sio"
+		}
+		reply := `{"results":[{"id":1,"category":"单模型适配 Single/` + model + `/贴图 Texture","confidence":0.95,"reason":"妆容"}]}`
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": reply}}}})
+	}))
+	defer server.Close()
+	old := assistantBase
+	assistantBase = server.URL
+	defer func() { assistantBase = old }()
+	batch := []aiCandidate{{item: item, allowed: in.inboxAllowed(item, nodes)}}
+	got, err := aiClassify(context.Background(), assistantConfig{Key: "test"}, targets, batch)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("应拒绝把 Salt 分到 Sio：%v %v", got, err)
+	}
+	wrong = false
+	got, err = aiClassify(context.Background(), assistantConfig{Key: "test"}, targets, batch)
+	if err != nil || got[item.ID].Path != "0/单模型适配 Single/Salt/贴图 Texture" {
+		t.Fatalf("Salt 结果：%v %v", got, err)
+	}
+	aiSuggest.m[item.ID] = aiSuggestion{dir: "0/未整理", s: got[item.ID]}
+	if len(aiSuggestionFor(item)) != 1 {
+		t.Fatal("未整理里的 AI 结果必须可见")
+	}
+	os.WriteFile(lib.dataPath("assistant.json"), []byte(`{"key":"test"}`), 0o600)
+	w := httptest.NewRecorder()
+	lib.handleSuggestions(w, httptest.NewRequest("GET", "/api/suggestions?dir=0/未整理", nil))
+	if !strings.Contains(w.Body.String(), `"ready":true`) {
+		t.Fatal("未整理的 AI 按钮应可用", w.Body.String())
+	}
+	job, err := lib.startAISuggest("0/未整理", "boss")
+	if err != nil || job.Total != 2 {
+		t.Fatalf("应启动跨目录 AI 整理：%+v %v", job, err)
+	}
+	for i := 0; i < 200 && aiSuggestStatus().Running; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if aiSuggestStatus().Running || aiSuggestStatus().Error != "" {
+		t.Fatal(aiSuggestStatus())
+	}
+}
 
 // AI 兜底：只问这一层没分、算法也没给建议的；用能看图的模型、要 JSON；把握不够和不存在的子分类不要；
 // 结果和算法的建议一起出现在「按建议整理」里，标 AI，素材挪走后就不算了

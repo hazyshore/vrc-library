@@ -50,7 +50,7 @@ var suggestDict = map[string][]string{
 	// 单模型下的资源种类
 	"衣服": {"衣装", "outfit", "clothes"}, "发型": {"髪型", "ヘア", "ウィッグ", "hair", "wig"}, "头发": {"髪型", "ヘア", "hair"},
 	"饰品": {"アクセ", "アクセサリー", "ピアス", "イヤリング", "ネックレス", "accessory"}, "鞋": {"シューズ", "ブーツ", "ヒール", "shoes", "boots"},
-	"贴图": {"テクスチャ", "メイク", "texture", "makeup"}, "纹理": {"テクスチャ", "texture"}, "尾巴": {"しっぽ", "尻尾", "tail"},
+	"贴图": {"テクスチャ", "メイク", "texture", "makeup", "make up"}, "纹理": {"テクスチャ", "texture"}, "尾巴": {"しっぽ", "尻尾", "tail"},
 	"表情": {"表情", "expression", "emote"}, "姿势": {"ポーズ", "pose"}, "动作": {"モーション", "アニメーション", "motion", "animation"},
 	"翅膀": {"翼", "wing"}, "帽子": {"帽子", "ハット", "キャップ", "hat", "cap"}, "眼镜": {"眼鏡", "メガネ", "glasses"},
 	// 发型（按真实素材库的「发型」分类补的，2026-11-03）
@@ -183,6 +183,15 @@ func dictTerms(name string) []string {
 // termHit：0 没命中；1 在标签、文件名等处命中；2 在标题或 BOOTH 商品名里命中。
 // 英文词在标题里也认连写的（kururipony 里的 pony），4 个字母以上才这样认，免得太短的词误中。
 func termHit(f itemFeatures, term string) int {
+	if isASCIIWord(term) && strings.Contains(term, " ") {
+		if strings.Contains(" "+strings.Join(splitWords(f.title, false), " ")+" ", " "+term+" ") {
+			return 2
+		}
+		if strings.Contains(" "+strings.Join(splitWords(f.text, false), " ")+" ", " "+term+" ") {
+			return 1
+		}
+		return 0
+	}
 	if isASCIIWord(term) {
 		if len(term) < 3 {
 			return 0
@@ -250,7 +259,7 @@ func (lib *library) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	// AI 兜底：这个文件夹下面有两个以上子分类、管理员填了 Key 时才能用
 	canAI := false
-	if node := findNode(lib.tree, dir); node != nil && dir != "" && !inboxDir.MatchString(dir) && len(node.Children) >= 2 && (lib.singleDir == "" || !strings.HasPrefix(dir+"/", treePath(lib.singleRoot, lib.singleDir)+"/")) {
+	if node := findNode(lib.tree, dir); node != nil && dir != "" && (inboxDir.MatchString(dir) || len(node.Children) >= 2) && (lib.singleDir == "" || !strings.HasPrefix(dir+"/", treePath(lib.singleRoot, lib.singleDir)+"/")) {
 		lib.assistant.Lock()
 		lib.assistantLoad()
 		canAI = lib.assistant.conf.Key != ""

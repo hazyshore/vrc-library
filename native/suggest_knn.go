@@ -24,7 +24,7 @@ import (
 //         80% 是「保守」；设置里的推荐力度可以改成「平衡」65%、「积极」50%。
 //   只有一个素材、而且这个素材就是整个文件夹的（如「めいどばにー Fullset」），是商品文件夹，不当子分类。
 //   「单模型适配」里不给建议（各模型下的分类按资源种类分，由你自己放）。
-//   「未整理 / 待整理 / Unsorted」及其内部文件夹不参与子分类推荐，也不作为已分类样本。
+//   待整理素材从同一授权目录里的正式分类选择目标，其内部文件夹不作为已分类样本。
 
 const maxBacktest = 800 // 每个文件夹最多回测这么多个（按顺序等间隔抽样）
 
@@ -257,6 +257,7 @@ type suggestInputs struct {
 	precision float64
 	model     *dirModel
 	single    string // 「单模型适配」的树路径，不给建议
+	matcher   *matcher
 }
 
 func (lib *library) buildSuggestionsOnce() {
@@ -278,7 +279,18 @@ func (lib *library) suggestInputs() *suggestInputs {
 	for _, p := range index.ProductDirs {
 		products[p] = true
 	}
-	skip := lib.avatarNameTokens()  // 模型名（含日文写法）在各分类里都有，不参与比较
+	skip := lib.avatarNameTokens() // 模型名（含日文写法）在各分类里都有，不参与比较
+	var modelNames []string
+	for _, root := range tree.Children {
+		for _, category := range root.Children {
+			if isSingleDirName(category.Name) {
+				for _, model := range category.Children {
+					modelNames = append(modelNames, model.Name)
+				}
+			}
+		}
+	}
+	avatarMatcher := newMatcher(modelNames, lib.aliasText())
 	setPlanKeywords(lib.allPlans()) // 分类方案的关键词：分类树变了，内置方案对应的文件夹可能也变了
 	type itemData struct {
 		item    *Item
@@ -352,7 +364,46 @@ func (lib *library) suggestInputs() *suggestInputs {
 		cats[d.item.ID] = itemCategory(d.item, products)
 	}
 	model := newDirModel(n, df, skip, vecs, cats)
-	return &suggestInputs{tree: tree, products: products, byPath: byPath, vecs: vecs, dict: dictFeat, precision: precision, model: model, single: single}
+	return &suggestInputs{tree: tree, products: products, byPath: byPath, vecs: vecs, dict: dictFeat, precision: precision, model: model, single: single, matcher: avatarMatcher}
+}
+
+// 待整理中的商品目录不能变成分类目标；保留完整路径以区分各模型下同名的「贴图」。
+func (in *suggestInputs) inboxTargets(dir string) []*treeNode {
+	root := findNode(in.tree, strings.SplitN(dir, "/", 2)[0])
+	var targets []*treeNode
+	var walk func(*treeNode)
+	walk = func(node *treeNode) {
+		for _, c := range node.Children {
+			if inboxDir.MatchString(c.Path) || in.products[c.Path] || productFolder(c, in.byPath) {
+				continue
+			}
+			if !isSingleDirName(c.Name) {
+				targets = append(targets, c)
+			}
+			walk(c)
+		}
+	}
+	if root != nil {
+		walk(root)
+	}
+	return targets
+}
+
+// 模型身份是跨目录推荐的约束，不能被「像另一套妆容」的分数覆盖。
+func (in *suggestInputs) inboxAllowed(item *Item, targets []*treeNode) map[string]bool {
+	found := map[string]bool{}
+	title := in.dict[item.ID].title
+	in.matcher.find(title, found)
+	singleModel := len(found) == 1 && !multiAvatar.MatchString(title)
+	allowed := map[string]bool{}
+	for _, node := range targets {
+		parts := strings.Split(node.Path, "/")
+		isModel := len(parts) >= 3 && isSingleDirName(parts[1])
+		if (singleModel && isModel && found[parts[2]]) || (!singleModel && !isModel) {
+			allowed[node.Path] = true
+		}
+	}
+	return allowed
 }
 
 // suggestTargets：一个文件夹下可以当子分类的文件夹（商品文件夹不算）
@@ -403,6 +454,28 @@ func (lib *library) applySuggestInputs(in *suggestInputs) {
 	}
 	for _, root := range tree.Children {
 		walk(root)
+	}
+	for dir, items := range byPath {
+		if !inboxDir.MatchString(dir) {
+			continue
+		}
+		targets := in.inboxTargets(dir)
+		for _, item := range items {
+			allowed := in.inboxAllowed(item, targets)
+			lib.mu.RLock()
+			info := lib.boothCache[item.Booth]
+			lib.mu.RUnlock()
+			title := item.Title
+			var tags []string
+			category := ""
+			if info != nil && info.Status == "ok" {
+				title += " " + info.Name
+				tags, category = info.Tags, info.Category
+			}
+			if s := lib.suggestDir(title, tags, category, allowed, model); s != nil {
+				result[item.ID] = []suggestion{{Path: s.Path, Name: strings.SplitN(s.Path, "/", 2)[1], Score: 1, Why: s.Why}}
+			}
+		}
 	}
 	// 只留本层还有没分的素材的文件夹，按数量取前 30 个
 	kept := stats.Folders[:0]

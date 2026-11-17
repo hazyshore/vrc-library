@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -42,10 +41,46 @@ func TestSuggestionsExcludeInbox(t *testing.T) {
 			if len(m.labeled) != 0 {
 				t.Fatalf("待整理素材不应参与上层分类投票：%d", len(m.labeled))
 			}
-			if _, err := lib.startAISuggest(inboxPath, "boss"); err == nil || !strings.Contains(err.Error(), "待整理") {
-				t.Fatalf("AI 整理也应拒绝从待整理目录学习：%v", err)
-			}
 		})
+	}
+}
+
+func TestInboxSuggestionsUseFormalCategories(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root,
+		"单模型适配 Single/Salt/贴图 Texture/Old Makeup.zip",
+		"单模型适配 Single/Salt/衣服 Clothes/Dress.zip",
+		"单模型适配 Single/Sio/贴图 Texture/Soft make up body texture.zip",
+		"多模型衣服/毛衣 Knit/Frill knit long skirt.zip",
+		"多模型衣服/泳装 Swimwear/Bikini.zip",
+		"未整理/mayo/Soft make up body texture.zip",
+		"未整理/mayo/Soft make up body texture 2.zip",
+		"未整理/Salt Soft make up body texture.zip",
+		"未整理/10 Avatars Salt Frill knit long skirt.zip",
+		"未整理/mayo/Salt Makeup.zip",
+		"未整理/Unknown.xyz")
+	lib := newTestLibrary(t, root)
+	lib.buildSuggestions()
+	for title, want := range map[string]string{
+		"Salt Soft make up body texture":        "0/单模型适配 Single/Salt/贴图 Texture",
+		"Salt Makeup":                           "0/单模型适配 Single/Salt/贴图 Texture",
+		"10 Avatars Salt Frill knit long skirt": "0/多模型衣服/毛衣 Knit",
+	} {
+		item := findItem(t, lib, title)
+		got := lib.suggestions[item.ID]
+		if len(got) == 0 || got[0].Path != want {
+			in := lib.suggestInputs()
+			t.Logf("single=%s allowed=%v title=%s", in.single, in.inboxAllowed(item, in.inboxTargets("0/未整理")), in.dict[item.ID].title)
+			t.Fatalf("%s 应推荐到 %s，实际 %v", title, want, got)
+		}
+	}
+	// 走批量移动的同一个入口，确认跨目录建议能执行。
+	item := findItem(t, lib, "Salt Soft make up body texture")
+	if _, err := lib.moveItems([]string{item.ID}, lib.suggestions[item.ID][0].Path); err != nil {
+		t.Fatal(err)
+	}
+	if !fileExists(root, "单模型适配 Single/Salt/贴图 Texture/Salt Soft make up body texture.zip") {
+		t.Fatal("建议目标没有收到素材")
 	}
 }
 

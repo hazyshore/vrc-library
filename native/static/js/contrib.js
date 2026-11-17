@@ -4,7 +4,7 @@
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 // trend：趋势图看谁（'' = 所有账号合计）；第一次打开时成员默认看自己，管理员和访客看合计
-const contribView = { data: null, days: 30, trend: null };
+const contribView = { data: null, days: 30, trend: null, gifting: false, giftRestored: false, giftPending: store.get('contribGiftPending', null) };
 const CONTRIB_KINDS = ['upload', 'organize', 'bind', 'fix'];
 
 function contribQuery() {
@@ -49,7 +49,7 @@ function renderContrib() {
   if (member && u.daily) {
     const days = Math.floor(m.balance / u.daily);
     $('contribUpkeepNote').classList.toggle('warn', days <= 3);
-    $('contribUpkeepNote').textContent = `成员账号每天扣 ${u.daily} 积分维持，可用积分扣到 0 账号会停用（管理员给你加分后自动恢复）。按现在的积分还能用 ${days} 天，上传、整理、绑定来源都能挣积分。`;
+    $('contribUpkeepNote').textContent = `成员账号每天扣 ${u.daily} 积分维持，可用积分扣到 0 账号会停用（收到赠送或管理员加分后，积分大于 0 自动恢复）。按现在的积分还能用 ${days} 天，上传、整理、绑定来源都能挣积分。`;
   }
   if (isAdminUser()) {
     for (const [id, v] of [['upkeepDaily', u.daily], ['upkeepWelcome', u.welcome], ['upkeepExpire', u.expire]]) {
@@ -66,6 +66,21 @@ function renderContrib() {
     $('contribRedeemBtn').disabled = d.rate > m.balance;
   }
 
+  const giftUser = $('contribGiftUser');
+  const selectedRecipient = giftUser.value;
+  const recipients = d.recipients || [];
+  giftUser.innerHTML = `<option value="">${recipients.length ? '选择成员' : '暂无其他成员'}</option>` + recipients.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  giftUser.value = selectedRecipient;
+  if (!contribView.giftRestored) {
+    const pending = contribView.giftPending;
+    if (pending && pending.from === me.name) {
+      giftUser.value = pending.user;
+      $('contribGiftPoints').value = pending.points;
+      $('contribGiftStatus').textContent = '上次赠送尚未确认，可点击赠送重试。';
+    }
+    contribView.giftRestored = true;
+  }
+  $('contribGiftBtn').disabled = contribView.gifting || !recipients.length;
   renderContribTrend();
 
   const showBalance = isAdminUser(); // 可用积分（累计得分扣掉每日维持和兑换之后）只有管理员看得到
@@ -112,6 +127,40 @@ async function contribPost(body) {
 }
 
 function bindContrib() {
+  $('contribGift').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (contribView.gifting) return;
+    const user = $('contribGiftUser').value;
+    const points = Number($('contribGiftPoints').value);
+    const status = $('contribGiftStatus');
+    if (!user || !Number.isSafeInteger(points) || points <= 0) {
+      status.textContent = '请选择成员并填写正整数积分。';
+      return;
+    }
+    let pending = contribView.giftPending;
+    if (!pending || pending.from !== me.name || pending.user !== user || pending.points !== points) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      pending = { from: me.name, user, points, giftId: [...bytes].map((n) => n.toString(16).padStart(2, '0')).join('') };
+      contribView.giftPending = pending;
+      store.set('contribGiftPending', pending, true);
+    }
+    contribView.gifting = true;
+    $('contribGiftBtn').disabled = true;
+    status.textContent = '正在赠送…';
+    try {
+      await contribPost({ action: 'gift', user, points, giftId: pending.giftId });
+      contribView.giftPending = null;
+      store.set('contribGiftPending', null, true);
+      $('contribGiftPoints').value = '';
+      status.textContent = `已赠送 ${points.toLocaleString()} 积分给 ${user}。`;
+      toast(status.textContent);
+    } catch (error) {
+      status.textContent = `${error.message}。可重试本次赠送，不会重复扣分。`;
+    } finally {
+      contribView.gifting = false;
+      $('contribGiftBtn').disabled = !(contribView.data?.recipients || []).length;
+    }
+  });
   $('contribRedeemBtn').addEventListener('click', async () => {
     const gb = Number($('contribGB').value);
     try {

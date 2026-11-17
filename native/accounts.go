@@ -357,7 +357,7 @@ func (s *accountStore) login(name, password, ip string) (string, *account, error
 		}
 		if ok && a != nil && a.Disabled {
 			if a.AutoOff == autoOffPoints {
-				return "", nil, errors.New("贡献积分已经扣光，这个账号暂时停用了，请找管理员加分（加分后自动恢复）")
+				return "", nil, errors.New("贡献积分已经扣光，这个账号暂时停用了，可请其他成员赠送积分或找管理员加分（积分大于 0 后自动恢复）")
 			}
 			return "", nil, errors.New("这个账号已停用")
 		}

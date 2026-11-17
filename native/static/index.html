@@ -731,6 +731,16 @@
             </div>
           </div>
           <div class="set-block">
+            <div class="contrib-gift no-guest" id="contribGiftBlock">
+              <h3>赠送积分</h3>
+              <p class="set-help">从你的可用积分中赠送给其他成员，双方都能在记录里查看。排行榜按实际贡献计算。</p>
+              <form class="account-form" id="contribGift" autocomplete="off">
+                <label>赠送给<select id="contribGiftUser" required><option value="">选择成员</option></select></label>
+                <label>积分数量<input id="contribGiftPoints" type="number" min="1" step="1" required placeholder="填写赠送积分"></label>
+                <button class="btn primary" id="contribGiftBtn" type="submit">赠送</button>
+              </form>
+              <p class="set-help" id="contribGiftStatus" role="status"></p>
+            </div>
             <div class="contrib-trend-head">
               <h3>贡献趋势</h3>
               <select id="contribTrendWho" aria-label="看谁的贡献趋势"></select>

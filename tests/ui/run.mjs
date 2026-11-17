@@ -354,6 +354,57 @@ try {
     expect(r.shown === '1,7,7' && r.adminNote && r.heads[5] === '可用积分' && r.cells === r.heads.length, JSON.stringify(r));
   });
 
+  await test('积分赠送：管理员与成员互赠，回复丢失后刷新重试只扣一次', async () => {
+    try {
+      const before = await page.eval(`
+        await api('api/contrib', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'adjust', user:me.name, points:100, reason:'赠送回归测试'})});
+        await openSettings(); showSettingsTab('contrib'); await loadContrib();
+        const before = contribView.data.me.balance;
+        const oldFetch = window.fetch;
+        window.fetch = async (url, options) => {
+          const response = await oldFetch(url, options);
+          if (String(url).includes('api/contrib') && options?.method === 'POST' && JSON.parse(options.body).action === 'gift') {
+            window.fetch = oldFetch;
+            if (!response.ok) throw new Error('赠送被拒绝');
+            throw new Error('测试响应丢失');
+          }
+          return response;
+        };
+        $('contribGiftUser').value = ${JSON.stringify(MEMBER.name)};
+        $('contribGiftPoints').value = '5';
+        $('contribGiftBtn').click();
+        await __t.until(() => $('contribGiftStatus').textContent.includes('测试响应丢失'));
+        return before;
+      `);
+      await load(page);
+      const retried = await page.eval(`
+        await openSettings(); showSettingsTab('contrib'); await loadContrib();
+        const restored = $('contribGiftUser').value === ${JSON.stringify(MEMBER.name)} && $('contribGiftPoints').value === '5';
+        $('contribGiftBtn').click();
+        await __t.until(() => $('contribGiftStatus').textContent.startsWith('已赠送'));
+        return {restored, balance:contribView.data.me.balance, pending:store.get('contribGiftPending', null)};
+      `);
+      expect(retried.restored && retried.balance === before - 5 && retried.pending === null, JSON.stringify(retried));
+      await login(MEMBER);
+      await load(page);
+      const member = await page.eval(`
+        await openSettings(); showSettingsTab('contrib'); await loadContrib();
+        const before = contribView.data.me.balance;
+        const received = contribView.data.recent.some(e => e.kind === 'gift_in' && e.peer === ${JSON.stringify(ADMIN.name)} && e.points === 5);
+        const canGift = !!$('contribGiftBtn').getBoundingClientRect().height;
+        $('contribGiftUser').value = ${JSON.stringify(ADMIN.name)};
+        $('contribGiftPoints').value = '2';
+        $('contribGiftBtn').click();
+        await __t.until(() => $('contribGiftStatus').textContent.startsWith('已赠送'));
+        return {received,canGift,spent:contribView.data.me.balance === before - 2};
+      `);
+      expect(Object.values(member).every(Boolean), JSON.stringify(member));
+    } finally {
+      await login(ADMIN);
+      await load(page);
+    }
+  });
+
   await test('空的子分类标签和其他标签一样大（不套用「没有素材」提示框的样式）', async () => {
     const r = await page.eval(`
       const saved = state.lastSubdirs;

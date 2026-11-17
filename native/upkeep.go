@@ -32,7 +32,7 @@ type upkeepConfig struct {
 
 // 只影响可用分、不算「得分」的类别（排行、趋势里不出现）
 func balanceOnlyKind(kind string) bool {
-	return kind == "redeem" || kind == "upkeep" || kind == "welcome"
+	return kind == "redeem" || kind == "upkeep" || kind == "welcome" || kind == "gift_out" || kind == "gift_in"
 }
 
 // upkeepLocked：配置；第一次用时按默认值建好。调用方持有 s.mu。
@@ -94,9 +94,9 @@ func (lib *library) upkeepTick(now time.Time) {
 	today := now.Format("2006-01-02")
 	cfg := lib.contribs.upkeepSettings()
 	type row struct {
-		name, role      string
-		disabled        bool
-		created, seen   int64
+		name, role    string
+		disabled      bool
+		created, seen int64
 	}
 	var rows []row
 	lib.accounts.mu.Lock()
@@ -122,6 +122,9 @@ func (lib *library) upkeepTick(now time.Time) {
 				continue
 			}
 		}
+		if a.role == roleMember && a.disabled {
+			lib.restoreIfFunded(a.name) // 赠送落盘后中断或账号保存失败，下一轮继续恢复。
+		}
 		if a.role != roleMember || a.disabled {
 			continue
 		}
@@ -138,14 +141,17 @@ func (lib *library) upkeepTick(now time.Time) {
 			u.Days[key] = today // 停机几天回来也只扣一天
 			s.saveLater()
 		}
-		s.mu.Unlock()
 		if !due {
+			s.mu.Unlock()
 			continue
 		}
-		bal := s.balance(a.name)
+		bal := 0
+		if st := s.statsLocked()[key]; st != nil {
+			bal = st.Balance
+		}
 		if bal > 0 {
 			d := min(cfg.Daily, bal)
-			s.award(a.name, "upkeep", fmt.Sprintf("每日扣 %d 分", d), -d, nil, nil)
+			s.data.Entries = append(s.data.Entries, contribEntry{Time: now.Unix(), User: a.name, Kind: "upkeep", Points: -d, Text: fmt.Sprintf("每日扣 %d 分", d)})
 			bal -= d
 		}
 		if bal <= 0 {
@@ -154,6 +160,7 @@ func (lib *library) upkeepTick(now time.Time) {
 				lib.activity.add(a.name, "account", "贡献分扣光，账号已自动停用（管理员加分后自动恢复）")
 			}
 		}
+		s.mu.Unlock()
 	}
 	// 删掉的账号不再记
 	lib.contribs.mu.Lock()

@@ -36,7 +36,7 @@ const (
 )
 
 // 显示用的分类（排行榜按这几类分开统计）
-var contribKindLabel = map[string]string{"upload": "上传", "organize": "整理", "bind": "来源", "fix": "修正", "redeem": "兑换额度", "adjust": "管理员调整", "upkeep": "每日扣分", "welcome": "新成员赠送"}
+var contribKindLabel = map[string]string{"upload": "上传", "organize": "整理", "bind": "来源", "fix": "修正", "redeem": "兑换额度", "adjust": "管理员调整", "upkeep": "每日扣分", "welcome": "新成员赠送", "gift_out": "赠送积分", "gift_in": "收到积分"}
 
 type contribEntry struct {
 	Time    int64    `json:"time"`
@@ -47,6 +47,8 @@ type contribEntry struct {
 	Refs    []string `json:"refs,omitempty"` // 关联的移动批次（撤销时作废）
 	Keys    []string `json:"keys,omitempty"` // 得分的素材标识（防重复得分）
 	Revoked bool     `json:"revoked,omitempty"`
+	GiftID  string   `json:"giftId,omitempty"`
+	Peer    string   `json:"peer,omitempty"`
 }
 
 type contribFile struct {
@@ -133,9 +135,9 @@ func (s *contribStore) saveLater() {
 
 func (s *contribStore) save() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.saveTimer = nil
 	data, err := json.Marshal(s.data)
-	s.mu.Unlock()
 	if err == nil {
 		err = writeBytesAtomic(s.path, data)
 	}
@@ -394,6 +396,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		}
 		var b struct {
 			Action string         `json:"action"`
+			GiftID string         `json:"giftId"`
 			GB     int            `json:"gb"`
 			User   string         `json:"user"`
 			Points int            `json:"points"`
@@ -411,6 +414,11 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		switch b.Action {
+		case "gift":
+			err = lib.giftContrib(me, b.User, b.Points, b.GiftID)
+			if err == nil {
+				lib.restoreIfFunded(strings.TrimSpace(b.User))
+			}
 		case "redeem":
 			err = lib.redeemContrib(me, b.GB)
 		case "adjust", "rate", "points", "upkeep":
@@ -473,11 +481,15 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	// 访客不会得分，不进排行；已注销的账号也不进排行（得分记录保留，合计趋势不变）
 	onBoard := map[string]bool{}
 	var names []string
+	recipients := []string{}
 	if lib.accounts != nil {
 		for _, name := range lib.accounts.names() {
 			if a := lib.accounts.userByName(name); a == nil || a.Role != roleGuest {
 				onBoard[strings.ToLower(name)] = true
 				names = append(names, name)
+				if a != nil && !guest && !strings.EqualFold(name, me) {
+					recipients = append(recipients, name)
+				}
 			}
 		}
 	}
@@ -547,6 +559,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 		"labels": contribKindLabel,
 		"rules":  rules,
 		"upkeep": lib.contribs.upkeepSettings()}
+	out["recipients"] = recipients
 	if lib.accounts != nil && !guest {
 		out["quota"] = lib.accounts.quota(me)
 	}
@@ -597,19 +610,20 @@ func (lib *library) redeemContrib(user string, gb int) error {
 	}
 	s := lib.contribs
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	cost := gb * s.rate()
 	balance := 0
 	if st := s.statsLocked()[strings.ToLower(user)]; st != nil {
 		balance = st.Balance
 	}
-	s.mu.Unlock()
 	if balance < cost {
 		return fmt.Errorf("需要 %d 分，现在可用 %d 分", cost, balance)
 	}
 	if err := lib.accounts.addBonus(user, int64(gb)<<30); err != nil {
 		return err
 	}
-	s.award(user, "redeem", fmt.Sprintf("兑换今天额外 %d GB 下载额度", gb), -cost, nil, nil)
+	s.data.Entries = append(s.data.Entries, contribEntry{Time: time.Now().Unix(), User: user, Kind: "redeem", Points: -cost, Text: fmt.Sprintf("兑换今天额外 %d GB 下载额度", gb)})
+	s.saveLater()
 	lib.activity.add(user, "account", fmt.Sprintf("用 %d 分兑换今天额外 %d GB 下载额度", cost, gb))
 	return nil
 }

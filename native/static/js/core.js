@@ -71,13 +71,15 @@ function esc(text) {
   return String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function formatSize(bytes) {
+function formatBytes(bytes) {
   if (!bytes) return '';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes, unit = 0;
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
   return (value >= 100 || unit === 0 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[unit];
 }
+
+function formatSize(bytes) { return formatBytes(bytes); }
 
 function formatDate(seconds) {
   if (!seconds) return '';

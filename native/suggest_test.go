@@ -1,9 +1,53 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// 未整理里的模型 / 商品文件夹不是已经分类好的样本。
+func TestSuggestionsExcludeInbox(t *testing.T) {
+	for _, inbox := range []string{"未整理", "衣服/待整理", "Unsorted"} {
+		t.Run(inbox, func(t *testing.T) {
+			root := t.TempDir()
+			var files []string
+			for i := 0; i < 12; i++ {
+				files = append(files, fmt.Sprintf("%s/mayo/Soft make up body texture %d.zip", inbox, i))
+			}
+			for i := 0; i < 3; i++ {
+				files = append(files, fmt.Sprintf("%s/Sio/Frill knit long skirt %d.zip", inbox, i))
+			}
+			files = append(files, inbox+"/Salt Soft make up body texture.zip")
+			touch(t, root, files...)
+			lib := newTestLibrary(t, root)
+			lib.buildSuggestions()
+			item := findItem(t, lib, "Salt Soft make up body texture")
+			if got := lib.suggestions[item.ID]; len(got) > 0 {
+				t.Fatalf("Salt 妆容不应被未整理中的样本推荐到 mayo / Sio：%v", got)
+			}
+			in := lib.suggestInputs()
+			inboxPath := treePath(0, inbox)
+			if got := in.targets(findNode(in.tree, inboxPath)); len(got) > 0 {
+				t.Fatalf("未整理里的子文件夹不应作为分类：%v", got)
+			}
+			for _, target := range in.targets(findNode(in.tree, filepath.ToSlash(filepath.Dir(inboxPath)))) {
+				if target.Path == inboxPath {
+					t.Fatal("未整理不应成为上一级的分类样本或目标")
+				}
+			}
+			// 上层分类包含待整理目录时，其内部素材也不能混进训练集。
+			m := newKnnModel(in.tree.Children[0].Children, in.byPath, in.vecs, in.dict)
+			if len(m.labeled) != 0 {
+				t.Fatalf("待整理素材不应参与上层分类投票：%d", len(m.labeled))
+			}
+			if _, err := lib.startAISuggest(inboxPath, "boss"); err == nil || !strings.Contains(err.Error(), "待整理") {
+				t.Fatalf("AI 整理也应拒绝从待整理目录学习：%v", err)
+			}
+		})
+	}
+}
 
 func TestSuggestions(t *testing.T) {
 	root := t.TempDir()

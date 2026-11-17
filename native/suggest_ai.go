@@ -58,9 +58,12 @@ var aiSuggest = struct {
 
 // aiSuggestionFor：这个素材的 AI 建议（素材还在原来的文件夹里时才有）
 func aiSuggestionFor(item *Item) []suggestion {
+	if inboxDir.MatchString(item.Dir) {
+		return nil
+	}
 	aiSuggest.Lock()
 	defer aiSuggest.Unlock()
-	if a, ok := aiSuggest.m[item.ID]; ok && a.dir == treePath(item.Root, item.Dir) {
+	if a, ok := aiSuggest.m[item.ID]; ok && a.dir == treePath(item.Root, item.Dir) && !inboxDir.MatchString(a.s.Path) {
 		return []suggestion{a.s}
 	}
 	return nil
@@ -91,6 +94,9 @@ type aiCandidate struct {
 
 // startAISuggest：开始给 dir 里没建议的素材跑 AI。已经有在跑的就不开新的。
 func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
+	if inboxDir.MatchString(dir) {
+		return nil, errors.New("待整理目录里的文件夹还不是已确认的分类，请先移到合适的大分类再使用整理建议")
+	}
 	lib.assistant.Lock()
 	lib.assistantLoad()
 	conf := lib.assistant.conf
@@ -123,7 +129,7 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 	for _, c := range nodes {
 		t := aiTarget{node: c, rule: rules[c.Name]}
 		for p, items := range in.byPath {
-			if p != c.Path && !strings.HasPrefix(p, c.Path+"/") {
+			if inboxDir.MatchString(p) || (p != c.Path && !strings.HasPrefix(p, c.Path+"/")) {
 				continue
 			}
 			for _, item := range items {

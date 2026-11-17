@@ -27,10 +27,62 @@ function categoryLabel(path) {
   return path === categoryPath('') ? '全部素材' : (findNode(path)?.name || path.split('/').pop());
 }
 
+async function pickModelCategoryName(parent) {
+  const dialog = $('modelCategoryDialog');
+  if (dialog.open) return '';
+  const form = $('modelCategoryForm');
+  const input = $('modelCategoryName');
+  const presets = $('modelCategoryPresets');
+  const status = $('modelCategoryStatus');
+  const request = new AbortController();
+  form.reset();
+  dialog.returnValue = '';
+  $('modelCategoryParent').textContent = `所在分类：${categoryLabel(parent)}`;
+  presets.replaceChildren();
+  status.textContent = '正在加载预设…';
+  const result = new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      request.abort();
+      resolve(dialog.returnValue === 'create' ? input.value : '');
+    }, { once: true });
+  });
+  dialog.showModal();
+
+  api('api/subplan', { signal: request.signal }).then(({ plan }) => {
+    if (request.signal.aborted || !dialog.open) return;
+    const key = (name) => name.normalize('NFKC').toLowerCase()
+      .replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 0x60))
+      .trim().replace(/\s+/g, ' ');
+    const existing = new Set((findNode(parent)?.children || []).map((node) => key(node.name)));
+    for (const { name, aliases = [] } of plan.rows) {
+      const normalized = key(name);
+      if (!normalized || [name, ...aliases].some((label) => existing.has(key(label)))) continue;
+      existing.add(normalized);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = name;
+      button.addEventListener('click', () => {
+        input.value = name;
+        input.scrollIntoView({ block: 'nearest' });
+      });
+      presets.append(button);
+    }
+    status.textContent = presets.childElementCount ? '' : '预设分类都已存在';
+  }).catch(() => {
+    if (!request.signal.aborted) status.textContent = '预设加载失败，可以直接输入分类名称';
+  });
+  return result;
+}
+
 async function createCategory(parent) {
   parent = categoryPath(parent);
   if (!parent) { toast('先在左边选一个分类，再在它下面新建'); return; }
-  const name = (prompt(`在「${categoryLabel(parent)}」下新建分类，名字：`) || '').trim();
+  // 与扫描规则一致：授权目录 / 单模型适配 / 模型。
+  const parts = parent.split('/');
+  const isModel = parts.length === 3 && (parts[1].includes('单模型') || parts[1].toLowerCase().endsWith(' single'));
+  const name = (isModel
+    ? await pickModelCategoryName(parent)
+    : prompt(`在「${categoryLabel(parent)}」下新建分类，名字：`) || '').trim();
   if (!name) return;
   try {
     const data = await api('api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent, name }) });
@@ -149,6 +201,7 @@ function wantsNativeMenu(target) {
 
 function bindContextMenu() {
   $('newCategoryBtn').addEventListener('click', () => createCategory(state.dir));
+  $('modelCategoryCancel').addEventListener('click', () => $('modelCategoryDialog').close());
   document.addEventListener('contextmenu', (event) => {
     // 触屏长按卡片由 bindTouchDrag 处理（拖动或松手后弹菜单），这里不再弹一次
     if (drag.touching && event.target.closest('.card')) { event.preventDefault(); return; }

@@ -84,11 +84,13 @@ function renderSettingsExtras() {
     ['授权目录', (settingsData.roots || []).join('\n') || '未授权'],
     ['应用数据目录', settingsData.dataDir || ''],
     ['素材', s.ready ? `${(s.count || 0).toLocaleString()} 项` : '扫描中'],
+    ['素材总大小', s.ready ? formatBytes(s.totalSize) || '0 B' : '扫描中'],
     ['模型名单', `${settingsData.avatarCount || 0} 个（取自「${settingsData.singleDir || '单模型适配 Single'}」）`],
   ] : [
     ['版本', settingsData.version || ''],
     ['素材', s.ready ? `${(s.count || 0).toLocaleString()} 项` : '扫描中'],
-    ['我的账号', `${me.name} · 成员`],
+    ['素材总大小', s.ready ? formatBytes(s.totalSize) || '0 B' : '扫描中'],
+    ['我的账号', `${me.name} · ${isGuestUser() ? '访客' : '成员'}`],
   ];
   $('aboutInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   if (!isAdminUser()) {

@@ -1620,6 +1620,38 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
+  await test('模型子分类：右键选择预设，侧栏 ＋ 可输入自定义名称', async () => {
+    const parent = '0/单模型适配 Single/Airi';
+    const r = await page.eval(`
+      const parent = ${JSON.stringify(parent)};
+      await go(parent);
+      const model = [...$('tree').querySelectorAll('[data-dir]')].find((el) => el.dataset.dir === parent);
+      model.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 120 }));
+      $('ctxMenu').querySelector('[data-ctx]').click();
+      const presets = $('modelCategoryPresets');
+      const preset = (name) => [...presets.children].find((el) => el.textContent === name);
+      await __t.until(() => preset('本体 Base'));
+      const skipsExisting = !preset('衣服 Clothes');
+      preset('本体 Base').click();
+      const name = $('modelCategoryName');
+      const filled = name.value === '本体 Base';
+      const create = $('modelCategoryForm').querySelector('[value="create"]');
+      create.click();
+      await __t.until(() => !!findNode(parent + '/本体 Base'));
+
+      $('newCategoryBtn').click();
+      await __t.until(() => preset('发型 Hair'));
+      const resets = !preset('本体 Base') && !name.value;
+      name.value = '测试自定义分类';
+      create.click();
+      await __t.until(() => !!findNode(parent + '/测试自定义分类'));
+      return { skipsExisting, filled, resets };
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+    expect(['本体 Base', '测试自定义分类'].every((name) => statSync(join(libRoot, parent.slice(2), name)).isDirectory()), '应在模型下建立文件夹');
+    await page.eval(`await go(''); return true;`);
+  });
+
   await test('已删除 RipperStore / 闲鱼：未绑定素材详情只有「在 BOOTH 上找」，商店页只认 BOOTH',async()=>{
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');

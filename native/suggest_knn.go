@@ -24,6 +24,7 @@ import (
 //         80% 是「保守」；设置里的推荐力度可以改成「平衡」65%、「积极」50%。
 //   只有一个素材、而且这个素材就是整个文件夹的（如「めいどばにー Fullset」），是商品文件夹，不当子分类。
 //   「单模型适配」里不给建议（各模型下的分类按资源种类分，由你自己放）。
+//   「未整理 / 待整理 / Unsorted」及其内部文件夹不参与子分类推荐，也不作为已分类样本。
 
 const maxBacktest = 800 // 每个文件夹最多回测这么多个（按顺序等间隔抽样）
 
@@ -356,9 +357,13 @@ func (lib *library) suggestInputs() *suggestInputs {
 
 // suggestTargets：一个文件夹下可以当子分类的文件夹（商品文件夹不算）
 func (in *suggestInputs) targets(node *treeNode) []*treeNode {
+	// 待整理目录里的子文件夹可能是模型、店铺或拆开的商品，不能当已分类样本。
+	if inboxDir.MatchString(node.Path) {
+		return nil
+	}
 	var targets []*treeNode
 	for _, c := range node.Children {
-		if !in.products[c.Path] && !productFolder(c, in.byPath) {
+		if !inboxDir.MatchString(c.Path) && !in.products[c.Path] && !productFolder(c, in.byPath) {
 			targets = append(targets, c)
 		}
 	}
@@ -443,7 +448,7 @@ func newKnnModel(targets []*treeNode, byPath map[string][]*Item, vecs map[string
 	for i, c := range targets {
 		m.terms = append(m.terms, dictTerms(c.Name))
 		for p, items := range byPath {
-			if p != c.Path && !strings.HasPrefix(p, c.Path+"/") {
+			if inboxDir.MatchString(p) || (p != c.Path && !strings.HasPrefix(p, c.Path+"/")) {
 				continue
 			}
 			for _, item := range items {

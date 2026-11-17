@@ -1365,6 +1365,29 @@
 </div>
 
 <ul class="ctx-menu" id="ctxMenu" role="menu" aria-label="素材操作" hidden></ul>
+<dialog class="move-panel model-category" id="modelCategoryDialog" aria-labelledby="modelCategoryTitle" aria-describedby="modelCategoryParent">
+  <form method="dialog" id="modelCategoryForm">
+    <header class="settings-head">
+      <h2 id="modelCategoryTitle" tabindex="-1" autofocus>新建子分类</h2>
+    </header>
+    <div class="move-body">
+      <p class="set-help" id="modelCategoryParent"></p>
+      <label class="category-fields">
+        <span>分类名称</span>
+        <span class="new-folder"><input id="modelCategoryName" type="text" autocomplete="off" required></span>
+      </label>
+      <div class="category-fields" role="group" aria-labelledby="modelCategoryPresetLabel">
+        <span id="modelCategoryPresetLabel">可用预设</span>
+        <p class="set-help" id="modelCategoryStatus" role="status"></p>
+        <div class="move-recent" id="modelCategoryPresets"></div>
+      </div>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" id="modelCategoryCancel" type="button">取消</button>
+      <button class="btn primary" type="submit" value="create">创建</button>
+    </footer>
+  </form>
+</dialog>
 <div class="spotlight" id="spotlight" role="dialog" aria-modal="true" aria-label="快速跳转" hidden>
   <div class="spot-backdrop" data-spot-close></div>
   <div class="spot-panel">

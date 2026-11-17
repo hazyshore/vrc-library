@@ -132,12 +132,15 @@ func (lib *library) guestState(v *visibility) map[string]any {
 		"ready": lib.index != nil, "roots": []string{}, "allowDelete": false, "noticeAt": lib.noticeLatest()}
 	if lib.index != nil {
 		n := 0
+		var totalSize int64
 		for _, item := range lib.index.Items {
 			if v.allows(lib, item) {
 				n++
+				totalSize += item.Size
 			}
 		}
 		state["count"] = n
+		state["totalSize"] = totalSize
 		state["scanTime"] = lib.index.ScanTime
 	}
 	return state

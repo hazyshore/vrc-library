@@ -575,6 +575,11 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	if lib.index != nil {
 		state["count"] = len(lib.index.Items)
+		var totalSize int64
+		for _, item := range lib.index.Items {
+			totalSize += item.Size
+		}
+		state["totalSize"] = totalSize
 		state["scanTime"] = lib.index.ScanTime
 		state["took"] = lib.index.Took
 		state["errors"] = lib.index.Errors

@@ -357,6 +357,16 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .move-error { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
 .move-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
 .move-foot .btn:disabled { opacity: .5; cursor: not-allowed; }
+.move-panel.model-category { position: fixed; width: min(460px, calc(100vw - 32px)); height: auto; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
+.model-category:not([open]) { display: none; }
+.model-category::backdrop { background: rgba(10, 16, 22, .48); }
+.model-category form { display: flex; flex-direction: column; min-height: 0; }
+.model-category .move-body { gap: 14px; }
+.model-category .set-help { margin: 0; overflow-wrap: anywhere; }
+.model-category .set-help:empty, .model-category .move-recent:empty { display: none; }
+.model-category .category-fields { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
+.model-category .move-recent button { min-height: 36px; border-radius: 8px; }
+.model-category .move-recent button:focus { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .toast { display: flex; align-items: center; gap: 14px; }
 .toast-action { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 2px 4px; }
 #moveLog { max-height: none; }

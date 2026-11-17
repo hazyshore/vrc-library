@@ -250,7 +250,7 @@ func (lib *library) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	// AI 兜底：这个文件夹下面有两个以上子分类、管理员填了 Key 时才能用
 	canAI := false
-	if node := findNode(lib.tree, dir); node != nil && dir != "" && len(node.Children) >= 2 && (lib.singleDir == "" || !strings.HasPrefix(dir+"/", treePath(lib.singleRoot, lib.singleDir)+"/")) {
+	if node := findNode(lib.tree, dir); node != nil && dir != "" && !inboxDir.MatchString(dir) && len(node.Children) >= 2 && (lib.singleDir == "" || !strings.HasPrefix(dir+"/", treePath(lib.singleRoot, lib.singleDir)+"/")) {
 		lib.assistant.Lock()
 		lib.assistantLoad()
 		canAI = lib.assistant.conf.Key != ""

@@ -18,19 +18,48 @@ import (
 var ownPages = map[string]bool{"/": true, "/projects": true, "/ai": true, "/modinfo": true, "/face": true}
 
 var setDwmWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+var setWindowCompositionAttribute = user32.NewProc("SetWindowCompositionAttribute")
 
-// 使用与 Wails 相同的系统背景属性。旧系统继续使用框架提供的兼容透明背景。
+type windowAccentPolicy struct {
+	State, Flags, Color, Animation uint32
+}
+
+type windowCompositionData struct {
+	Attribute uint32
+	Data      unsafe.Pointer
+	Size      uintptr
+}
+
+// 普通素材库主题关闭窗口背景效果；桌面起始页使用原有 Mica。
+// 旧系统使用与 Wails 相同的兼容接口，明确启停 BlurBehind。
 func (a *desktopApp) setWindowMaterial(material string) error {
-	if a.ctx == nil || windows.RtlGetVersion().BuildNumber < 22621 {
+	if a.ctx == nil {
 		return nil
 	}
 	hwnd := ourMainWindow()
 	if hwnd == 0 {
 		return fmt.Errorf("窗口尚未就绪")
 	}
-	backdrop := int32(2) // DWMSBT_MAINWINDOW / Mica
+	if windows.RtlGetVersion().BuildNumber < 22621 {
+		if err := setWindowCompositionAttribute.Find(); err != nil {
+			return err
+		}
+		accent := windowAccentPolicy{}
+		if material != "" {
+			accent.State = 3 // ACCENT_ENABLE_BLURBEHIND
+		}
+		data := windowCompositionData{Attribute: 19, Data: unsafe.Pointer(&accent), Size: unsafe.Sizeof(accent)}
+		result, _, err := setWindowCompositionAttribute.Call(hwnd, uintptr(unsafe.Pointer(&data)))
+		if result == 0 {
+			return fmt.Errorf("窗口透明效果切换失败：%v", err)
+		}
+		return nil
+	}
+	backdrop := int32(1) // DWMSBT_NONE
 	if material == "glass" {
 		backdrop = 3 // DWMSBT_TRANSIENTWINDOW / Desktop Acrylic
+	} else if material == "mica" {
+		backdrop = 2 // DWMSBT_MAINWINDOW / Mica
 	}
 	result, _, _ := setDwmWindowAttribute.Call(hwnd, 38, uintptr(unsafe.Pointer(&backdrop)), unsafe.Sizeof(backdrop))
 	if int32(result) < 0 {
@@ -57,7 +86,7 @@ func (a *desktopApp) setWindowTheme(theme string) {
 func (a *desktopApp) handleWindowTheme(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet && ownPages[r.URL.Path] {
 		a.setWindowTheme("")
-		if err := a.setWindowMaterial(""); err != nil {
+		if err := a.setWindowMaterial("mica"); err != nil {
 			log.Printf("窗口背景：%v", err)
 		}
 		return false

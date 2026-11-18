@@ -477,6 +477,8 @@ try {
   await test('毛玻璃主题：浅色与深色可切换、保存并恢复，普通主题清除材质', async () => {
     const r = await page.eval(`
       const previous = prefs.theme;
+      const wasDesktop = document.documentElement.classList.contains('desktop');
+      document.documentElement.classList.add('desktop');
       try {
         await openSettings();
         showSettingsTab('general');
@@ -492,8 +494,18 @@ try {
         const restored = prefs.theme==='glass-dark' && document.documentElement.dataset.material==='glass';
         change('light');
         const plain = document.documentElement.dataset.theme==='light' && !document.documentElement.dataset.material;
-        return {light,dark,restored,plain};
+        const opaque = () => [document.body, $('main'), $('sidebar'), document.querySelector('.topbar')].every(el => {
+          const color = getComputedStyle(el).backgroundColor;
+          return color !== 'transparent' && !color.startsWith('rgba(') && !color.includes(' / ');
+        });
+        const solidLight = opaque();
+        change('dark');
+        const solidDark = opaque();
+        change('glass-light');
+        const glass = getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)';
+        return {light,dark,restored,plain,solidLight,solidDark,glass};
       } finally {
+        document.documentElement.classList.toggle('desktop', wasDesktop);
         setPref('theme', previous);
         closeSettings();
       }

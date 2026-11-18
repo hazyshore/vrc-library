@@ -2537,6 +2537,11 @@ html.desktop .topbar { background: transparent; backdrop-filter: none; -webkit-b
 html.desktop .sidebar { background: color-mix(in srgb, var(--surface) var(--desk-mix), transparent); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 html.desktop .main { grid-row: 2; padding-top: 14px; scroll-padding-top: 0; background: color-mix(in srgb, var(--bg) var(--desk-mix), transparent); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 html.desktop .scanbar { top: 0; }
+html.desktop:not([data-material="glass"]),
+html.desktop:not([data-material="glass"]) body { background: var(--bg); }
+html.desktop:not([data-material="glass"]) .topbar,
+html.desktop:not([data-material="glass"]) .sidebar { background: var(--surface); }
+html.desktop:not([data-material="glass"]) .main { background: var(--bg); }
 /* 毛玻璃主题共用深浅配色，由桌面窗口负责 Acrylic 合成。 */
 :root[data-material="glass"] { --desk-mix: 58%; --glass: rgba(255, 255, 255, .78); }
 :root[data-material="glass"][data-theme="dark"] { --desk-mix: 80%; --glass: rgba(21, 26, 33, .86); }

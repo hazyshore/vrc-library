@@ -2,9 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
+	"unsafe"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/sys/windows"
 )
 
 // 窗口主题（标题栏和 Mica 底色）：素材库有自己的深浅色设置，可能和 Windows 不一样。
@@ -12,6 +16,28 @@ import (
 
 // ownPages：桌面版自己的页面。改模步骤页（/flow）盖在素材库上，不算。
 var ownPages = map[string]bool{"/": true, "/projects": true, "/ai": true, "/modinfo": true, "/face": true}
+
+var setDwmWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+
+// 使用与 Wails 相同的系统背景属性。旧系统继续使用框架提供的兼容透明背景。
+func (a *desktopApp) setWindowMaterial(material string) error {
+	if a.ctx == nil || windows.RtlGetVersion().BuildNumber < 22621 {
+		return nil
+	}
+	hwnd := ourMainWindow()
+	if hwnd == 0 {
+		return fmt.Errorf("窗口尚未就绪")
+	}
+	backdrop := int32(2) // DWMSBT_MAINWINDOW / Mica
+	if material == "glass" {
+		backdrop = 3 // DWMSBT_TRANSIENTWINDOW / Desktop Acrylic
+	}
+	result, _, _ := setDwmWindowAttribute.Call(hwnd, 38, uintptr(unsafe.Pointer(&backdrop)), unsafe.Sizeof(backdrop))
+	if int32(result) < 0 {
+		return fmt.Errorf("窗口背景切换失败（0x%08x）", uint32(result))
+	}
+	return nil
+}
 
 func (a *desktopApp) setWindowTheme(theme string) {
 	if a.ctx == nil {
@@ -31,19 +57,33 @@ func (a *desktopApp) setWindowTheme(theme string) {
 func (a *desktopApp) handleWindowTheme(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet && ownPages[r.URL.Path] {
 		a.setWindowTheme("")
+		if err := a.setWindowMaterial(""); err != nil {
+			log.Printf("窗口背景：%v", err)
+		}
 		return false
 	}
 	if r.Method != http.MethodPost || r.URL.Path != "/api/mod/window-theme" {
 		return false
 	}
 	var body struct {
-		Theme string `json:"theme"`
+		Theme    string  `json:"theme"`
+		Material *string `json:"material"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求内容不对"})
 		return true
 	}
+	if body.Material != nil && *body.Material != "" && *body.Material != "glass" {
+		writeJSON(w, 400, map[string]string{"error": "未知窗口背景"})
+		return true
+	}
 	a.setWindowTheme(body.Theme)
+	if body.Material != nil {
+		if err := a.setWindowMaterial(*body.Material); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return true
+		}
+	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 	return true
 }

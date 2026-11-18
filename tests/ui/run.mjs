@@ -474,6 +474,33 @@ try {
     expect(Object.values(r).every(Boolean), JSON.stringify(r));
   });
 
+  await test('毛玻璃主题：浅色与深色可切换、保存并恢复，普通主题清除材质', async () => {
+    const r = await page.eval(`
+      const previous = prefs.theme;
+      try {
+        await openSettings();
+        showSettingsTab('general');
+        const select = $('themeSelect');
+        const change = value => { select.value=value; select.dispatchEvent(new Event('change',{bubbles:true})); };
+        change('glass-light');
+        const light = document.documentElement.dataset.theme==='light' && document.documentElement.dataset.material==='glass';
+        change('glass-dark');
+        const dark = document.documentElement.dataset.theme==='dark' && document.documentElement.dataset.material==='glass';
+        await __t.until(async () => (await api('api/me')).prefs.theme==='glass-dark');
+        await loadMe();
+        applyPrefs();
+        const restored = prefs.theme==='glass-dark' && document.documentElement.dataset.material==='glass';
+        change('light');
+        const plain = document.documentElement.dataset.theme==='light' && !document.documentElement.dataset.material;
+        return {light,dark,restored,plain};
+      } finally {
+        setPref('theme', previous);
+        closeSettings();
+      }
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+  });
+
   await test('空的子分类标签和其他标签一样大（不套用「没有素材」提示框的样式）', async () => {
     const r = await page.eval(`
       const saved = state.lastSubdirs;

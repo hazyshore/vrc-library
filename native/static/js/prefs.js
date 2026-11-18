@@ -17,8 +17,12 @@ const prefs = {
 };
 
 function applyPrefs() {
-  if (prefs.theme) document.documentElement.dataset.theme = prefs.theme;
+  const glass = prefs.theme === 'glass-light' || prefs.theme === 'glass-dark';
+  const theme = glass ? prefs.theme.slice(6) : prefs.theme;
+  if (theme) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
+  if (glass) document.documentElement.dataset.material = 'glass';
+  else delete document.documentElement.dataset.material;
   $('app').classList.toggle('hide-dir', !prefs.showDir);
   $('app').classList.toggle('hide-fit', !prefs.showFit);
   $('app').classList.toggle('hide-tags', !prefs.showTags);

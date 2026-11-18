@@ -179,12 +179,24 @@ function renderDeskDownloads() {
   }
 }
 // 窗口的标题栏和 Mica 跟着素材库的深浅色（desktop/windowtheme.go）；旧版桌面版没有这个接口，失败不用管
-function deskWindowTheme() {
-  deskFetch('/api/mod/window-theme', { theme: document.documentElement.dataset.theme || '' }).catch(() => {});
+async function deskWindowTheme() {
+  deskWindowTheme.pending = {
+    theme: document.documentElement.dataset.theme || '',
+    material: document.documentElement.dataset.material || '',
+  };
+  if (deskWindowTheme.busy) return;
+  deskWindowTheme.busy = true;
+  try {
+    while (deskWindowTheme.pending) {
+      const next = deskWindowTheme.pending;
+      deskWindowTheme.pending = null;
+      try { await deskFetch('/api/mod/window-theme', next); } catch { /* 兼容旧桌面版 */ }
+    }
+  } finally { deskWindowTheme.busy = false; }
 }
 if (inDesktop) {
   deskWindowTheme();
-  new MutationObserver(deskWindowTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(deskWindowTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-material'] });
 }
 async function deskRefresh() {
   try {

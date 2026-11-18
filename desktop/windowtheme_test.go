@@ -17,6 +17,14 @@ func TestWindowTheme(t *testing.T) {
 	if handled, code := call(http.MethodPost, "/api/mod/window-theme", `{"theme":"dark"}`); !handled || code != 200 {
 		t.Fatalf("设置窗口主题：%v %d", handled, code)
 	}
+	for _, body := range []string{`{"theme":"light","material":"glass"}`, `{"theme":"dark","material":"glass"}`, `{"theme":"","material":""}`} {
+		if handled, code := call(http.MethodPost, "/api/mod/window-theme", body); !handled || code != 200 {
+			t.Fatalf("毛玻璃主题与恢复默认：%s %v %d", body, handled, code)
+		}
+	}
+	if _, code := call(http.MethodPost, "/api/mod/window-theme", `{"theme":"light","material":"unknown"}`); code != 400 {
+		t.Fatal("未知材质应拒绝")
+	}
 	if handled, code := call(http.MethodPost, "/api/mod/window-theme", `不是 JSON`); !handled || code != 400 {
 		t.Fatalf("内容不对：%v %d", handled, code)
 	}

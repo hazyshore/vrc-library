@@ -431,6 +431,49 @@ try {
     expect(Object.values(r).every(Boolean), JSON.stringify(r));
   });
 
+  await test('封面加载完成或最终失败后解除动画监听，已加载卡片滚动不再改写状态', async () => {
+    const r = await page.eval(`
+      const grid = $('grid'), main = $('main');
+      const saved = grid.innerHTML, top = main.scrollTop, done = state.done;
+      state.done = true;
+      let observer;
+      try {
+        grid.innerHTML = '<div class="card"><div class="cover"><img></div></div>';
+        main.scrollTop = 0;
+        const cover = grid.querySelector('.cover'), img = cover.querySelector('img');
+        await __t.until(() => cover.classList.contains('thumbnail-visible'));
+        img.onload = () => img.classList.add('loaded');
+        img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        await __t.until(() => img.complete && img.naturalWidth && !cover.classList.contains('thumbnail-visible'));
+        const released = !cover.classList.contains('thumbnail-visible');
+
+        grid.innerHTML = '<div class="card"><div class="cover"><img></div></div>';
+        const failedCover = grid.querySelector('.cover'), failedImg = failedCover.querySelector('img');
+        await __t.until(() => failedCover.classList.contains('thumbnail-visible'));
+        failedImg.onerror = () => failedImg.replaceWith(document.createElement('div'));
+        failedImg.dispatchEvent(new Event('error'));
+        await __t.until(() => !failedCover.classList.contains('thumbnail-visible'));
+
+        grid.innerHTML = Array.from({length:80}, () => '<div class="card"><div class="cover"><img class="loaded"></div></div>').join('');
+        await __t.wait(150);
+        let changes = 0;
+        observer = new MutationObserver(records => { changes += records.length; });
+        observer.observe(grid, {subtree:true,attributes:true,attributeFilter:['class']});
+        main.scrollTop = main.scrollHeight;
+        await __t.wait(150);
+        main.scrollTop = 0;
+        await __t.wait(150);
+        return {released,failed:!failedCover.classList.contains('thumbnail-visible'),quiet:changes===0};
+      } finally {
+        observer?.disconnect();
+        grid.innerHTML = saved;
+        main.scrollTop = top;
+        state.done = done;
+      }
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+  });
+
   await test('空的子分类标签和其他标签一样大（不套用「没有素材」提示框的样式）', async () => {
     const r = await page.eval(`
       const saved = state.lastSubdirs;

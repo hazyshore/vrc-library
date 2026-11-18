@@ -121,20 +121,36 @@ function scrubImages(item) {
 function bindCardFx() {
   const grid = $('grid');
   // 懒加载的屏外图片可能长期没加载，不能让它们一直运行占位动画。
+  const loading = (cover) => {
+    if (cover.closest('.skeleton')) return true;
+    const img = cover.querySelector('img');
+    return img && !img.classList.contains('loaded') && !(img.complete && img.naturalWidth);
+  };
+  const stopLoading = (cover) => {
+    loadingObserver.unobserve(cover);
+    cover.classList.remove('thumbnail-visible');
+  };
   const loadingObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {
-      entry.target.classList.toggle('thumbnail-visible', entry.isIntersecting && !document.hidden);
+      if (loading(entry.target)) {
+        entry.target.classList.toggle('thumbnail-visible', entry.isIntersecting && !document.hidden);
+      } else stopLoading(entry.target);
     }
   }, { root: $('main') });
   const watchCover = (node, added) => {
     const cover = node.nodeType === 1 ? node.querySelector('.cover') : null;
     if (!cover) return;
-    if (added && !document.hidden) loadingObserver.observe(cover);
-    else {
-      loadingObserver.unobserve(cover);
-      cover.classList.remove('thumbnail-visible');
-    }
+    if (added && !document.hidden && loading(cover)) loadingObserver.observe(cover);
+    else stopLoading(cover);
   };
+  const imageSettled = (event) => {
+    const cover = event.target.closest?.('.cover');
+    if (!cover) return;
+    // 等图片自身的 load/error 处理完成，包含最终失败后换成占位文字的情况。
+    queueMicrotask(() => { if (!loading(cover)) stopLoading(cover); });
+  };
+  grid.addEventListener('load', imageSettled, true);
+  grid.addEventListener('error', imageSettled, true);
   new MutationObserver((records) => {
     for (const record of records) {
       for (const node of record.removedNodes) watchCover(node, false);

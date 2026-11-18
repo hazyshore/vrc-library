@@ -118,7 +118,7 @@ func guestAllowed(method, path string) bool {
 		"/api/assistant/status", "/api/assistant/chat", "/api/assistant/job", "/api/assistant/stop", "/api/assistant/reset": // AI 助手：开没开放给访客由 handler 看设置
 		return true
 	case "/api/avatars", "/api/settings", "/api/plan", "/api/subplan", "/api/tags", "/api/shops", "/api/gap", // 标签页（按可见范围统计）
-		"/api/contrib",                         // 贡献排行和趋势（只给分数，不给记录）
+		"/api/shop", "/api/shop/image", "/api/contrib", // 贡献排行和趋势（只给分数，不给记录）
 		"/api/notices",                         // 公告板：能看，发布只有管理员
 		"/api/board-booth", "/api/board-image": // 搭配图贴 BOOTH 链接：查商品名和商品图（库里的素材按可见范围过滤）；保存搭配 /api/boards 不开放
 		return method == http.MethodGet || method == http.MethodHead

@@ -40,6 +40,7 @@ function showSettingsTab(tab) {
   document.querySelectorAll('.set-page').forEach((p) => { p.hidden = p.dataset.page !== tab; });
   if (tab === 'account') renderAccountPage();
   if (tab === 'contrib') loadContrib();
+  if (tab === 'pointshop') loadPointShop();
   document.querySelector('.settings-body').scrollTop = 0;
   store.set('settingsTab', tab);
   if (tab === 'merge') loadMergePreview();

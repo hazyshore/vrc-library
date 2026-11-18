@@ -155,7 +155,7 @@ function bind() {
   bindSpotlight();
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
-    if ($('modelCategoryDialog').open) return;
+    if ($('modelCategoryDialog').open || $('shopBuyDialog').open) return;
     // Ctrl+K / ⌘K：任何时候呼出（再按一次关闭）聚光灯搜索；它打开时键盘交给它自己
     if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
@@ -301,6 +301,7 @@ async function init() {
   bindFx();
   bindSelects();
   bindContrib();
+  bindPointShop();
   bindHTTPS();
   bindNetwork();
   bindExtensionSettings();

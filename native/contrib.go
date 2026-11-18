@@ -36,7 +36,7 @@ const (
 )
 
 // 显示用的分类（排行榜按这几类分开统计）
-var contribKindLabel = map[string]string{"upload": "上传", "organize": "整理", "bind": "来源", "fix": "修正", "redeem": "兑换额度", "adjust": "管理员调整", "upkeep": "每日扣分", "welcome": "新成员赠送", "gift_out": "赠送积分", "gift_in": "收到积分"}
+var contribKindLabel = map[string]string{"upload": "上传", "organize": "整理", "bind": "来源", "fix": "修正", "redeem": "兑换额度", "adjust": "管理员调整", "upkeep": "每日扣分", "welcome": "新成员赠送", "gift_out": "赠送积分", "gift_in": "收到积分", "shop_buy": "商店兑换", "shop_refund": "商店退款"}
 
 type contribEntry struct {
 	Time    int64    `json:"time"`
@@ -52,6 +52,7 @@ type contribEntry struct {
 }
 
 type contribFile struct {
+	Shop    shopData       `json:"shop,omitempty"`
 	Rate    int            `json:"rate,omitempty"`   // 每 1 GB 额外额度要多少分；0 = 默认
 	Points  map[string]int `json:"points,omitempty"` // 管理员改过的得分：规则 → 分数（没改过的用默认）
 	Entries []contribEntry `json:"entries"`
@@ -220,6 +221,7 @@ func (s *contribStore) revoke(refs ...string) {
 }
 
 type contribStat struct {
+	Title   string         `json:"title,omitempty"`
 	User    string         `json:"user"`
 	Balance int            `json:"balance"` // 可用：得分 − 兑换
 	Earned  int            `json:"earned"`  // 累计得分（含管理员调整，不扣兑换）
@@ -532,6 +534,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	}
 	rank := 0
 	for i, st := range board {
+		st.Title = s.shopTitleLocked(st.User, time.Now().Unix())
 		if strings.EqualFold(st.User, me) {
 			rank = i + 1
 		}

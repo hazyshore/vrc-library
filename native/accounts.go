@@ -530,7 +530,7 @@ func requiredRole(method, path string) string {
 		return "perm:" + permBooth
 	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel":
 		return "perm:" + permUpload
-	case "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult", "/api/ping", "/api/spell", "/api/spell/cast": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
+	case "/api/shop", "/api/shop/image", "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult", "/api/ping", "/api/spell", "/api/spell/cast": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
 		return roleMember
 	}
 	if method == http.MethodGet || method == http.MethodHead {

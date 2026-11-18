@@ -26,7 +26,7 @@ async function openSettings() {
   $('mergeToggle').checked = Boolean(settingsData.mergeFolders);
   renderSettingsExtras();
   const saved = store.get('settingsTab', 'general');
-  showSettingsTab(guest && !['general', 'account', 'about'].includes(saved) ? 'general' : saved);
+  showSettingsTab(guest && !['general', 'account', 'contrib', 'pointshop', 'about'].includes(saved) ? 'general' : saved);
   if (guest) return;
   renderInsights();
   renderProgress();

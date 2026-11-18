@@ -32,7 +32,7 @@ type upkeepConfig struct {
 
 // 只影响可用分、不算「得分」的类别（排行、趋势里不出现）
 func balanceOnlyKind(kind string) bool {
-	return kind == "redeem" || kind == "upkeep" || kind == "welcome" || kind == "gift_out" || kind == "gift_in"
+	return kind == "redeem" || kind == "upkeep" || kind == "welcome" || kind == "gift_out" || kind == "gift_in" || kind == "shop_buy" || kind == "shop_refund"
 }
 
 // upkeepLocked：配置；第一次用时按默认值建好。调用方持有 s.mu。

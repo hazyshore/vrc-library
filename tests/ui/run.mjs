@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, openPage, sleep } from './cdp.mjs';
 import { buildLibrary, makeZip, makePng } from './fixture.mjs';
+import { runShopTests } from './shop.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const exe = resolve(process.argv[2] || join(here, '../../build/vrc-library-preview.exe'));
@@ -2725,6 +2726,8 @@ try {
       expect(result,'查看其他成员的趋势应使用贡献口径');
     } finally { await login(ADMIN);await load(page); }
   });
+
+  await runShopTests({ page, test, expect, login, load, ADMIN, MEMBER });
 
   page.close();
 } catch (error) {

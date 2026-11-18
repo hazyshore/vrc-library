@@ -62,6 +62,7 @@ function expandTo(path) {
 /* ---------- 位置与子文件夹 ---------- */
 
 function renderLocation(subdirs) {
+  $('dupReviewBtn').hidden = state.kind !== 'dup' || !can('delete') || isGuestUser();
   state.lastSubdirs = subdirs;
   const crumbs = $('crumbs');
   const parts = state.dir ? state.dir.split('/') : [];

@@ -501,7 +501,7 @@ func requiredRole(method, path string) string {
 		return roleMember // 每个账号用自己的 BOOTH 登录、看自己的已购；绑定 / 下载在 handler 里按权限查，访客不能用
 	case "/api/extension/lookup-batch":
 		return roleMember // 批量查询是 POST，但只读（访客能不能用见 guestAllowed 和扩展设置）
-	case "/api/delete":
+	case "/api/delete", "/api/dup-review":
 		return "perm:" + permDelete
 	case "/raw", "/api/desktop-ticket":
 		return roleMember // 有「下载原文件」权限，或念咒语解锁了这个素材（handleRaw 里检查）

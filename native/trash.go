@@ -39,6 +39,7 @@ type trashRecord struct {
 }
 
 type trashBatch struct {
+	User  string        `json:"user,omitempty"`
 	ID    string        `json:"id"`
 	Time  time.Time     `json:"time"`
 	Root  int           `json:"root"`
@@ -87,6 +88,10 @@ func (lib *library) moveToTrash(root int, targets []trashTarget) (*trashBatch, e
 
 // moveToTrashWith：rescan 为 false 时不触发重新扫描（合并时由调用方最后统一扫描）。
 func (lib *library) moveToTrashWith(root int, targets []trashTarget, rescan bool) (*trashBatch, error) {
+	return lib.moveToTrashAs(root, targets, rescan, "")
+}
+
+func (lib *library) moveToTrashAs(root int, targets []trashTarget, rescan bool, user string) (*trashBatch, error) {
 	lib.mu.RLock()
 	scanning := lib.scanning
 	rootDir := ""
@@ -100,7 +105,7 @@ func (lib *library) moveToTrashWith(root int, targets []trashTarget, rescan bool
 	if rootDir == "" {
 		return nil, errors.New("授权目录不存在")
 	}
-	batch := &trashBatch{ID: newBatchID(), Time: time.Now(), Root: root}
+	batch := &trashBatch{ID: newBatchID(), Time: time.Now(), Root: root, User: user}
 	base := trashBatchDir(batch.ID)
 	// 先检查整批
 	for _, t := range targets {

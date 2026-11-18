@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, openPage, sleep } from './cdp.mjs';
-import { buildLibrary, makeZip } from './fixture.mjs';
+import { buildLibrary, makeZip, makePng } from './fixture.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const exe = resolve(process.argv[2] || join(here, '../../build/vrc-library-preview.exe'));
@@ -2581,6 +2581,94 @@ try {
     expect(result.grouped.total === 1 && result.grouped.cards === 1 && result.grouped.booth === '9048449' && result.grouped.files === 2, JSON.stringify(result));
     expect(result.detail.includes('Kokusou_For_Airi_v1.01.zip') && result.detail.includes('Kokusou_For_Airi_v1.01(1).zip'), JSON.stringify(result));
     expect(result.single.total === 1 && result.single.booth === '8568028' && result.single.files === 1, JSON.stringify(result));
+  });
+
+  await test('重复整理：跨页选择、文件差异、跳过与保留标记、批量回收和恢复', async () => {
+    const payload = makeZip(Array.from({length:800}, (_,i) => 'content/file-' + i + '.bin'));
+    for (const [copy, color] of [['副本A',80],['副本B',150],['副本C',220]]) {
+      const dir = join(libRoot, '重复整理测试', copy);
+      mkdirSync(dir, {recursive:true});
+      for (let i=0;i<8;i++) {
+        writeFileSync(join(dir, 'Review ' + i + '.zip'), payload);
+        writeFileSync(join(dir, 'Review ' + i + '.png'), makePng(color,90+i*10,170));
+      }
+      if (copy==='副本A') writeFileSync(join(dir, 'Review 0-下载说明.txt'), 'Review fixture note');
+    }
+    await page.device({width:1440,height:1000});
+    await load(page);
+    const chosen = await page.eval(`
+      await api('api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({allowDelete:true,boothEnabled:false})});
+      await api('api/rescan',{method:'POST'});await __t.idle();
+      Object.assign(state,{dir:'',q:'',avatar:'',tag:'',shop:'',cat:'',ctags:[]});
+      $('checkSelect').value='dup';$('checkSelect').dispatchEvent(new Event('change',{bubbles:true}));
+      await __t.until(() => !state.loading && !$('dupReviewBtn').hidden);
+      $('dupReviewBtn').click();
+      await __t.until(() => !dupReview.loading && dupReview.groups.length>=8);
+      $('dupReviewSearch').value='Review';$('dupReviewSearch').dispatchEvent(new Event('input'));
+      const first = $('dupReviewGroups').querySelector('[data-review-group]');
+      first.querySelector('[data-review-retain]').click();
+      if (dupReview.selected.size!==2) throw Error('保留一份应勾选其余两份');
+      $('dupReviewNext').click();
+      $('dupReviewGroups').querySelector('[data-review-select]').click();
+      if (dupReview.selected.size!==3) throw Error('跨页应累计选择');
+      $('dupReviewPrev').click();
+      if ($('dupReviewGroups').querySelectorAll('input:checked').length!==2) throw Error('上一页选择应保留');
+      closeDupReview();$('dupReviewBtn').click();
+      await __t.until(() => !dupReview.loading);
+      if (dupReview.selected.size!==3) throw Error('关闭再打开应保留选择');
+      $('dupReviewClear').click();
+      $('dupReviewSearch').value='Review 0';$('dupReviewSearch').dispatchEvent(new Event('input'));
+      const section = $('dupReviewGroups').querySelector('[data-review-group]');
+      const key = section.dataset.reviewGroup;
+      section.querySelector('details').open=true;
+      await __t.until(() => section.querySelector('[data-review-inventory]').textContent.includes('仅此份有'));
+      section.querySelector('[data-review-retain]').click();
+      section.querySelector('input:not(:checked)').click();
+      if (section.querySelector('[data-review-warning]').hidden) throw Error('整组勾选应提示');
+      section.querySelector('[data-review-action="skip"]').click();
+      if (dupReview.selected.size || $('dupReviewGroups').querySelector('[data-review-group]')) throw Error('跳过应取消本组选择并隐藏');
+      $('dupReviewView').value='skipped';$('dupReviewView').dispatchEvent(new Event('change'));
+      $('dupReviewGroups').querySelector('[data-review-action="unskip"]').click();
+      $('dupReviewView').value='pending';$('dupReviewView').dispatchEvent(new Event('change'));
+      $('dupReviewGroups').querySelector('[data-review-action="keep"]').click();
+      await __t.until(() => !dupReview.busy && dupReview.groups.find(g=>g.key===key).kept);
+      const kept = dupReview.groups.find(g=>g.key===key);
+      const list = await api('api/items?kind=dup&limit=500');
+      if(list.items.some(item=>kept.members.some(m=>m.id===item.id)))throw Error('保留组应退出普通重复提示');
+      $('dupReviewView').value='kept';$('dupReviewView').dispatchEvent(new Event('change'));
+      $('dupReviewGroups').querySelector('[data-review-action="unkeep"]').click();
+      await __t.until(() => !dupReview.busy);
+      $('dupReviewView').value='pending';$('dupReviewView').dispatchEvent(new Event('change'));
+      const checkbox=$('dupReviewGroups').querySelector('[data-review-select]');
+      checkbox.click();
+      const selected=dupReview.selected.get(checkbox.dataset.reviewSelect);
+      return {id:selected.id,base:selected.base,title:selected.title};
+    `);
+    const original = join(libRoot, chosen.base.split('/').slice(1).join('/'), chosen.title + '.zip');
+    expect(existsSync(original), '待删除文件应存在');
+    await page.eval(`
+      $('dupReviewDelete').click();
+      await __t.until(() => !$('deleteDialog').hidden);
+      $('deleteConfirm').click();
+      await __t.until(() => !dupReview.busy && dupReview.undo.length>0);
+      await __t.idle();await refreshState();await loadDupReview();
+      return true;
+    `);
+    expect(!existsSync(original), '副本应进入回收站');
+    await page.eval(`
+      $('dupReviewUndo').click();
+      await __t.until(() => !dupReview.busy && !dupReview.undo.length);
+      await __t.idle();await refreshState();await loadDupReview();
+      return true;
+    `);
+    expect(existsSync(original), '应能恢复整批删除');
+    await page.device({width:402,height:874,mobile:true,touch:true});
+    const fit = await page.eval(`
+      const panel=$('dupReviewDialog').querySelector('.dup-review-panel');
+      return panel.getBoundingClientRect().right<=innerWidth && panel.scrollWidth<=panel.clientWidth+1;
+    `);
+    expect(fit, '重复整理窗口在手机上不应横向溢出');
+    await page.eval('closeDupReview(); return true;');
   });
 
   page.close();

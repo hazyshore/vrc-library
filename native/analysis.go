@@ -13,6 +13,7 @@ import (
 )
 
 type settings struct {
+	KeptDuplicates map[string]bool `json:"keptDuplicates,omitempty"`
 	SourceReviews map[string]sourceReview `json:"sourceReviews,omitempty"`
 	BoothEnabled  bool                    `json:"boothEnabled"`
 	Aliases       string                  `json:"aliases"`               // 空表示使用内置别名

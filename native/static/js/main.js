@@ -163,6 +163,10 @@ function bind() {
       return;
     }
     if (!$('spotlight').hidden) return;
+    if (!$('dupReviewDialog').hidden) {
+      if (event.key === 'Escape') closeDupReview();
+      return;
+    }
     if (!$('viewer').hidden) { // 全屏看图：Esc 只关大图，← → 换图
       if (event.key === 'Escape') { event.preventDefault(); closeViewer(); }
       else if (event.key === 'ArrowLeft') stepImage(-1);
@@ -288,6 +292,7 @@ async function init() {
   bindUpload();
   bindSuggest();
   bindTrash();
+  bindDupReview();
   bindMerge();
   bindSubdirsBar();
   bindRelated();

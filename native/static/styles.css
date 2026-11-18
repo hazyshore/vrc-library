@@ -357,6 +357,39 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .move-error { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
 .move-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
 .move-foot .btn:disabled { opacity: .5; cursor: not-allowed; }
+.move-panel.dup-review-panel { width: min(1180px, 100%); max-height: min(920px, 100%); }
+.dup-review-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.dup-review-tools input[type="search"] { flex: 1; min-width: 160px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.dup-review-tools label { width: 100%; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.dup-review-group { margin: 0 0 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.dup-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; background: var(--sunken); }
+.dup-review-head h3 { margin: 0; flex: 1; min-width: 180px; font-size: 14px; overflow-wrap: anywhere; }
+.dup-review-head small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; }
+.dup-review-copies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; padding: 10px; }
+.dup-review-copy { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.dup-review-copy.selected { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
+.dup-review-copy > label { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.dup-review-copy input { accent-color: var(--danger); }
+.dup-review-info { display: flex; align-items: flex-start; gap: 10px; }
+.dup-review-info img, .dup-review-info .noimg { width: 68px; height: 68px; flex: none; object-fit: cover; border-radius: 8px; background: var(--sunken); }
+.dup-review-info h4 { margin: 0 0 5px; font-size: 13.5px; overflow-wrap: anywhere; }
+.dup-review-path { margin: 8px 0; font-size: 12.5px; overflow-wrap: anywhere; color: var(--muted); }
+.dup-review-meta { color: var(--muted); font-size: 12px; }
+.dup-review-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.dup-review-warning { padding: 0 12px 10px; margin: 0; color: var(--danger); font-size: 13px; }
+.dup-review-files { padding: 0 12px 12px; }
+.dup-review-files > summary { color: var(--accent); cursor: pointer; padding: 4px 0; font-size: 13px; }
+.dup-review-file-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.dup-review-file-columns h4 { margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
+.dup-review-file-columns ul { max-height: 300px; overflow: auto; list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.dup-review-file-columns li { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.dup-review-file-columns li > span { flex: 1; min-width: 100px; overflow-wrap: anywhere; }
+.dup-review-file-columns small { color: var(--muted); }
+.dup-review-file-columns em { width: 100%; color: var(--warn); font-style: normal; }
+.dup-review-pages { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 20px; border-top: 1px solid var(--line); font-size: 13px; }
+.dup-review-foot { align-items: center; flex-wrap: wrap; }
+.dup-review-foot > span { margin-right: auto; font-size: 13px; }
+.dup-review-pages .btn:disabled, .dup-review-foot .text-btn:disabled { opacity: .45; cursor: default; }
 .move-panel.model-category { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
 .model-category:not([open]) { display: none; }
 .model-category::backdrop { background: rgba(10, 16, 22, .48); }

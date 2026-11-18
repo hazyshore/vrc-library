@@ -179,6 +179,7 @@ func (lib *library) buildDups() {
 	}
 	lib.mu.Lock()
 	lib.dups, lib.dupMembers = result, members
+	lib.refreshKeptDupsLocked()
 	lib.mu.Unlock()
 }
 
@@ -315,7 +316,7 @@ type dupView struct {
 
 func (lib *library) dupView(item *Item) *dupView {
 	d := lib.dups[item.ID]
-	if d == nil {
+	if d == nil || lib.keptDups[item.ID] {
 		return nil
 	}
 	v := &dupView{Kind: d.Kind, Count: d.Count, Others: []dupOther{}}
@@ -342,7 +343,7 @@ func (lib *library) mergeGroupCount() int { return lib.groupCount(true) }
 func (lib *library) groupCount(merge bool) int {
 	n := 0
 	for _, ids := range lib.dupMembers {
-		if d := lib.dups[ids[0]]; d != nil && (d.Kind == "merge") == merge {
+		if d := lib.dups[ids[0]]; d != nil && !lib.keptDups[ids[0]] && (d.Kind == "merge") == merge {
 			n++
 		}
 	}

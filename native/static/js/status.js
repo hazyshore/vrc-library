@@ -35,6 +35,7 @@ async function refreshState() {
     const busy = s.scanning || s.settling || s.pending;
     renderScanBar();
     if (wasScanning && !busy) {
+      if (!$('dupReviewDialog').hidden) loadDupReview();
       await loadTree();
       // 正在拖动时先不刷新列表（会把手里的卡片换掉、拖动中断），拖完再刷新
       if (drag.ids) drag.reloadAfter = true; else softReload();

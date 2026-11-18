@@ -110,6 +110,7 @@ type library struct {
 	suggestScheduled bool
 	dups             map[string]*dupRef       // 可能重复：素材 ID → 所在组
 	dupMembers       map[string][]string      // 组 → 素材 ID
+	keptDups         map[string]bool          // 已确认保留的副本，仍可在重复整理中重新核对
 	health           map[string][]healthIssue // 压缩包健康检查：素材 ID → 问题
 	updates          map[string]*updateRef    // BOOTH 可能有新版本：素材 ID → 说明
 	backupError      string
@@ -457,6 +458,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/store-catalog", lib.handleStoreCatalog)
 	mux.HandleFunc("/api/store-browser-config", lib.handleStoreBrowserConfig)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
+	mux.HandleFunc("/api/dup-review", lib.handleDupReview)
 	mux.HandleFunc("/api/notices", lib.handleNotices)
 	mux.HandleFunc("/api/merge", lib.handleMerge)
 	mux.HandleFunc("/api/trash", lib.handleTrash)
@@ -766,7 +768,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		imageOnly := item.Kind == "image" || item.Kind == "pack"
-		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && item.Cover != "" || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge") ||
+		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && item.Cover != "" || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge" || lib.keptDups[item.ID]) ||
 			kind == "merge" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind != "merge") ||
 			kind == "problem" && !lib.hasProblem(item.ID) || kind == "updated" && lib.updates[item.ID] == nil ||
 			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "nosource" && item.NoSource == "" || kind == "rename" && len(item.Renames) == 0 ||
@@ -1001,7 +1003,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 	boothEnabled := lib.settings.BoothEnabled
 	dupViews := []itemView{}
-	if d := lib.dups[item.ID]; d != nil {
+	if d := lib.dups[item.ID]; d != nil && !lib.keptDups[item.ID] {
 		for _, id := range lib.dupMembers[d.group] {
 			if other := lib.item(id); other != nil && id != item.ID {
 				dupViews = append(dupViews, lib.view(other))

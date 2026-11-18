@@ -284,6 +284,10 @@ func (s *contribStore) dailyLocked(user string, days int, balance bool) []contri
 		if e.Revoked || !balance && balanceOnlyKind(e.Kind) || user != "" && !strings.EqualFold(e.User, user) {
 			continue
 		}
+		// 内部赠送对所有账号的合计余额净影响为零，不把两条记账之间的瞬间当成低点。
+		if user == "" && (e.Kind == "gift_out" || e.Kind == "gift_in") {
+			continue
+		}
 		entries = append(entries, e)
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Time < entries[j].Time })
@@ -548,7 +552,7 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	}
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
 	// K 线：管理员看谁都按可用积分，成员只有看自己时才是；别人的和合计按累计得分（可用积分不给别人看）
-	balance := isAdmin(r) || lib.accounts == nil || !guest && trend != "" && strings.EqualFold(trend, me)
+	balance := r.URL.Query().Get("metric") != "earned" && (isAdmin(r) || lib.accounts == nil || !guest && trend != "" && strings.EqualFold(trend, me))
 	daily := s.dailyLocked(trend, days, balance)
 	s.mu.Unlock()
 	kline := "earned"

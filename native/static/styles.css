@@ -366,6 +366,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .dup-review-head h3 { margin: 0; flex: 1; min-width: 180px; font-size: 14px; overflow-wrap: anywhere; }
 .dup-review-head small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; }
 .dup-review-copies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; padding: 10px; }
+.dup-review-more { display: flex; align-items: center; gap: 12px; padding: 0 12px 12px; color: var(--muted); font-size: 12px; }
 .dup-review-copy { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .dup-review-copy.selected { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
 .dup-review-copy > label { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }

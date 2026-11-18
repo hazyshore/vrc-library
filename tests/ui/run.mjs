@@ -2120,8 +2120,10 @@ try {
         const run = startUpload();
         await __t.until(() => failures === 1, 4000, '第一次网络失败'); await __t.wait(30);
         const started = performance.now(); document.querySelector('[data-upload-cancel-group="0"]').click();
+        await __t.until(() => ['run', 'done'].includes(upload.files[2]?.status), 4000, '后续素材开始上传');
+        const elapsed = performance.now() - started;
         await run;
-        const result = { states: upload.files.map(f => f.status), failures, elapsed: performance.now()-started };
+        const result = { states: upload.files.map(f => f.status), failures, elapsed };
         closeUpload(); return result;
       } finally { XMLHttpRequest.prototype.open = realOpen; XMLHttpRequest.prototype.send = realSend; }
     `, 15000);
@@ -2604,7 +2606,7 @@ try {
       await __t.until(() => !state.loading && !$('dupReviewBtn').hidden);
       $('dupReviewBtn').click();
       await __t.until(() => !dupReview.loading && dupReview.groups.length>=8);
-      $('dupReviewSearch').value='Review';$('dupReviewSearch').dispatchEvent(new Event('input'));
+      $('dupReviewSearch').value='Review';$('dupReviewSearch').dispatchEvent(new Event('input'));await __t.until(()=>!dupReview.searchTimer);
       const first = $('dupReviewGroups').querySelector('[data-review-group]');
       first.querySelector('[data-review-retain]').click();
       if (dupReview.selected.size!==2) throw Error('保留一份应勾选其余两份');
@@ -2617,7 +2619,7 @@ try {
       await __t.until(() => !dupReview.loading);
       if (dupReview.selected.size!==3) throw Error('关闭再打开应保留选择');
       $('dupReviewClear').click();
-      $('dupReviewSearch').value='Review 0';$('dupReviewSearch').dispatchEvent(new Event('input'));
+      $('dupReviewSearch').value='Review 0';$('dupReviewSearch').dispatchEvent(new Event('input'));await __t.until(()=>!dupReview.searchTimer);
       const section = $('dupReviewGroups').querySelector('[data-review-group]');
       const key = section.dataset.reviewGroup;
       section.querySelector('details').open=true;
@@ -2669,6 +2671,59 @@ try {
     `);
     expect(fit, '重复整理窗口在手机上不应横向溢出');
     await page.eval('closeDupReview(); return true;');
+  });
+
+  await test('重复整理大组分批显示，隐藏副本的选择保留，文件清单可继续展开', async () => {
+    const result=await page.eval(`
+      openDupReview();await __t.until(()=>!dupReview.loading&&dupReviewFiltered().length);
+      const saved=dupReview.groups, selected=new Map(dupReview.selected);
+      const sample=dupReviewFiltered()[0].members[0];
+      const group={key:'ui-large',kind:'file',kept:false,size:sample.size*30,members:Array.from({length:30},(_,i)=>({...sample,id:'ui-large-'+i,cover:'',location:'/test/copy-'+i}))};
+      try {
+        dupReview.groups=[group];dupReview.selected.clear();
+        dupReview.files.set(group.key,{complete:true,members:group.members.map(m=>({id:m.id,files:Array.from({length:250},(_,i)=>({name:'file-'+i+'.zip',size:1024,unique:false,different:false}))}))});
+        renderDupReview();
+        const bounded=$('dupReviewGroups').querySelectorAll('[data-review-select]').length===6;
+        $('dupReviewGroups').querySelector('[data-review-retain]').click();
+        const whole=dupReview.selected.size===29;
+        $('dupReviewGroups').querySelector('[data-review-more]').click();
+        const more=$('dupReviewGroups').querySelectorAll('[data-review-select]').length===12&&dupReview.selected.size===29;
+        $('dupReviewGroups').querySelector('details').open=true;
+        await __t.until(()=>!!$('dupReviewGroups').querySelector('[data-review-file-more]'));
+        const list=$('dupReviewGroups').querySelector('.dup-review-file-columns ul');
+        const limited=list.children.length===100;
+        $('dupReviewGroups').querySelector('[data-review-file-more]').click();
+        const expanded=list.children.length===200;
+        $('dupReviewGroups').querySelector('[data-review-file-more]').click();
+        return {bounded,whole,more,limited,expanded,allFiles:list.children.length===250};
+      } finally {
+        dupReview.groups=saved;dupReview.selected=selected;dupReview.files.delete(group.key);
+        renderDupReview();closeDupReview();
+      }
+    `);
+    expect(Object.values(result).every(Boolean),JSON.stringify(result));
+  });
+
+  await test('贡献趋势默认看得分，可切换可用积分，成员查看别人时保持贡献口径', async () => {
+    try {
+      let result=await page.eval(`
+        await openSettings();showSettingsTab('contrib');await loadContrib();
+        const earned=contribView.data.kline==='earned'&&$('contribTrendTitle').textContent==='贡献趋势';
+        $('contribMetric').value='balance';$('contribMetric').dispatchEvent(new Event('change'));
+        await __t.until(()=>contribView.data.kline==='balance');
+        return earned&&$('contribTrendTitle').textContent==='可用积分趋势';
+      `);
+      expect(result,'应能明确切换贡献和余额口径');
+      await login(MEMBER);await load(page);
+      result=await page.eval(`
+        await openSettings();showSettingsTab('contrib');await loadContrib();
+        $('contribMetric').value='balance';$('contribMetric').dispatchEvent(new Event('change'));
+        await __t.until(()=>contribView.data.kline==='balance');
+        await pickContribTrend(${JSON.stringify(ADMIN.name)});
+        return contribView.data.kline==='earned'&&$('contribMetric').value==='earned'&&$('contribMetric').querySelector('[value="balance"]').disabled;
+      `);
+      expect(result,'查看其他成员的趋势应使用贡献口径');
+    } finally { await login(ADMIN);await load(page); }
   });
 
   page.close();

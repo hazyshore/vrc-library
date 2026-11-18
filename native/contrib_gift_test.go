@@ -73,6 +73,43 @@ func TestContribGiftAtomicAndReplay(t *testing.T) {
 	}
 }
 
+func TestContribGiftTrendMetrics(t *testing.T) {
+	lib := giftFixture(t)
+	lib.contribs.data.Entries[0].Points = 8000
+	lib.contribs.data.Entries[0].Time = time.Now().AddDate(0, 0, -1).Unix()
+	if err := lib.giftContrib("Ann", "Bob", 3000, strings.Repeat("a", 32)); err != nil {
+		t.Fatal(err)
+	}
+	s := lib.contribs
+	s.mu.Lock()
+	all := s.dailyLocked("", 30, true)[29]
+	own := s.dailyLocked("Ann", 30, true)[29]
+	earned := s.dailyLocked("Ann", 30, false)[29]
+	s.mu.Unlock()
+	if all.Open != 8000 || all.Close != 8000 || all.Low != 8000 || all.High != 8000 {
+		t.Fatalf("合计不应出现赠送影线：%+v", all)
+	}
+	if own.Close-own.Open != -3000 || earned.Close != 8000 || earned.Points != 0 {
+		t.Fatalf("区分余额与贡献：%+v %+v", own, earned)
+	}
+	for metric, want := range map[string]int{"earned": 8000, "balance": 5000} {
+		r := httptest.NewRequest("GET", "/api/contrib?trend=Ann&metric="+metric, nil)
+		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, lib.accounts.userByName("Boss")))
+		w := httptest.NewRecorder()
+		lib.handleContrib(w, r)
+		var out struct {
+			Kline string
+			Daily []contribDay
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Kline != metric || out.Daily[len(out.Daily)-1].Close != want {
+			t.Fatal(w.Body.String())
+		}
+	}
+}
+
 func TestContribGiftValidationAndSaveFailure(t *testing.T) {
 	lib := giftFixture(t)
 	for _, c := range []struct {

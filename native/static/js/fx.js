@@ -526,7 +526,7 @@ function bindTreePeek() {
 function bindDialogFx() {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   for (const dialog of document.querySelectorAll('.detail[role="dialog"]')) {
-    if (dialog.id === 'spellDialog') continue; // 咒语窗口有自己的动画
+    if (dialog.id === 'spellDialog' || dialog.id === 'dupReviewDialog') continue; // 重复整理可能很大，关闭时避免克隆整份清单。
     let wasOpen = false;
     const scrolls = new Map();
     dialog.addEventListener('scroll', (e) => { if (e.target instanceof Element) scrolls.set(e.target, [e.target.scrollTop, e.target.scrollLeft]); }, true);

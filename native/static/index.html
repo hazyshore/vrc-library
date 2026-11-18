@@ -746,7 +746,8 @@
               <p class="set-help" id="contribGiftStatus" role="status"></p>
             </div>
             <div class="contrib-trend-head">
-              <h3>贡献趋势</h3>
+              <h3 id="contribTrendTitle">贡献趋势</h3>
+              <select id="contribMetric" aria-label="趋势统计口径"><option value="earned">贡献得分</option><option value="balance">可用积分</option></select>
               <select id="contribTrendWho" aria-label="看谁的贡献趋势"></select>
               <div class="segmented contrib-range" id="contribRange" role="group" aria-label="时间范围">
                 <button type="button" data-days="30" aria-pressed="true">30 天</button>

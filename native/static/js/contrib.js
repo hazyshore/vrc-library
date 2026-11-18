@@ -4,13 +4,14 @@
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 // trend：趋势图看谁（'' = 所有账号合计）；第一次打开时成员默认看自己，管理员和访客看合计
-const contribView = { data: null, days: 30, trend: null, gifting: false, giftRestored: false, giftPending: store.get('contribGiftPending', null) };
+const contribView = { data: null, days: 30, trend: null, metric: 'earned', request: 0, gifting: false, giftRestored: false, giftPending: store.get('contribGiftPending', null) };
 const CONTRIB_KINDS = ['upload', 'organize', 'bind', 'fix'];
 
 function contribQuery() {
   if (contribView.trend === null) contribView.trend = isAdminUser() || isGuestUser() ? '' : me.name;
+  if (!isAdminUser() && (isGuestUser() || contribView.trend.toLowerCase() !== me.name.toLowerCase())) contribView.metric = 'earned';
   const who = isAdminUser() ? $('contribWho').value : '';
-  return `api/contrib?days=${contribView.days}&trend=${encodeURIComponent(contribView.trend)}` + (who ? '&user=' + encodeURIComponent(who) : '');
+  return `api/contrib?days=${contribView.days}&trend=${encodeURIComponent(contribView.trend)}&metric=${contribView.metric}` + (who ? '&user=' + encodeURIComponent(who) : '');
 }
 
 // pickContribTrend：换趋势图看的账号；管理员的「记录」跟着一起换
@@ -21,9 +22,13 @@ function pickContribTrend(user) {
 }
 
 async function loadContrib() {
+  const request = ++contribView.request;
   try {
-    contribView.data = await api(contribQuery());
+    const data = await api(contribQuery());
+    if (request !== contribView.request) return;
+    contribView.data = data;
   } catch (error) {
+    if (request !== contribView.request) return;
     $('contribMe').innerHTML = `<p class="set-help">${esc(error.message)}</p>`;
     return;
   }
@@ -120,13 +125,17 @@ function renderContrib() {
 }
 
 async function contribPost(body) {
-  contribView.data = await api(contribQuery(), {
+  const request = ++contribView.request;
+  const data = await api(contribQuery(), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
+  if (request !== contribView.request) { await loadContrib(); return; }
+  contribView.data = data;
   renderContrib();
 }
 
 function bindContrib() {
+  $('contribMetric').addEventListener('change', () => { contribView.metric = $('contribMetric').value; loadContrib(); });
   $('contribGift').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (contribView.gifting) return;
@@ -264,6 +273,10 @@ function dayCandle(x) {
 
 function renderContribTrend() {
   const d = contribView.data;
+  if (!d) return;
+  $('contribMetric').value = d.kline === 'balance' ? 'balance' : 'earned';
+  $('contribMetric').querySelector('[value="balance"]').disabled = !isAdminUser() && (isGuestUser() || !contribView.trend || contribView.trend.toLowerCase() !== me.name.toLowerCase());
+  $('contribTrendTitle').textContent = d.kline === 'balance' ? '可用积分趋势' : '贡献趋势';
   const days = (d && d.daily) || [];
   const L = (d && d.labels) || {};
   const total = days.reduce((s, x) => s + x.points, 0);

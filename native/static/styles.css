@@ -372,6 +372,7 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .dup-review-copy input { accent-color: var(--danger); }
 .dup-review-info { display: flex; align-items: flex-start; gap: 10px; }
 .dup-review-info img, .dup-review-info .noimg { width: 68px; height: 68px; flex: none; object-fit: cover; border-radius: 8px; background: var(--sunken); }
+.dup-review-info .noimg { display: grid; place-items: center; padding: 4px; color: var(--muted); font-size: 11px; text-align: center; }
 .dup-review-info h4 { margin: 0 0 5px; font-size: 13.5px; overflow-wrap: anywhere; }
 .dup-review-path { margin: 8px 0; font-size: 12.5px; overflow-wrap: anywhere; color: var(--muted); }
 .dup-review-meta { color: var(--muted); font-size: 12px; }

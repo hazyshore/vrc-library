@@ -129,7 +129,7 @@ function renderDupReview() {
     <div class="dup-review-copies">${group.members.map(m => `<article class="dup-review-copy${dupReview.selected.has(m.id) ? ' selected' : ''}">
       <label><input type="checkbox" aria-label="${esc(m.title + ' · ' + dupReviewLocation(m) + ' 待删除')}" data-review-select="${esc(m.id)}"${dupReview.selected.has(m.id) ? ' checked' : ''}${m.locked || group.kept || dupReview.skipped.has(group.key) || dupReview.busy ? ' disabled' : ''}>待删除</label>
       <div class="dup-review-info">
-        ${m.cover ? `<img src="${thumbURL(m, m.cover, 160)}" alt="" loading="lazy" onerror="this.hidden=true">` : '<div class="noimg"></div>'}
+        ${m.cover ? `<img src="${thumbURL(m, m.cover, 160)}" alt="" loading="lazy" onerror="this.hidden=true">` : '<div class="noimg">无预览图</div>'}
         <div><h4>${esc(m.title)}</h4><div class="dup-review-meta">${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个素材文件${m.added ? ' · ' + esc(new Date(m.added * 1000).toLocaleDateString()) + ' 入库' : ''}</div></div>
       </div>
       <p class="dup-review-path">${esc(dupReviewLocation(m))}</p>

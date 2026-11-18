@@ -405,6 +405,32 @@ try {
     }
   });
 
+  await test('缩略图加载动画只在可见区域运行，滚动后重新开启，标志眨眼采用单次动画', async () => {
+    const r = await page.eval(`
+      const grid = $('grid'), main = $('main');
+      const saved = grid.innerHTML, top = main.scrollTop, done = state.done;
+      state.done = true;
+      try {
+        grid.innerHTML = skeleton(80);
+        main.scrollTop = 0;
+        const covers = [...grid.querySelectorAll('.cover')];
+        await __t.until(() => covers[0].classList.contains('thumbnail-visible'));
+        const offscreen = covers.find(el => el.getBoundingClientRect().top > main.getBoundingClientRect().bottom + 100);
+        const stopped = getComputedStyle(offscreen).animationName === 'none';
+        offscreen.scrollIntoView({block:'center'});
+        await __t.until(() => offscreen.classList.contains('thumbnail-visible') && !covers[0].classList.contains('thumbnail-visible'));
+        const changed = getComputedStyle(offscreen).animationName === 'shimmer' && getComputedStyle(covers[0]).animationName === 'none';
+        const blink = getComputedStyle($('brandMascot').querySelector('.pupil')).animationIterationCount !== 'infinite';
+        return {stopped,changed,blink};
+      } finally {
+        grid.innerHTML = saved;
+        main.scrollTop = top;
+        state.done = done;
+      }
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+  });
+
   await test('空的子分类标签和其他标签一样大（不套用「没有素材」提示框的样式）', async () => {
     const r = await page.eval(`
       const saved = state.lastSubdirs;

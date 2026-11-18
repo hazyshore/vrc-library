@@ -609,7 +609,8 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .empty { grid-column: 1 / -1; padding: 64px 16px; text-align: center; color: var(--muted); }
 .empty strong { display: block; font-size: 16px; color: var(--ink); margin-bottom: 6px; }
 .sentinel { height: 1px; }
-.skeleton .cover { background: linear-gradient(100deg, var(--sunken) 30%, var(--surface) 50%, var(--sunken) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s infinite; }
+.skeleton .cover { background: var(--sunken); }
+.skeleton .cover.thumbnail-visible { background: linear-gradient(100deg, var(--sunken) 30%, var(--surface) 50%, var(--sunken) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s infinite; }
 .skeleton .card-title { background: var(--sunken); border-radius: 4px; color: transparent; min-height: 1em; width: 70%; }
 @keyframes shimmer { to { background-position: -150% 0; } }
 
@@ -1304,14 +1305,14 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 }
 @media (hover: none) { .quick { display: none; } }
 /* 图片没出来前：一道微光 */
-.cover:has(> img:not(.loaded)) { background: linear-gradient(100deg, var(--sunken) 30%, var(--surface) 50%, var(--sunken) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s infinite; }
+.cover.thumbnail-visible:has(> img:not(.loaded)) { background: linear-gradient(100deg, var(--sunken) 30%, var(--surface) 50%, var(--sunken) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s infinite; }
 /* 打开详情：从卡片的位置放大出来 */
 .detail-panel.zoom-in { animation: detail-zoom .24s cubic-bezier(.2, .8, .2, 1); }
 .detail:has(.detail-panel.zoom-in) .detail-backdrop { animation: fade-in .24s ease-out; }
 @keyframes detail-zoom { from { transform: scale(.35); opacity: 0; } 60% { opacity: 1; } }
 @keyframes fade-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .detail-panel.zoom-in, .detail:has(.detail-panel.zoom-in) .detail-backdrop, .cover:has(> img:not(.loaded)) { animation: none; }
+  .detail-panel.zoom-in, .detail:has(.detail-panel.zoom-in) .detail-backdrop, .cover.thumbnail-visible:has(> img:not(.loaded)), .skeleton .cover.thumbnail-visible { animation: none; }
 }
 
 /* 卡片信息行：标签一行放不下时截断，大小固定在右边 */
@@ -1703,7 +1704,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 /* 左上角吉祥物 */
 .brand-mascot { width: 26px; height: 26px; stroke: none; flex: none; border-radius: 7px; overflow: visible; transform-origin: 50% 100%; }
 .brand-mascot .eyes { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .2s ease-out; }
-.brand-mascot .pupil { transform-box: fill-box; transform-origin: center; animation: blink 5.2s infinite; }
+.brand-mascot .pupil { transform-box: fill-box; transform-origin: center; }
 .brand-mascot.wink .pupil { animation: blink-once .28s ease-in-out; }
 .brand-mascot.happy .pupil { animation: none; transform: scaleY(.4) translateY(-2px); }
 .brand-mascot.hop { animation: mascot-hop .35s cubic-bezier(.3, 1.6, .5, 1); }

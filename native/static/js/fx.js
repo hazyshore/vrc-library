@@ -120,6 +120,35 @@ function scrubImages(item) {
 
 function bindCardFx() {
   const grid = $('grid');
+  // 懒加载的屏外图片可能长期没加载，不能让它们一直运行占位动画。
+  const loadingObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('thumbnail-visible', entry.isIntersecting && !document.hidden);
+    }
+  }, { root: $('main') });
+  const watchCover = (node, added) => {
+    const cover = node.nodeType === 1 ? node.querySelector('.cover') : null;
+    if (!cover) return;
+    if (added && !document.hidden) loadingObserver.observe(cover);
+    else {
+      loadingObserver.unobserve(cover);
+      cover.classList.remove('thumbnail-visible');
+    }
+  };
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.removedNodes) watchCover(node, false);
+      for (const node of record.addedNodes) watchCover(node, true);
+    }
+  }).observe(grid, { childList: true });
+  for (const node of grid.children) watchCover(node, true);
+  document.addEventListener('visibilitychange', () => {
+    loadingObserver.disconnect();
+    for (const node of grid.children) {
+      watchCover(node, false);
+      watchCover(node, true);
+    }
+  });
   let current = null; // { cover, item, imgs, at }
 
   const reset = () => {
@@ -385,6 +414,10 @@ function bindMascot() {
     });
   }, { passive: true });
   const wink = () => { svg.classList.remove('wink'); void svg.getBoundingClientRect(); svg.classList.add('wink'); };
+  // SVG 的无限动画即使长时间停在同一帧也会持续触发重绘，闲置时只定时播放一次眨眼。
+  setInterval(() => {
+    if (!document.hidden && !calm() && !svg.classList.contains('happy')) wink();
+  }, 5200);
   $('brandLink').addEventListener('pointerenter', wink);
   let clicks = 0, clickTimer = 0, line = -1, bubbleTimer = 0;
   $('brandLink').addEventListener('click', () => {

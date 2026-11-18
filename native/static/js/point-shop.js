@@ -1,6 +1,6 @@
 'use strict';
 
-const pointShop = { data: null, view: 'all', request: 0, orderPage: 0, pendingOnly: true, busy: false, editing: null, image: '', crop: null, imageRequest: 0, buying: null, pending: store.get('pointShopPending', null) };
+const pointShop = { titleIcon: '', iconCrop: null, iconRequest: 0, iconLoading: false, imageLoading: false, data: null, view: 'all', request: 0, orderPage: 0, pendingOnly: true, busy: false, editing: null, image: '', crop: null, imageRequest: 0, buying: null, pending: store.get('pointShopPending', null) };
 const shopImageURL = id => 'api/shop/image?id=' + encodeURIComponent(id);
 const shopDate = value => new Date(value * 1000).toLocaleString();
 const shopDuration = p => p.kind === 'title' ? (p.days ? p.days + ' 天 · 可续期' : '永久称号') : (p.delivery === 'auto' ? '自动交付' : '手动发放');
@@ -25,7 +25,7 @@ async function loadPointShop() {
 function renderPointShop() {
   const d = pointShop.data;
   if (!d) return;
-  $('pointShopBalance').innerHTML = isGuestUser() ? '访客可浏览商品，兑换需要成员账号。' : `${esc(me.name)}${d.title ? `<span class="shop-title">${esc(d.title)}</span>` : ''} · 可用积分 <strong>${d.balance.toLocaleString()}</strong>`;
+  $('pointShopBalance').innerHTML = isGuestUser() ? '访客可浏览商品，兑换需要成员账号。' : `${esc(me.name)}${shopTitleHTML(d.title, d.titleStyle)} · 可用积分 <strong>${d.balance.toLocaleString()}</strong>`;
   $('pointShopRetry').hidden = !shopPending();
   for (const b of $('pointShopTabs').querySelectorAll('[data-shop-view]')) b.setAttribute('aria-pressed', String(b.dataset.shopView === pointShop.view));
   const box = $('pointShopContent');
@@ -35,7 +35,7 @@ function renderPointShop() {
   if (pointShop.view === 'owned') {
     box.innerHTML = `<h3>我的称号</h3><p class="set-help">每次佩戴一个称号，显示在贡献排行榜和商店账号旁。到期后自动停止展示。</p>` + (d.titles.length ? `<div class="shop-owned">${d.titles.map(t => {
       const expired = t.expires && t.expires <= d.now;
-      return `<div class="shop-owned-row"><div><span class="shop-title">${esc(t.title)}</span><p class="set-help">${t.expires ? (expired ? '已到期 · ' : '有效至 ') + shopDate(t.expires) : '永久拥有'}</p></div><button class="btn${t.equipped ? ' primary' : ''}" type="button" data-shop-equip="${t.equipped ? '' : esc(t.id)}"${expired || pointShop.busy ? ' disabled' : ''}>${expired ? '已到期' : t.equipped ? '取消佩戴' : '佩戴'}</button></div>`;
+      return `<div class="shop-owned-row"><div>${shopTitleHTML(t.title, t.titleStyle)}<p class="set-help">${t.expires ? (expired ? '已到期 · ' : '有效至 ') + shopDate(t.expires) : '永久拥有'}</p></div><button class="btn${t.equipped ? ' primary' : ''}" type="button" data-shop-equip="${t.equipped ? '' : esc(t.id)}"${expired || pointShop.busy ? ' disabled' : ''}>${expired ? '已到期' : t.equipped ? '取消佩戴' : '佩戴'}</button></div>`;
     }).join('')}</div>` : '<p class="set-help">还没有称号，可以在商店兑换。</p>');
     return;
   }
@@ -44,9 +44,9 @@ function renderPointShop() {
     const owned = d.titles.find(t => t.id === p.id);
     const permanent = owned && !owned.expires;
     const unavailable = !p.active || p.stock === 0 || permanent;
-    return `<article class="shop-product">${p.image ? `<img class="shop-product-image" src="${shopImageURL(p.image)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="shop-product-image shop-image-empty">${p.kind === 'title' ? `<span class="shop-title">${esc(p.title)}</span>` : '无商品图片'}</div>`}
+    return `<article class="shop-product">${p.image ? `<img class="shop-product-image" src="${shopImageURL(p.image)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="shop-product-image shop-image-empty">${p.kind === 'title' ? shopTitleHTML(p.title, p.titleStyle) : '无商品图片'}</div>`}
       <div class="shop-product-body"><h4>${esc(p.name)}</h4><p class="set-help">${shopDuration(p)}${!p.active ? ' · 已下架' : p.stock === 0 ? ' · 已售罄' : p.stock > 0 ? ' · 剩余 ' + p.stock : ''}</p>
-      ${p.kind === 'title' && p.image ? `<span class="shop-title">${esc(p.title)}</span>` : ''}<p class="shop-description">${esc(p.description)}</p>
+      ${p.kind === 'title' && p.image ? shopTitleHTML(p.title, p.titleStyle) : ''}<p class="shop-description">${esc(p.description)}</p>
       <div class="shop-product-footer"><strong>${p.price.toLocaleString()} <small>积分</small></strong>${pointShop.view === 'manage' ? `<button class="btn" type="button" data-shop-edit="${esc(p.id)}">编辑</button>` : `<button class="btn${unavailable || isGuestUser() ? '' : ' primary'}" type="button" data-shop-buy="${esc(p.id)}"${unavailable || isGuestUser() || pointShop.busy ? ' disabled' : ''}>${permanent ? '已永久拥有' : !p.active ? '已下架' : p.stock === 0 ? '已售罄' : isGuestUser() ? '成员可兑换' : owned && owned.expires > d.now && p.days ? '续期' : '兑换'}</button>`}</div></div></article>`;
   }).join('')}</div>` : `<p class="shop-empty">${pointShop.view === 'manage' ? '还没有商品，点击「上架商品」添加。' : '这里还没有上架商品。'}</p>`;
 }
@@ -64,7 +64,7 @@ function openShopPurchase(p) {
   if (shopPending()) { $('pointShopRetry').hidden = false; $('pointShopStatus').textContent = '请先核对上次兑换结果。'; return; }
   pointShop.buying = p;
   $('shopBuyHeading').textContent = '兑换「' + p.name + '」';
-  $('shopBuySummary').innerHTML = `<p>${shopDuration(p)}</p><p>将扣除 <strong>${p.price.toLocaleString()} 积分</strong>，当前可用 ${pointShop.data.balance.toLocaleString()} 积分。</p><p class="set-help">${p.kind === 'title' ? '兑换后自动佩戴。限时称号从现在或当前到期时间起顺延。' : p.delivery === 'manual' ? '兑换后进入待发放，可在「我的兑换」查看处理结果。' : '兑换后在「我的兑换」查看领取内容。'}</p>`;
+  $('shopBuySummary').innerHTML = `${p.kind === 'title' ? shopTitleHTML(p.title, p.titleStyle) : ''}<p>${shopDuration(p)}</p><p>将扣除 <strong>${p.price.toLocaleString()} 积分</strong>，当前可用 ${pointShop.data.balance.toLocaleString()} 积分。</p><p class="set-help">${p.kind === 'title' ? '兑换后自动佩戴。限时称号从现在或当前到期时间起顺延。' : p.delivery === 'manual' ? '兑换后进入待发放，可在「我的兑换」查看处理结果。' : '兑换后在「我的兑换」查看领取内容。'}</p>`;
   $('shopBuyConfirm').disabled = pointShop.data.balance < p.price;
   $('shopBuyStatus').textContent = pointShop.data.balance < p.price ? '可用积分不足。' : '';
   $('shopBuyDialog').showModal();
@@ -110,7 +110,7 @@ async function loadShopOrders() {
     if (request !== pointShop.request || pointShop.editing) return;
     box.innerHTML = `${manage ? `<div class="shop-heading"><h3>发放管理</h3><label class="shop-check"><input id="shopPendingOnly" type="checkbox"${pointShop.pendingOnly ? ' checked' : ''}>仅看待发放</label></div>` : '<h3>我的兑换</h3>'}` + (d.orders.length ? d.orders.map(o => `<article class="shop-order"><div class="shop-heading"><h4>${esc(o.product.name)}</h4><span>${{ pending: '待发放', delivered: '已完成', refunded: '已退款' }[o.status]}</span></div>
       <p class="set-help">${manage ? esc(o.user) + ' · ' : ''}${shopDate(o.time)} · ${o.product.price.toLocaleString()} 积分</p>
-      ${o.product.kind === 'title' ? `<p><span class="shop-title">${esc(o.product.title)}</span> ${o.expires ? '本次兑换有效至 ' + shopDate(o.expires) : '永久拥有'}</p>` : o.product.delivery === 'auto' ? `<div class="shop-delivery">${shopText(o.product.content)}</div>` : '<p class="set-help">' + (o.status === 'pending' ? '等待管理员发放。' : '') + '</p>'}
+      ${o.product.kind === 'title' ? `<p>${shopTitleHTML(o.product.title, o.product.titleStyle)} ${o.expires ? '本次兑换有效至 ' + shopDate(o.expires) : '永久拥有'}</p>` : o.product.delivery === 'auto' ? `<div class="shop-delivery">${shopText(o.product.content)}</div>` : '<p class="set-help">' + (o.status === 'pending' ? '等待管理员发放。' : '') + '</p>'}
       ${o.note ? `<div class="shop-delivery">${shopText(o.note)}</div>` : ''}
       ${manage && o.status === 'pending' ? `<form class="shop-fulfill" data-shop-order="${esc(o.id)}" data-shop-user="${esc(o.user)}"><label>发放说明／退款原因<textarea rows="2" maxlength="2000" required placeholder="填写领取方式、发放结果或退款原因"></textarea></label><p class="set-help" role="status" data-shop-order-status></p><div class="set-actions"><button class="btn" type="submit" value="refund">退回积分</button><button class="btn primary" type="submit" value="fulfill">确认已发放</button></div></form>` : ''}</article>`).join('') : '<p class="shop-empty">暂无兑换记录。</p>') + `<div class="shop-pagination"><button class="btn" type="button" data-shop-page="-1"${pointShop.orderPage === 0 ? ' disabled' : ''}>上一页</button><span>${d.total} 笔 · ${pointShop.orderPage + 1} / ${Math.max(1, Math.ceil(d.total / 30))}</span><button class="btn" type="button" data-shop-page="1"${(pointShop.orderPage + 1) * 30 >= d.total ? ' disabled' : ''}>下一页</button></div>`;
   } catch (error) { if (request === pointShop.request) box.textContent = error.message; }
@@ -118,6 +118,7 @@ async function loadShopOrders() {
 
 function shopEditorTypes() {
   const title = $('shopKind').value === 'title';
+  $('titleStyleFields').hidden = !title;
   $('shopTitleFields').hidden = !title; $('shopCustomFields').hidden = title;
   $('shopTitleText').required = title;
   $('shopContentField').hidden = title || $('shopDelivery').value !== 'auto';
@@ -130,23 +131,24 @@ function openShopEditor(p = null) {
   $('pointShopSave').disabled = false;
   pointShop.image = p?.image || '';
   clearShopCrop();
+  clearTitleIconCrop(); pointShop.titleIcon = p?.titleStyle?.iconImage || '';
   for (const [id, value] of Object.entries({ shopName: p?.name || '', shopKind: p?.kind || 'title', shopPrice: p?.price || '', shopStock: p?.stock ?? -1, shopDescription: p?.description || '', shopTitleText: p?.title || '', shopDays: p?.days || 0, shopDelivery: p?.delivery || 'auto', shopContent: p?.content || '' })) $(id).value = value;
   $('shopActive').checked = p?.active ?? true;
   $('shopKind').disabled = !!p;
   $('shopEditorStatus').textContent = '';
   $('shopEditorHeading').textContent = p ? '编辑商品' : '上架商品';
   $('pointShopEditor').hidden = false; $('pointShopContent').hidden = true;
-  shopEditorTypes(); renderShopImage();
+  shopEditorTypes(); renderShopImage(); setTitleStyleForm(p?.titleStyle);
   $('shopName').focus();
   $('pointShopStatus').textContent = '';
 }
 function closeShopEditor() {
   if (pointShop.busy) return;
-  pointShop.editing = null; clearShopCrop(); $('pointShopEditor').hidden = true; renderPointShop();
+  pointShop.editing = null; clearShopCrop(); clearTitleIconCrop(); $('pointShopEditor').hidden = true; renderPointShop();
 }
 function clearShopCrop() {
   ++pointShop.imageRequest;
-  pointShop.crop?.image.close?.(); pointShop.crop = null;
+  pointShop.crop?.image.close?.(); pointShop.crop = null; pointShop.imageLoading = false;
   $('shopImageFile').value = ''; $('shopCropTools').hidden = true; $('shopImageStatus').textContent = '';
 }
 function renderShopImage() {
@@ -160,7 +162,7 @@ async function selectShopImage(file) {
   if (!file) return;
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { $('shopImageStatus').textContent = '请选择 20 MB 以内的 JPG、PNG 或 WebP 图片。'; return; }
   const request = ++pointShop.imageRequest;
-  $('shopImageStatus').textContent = '正在读取图片…'; $('pointShopSave').disabled = true;
+  pointShop.imageLoading = true; $('shopImageStatus').textContent = '正在读取图片…'; $('pointShopSave').disabled = true;
   try {
     // 解码时限制工作图尺寸，裁剪过程不保留超大原始位图。
     const image = await createImageBitmap(file, { resizeWidth: 2048, resizeQuality: 'high' });
@@ -171,7 +173,7 @@ async function selectShopImage(file) {
     $('shopCropZoom').value = 1;
     renderShopImage(); drawShopCrop(); $('shopImageStatus').textContent = '拖动图片选择保留区域，保存商品时完成裁剪压缩。';
   } catch (error) { if (request === pointShop.imageRequest) $('shopImageStatus').textContent = '读取图片失败：' + error.message; }
-  finally { if (request === pointShop.imageRequest) $('pointShopSave').disabled = false; }
+  finally { if (request === pointShop.imageRequest) { pointShop.imageLoading = false; $('pointShopSave').disabled = !!pointShop.iconLoading; } }
 }
 function drawShopCrop() {
   const c = pointShop.crop; if (!c) return;
@@ -186,6 +188,7 @@ function drawShopCrop() {
 async function saveShopProduct(event) {
   event.preventDefault();
   if (pointShop.busy) return;
+  if (pointShop.imageLoading || pointShop.iconLoading) return;
   pointShop.busy = true; $('shopEditorFields').disabled = true; $('pointShopSave').disabled = true; $('shopEditCancel').disabled = true;
   $('pointShopStatus').textContent = '';
   $('shopEditorStatus').textContent = '正在保存商品…';
@@ -196,15 +199,17 @@ async function saveShopProduct(event) {
       const image = await api('api/shop/image', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
       pointShop.image = image.image;
     }
-    const p = { id: pointShop.editing.id || '', revision: pointShop.editing.revision || 0, name: $('shopName').value, kind: $('shopKind').value, price: Number($('shopPrice').value), stock: Number($('shopStock').value), description: $('shopDescription').value, title: $('shopTitleText').value, days: Number($('shopDays').value), delivery: $('shopDelivery').value, content: $('shopContent').value, active: $('shopActive').checked, image: pointShop.image };
+    await saveTitleIcon();
+    const p = { titleStyle: $('shopKind').value === 'title' ? readTitleStyleForm() : {}, id: pointShop.editing.id || '', revision: pointShop.editing.revision || 0, name: $('shopName').value, kind: $('shopKind').value, price: Number($('shopPrice').value), stock: Number($('shopStock').value), description: $('shopDescription').value, title: $('shopTitleText').value, days: Number($('shopDays').value), delivery: $('shopDelivery').value, content: $('shopContent').value, active: $('shopActive').checked, image: pointShop.image };
     await shopMutation({ action: 'save', product: p });
-    pointShop.editing = null; clearShopCrop(); $('pointShopEditor').hidden = true; pointShop.view = 'manage';
+    pointShop.editing = null; clearShopCrop(); clearTitleIconCrop(); $('pointShopEditor').hidden = true; pointShop.view = 'manage';
     $('pointShopStatus').textContent = '商品已保存。';
   } catch (error) { $('shopEditorStatus').textContent = error.message + '。当前填写内容已保留，请按提示修正后重试保存。'; }
   finally { pointShop.busy = false; $('shopEditorFields').disabled = false; $('pointShopSave').disabled = false; $('shopEditCancel').disabled = false; renderPointShop(); }
 }
 
 function bindPointShop() {
+  bindTitleStyles();
   $('pointShopTabs').addEventListener('click', e => {
     const button = e.target.closest('[data-shop-view]'); if (!button || pointShop.busy) return;
     if (pointShop.editing) { $('pointShopStatus').textContent = '请先保存或取消当前商品编辑。'; return; }
@@ -215,7 +220,7 @@ function bindPointShop() {
   $('shopEditCancel').addEventListener('click', closeShopEditor);
   $('shopKind').addEventListener('change', shopEditorTypes); $('shopDelivery').addEventListener('change', shopEditorTypes);
   $('shopImageFile').addEventListener('change', () => selectShopImage($('shopImageFile').files[0]));
-  $('shopImageRemove').addEventListener('click', () => { clearShopCrop(); pointShop.image = ''; $('pointShopSave').disabled = false; renderShopImage(); });
+  $('shopImageRemove').addEventListener('click', () => { clearShopCrop(); pointShop.image = ''; $('pointShopSave').disabled = !!pointShop.iconLoading; renderShopImage(); });
   $('shopCropZoom').addEventListener('input', () => { if (pointShop.crop) { pointShop.crop.zoom = Number($('shopCropZoom').value); drawShopCrop(); } });
   $('shopCropReset').addEventListener('click', () => { if (pointShop.crop) { Object.assign(pointShop.crop, { zoom: 1, x: 0, y: 0 }); $('shopCropZoom').value = 1; drawShopCrop(); } });
   const canvas = $('shopCropCanvas'); let drag = null;

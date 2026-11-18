@@ -91,7 +91,7 @@ function renderContrib() {
   const showBalance = isAdminUser(); // 可用积分（累计得分扣掉每日维持和兑换之后）只有管理员看得到
   $('contribBoard').innerHTML = `<thead><tr><th>#</th><th>账号</th><th>今天</th><th>本月</th><th>累计</th>${showBalance ? '<th title="现在实际能用的积分：累计得分扣掉每日维持和兑换，加上赠送">可用积分</th>' : ''}${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}</tr></thead>
     <tbody>${d.board.map((r, i) => `<tr class="${r.user.toLowerCase() === me.name.toLowerCase() ? 'me' : ''} pick${r.user === contribView.trend ? ' on' : ''}" data-user="${esc(r.user)}" title="看 ${esc(r.user)} 的贡献趋势${isAdminUser() ? '和记录' : ''}（再点一次回到所有账号合计）">
-      <td class="rank r${i + 1}">${i + 1}</td><td>${esc(r.user)}${r.title ? `<span class="shop-title">${esc(r.title)}</span>` : ''}</td><td>${(r.today || 0).toLocaleString()}</td><td>${r.month.toLocaleString()}</td><td><b>${r.earned.toLocaleString()}</b></td>${showBalance ? `<td>${r.balance.toLocaleString()}</td>` : ''}
+      <td class="rank r${i + 1}">${i + 1}</td><td>${esc(r.user)}${shopTitleHTML(r.title, r.titleStyle)}</td><td>${(r.today || 0).toLocaleString()}</td><td>${r.month.toLocaleString()}</td><td><b>${r.earned.toLocaleString()}</b></td>${showBalance ? `<td>${r.balance.toLocaleString()}</td>` : ''}
       ${CONTRIB_KINDS.map((k) => `<td>${(r.kinds[k] || 0).toLocaleString()}</td>`).join('')}</tr>`).join('')}</tbody>`;
 
   // 得分规则：管理员每项都能改（0 = 不计分），成员只看

@@ -221,13 +221,14 @@ func (s *contribStore) revoke(refs ...string) {
 }
 
 type contribStat struct {
-	Title   string         `json:"title,omitempty"`
-	User    string         `json:"user"`
-	Balance int            `json:"balance"` // 可用：得分 − 兑换
-	Earned  int            `json:"earned"`  // 累计得分（含管理员调整，不扣兑换）
-	Month   int            `json:"month"`   // 本月得分
-	Today   int            `json:"today"`   // 今天得分
-	Kinds   map[string]int `json:"kinds"`   // 按类别的累计得分
+	TitleStyle shopTitleStyle `json:"titleStyle,omitempty"`
+	Title      string         `json:"title,omitempty"`
+	User       string         `json:"user"`
+	Balance    int            `json:"balance"` // 可用：得分 − 兑换
+	Earned     int            `json:"earned"`  // 累计得分（含管理员调整，不扣兑换）
+	Month      int            `json:"month"`   // 本月得分
+	Today      int            `json:"today"`   // 今天得分
+	Kinds      map[string]int `json:"kinds"`   // 按类别的累计得分
 }
 
 // statsLocked：每个账号的统计。
@@ -534,7 +535,8 @@ func (lib *library) handleContrib(w http.ResponseWriter, r *http.Request) {
 	}
 	rank := 0
 	for i, st := range board {
-		st.Title = s.shopTitleLocked(st.User, time.Now().Unix())
+		equipped := s.shopEquippedTitleLocked(st.User, time.Now().Unix())
+		st.Title, st.TitleStyle = equipped.Title, equipped.Style
 		if strings.EqualFold(st.User, me) {
 			rank = i + 1
 		}

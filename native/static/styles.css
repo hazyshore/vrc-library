@@ -63,6 +63,38 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .shop-toolbar { justify-content: flex-start; margin-top: 12px; gap: 8px; }
 .shop-toolbar [aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .shop-title { display: inline-block; max-width: 100%; padding: 2px 8px; margin: 2px 5px; border-radius: 5px; background: var(--accent-soft); color: var(--shop-accent); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; vertical-align: middle; }
+.styled-title { display: inline-flex; align-items: center; gap: 4px; background: var(--title-bg); color: var(--title-ink); border: 1px solid var(--title-border); font-weight: var(--title-weight); line-height: 1.6; }
+.styled-title .title-lettering { min-width: 0; overflow-wrap: anywhere; }
+.styled-title .title-symbol, .styled-title .title-custom-icon { width: 16px; height: 16px; flex: 0 0 16px; display: block; object-fit: contain; color: var(--title-ink); }
+.title-frame-soft { border-color: transparent; }
+.title-frame-plain, .title-frame-outline { background: transparent; }
+.title-frame-plain { border-color: transparent; padding-left: 2px; padding-right: 2px; }
+.title-frame-solid { border-radius: 4px; }
+.title-text { display: inline-grid; min-width: 0; }
+.title-text .title-lettering, .title-outline-copy { grid-area: 1 / 1; overflow-wrap: anywhere; }
+.title-outline-copy { color: var(--title-outline); -webkit-text-stroke: 1px var(--title-outline); }
+.title-glow { box-shadow: 0 0 5px color-mix(in srgb, var(--title-ink) 35%, transparent); }
+@supports (background-clip: text) {
+  .title-gradient .title-lettering { background: linear-gradient(100deg, var(--title-ink), var(--title-ink2)); background-clip: text; color: transparent; }
+}
+.title-style-editor { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.title-style-editor h4 { margin: 0 0 10px; }
+.title-style-previews { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.title-style-previews > div { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; min-height: 90px; }
+.title-style-previews > div > span:first-child { display: block; font-size: 12px; margin-bottom: 8px; }
+.title-preview-light { background: #ffffff; color: #5b6876; }
+.title-preview-dark { background: #151a21; color: #a9b4c2; }
+.title-style-previews .shop-title { margin-left: 0; font-size: 16px; }
+.title-style-previews .title-symbol, .title-style-previews .title-custom-icon { width: 18px; height: 18px; flex-basis: 18px; }
+.title-color-fields, .title-style-options { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.shop-editor .title-color-fields label { flex: 0 0 78px; }
+#titleStyleFields .title-color-fields input[type="color"] { width: 66px; height: 36px; padding: 3px; cursor: pointer; }
+#titleStyleContrast { color: var(--warn); }
+#titleStyleContrast:empty { display: none; }
+#titleIconCanvas { width: 160px; height: 160px; display: block; background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: grab; }
+#titleIconTools { max-width: 320px; }
+#titleIconZoom { width: 100%; accent-color: var(--accent); }
+@media (max-width: 520px) { .title-style-previews { grid-template-columns: 1fr; } }
 .shop-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
 .shop-product { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: flex; flex-direction: column; }
 .shop-product-image { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--sunken); display: block; }

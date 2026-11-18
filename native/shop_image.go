@@ -8,7 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -24,16 +24,21 @@ func (lib *library) handleShopImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := filepath.Join(filepath.Dir(lib.contribs.path), "shop-images")
+	icon := r.URL.Query().Get("kind") == "icon"
+	ext, mime, limit := ".jpg", "image/jpeg", 640
+	if icon {
+		ext, mime, limit = ".png", "image/png", 128
+	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		id := r.URL.Query().Get("id")
 		if !validShopID(id, 32) {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Type", mime)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, max-age=86400")
-		http.ServeFile(w, r, filepath.Join(dir, id+".jpg"))
+		http.ServeFile(w, r, filepath.Join(dir, id+ext))
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -65,19 +70,26 @@ func (lib *library) handleShopImage(w http.ResponseWriter, r *http.Request) {
 	side := min(bounds.Dx(), bounds.Dy())
 	rect := image.Rect(bounds.Min.X+(bounds.Dx()-side)/2, bounds.Min.Y+(bounds.Dy()-side)/2, 0, 0)
 	rect.Max = rect.Min.Add(image.Pt(side, side))
-	size := min(side, 640)
+	size := min(side, limit)
 	dst := image.NewRGBA(image.Rect(0, 0, size, size))
-	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	if !icon {
+		draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	}
 	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, rect, draw.Over, nil)
 	var out bytes.Buffer
-	if err = jpeg.Encode(&out, dst, &jpeg.Options{Quality: 78}); err != nil {
+	if icon {
+		err = png.Encode(&out, dst)
+	} else {
+		err = jpeg.Encode(&out, dst, &jpeg.Options{Quality: 78})
+	}
+	if err != nil {
 		fail("图片压缩失败")
 		return
 	}
 	hash := sha256.Sum256(out.Bytes())
 	id := hex.EncodeToString(hash[:])
 	if err = os.MkdirAll(dir, 0700); err == nil {
-		err = writeBytesAtomic(filepath.Join(dir, id+".jpg"), out.Bytes())
+		err = writeBytesAtomic(filepath.Join(dir, id+ext), out.Bytes())
 	}
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "图片保存失败，请重试"})

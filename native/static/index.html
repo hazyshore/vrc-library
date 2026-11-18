@@ -751,6 +751,35 @@
                 <label>称号文字<input id="shopTitleText" maxlength="24" placeholder="兑换后显示在账号旁"></label>
                 <label>有效天数<input id="shopDays" type="number" min="0" max="3650" step="1" value="0"><small>0 表示永久；限时称号再次兑换会续期</small></label>
               </div>
+              <div id="titleStyleFields" class="title-style-editor">
+                <h4>称号样式</h4>
+                <div class="title-style-previews" aria-label="称号实时预览"><div id="titleStylePreviewLight" class="title-preview-light"></div><div id="titleStylePreviewDark" class="title-preview-dark"></div></div>
+                <p class="set-help">样式调整会同步到已购买的同款称号，有效期不变。所有效果均为静态。</p>
+                <div class="shop-form-grid">
+                  <label>样式预设<select id="titleStylePreset"><option value="classic">经典蓝</option><option value="ice">冰蓝</option><option value="rose">玫瑰</option><option value="amethyst">紫晶</option><option value="gold">鎏金</option><option value="custom">自定义</option></select></label>
+                  <label>底牌样式<select id="titleStyleFrame"><option value="soft">柔和底牌</option><option value="outline">仅描边框</option><option value="plain">无底色</option><option value="solid">实色底牌</option></select></label>
+                </div>
+                <div class="title-color-fields">
+                  <label>文字颜色<input id="titleStyleColor" type="color" value="#1167a4"></label>
+                  <label id="titleStyleColor2Field">渐变末端<input id="titleStyleColor2" type="color" value="#1167a4"></label>
+                  <label id="titleStyleBackgroundField">底色<input id="titleStyleBackground" type="color" value="#dcecf9"></label>
+                  <label id="titleStyleBorderField">边框颜色<input id="titleStyleBorder" type="color" value="#9ebed6"></label>
+                  <label id="titleStyleOutlineColorField">文字描边<input id="titleStyleOutlineColor" type="color" value="#ffffff"></label>
+                </div>
+                <div class="title-style-options">
+                  <label class="shop-check"><input id="titleStyleGradient" type="checkbox">双色渐变</label>
+                  <label class="shop-check"><input id="titleStyleBold" type="checkbox" checked>加粗</label>
+                  <label class="shop-check"><input id="titleStyleOutline" type="checkbox">文字描边</label>
+                  <label class="shop-check"><input id="titleStyleGlow" type="checkbox">微光</label>
+                </div>
+                <p class="set-help" id="titleStyleContrast" role="status"></p>
+                <label>前置图标<select id="titleStyleIcon"><option value="">无图标</option><option value="star">星星</option><option value="crown">皇冠</option><option value="gem">宝石</option><option value="spark">星芒</option><option value="heart">爱心</option><option value="custom">上传自定义图标</option></select></label>
+                <div id="titleStyleIconUpload" hidden>
+                  <label>图标图片<input id="titleIconFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                  <div id="titleIconTools" hidden><canvas id="titleIconCanvas" width="128" height="128" tabindex="0" aria-label="称号图标裁剪区域，可拖动或按方向键调整"></canvas><label>图标缩放<input id="titleIconZoom" type="range" min="1" max="4" step="0.01" value="1"></label><button id="titleIconReset" class="btn" type="button">居中重置</button></div>
+                  <p id="titleIconStatus" class="set-help" role="status"></p><button id="titleIconRemove" class="text-btn" type="button">移除自定义图标</button>
+                </div>
+              </div>
               <div id="shopCustomFields" hidden>
                 <label>交付方式<select id="shopDelivery"><option value="auto">自动交付文字／链接</option><option value="manual">手动发放</option></select></label>
                 <label id="shopContentField">兑换后可见的内容<textarea id="shopContent" rows="4" maxlength="10000" placeholder="填写文字、领取链接或使用说明，仅购买者可见"></textarea></label>
@@ -1838,6 +1867,7 @@
 <script src="js/fx.js"></script>
 <script src="js/contrib.js"></script>
 <script src="js/point-shop.js"></script>
+<script src="js/title-style.js"></script>
 <script src="js/https.js"></script>
 <script src="js/extension.js"></script>
 <script src="js/bot.js"></script>

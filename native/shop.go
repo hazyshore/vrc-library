@@ -17,19 +17,20 @@ import (
 
 // 商品、订单、称号与扣款保存在同一贡献文件中，只有原子写入成功才替换内存状态。
 type shopProduct struct {
-	ID          string `json:"id"`
-	Revision    int    `json:"revision"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Image       string `json:"image"`
-	Kind        string `json:"kind"` // title / custom
-	Price       int    `json:"price"`
-	Stock       int    `json:"stock"` // -1 不限，其他值为剩余库存
-	Active      bool   `json:"active"`
-	Title       string `json:"title"`
-	Days        int    `json:"days"`              // 0 永久；有效期从购买 / 当前到期时间开始
-	Delivery    string `json:"delivery"`          // auto / manual
-	Content     string `json:"content,omitempty"` // 仅管理员和购买者可见
+	TitleStyle  shopTitleStyle `json:"titleStyle,omitempty"`
+	ID          string         `json:"id"`
+	Revision    int            `json:"revision"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Image       string         `json:"image"`
+	Kind        string         `json:"kind"` // title / custom
+	Price       int            `json:"price"`
+	Stock       int            `json:"stock"` // -1 不限，其他值为剩余库存
+	Active      bool           `json:"active"`
+	Title       string         `json:"title"`
+	Days        int            `json:"days"`              // 0 永久；有效期从购买 / 当前到期时间开始
+	Delivery    string         `json:"delivery"`          // auto / manual
+	Content     string         `json:"content,omitempty"` // 仅管理员和购买者可见
 }
 
 type shopOrder struct {
@@ -50,10 +51,11 @@ type shopData struct {
 }
 
 type shopTitle struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Expires  int64  `json:"expires"`
-	Equipped bool   `json:"equipped"`
+	Style    shopTitleStyle `json:"titleStyle,omitempty"`
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Expires  int64          `json:"expires"`
+	Equipped bool           `json:"equipped"`
 }
 
 func shopID() string {
@@ -72,11 +74,18 @@ func validShopID(id string, size int) bool {
 func (s *contribStore) shopTitlesLocked(user string, now int64) []shopTitle {
 	titles := []shopTitle{}
 	seen := map[string]int{}
+	styles := map[string]shopTitleStyle{}
+	for _, p := range s.data.Shop.Products {
+		styles[p.ID] = p.TitleStyle
+	}
 	for _, o := range s.data.Shop.Orders {
 		if !strings.EqualFold(o.User, user) || o.Product.Kind != "title" || o.Status != "delivered" {
 			continue
 		}
-		t := shopTitle{ID: o.Product.ID, Title: o.Product.Title, Expires: o.Expires}
+		t := shopTitle{ID: o.Product.ID, Title: o.Product.Title, Expires: o.Expires, Style: o.Product.TitleStyle}
+		if style, ok := styles[t.ID]; ok {
+			t.Style = style
+		}
 		if i, ok := seen[t.ID]; ok {
 			titles[i] = t
 		} else {
@@ -158,8 +167,14 @@ func (lib *library) shopAction(r *http.Request, b shopRequest) error {
 				return errors.New("称号需为 1～24 字，有效天数为 0（永久）或 1～3650")
 			}
 			p.Delivery, p.Content = "", ""
+			style, err := normalizeShopTitleStyle(p.TitleStyle, filepath.Dir(s.path))
+			if err != nil {
+				return err
+			}
+			p.TitleStyle = style
 		} else {
 			p.Title, p.Days = "", 0
+			p.TitleStyle = shopTitleStyle{}
 			if p.Delivery != "auto" && p.Delivery != "manual" {
 				return errors.New("请选择交付方式")
 			}
@@ -385,7 +400,8 @@ func (lib *library) handleShop(w http.ResponseWriter, r *http.Request) {
 	if st := s.statsLocked()[strings.ToLower(user)]; st != nil {
 		balance = st.Balance
 	}
-	out := map[string]any{"products": products, "balance": balance, "titles": s.shopTitlesLocked(user, time.Now().Unix()), "title": s.shopTitleLocked(user, time.Now().Unix()), "now": time.Now().Unix()}
+	equipped := s.shopEquippedTitleLocked(user, time.Now().Unix())
+	out := map[string]any{"titleStyle": equipped.Style, "products": products, "balance": balance, "titles": s.shopTitlesLocked(user, time.Now().Unix()), "title": s.shopTitleLocked(user, time.Now().Unix()), "now": time.Now().Unix()}
 	s.mu.Unlock()
 	writeJSON(w, 200, out)
 }

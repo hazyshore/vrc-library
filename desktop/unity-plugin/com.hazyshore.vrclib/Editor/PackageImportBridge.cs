@@ -7,6 +7,7 @@ using UnityEngine;
 namespace Hazyshore.VrcLibrary.Editor
 {
     // 每个 Unity 实例只读自己工程的请求目录，避免多个编辑器同时打开时把包交给别的工程。
+    [InitializeOnLoad]
     internal static class PackageImportBridge
     {
         [Serializable] sealed class Request
@@ -26,24 +27,50 @@ namespace Hazyshore.VrcLibrary.Editor
         static readonly string Inbox = Path.Combine(Project, "Library", "VrcLibrary", "imports");
         const string PendingKey = "VrcLibrary.PendingPackageImports";
         static string active = "";
+        static double activeSince, nextCheck;
 
         [Serializable] sealed class Queue { public string[] paths; }
 
         static PackageImportBridge()
         {
+            EditorApplication.update += Tick;
             AssetDatabase.importPackageCompleted += Finish;
             AssetDatabase.importPackageCancelled += Finish;
             AssetDatabase.importPackageFailed += (name, error) => Finish(name);
         }
 
+        static void Tick()
+        {
+            if (EditorApplication.timeSinceStartup < nextCheck) return;
+            nextCheck = EditorApplication.timeSinceStartup + 1;
+            Check();
+        }
+
+        static bool HasImportWindow()
+        {
+            foreach (var window in Resources.FindObjectsOfTypeAll<EditorWindow>())
+                if (window != null && window.GetType().FullName == "UnityEditor.PackageImport") return true;
+            return false;
+        }
+
         internal static void Check()
         {
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating || active.Length != 0) return;
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
             try
             {
+                if (active.Length != 0)
+                {
+                    // Unity 的右上角关闭、Nothing to import 的 OK 等路径可能没有结束回调。
+                    // 只在编辑器空闲且导入窗口确实消失后恢复，不能打断仍打开的确认框。
+                    if (HasImportWindow()) { activeSince = EditorApplication.timeSinceStartup; return; }
+                    if (EditorApplication.timeSinceStartup - activeSince < 3) return;
+                    active = "";
+                }
+                var files = Directory.Exists(Inbox) ? Directory.GetFiles(Inbox, "import-*.request") : Array.Empty<string>();
+                if (files.Length == 0 && SessionState.GetString(PendingKey, "").Length == 0) return;
+                if (HasImportWindow()) return; // 包括手动打开的窗口和脚本重载前留下的窗口
                 if (!EditorApplication.isPlayingOrWillChangePlaymode && StartNext()) return;
-                if (!Directory.Exists(Inbox)) return;
-                foreach (var file in Directory.EnumerateFiles(Inbox, "import-*.request"))
+                foreach (var file in files)
                 {
                     var claimed = file + ".claimed";
                     try { File.Move(file, claimed); }
@@ -113,7 +140,8 @@ namespace Hazyshore.VrcLibrary.Editor
             SaveQueue(remaining); // 先记下余下的包，脚本重新加载后仍会继续
             Validate(paths[0]);
             active = Path.GetFileNameWithoutExtension(paths[0]);
-            try { AssetDatabase.ImportPackage(paths[0], true); }
+            activeSince = EditorApplication.timeSinceStartup;
+            try { AssetDatabase.ImportPackage(paths[0], true); activeSince = EditorApplication.timeSinceStartup; }
             catch { active = ""; throw; }
             return true;
         }

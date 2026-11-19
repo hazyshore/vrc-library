@@ -97,7 +97,6 @@ namespace Hazyshore.VrcLibrary.Editor
             {
                 nextRequestCheck = EditorApplication.timeSinceStartup + 1;
                 CheckRequest();
-                PackageImportBridge.Check();
             }
             if (playDue > 0 && EditorApplication.isPlaying && EditorApplication.timeSinceStartup > playDue)
             {

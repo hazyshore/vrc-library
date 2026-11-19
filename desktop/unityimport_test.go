@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -127,7 +128,7 @@ func TestCanceledImportWithdrawsPendingRequest(t *testing.T) {
 	}()
 	file := waitImportRequest(t, project)
 	cancel()
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "没有接收") {
+	if err := <-done; err == nil || !errors.Is(err, errUnityImportNotReceived) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
@@ -150,4 +151,56 @@ func waitImportRequest(t *testing.T, project string) string {
 	}
 	t.Fatal("没有收到导入请求", project)
 	return ""
+}
+
+func TestClaimedImportCannotOfferBlindRetry(t *testing.T) {
+	project := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := requestUnityImport(ctx, project, filepath.Join(project, "test.unitypackage"))
+		done <- err
+	}()
+	file := waitImportRequest(t, project)
+	if err := os.Rename(file, file+".claimed"); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := <-done; err == nil || errors.Is(err, errUnityImportNotReceived) || !strings.Contains(err.Error(), "导入回执") {
+		t.Fatal(err)
+	}
+}
+
+func TestImportRetryAfterConfirmedWithdrawal(t *testing.T) {
+	project := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := requestUnityImport(ctx, project, filepath.Join(project, "test.unitypackage"))
+		done <- err
+	}()
+	first := waitImportRequest(t, project)
+	cancel()
+	if err := <-done; !errors.Is(err, errUnityImportNotReceived) {
+		t.Fatal(err)
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		_, err := requestUnityImport(ctx, project, filepath.Join(project, "test.unitypackage"))
+		done <- err
+	}()
+	second := waitImportRequest(t, project)
+	if second == first {
+		t.Fatal("重试应有新的投递文件")
+	}
+	if err := os.Rename(second, second+".claimed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second+".reply", []byte(`{"pid":123}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }

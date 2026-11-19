@@ -142,6 +142,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let parentOrigin = '', current = null;
 let job = null; // {cmd, item, ticket, base, packages…}
 let running = false;
+let importPath = '';
 
 const waiting = new Map();
 let rpc = 0;
@@ -478,8 +479,12 @@ async function installDep(i, m, path) {
 }
 
 async function toUnity(id, path) {
-  stepState(id, 'now', '正在联系目标工程：' + path);
+  importPath = path;
+  stepState(id, 'now', '正在等待目标 Unity 就绪：' + path + '。编译或刷新期间会稍候，已打开的工程最多等待 90 秒。');
   const r = await api('/api/mod/import', { path, job: job.id });
+  if (r.how === 'retry') {
+    const e = new Error(r.error); e.retryImport = true; throw e;
+  }
   if (r.how === 'manual') {
     running = false;
     stepState(id, 'fail', '目标工程需要安装或更新 VRC 素材库工具。也可以在该工程里用 Assets → Import Package → Custom Package，粘贴下面的路径。');
@@ -516,6 +521,14 @@ function failed(id, e) {
   stepState(id, 'fail', e.message);
   $('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button>';
   $('cancel').onclick = close;
+  if (id === 'unity' && e.retryImport && importPath) {
+    $('foot').insertAdjacentHTML('beforeend', '<button class="btn primary" type="button" id="retryUnity">重试交给 Unity</button>');
+    $('retryUnity').onclick = async () => {
+      $('retryUnity').disabled = true; running = true;
+      try { if (await toUnity(id, importPath)) finished('已将素材交给「' + base(importPath) + '」。'); }
+      catch (error) { failed(id, error); }
+    };
+  }
 }
 
 async function runStart(name, location) {

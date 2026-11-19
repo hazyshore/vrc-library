@@ -693,7 +693,12 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		modMu.Unlock()
 		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			if errors.Is(err, errUnityImportNotReceived) {
+				// 作为步骤结果返回，兼容旧素材库页面只转发成功响应的数据。
+				writeJSON(w, 200, map[string]string{"how": "retry", "error": err.Error()})
+			} else {
+				writeJSON(w, 500, map[string]string{"error": err.Error()})
+			}
 			return true
 		}
 		writeJSON(w, 200, result)

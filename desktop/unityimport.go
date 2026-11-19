@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+var errUnityImportNotReceived = errors.New("目标 Unity 工程尚未接收导入。请关闭已有的导入窗口，退出运行模式或等待编译结束后重试；下载的包已保留")
+
 const importPluginMin = "0.24.0"
 const batchImportPluginMin = "0.25.0"
 
@@ -34,7 +36,7 @@ func importIntoUnity(ctx context.Context, project string, packages []string) (un
 		if installed == "" || newerVersion(minimum, installed) {
 			return unityImportResult{How: "manual", PackagePath: packages[0], PackagePaths: packages}, nil
 		}
-		timeout := 20 * time.Second
+		timeout := 90 * time.Second
 		if !open {
 			if err := startImportEditor(ctx, project); err != nil {
 				return unityImportResult{}, err
@@ -128,7 +130,7 @@ func requestUnityImport(ctx context.Context, project string, packages ...string)
 		case <-tick.C:
 		case <-ctx.Done():
 			if os.Remove(request) == nil {
-				return 0, errors.New("目标 Unity 工程没有接收导入。请确认插件已加载，退出运行模式或等编译结束后再试")
+				return 0, errUnityImportNotReceived
 			}
 			return 0, errors.New("未收到目标 Unity 工程的导入回执，请先检查该工程是否已弹出导入窗口")
 		}

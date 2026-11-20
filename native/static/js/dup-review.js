@@ -2,7 +2,7 @@
 
 const dupReview = {
   groups: [], selected: new Map(), skipped: new Set(), undo: [],
-  files: new Map(), fileRequests: new Map(), page: 0, pageSize: 6, scope: '', busy: false,
+  files: new Map(), fileRequests: new Map(), page: 0, pageSize: 20, activeKey: '', onlyDifferences: false, scope: '', busy: false,
   loading: false, initialized: false, allowDelete: false, request: 0,
   memberLimits: new Map(), fileLimits: new Map(), searchTimer: 0,
 };
@@ -38,6 +38,9 @@ function openDupReview() {
     const saved = store.get('dupReview', {}) || {};
     for (const choice of saved.selected || []) dupReview.selected.set(choice.id, choice);
     dupReview.undo = saved.undo || [];
+    const pageSize = Number(store.get('dupReviewPageSize', 20));
+    if ([20, 50, 100].includes(pageSize)) dupReview.pageSize = pageSize;
+    $('dupReviewPageSize').value = dupReview.pageSize;
     dupReview.initialized = true;
   }
   if (dupReview.scope !== state.dir) dupReview.page = 0;
@@ -45,8 +48,9 @@ function openDupReview() {
   $('dupReviewScope').checked = Boolean(state.dir);
   $('dupReviewScopeLabel').hidden = !state.dir;
   $('dupReviewScopeLabel').querySelector('span').textContent = '仅看「' + pathLabel(state.dir) + '」涉及的组（同组其他位置也会列出）';
-  if (dupReview.groups.length) renderDupReview();
+  $('dupReviewBody').dataset.mobileView = 'list';
   $('dupReviewDialog').hidden = false;
+  if (dupReview.groups.length) renderDupReview();
   document.body.style.overflow = 'hidden';
   $('dupReviewSearch').focus();
   if (!dupReview.busy) loadDupReview();
@@ -59,6 +63,8 @@ function closeDupReview() {
   dupReview.searchTimer = 0;
   for (const request of dupReview.fileRequests.values()) request.abort();
   dupReview.fileRequests.clear();
+  const files = $('dupReviewGroups').querySelector('[data-review-files][open]');
+  if (files) files.open = false;
   $('dupReviewDialog').hidden = true;
   document.body.style.overflow = $('detail').hidden ? '' : 'hidden';
   saveDupReview();
@@ -67,6 +73,7 @@ function closeDupReview() {
 async function loadDupReview() {
   const request = ++dupReview.request;
   dupReview.loading = true;
+  if (!dupReview.groups.length) renderDupReview();
   renderDupReviewFooter();
   try {
     const data = await api('api/dup-review');
@@ -95,6 +102,7 @@ async function loadDupReview() {
   } finally {
     if (request === dupReview.request) {
       dupReview.loading = false;
+      if (!dupReview.groups.length) renderDupReview();
       renderDupReviewFooter();
     }
   }
@@ -134,56 +142,129 @@ function dupReviewVisibleMembers(group) {
   return members.slice(0, dupReview.memberLimits.get(group.key) || 6);
 }
 
+const DUP_REVIEW_SHORT_KIND = {
+  file: '部分文件同名同大小', booth: '同一 BOOTH 商品', unzip: '疑似解压副本',
+};
+
+function dupReviewShortPath(member) {
+  const path = pathLabel(member.base) || dupReviewLocation(member);
+  const parts = path.split(' / ');
+  return parts.length > 4 ? [parts[0], '…', ...parts.slice(-2)].join(' / ') : path;
+}
+
+function dupReviewThumb(member, size, showEmpty = false) {
+  return `<span class="dup-review-thumb" aria-hidden="true">
+    ${showEmpty ? '<span>无预览图</span>' : ''}
+    ${member.cover ? `<img src="${thumbURL(member, member.cover, size)}" alt="" loading="lazy" onerror="this.hidden=true">` : ''}
+  </span>`;
+}
+
 function renderDupReview() {
   clearTimeout(dupReview.searchTimer);
   dupReview.searchTimer = 0;
-  const openFiles = new Set([...$('dupReviewGroups').querySelectorAll('details[open]')].map(el => el.closest('[data-review-group]').dataset.reviewGroup));
-  for (const request of dupReview.fileRequests.values()) request.abort();
-  dupReview.fileRequests.clear();
   $('dupReviewScopeLabel').hidden = !dupReview.scope || $('dupReviewView').value === 'selected';
   const groups = dupReviewFiltered();
   const pages = Math.max(1, Math.ceil(groups.length / dupReview.pageSize));
-  dupReview.page = Math.min(dupReview.page, pages - 1);
+  dupReview.page = Math.max(0, Math.min(dupReview.page, pages - 1));
   const shown = groups.slice(dupReview.page * dupReview.pageSize, (dupReview.page + 1) * dupReview.pageSize);
-  $('dupReviewPage').textContent = groups.length + ' 组 · ' + (dupReview.page + 1) + ' / ' + pages;
+  if (!shown.some(g => g.key === dupReview.activeKey)) dupReview.activeKey = shown[0]?.key || '';
+  if (!dupReview.activeKey) $('dupReviewBody').dataset.mobileView = 'list';
+  $('dupReviewCount').textContent = groups.length + ' 组';
+  $('dupReviewPage').textContent = '/ ' + pages;
+  $('dupReviewPageInput').value = dupReview.page + 1;
+  $('dupReviewPageInput').max = pages;
   $('dupReviewPrev').disabled = dupReview.page === 0;
   $('dupReviewNext').disabled = dupReview.page + 1 >= pages;
-  $('dupReviewGroups').innerHTML = shown.map(group => `<section class="dup-review-group" data-review-group="${esc(group.key)}">
+  $('dupReviewQueue').innerHTML = shown.map(group => {
+    const member = group.members[0], booth = group.members.find(m => m.booth)?.booth;
+    const meta = [booth && 'BOOTH #' + booth, group.members.length + ' 份', DUP_REVIEW_SHORT_KIND[group.kind] || group.kind].filter(Boolean).join(' · ');
+    return `<li><button type="button" class="dup-review-queue-row" data-review-pick="${esc(group.key)}" aria-controls="dupReviewGroups">
+      ${dupReviewThumb(member, 80)}
+      <span class="dup-review-queue-text"><strong title="${esc(member.title)}">${esc(member.title)}</strong><small title="${esc(meta)}">${esc(meta)}</small></span>
+      <small class="dup-review-queue-mark" data-review-mark hidden></small>
+    </button></li>`;
+  }).join('') || `<li class="move-empty">${dupReview.loading ? '正在加载重复组…' : '当前范围没有这类重复组。'}</li>`;
+  renderDupReviewDetail();
+}
+
+function renderDupReviewDetail() {
+  const panel = $('dupReviewGroups');
+  const previous = panel.querySelector('[data-review-group]');
+  const sameGroup = previous?.dataset.reviewGroup === dupReview.activeKey;
+  const openFiles = sameGroup && previous.querySelector('[data-review-files]').open;
+  const openPaths = new Set(sameGroup ? [...previous.querySelectorAll('[data-review-path][open]')].map(el => el.dataset.reviewPath) : []);
+  for (const request of dupReview.fileRequests.values()) request.abort();
+  dupReview.fileRequests.clear();
+  if (!sameGroup) panel.parentElement.scrollTop = 0;
+  const group = dupReview.groups.find(g => g.key === dupReview.activeKey);
+  if (!group) {
+    panel.innerHTML = '<p class="move-empty">选择一组查看副本和文件差异。</p>';
+    updateDupReviewChecks();
+    return;
+  }
+  const shown = dupReviewVisibleMembers(group);
+  const editable = !group.kept && !dupReview.skipped.has(group.key);
+  const differentPaths = new Set(group.members.map(m => m.path)).size > 1;
+  const differentNames = new Set(group.members.map(m => m.firstFile?.toLocaleLowerCase()).filter(Boolean)).size > 1;
+  const differences = [differentPaths && '存放分类不同', differentNames && '首个文件名不同'].filter(Boolean).join(' · ');
+  panel.innerHTML = `<section class="dup-review-group" data-review-group="${esc(group.key)}">
     <div class="dup-review-head">
       <h3>${esc(group.members[0].title)}<small>${group.members.length} 份 · ${esc(DUP_REVIEW_KIND[group.kind] || group.kind)}</small></h3>
-      ${group.kept
-        ? '<button class="text-btn" type="button" data-review-action="unkeep">重新核对</button>'
-        : '<button class="text-btn" type="button" data-review-action="keep">保留这些副本</button>'}
-      <button class="text-btn" type="button" data-review-action="${dupReview.skipped.has(group.key) ? 'unskip' : 'skip'}">${dupReview.skipped.has(group.key) ? '回到待核对' : '跳过本轮'}</button>
-    </div>
-    <div class="dup-review-copies">${dupReviewVisibleMembers(group).map(m => `<article class="dup-review-copy${dupReview.selected.has(m.id) ? ' selected' : ''}">
-      <label><input type="checkbox" aria-label="${esc(m.title + ' · ' + dupReviewLocation(m) + ' 待删除')}" data-review-select="${esc(m.id)}"${dupReview.selected.has(m.id) ? ' checked' : ''}${m.locked || group.kept || dupReview.skipped.has(group.key) || dupReview.busy ? ' disabled' : ''}>待删除</label>
-      <div class="dup-review-info">
-        ${m.cover ? `<img src="${thumbURL(m, m.cover, 160)}" alt="" loading="lazy" onerror="this.hidden=true">` : '<div class="noimg">无预览图</div>'}
-        <div><h4>${esc(m.title)}</h4><div class="dup-review-meta">${m.booth ? `BOOTH #${esc(m.booth)} · ` : ''}${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个素材文件${m.added ? ' · ' + esc(new Date(m.added * 1000).toLocaleDateString()) + ' 入库' : ''}</div></div>
-      </div>
-      <p class="dup-review-path">${esc(dupReviewLocation(m))}</p>
-      ${m.locked ? `<p class="set-help">${esc(m.locked)}</p>` : ''}
       <div class="dup-review-actions">
-        ${!group.kept && !dupReview.skipped.has(group.key) ? `<button class="text-btn" type="button" data-review-retain="${esc(m.id)}">保留这份，勾选其余 ${group.members.length - 1} 份</button>` : ''}
+        ${group.kept
+          ? '<button class="text-btn" type="button" data-review-action="unkeep">重新核对</button>'
+          : '<button class="text-btn" type="button" data-review-action="keep">整组保留</button>'}
+        <button class="text-btn" type="button" data-review-action="${dupReview.skipped.has(group.key) ? 'unskip' : 'skip'}">${dupReview.skipped.has(group.key) ? '回到待核对' : '跳过本轮'}</button>
+      </div>
+    </div>
+    ${differences ? `<div class="dup-review-differences">${esc(differences)}</div>` : ''}
+    <div class="dup-review-copies">${shown.map(m => `<article class="dup-review-copy${dupReview.selected.has(m.id) ? ' selected' : ''}">
+      <label class="dup-review-check"><input type="checkbox" aria-label="${esc(m.title + ' · ' + dupReviewLocation(m) + ' 待删除')}" data-review-select="${esc(m.id)}"${m.locked || !editable ? ' disabled' : ''}>待删除</label>
+      ${dupReviewThumb(m, 120, true)}
+      <div class="dup-review-info">
+        <h4 title="${esc(m.title)}">${esc(m.title)}</h4>
+        <div class="dup-review-meta">${m.booth ? `BOOTH #${esc(m.booth)} · ` : ''}${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个文件${m.added ? ' · ' + esc(formatDate(m.added)) + ' 入库' : ''}</div>
+        ${m.firstFile && (differentNames || m.title !== m.firstFile) ? `<div class="dup-review-filename" title="${esc(m.firstFile)}">${esc(m.firstFile)}</div>` : ''}
+        <details class="dup-review-path" data-review-path="${esc(m.id)}"${openPaths.has(m.id) ? ' open' : ''}><summary title="${esc(dupReviewLocation(m))}">${esc(dupReviewShortPath(m))}</summary><p>${esc(dupReviewLocation(m))}</p></details>
+        ${m.locked ? `<p class="set-help">${esc(m.locked)}</p>` : ''}
+      </div>
+      <div class="dup-review-actions dup-review-copy-actions">
+        ${editable && !m.locked ? `<button class="text-btn" type="button" data-review-retain="${esc(m.id)}" title="保留这份，勾选其余可删除副本">保留这份，勾选其余</button>` : ''}
         <button class="text-btn" type="button" data-review-open="${esc(m.id)}">查看详情</button>
       </div>
     </article>`).join('')}</div>
-    ${group.members.length > (dupReview.memberLimits.get(group.key) || 6) ? `<div class="dup-review-more"><span>已显示 ${dupReview.memberLimits.get(group.key) || 6} / ${group.members.length} 份</span><button class="text-btn" type="button" data-review-more>再显示 6 份</button></div>` : ''}
+    ${group.members.length > shown.length ? `<div class="dup-review-more"><span>已显示 ${shown.length} / ${group.members.length} 份</span><button class="text-btn" type="button" data-review-more>再显示 6 份</button></div>` : ''}
     <p class="dup-review-warning" data-review-warning hidden>这一组已全部选入待删除，请确认是否需要保留一份。</p>
     <details class="dup-review-files" data-review-files>
-      <summary>展开文件清单与差异</summary><div data-review-inventory></div>
+      <summary>文件清单与差异</summary>
+      <label class="dup-review-diff-filter"><input type="checkbox" data-review-only-differences${dupReview.onlyDifferences ? ' checked' : ''} disabled> 只看差异</label>
+      <div data-review-inventory></div>
     </details>
-  </section>`).join('') || '<p class="move-empty">当前范围没有这类重复组。</p>';
-  for (const section of $('dupReviewGroups').querySelectorAll('[data-review-group]')) {
-    if (openFiles.has(section.dataset.reviewGroup)) section.querySelector('details').open = true;
-  }
+  </section>`;
+  if (openFiles) panel.querySelector('[data-review-files]').open = true;
   updateDupReviewChecks();
 }
 
+function updateDupReviewQueue() {
+  const counts = new Map();
+  for (const member of dupReview.selected.values()) counts.set(member.group, (counts.get(member.group) || 0) + 1);
+  for (const button of $('dupReviewQueue').querySelectorAll('[data-review-pick]')) {
+    const key = button.dataset.reviewPick;
+    const active = key === dupReview.activeKey;
+    const count = counts.get(key) || 0;
+    button.setAttribute('aria-current', String(active));
+    button.tabIndex = active ? 0 : -1;
+    const mark = button.querySelector('[data-review-mark]');
+    mark.hidden = !count;
+    mark.textContent = count ? '待删 ' + count : '';
+  }
+}
+
 function dupReviewFileRows(files) {
-  return files.map(file => `<li><span>${esc(file.name)}</span><small>${esc(formatBytes(file.size) || '0 B')}</small>
-    ${file.different ? '<em>同名文件大小不同</em>' : file.unique ? '<em>仅此份有该文件名和大小</em>' : ''}</li>`).join('');
+  return files.map(file => {
+    const note = file.different ? '同名文件大小不同' : file.unique ? '仅此份有该文件名和大小' : file.partial ? '部分副本缺少此文件' : '';
+    return `<li><span>${esc(file.name)}</span><small>${esc(formatBytes(file.size) || '0 B')}</small>${note ? `<em>${note}</em>` : ''}</li>`;
+  }).join('');
 }
 
 function updateDupReviewChecks() {
@@ -195,6 +276,7 @@ function updateDupReviewChecks() {
     const group = dupReview.groups.find(g => g.key === section.dataset.reviewGroup);
     section.querySelector('[data-review-warning]').hidden = !group.members.every(m => dupReview.selected.has(m.id));
   }
+  updateDupReviewQueue();
   saveDupReview();
   renderDupReviewFooter();
 }
@@ -209,6 +291,11 @@ function renderDupReviewFooter() {
   $('dupReviewUndo').disabled = dupReview.busy;
   $('dupReviewRefresh').disabled = dupReview.busy || dupReview.loading;
   $('dupReviewClear').disabled = dupReview.busy || !selected.length;
+  const group = dupReview.groups.find(g => g.key === dupReview.activeKey);
+  for (const box of $('dupReviewGroups').querySelectorAll('[data-review-select]')) {
+    const member = group?.members.find(m => m.id === box.dataset.reviewSelect);
+    box.disabled = dupReview.busy || !member || !!member.locked || group.kept || dupReview.skipped.has(group.key);
+  }
 }
 
 async function loadDupReviewFiles(section) {
@@ -222,25 +309,44 @@ async function loadDupReviewFiles(section) {
     let data = dupReview.files.get(key);
     if (!data) {
       data = await api('api/dup-review?group=' + encodeURIComponent(key), { signal: request.signal });
+      if (request.signal.aborted) return;
       dupReview.files.set(key, data);
     }
     const group = dupReview.groups.find(g => g.key === key);
     if (!group || !box.isConnected) return;
-    const visible = dupReviewVisibleMembers(group).map(m => data.members.find(row => row.id === m.id)).filter(Boolean);
-    box.innerHTML = `<p class="set-help">${data.complete ? '按相对文件名和大小比较。清单隐藏预览图和下载说明，移入回收站时会一并处理。' : '本组清单未能完整读取，以下列出已读取的文件，独有文件标记暂不可用。'}</p>
-      <div class="dup-review-file-columns">${visible.map(row => {
-        const member = group.members.find(m => m.id === row.id);
-        if (!member) return '';
-        const limit = dupReview.fileLimits.get(key + '/' + row.id) || 100;
-        return `<div><h4>${esc(dupReviewLocation(member))}</h4>${row.error ? `<p class="move-error">${esc(row.error)}</p>` : ''}
-          <ul>${dupReviewFileRows(row.files.slice(0, limit)) || '<li>没有可列出的文件</li>'}</ul>
-          ${row.files.length > limit ? `<button class="text-btn" type="button" data-review-file-more="${esc(row.id)}">再显示 100 个文件（已显示 ${limit} / ${row.files.length}）</button>` : ''}</div>`;
-      }).join('')}</div>`;
+    renderDupReviewInventory(section, group, data);
   } catch (error) {
     if (error.name !== 'AbortError') box.textContent = error.message;
   } finally {
     if (dupReview.fileRequests.get(key) === request) dupReview.fileRequests.delete(key);
   }
+}
+
+function dupReviewFileList(files, complete) {
+  if (!complete) return files;
+  const isDifference = f => f.different || f.unique || f.partial;
+  const differences = files.filter(isDifference);
+  if (dupReview.onlyDifferences) return differences;
+  return differences.concat(files.filter(f => !isDifference(f)));
+}
+
+function renderDupReviewInventory(section, group, data) {
+  const box = section.querySelector('[data-review-inventory]');
+  const diff = section.querySelector('[data-review-only-differences]');
+  diff.disabled = !data.complete;
+  diff.checked = data.complete && dupReview.onlyDifferences;
+  const byID = new Map(data.members.map(row => [row.id, row]));
+  box.innerHTML = `<p class="set-help">${data.complete ? '按相对文件名和大小对照，差异优先。预览图和下载说明随副本一起移入回收站。' : '部分文件无法读取，暂时无法判断差异。'}</p>
+    <div class="dup-review-file-columns">${dupReviewVisibleMembers(group).map(member => {
+      const row = byID.get(member.id);
+      if (!row) return '';
+      const files = dupReviewFileList(row.files, data.complete);
+      const limit = dupReview.fileLimits.get(group.key + '/' + row.id) || 100;
+      const empty = diff.checked ? '未发现文件名或大小差异' : '没有可列出的素材文件';
+      return `<div><h4 title="${esc(dupReviewLocation(member))}">${esc(dupReviewShortPath(member))}</h4>${row.error ? `<p class="move-error">${esc(row.error)}</p>` : ''}
+        <ul>${dupReviewFileRows(files.slice(0, limit)) || `<li>${empty}</li>`}</ul>
+        ${files.length > limit ? `<button class="text-btn" type="button" data-review-file-more="${esc(row.id)}">再显示 100 个文件（已显示 ${limit} / ${files.length}）</button>` : ''}</div>`;
+    }).join('')}</div>`;
 }
 
 async function dupReviewAction(action, key) {
@@ -330,6 +436,36 @@ async function undoDupReview() {
 
 function bindDupReview() {
   $('dupReviewBtn').addEventListener('click', openDupReview);
+  const mobile = matchMedia('(max-width: 760px)');
+  const goToPage = page => {
+    dupReview.page = page;
+    $('dupReviewBody').dataset.mobileView = 'list';
+    $('dupReviewQueueScroll').scrollTop = 0;
+    renderDupReview();
+  };
+  const showGroup = (key, showMobile) => {
+    dupReview.activeKey = key;
+    if (showMobile) $('dupReviewBody').dataset.mobileView = 'detail';
+    renderDupReviewDetail();
+    if (showMobile && mobile.matches) $('dupReviewBack').focus();
+  };
+  $('dupReviewQueue').addEventListener('click', event => {
+    const button = event.target.closest('[data-review-pick]');
+    if (button && !dupReview.busy) showGroup(button.dataset.reviewPick, true);
+  });
+  $('dupReviewQueue').addEventListener('keydown', event => {
+    const button = event.target.closest('[data-review-pick]');
+    if (!button || dupReview.busy || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const rows = [...$('dupReviewQueue').querySelectorAll('[data-review-pick]')];
+    const index = rows.indexOf(button);
+    const next = event.key === 'Home' ? rows[0] : event.key === 'End' ? rows.at(-1) : rows[index + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (next) { showGroup(next.dataset.reviewPick, false); next.focus(); }
+  });
+  $('dupReviewBack').addEventListener('click', () => {
+    $('dupReviewBody').dataset.mobileView = 'list';
+    $('dupReviewQueue').querySelector('[aria-current="true"]')?.focus();
+  });
   $('dupReviewDialog').addEventListener('click', async event => {
     if (event.target.closest('[data-close-dup-review]')) { closeDupReview(); return; }
     if (dupReview.busy) return;
@@ -338,20 +474,22 @@ function bindDupReview() {
     const group = dupReview.groups.find(g => g.key === section.dataset.reviewGroup);
     if (event.target.closest('[data-review-more]')) {
       dupReview.memberLimits.set(group.key, (dupReview.memberLimits.get(group.key) || 6) + 6);
-      renderDupReview();
+      renderDupReviewDetail();
       return;
     }
     const moreFiles = event.target.closest('[data-review-file-more]');
     if (moreFiles) {
-      const row = dupReview.files.get(group.key)?.members.find(m => m.id === moreFiles.dataset.reviewFileMore);
+      const data = dupReview.files.get(group.key);
+      const row = data?.members.find(m => m.id === moreFiles.dataset.reviewFileMore);
       if (!row) return;
       const key = group.key + '/' + row.id;
+      const files = dupReviewFileList(row.files, data.complete);
       const start = dupReview.fileLimits.get(key) || 100;
-      const end = Math.min(start + 100, row.files.length);
-      moreFiles.previousElementSibling.insertAdjacentHTML('beforeend', dupReviewFileRows(row.files.slice(start, end)));
+      const end = Math.min(start + 100, files.length);
+      moreFiles.previousElementSibling.insertAdjacentHTML('beforeend', dupReviewFileRows(files.slice(start, end)));
       dupReview.fileLimits.set(key, end);
-      if (end === row.files.length) moreFiles.remove();
-      else moreFiles.textContent = '再显示 100 个文件（已显示 ' + end + ' / ' + row.files.length + '）';
+      if (end === files.length) moreFiles.remove();
+      else moreFiles.textContent = '再显示 100 个文件（已显示 ' + end + ' / ' + files.length + '）';
       return;
     }
     const action = event.target.closest('[data-review-action]');
@@ -374,13 +512,26 @@ function bindDupReview() {
     }
   });
   $('dupReviewGroups').addEventListener('change', event => {
+    if (event.target.matches('[data-review-only-differences]')) {
+      const section = event.target.closest('[data-review-group]');
+      const key = section.dataset.reviewGroup;
+      const data = dupReview.files.get(key);
+      const group = dupReview.groups.find(g => g.key === key);
+      if (group && data?.complete) {
+        dupReview.onlyDifferences = event.target.checked;
+        dupReview.fileLimits.clear();
+        renderDupReviewInventory(section, group, data);
+      }
+      return;
+    }
     const id = event.target.dataset.reviewSelect;
     if (!id || dupReview.busy) return;
     const group = dupReview.groups.find(g => g.key === event.target.closest('[data-review-group]').dataset.reviewGroup);
     const member = group.members.find(m => m.id === id);
-    if (event.target.checked && !member.locked && !group.kept) dupReview.selected.set(id, { ...member, group: group.key });
+    if (event.target.checked && !member.locked && !group.kept && !dupReview.skipped.has(group.key)) dupReview.selected.set(id, { ...member, group: group.key });
     else dupReview.selected.delete(id);
-    updateDupReviewChecks();
+    if ($('dupReviewView').value === 'selected' && !group.members.some(m => dupReview.selected.has(m.id))) renderDupReview();
+    else updateDupReviewChecks();
   });
   $('dupReviewGroups').addEventListener('toggle', event => {
     if (!event.target.matches('[data-review-files]')) return;
@@ -389,16 +540,29 @@ function bindDupReview() {
     else dupReview.fileRequests.get(section.dataset.reviewGroup)?.abort();
   }, true);
   for (const id of ['dupReviewView', 'dupReviewKind', 'dupReviewScope']) {
-    $(id).addEventListener('change', () => { dupReview.page = 0; renderDupReview(); });
+    $(id).addEventListener('change', () => goToPage(0));
   }
   $('dupReviewSearch').addEventListener('input', () => {
     clearTimeout(dupReview.searchTimer);
-    dupReview.searchTimer = setTimeout(() => { dupReview.page = 0; renderDupReview(); }, 150);
+    dupReview.searchTimer = setTimeout(() => goToPage(0), 150);
   });
-  $('dupReviewPrev').addEventListener('click', () => { dupReview.page--; renderDupReview(); $('dupReviewBody').scrollTop = 0; });
-  $('dupReviewNext').addEventListener('click', () => { dupReview.page++; renderDupReview(); $('dupReviewBody').scrollTop = 0; });
+  $('dupReviewPrev').addEventListener('click', () => goToPage(dupReview.page - 1));
+  $('dupReviewNext').addEventListener('click', () => goToPage(dupReview.page + 1));
+  $('dupReviewPageSize').addEventListener('change', event => {
+    dupReview.pageSize = Number(event.target.value);
+    store.set('dupReviewPageSize', dupReview.pageSize, true);
+    goToPage(0);
+  });
+  $('dupReviewPagination').addEventListener('submit', event => {
+    event.preventDefault();
+    goToPage(Number($('dupReviewPageInput').value) - 1);
+  });
   $('dupReviewRefresh').addEventListener('click', () => { dupReviewStatus(''); loadDupReview(); });
-  $('dupReviewClear').addEventListener('click', () => { dupReview.selected.clear(); updateDupReviewChecks(); });
+  $('dupReviewClear').addEventListener('click', () => {
+    dupReview.selected.clear();
+    if ($('dupReviewView').value === 'selected') renderDupReview();
+    else updateDupReviewChecks();
+  });
   $('dupReviewDelete').addEventListener('click', deleteDupReviewSelection);
   $('dupReviewUndo').addEventListener('click', undoDupReview);
 }

@@ -2591,9 +2591,9 @@ try {
     for (const [copy, color] of [['副本A',80],['副本B',150],['副本C',220]]) {
       const dir = join(libRoot, '重复整理测试', copy);
       mkdirSync(dir, {recursive:true});
-      for (let i=0;i<8;i++) {
+      for (let i=0;i<22;i++) {
         writeFileSync(join(dir, 'Review ' + i + '.zip'), payload);
-        writeFileSync(join(dir, 'Review ' + i + '.png'), makePng(color,90+i*10,170));
+        writeFileSync(join(dir, 'Review ' + i + '.png'), makePng(color,80+i*7,170));
       }
       if (copy==='副本A') writeFileSync(join(dir, 'Review 0-下载说明.txt'), 'https://booth.pm/ja/items/9062661');
     }
@@ -2608,10 +2608,20 @@ try {
       $('dupReviewBtn').click();
       await __t.until(() => !dupReview.loading && dupReview.groups.length>=8);
       $('dupReviewSearch').value='Review';$('dupReviewSearch').dispatchEvent(new Event('input'));await __t.until(()=>!dupReview.searchTimer);
+      const queue=$('dupReviewQueue');
+      if(queue.querySelectorAll('[data-review-pick]').length!==20 || $('dupReviewGroups').querySelectorAll('[data-review-group]').length!==1)throw Error('默认应显示 20 组摘要，右侧只渲染一组');
+      for(const size of [50,100,20]) {
+        $('dupReviewPageSize').value=String(size);$('dupReviewPageSize').dispatchEvent(new Event('change'));
+        if(queue.querySelectorAll('[data-review-pick]').length!==Math.min(size,22))throw Error('每页组数没有生效');
+      }
       const first = $('dupReviewGroups').querySelector('[data-review-group]');
       first.querySelector('[data-review-retain]').click();
       if (dupReview.selected.size!==2) throw Error('保留一份应勾选其余两份');
-      $('dupReviewNext').click();
+      if(queue.querySelector('[aria-current="true"] [data-review-mark]').textContent!=='待删 2')throw Error('摘要应更新组内勾选数');
+      queue.querySelectorAll('[data-review-pick]')[1].click();
+      if($('dupReviewGroups').querySelector('[data-review-group]').dataset.reviewGroup===first.dataset.reviewGroup || dupReview.selected.size!==2)throw Error('切组应更新详情并保留选择');
+      $('dupReviewPageInput').value=2;$('dupReviewPagination').requestSubmit();
+      if (dupReview.page!==1 || queue.querySelectorAll('[data-review-pick]').length!==2) throw Error('跳页应显示剩余两组摘要');
       $('dupReviewGroups').querySelector('[data-review-select]').click();
       if (dupReview.selected.size!==3) throw Error('跨页应累计选择');
       $('dupReviewPrev').click();
@@ -2624,10 +2634,18 @@ try {
       const section = $('dupReviewGroups').querySelector('[data-review-group]');
       if (!section?.textContent.includes('BOOTH #9062661')) throw Error('应能搜索并看到 BOOTH 号');
       const key = section.dataset.reviewGroup;
-      section.querySelector('details').open=true;
+      const path=section.querySelector('[data-review-path]');
+      path.querySelector('summary').click();
+      if(!path.open || !path.querySelector('p').textContent.includes('重复整理测试'))throw Error('点击短路径应展开完整位置');
+      section.querySelector('[data-review-files]').open=true;
       const inventory = section.querySelector('[data-review-inventory]');
       await __t.until(() => inventory.querySelectorAll('li').length === 3);
       if ([...inventory.querySelectorAll('li')].some(row => !row.textContent.includes('Review 0.zip'))) throw Error('清单只应显示这组的三个素材包');
+      if (!section.querySelector('.dup-review-filename')?.textContent.includes('Review 0.zip')) throw Error('副本行应先显示素材文件名');
+      const onlyDiff=section.querySelector('[data-review-only-differences]');
+      onlyDiff.click();
+      if(!inventory.textContent.includes('未发现文件名或大小差异') || inventory.textContent.includes('Review 0.zip'))throw Error('只看差异应隐藏同名同大小条目');
+      onlyDiff.click();
       section.querySelector('[data-review-retain]').click();
       section.querySelector('input:not(:checked)').click();
       if (section.querySelector('[data-review-warning]').hidden) throw Error('整组勾选应提示');
@@ -2675,7 +2693,12 @@ try {
     await page.device({width:402,height:874,mobile:true,touch:true});
     const fit = await page.eval(`
       const panel=$('dupReviewDialog').querySelector('.dup-review-panel');
-      return panel.getBoundingClientRect().right<=innerWidth && panel.scrollWidth<=panel.clientWidth+1;
+      const sidebar=panel.querySelector('.dup-review-sidebar'),detail=panel.querySelector('.dup-review-detail');
+      const initial=getComputedStyle(detail).display==='none';
+      $('dupReviewQueue').querySelector('[data-review-pick]').click();
+      const opened=getComputedStyle(sidebar).display==='none'&&getComputedStyle(detail).display!=='none';
+      $('dupReviewBack').click();
+      return initial&&opened&&getComputedStyle(detail).display==='none'&&panel.getBoundingClientRect().right<=innerWidth&&panel.scrollWidth<=panel.clientWidth+1;
     `);
     expect(fit, '重复整理窗口在手机上不应横向溢出');
     await page.eval('closeDupReview(); return true;');
@@ -2690,21 +2713,26 @@ try {
       const group={key:'ui-large',kind:'file',kept:false,size:sample.size*30,members:Array.from({length:30},(_,i)=>({...sample,id:'ui-large-'+i,cover:'',location:'/test/copy-'+i}))};
       try {
         dupReview.groups=[group];dupReview.selected.clear();
-        dupReview.files.set(group.key,{complete:true,members:group.members.map(m=>({id:m.id,files:Array.from({length:250},(_,i)=>({name:'file-'+i+'.zip',size:1024,unique:false,different:false}))}))});
+        dupReview.files.set(group.key,{complete:true,members:group.members.map((m,copy)=>({id:m.id,files:Array.from({length:copy<2?250:249},(_,i)=>({name:'file-'+i+'.zip',size:1024,unique:false,different:false,partial:i===249}))}))});
         renderDupReview();
         const bounded=$('dupReviewGroups').querySelectorAll('[data-review-select]').length===6;
         $('dupReviewGroups').querySelector('[data-review-retain]').click();
         const whole=dupReview.selected.size===29;
         $('dupReviewGroups').querySelector('[data-review-more]').click();
         const more=$('dupReviewGroups').querySelectorAll('[data-review-select]').length===12&&dupReview.selected.size===29;
-        $('dupReviewGroups').querySelector('details').open=true;
+        $('dupReviewGroups').querySelector('[data-review-files]').open=true;
         await __t.until(()=>!!$('dupReviewGroups').querySelector('[data-review-file-more]'));
+        const checkbox=$('dupReviewGroups').querySelector('[data-review-only-differences]');
+        const prioritized=$('dupReviewGroups').querySelector('.dup-review-file-columns li').textContent.includes('部分副本缺少此文件');
+        checkbox.click();
+        const partial=$('dupReviewGroups').querySelector('.dup-review-file-columns ul').children.length===1;
+        checkbox.click();
         const list=$('dupReviewGroups').querySelector('.dup-review-file-columns ul');
         const limited=list.children.length===100;
         $('dupReviewGroups').querySelector('[data-review-file-more]').click();
         const expanded=list.children.length===200;
         $('dupReviewGroups').querySelector('[data-review-file-more]').click();
-        return {bounded,whole,more,limited,expanded,allFiles:list.children.length===250};
+        return {bounded,whole,more,prioritized,partial,limited,expanded,allFiles:list.children.length===250};
       } finally {
         dupReview.groups=saved;dupReview.selected=selected;dupReview.files.delete(group.key);
         renderDupReview();closeDupReview();

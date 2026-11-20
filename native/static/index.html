@@ -1370,27 +1370,38 @@
       <button class="icon-btn" type="button" data-close-dup-review aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </header>
     <div class="dup-review-tools">
-      <input id="dupReviewSearch" type="search" placeholder="搜索素材名称或路径" aria-label="搜索重复组">
+      <input id="dupReviewSearch" type="search" placeholder="搜索素材名称、BOOTH 号或路径" aria-label="搜索重复组">
       <select id="dupReviewView" aria-label="核对状态"><option value="pending">待核对</option><option value="selected">已选待删除</option><option value="kept">已标记保留</option><option value="skipped">本轮跳过</option></select>
       <select id="dupReviewKind" aria-label="判重依据"><option value="">全部判定</option><option value="file">同名同大小的文件</option><option value="booth">同一 BOOTH 商品</option><option value="unzip">压缩包与解压文件夹</option></select>
       <button class="btn" id="dupReviewRefresh" type="button">刷新</button>
       <label id="dupReviewScopeLabel"><input id="dupReviewScope" type="checkbox"> <span></span></label>
     </div>
-    <div class="move-body dup-review-body" id="dupReviewBody">
-      <p class="set-help">逐组核对并勾选待删除的副本，翻页和筛选会保留选择。文件比较依据相对文件名和大小，可展开查看各份独有的文件。</p>
-      <p class="move-error" id="dupReviewStatus" role="status" hidden></p>
-      <div id="dupReviewGroups"></div>
+    <p class="move-error" id="dupReviewStatus" role="status" hidden></p>
+    <div class="dup-review-body" id="dupReviewBody" data-mobile-view="list">
+      <section class="dup-review-sidebar" aria-label="重复组列表">
+        <p class="dup-review-list-head">重复组 <span id="dupReviewCount"></span></p>
+        <div class="dup-review-queue-scroll" id="dupReviewQueueScroll"><ul id="dupReviewQueue"></ul></div>
+      </section>
+      <section class="dup-review-detail" aria-label="当前组核对详情">
+        <div class="dup-review-mobile-back"><button class="btn" id="dupReviewBack" type="button">返回组列表</button></div>
+        <div id="dupReviewGroups"></div>
+      </section>
     </div>
-    <nav class="dup-review-pages" aria-label="重复组分页">
-      <button class="btn" id="dupReviewPrev" type="button">上一页</button>
-      <span id="dupReviewPage"></span>
-      <button class="btn" id="dupReviewNext" type="button">下一页</button>
-    </nav>
     <footer class="move-foot dup-review-foot">
-      <span id="dupReviewSelection" role="status"></span>
-      <button class="text-btn" id="dupReviewClear" type="button">清空选择</button>
-      <button class="btn" id="dupReviewUndo" type="button" hidden>恢复上次删除</button>
-      <button class="btn danger" id="dupReviewDelete" type="button">移入回收站</button>
+      <form class="dup-review-pages" id="dupReviewPagination" aria-label="重复组分页">
+        <select id="dupReviewPageSize" aria-label="每页组数"><option value="20">20 组／页</option><option value="50">50 组／页</option><option value="100">100 组／页</option></select>
+        <button class="btn" id="dupReviewPrev" type="button" aria-label="上一页" title="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+        <input id="dupReviewPageInput" type="number" min="1" value="1" required aria-label="页码，按回车跳页">
+        <span id="dupReviewPage"></span>
+        <button class="btn" id="dupReviewNext" type="button" aria-label="下一页" title="下一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button class="btn" type="submit">跳页</button>
+      </form>
+      <div class="dup-review-batch">
+        <span id="dupReviewSelection" role="status"></span>
+        <button class="text-btn" id="dupReviewClear" type="button">清空选择</button>
+        <button class="btn" id="dupReviewUndo" type="button" hidden>恢复上次删除</button>
+        <button class="btn danger" id="dupReviewDelete" type="button">移入回收站</button>
+      </div>
     </footer>
   </article>
 </div>

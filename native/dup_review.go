@@ -17,18 +17,19 @@ import (
 )
 
 type dupReviewMember struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Booth    string `json:"booth,omitempty"`
-	Path     string `json:"path"`
-	Base     string `json:"base"`
-	Location string `json:"location"`
-	Cover    string `json:"cover"`
-	Root     int    `json:"root"`
-	Size     int64  `json:"size"`
-	Added    int64  `json:"added"`
-	Count    int    `json:"count"`
-	Locked   string `json:"locked,omitempty"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Booth     string `json:"booth,omitempty"`
+	Path      string `json:"path"`
+	Base      string `json:"base"`
+	Location  string `json:"location"`
+	Cover     string `json:"cover"`
+	FirstFile string `json:"firstFile,omitempty"`
+	Root      int    `json:"root"`
+	Size      int64  `json:"size"`
+	Added     int64  `json:"added"`
+	Count     int    `json:"count"`
+	Locked    string `json:"locked,omitempty"`
 }
 
 type dupReviewGroup struct {
@@ -95,6 +96,9 @@ func (lib *library) dupReviewGroups() []dupReviewGroup {
 				title = info.Name
 			}
 			m := dupReviewMember{ID: item.ID, Title: title, Booth: item.Booth, Root: item.Root, Path: treePath(item.Root, item.Dir), Base: treePath(item.Root, item.Base), Cover: item.Cover, Size: item.Size, Added: item.Added, Count: max(item.Count, len(item.Files))}
+			if len(item.Files) > 0 {
+				m.FirstFile = item.Files[0].Name
+			}
 			m.Location = filepath.ToSlash(displayPath(lib.roots[item.Root], item.Base))
 			if _, err := itemPaths(item); err != nil {
 				m.Locked = err.Error()
@@ -120,6 +124,7 @@ type dupReviewFile struct {
 	Size      int64  `json:"size"`
 	Unique    bool   `json:"unique"`
 	Different bool   `json:"different"`
+	Partial   bool   `json:"partial,omitempty"` // 有同名同大小的副本，但并非每份都有
 }
 type dupReviewFiles struct {
 	ID    string          `json:"id"`
@@ -239,7 +244,9 @@ func (lib *library) dupReviewInventory(ctx context.Context, key string) (any, er
 			for j := range rows[i].Files {
 				f := &rows[i].Files[j]
 				variants := owners[strings.ToLower(f.Name)]
-				f.Unique = len(variants[f.Size]) == 1
+				copies := len(variants[f.Size])
+				f.Unique = copies == 1
+				f.Partial = copies > 1 && copies < len(rows)
 				for size, members := range variants {
 					if size != f.Size && (len(members) > 1 || !members[i]) {
 						f.Different = true

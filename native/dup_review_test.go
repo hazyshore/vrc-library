@@ -119,11 +119,12 @@ func TestDupReviewRejectsStaleGroupAfterBoothChanges(t *testing.T) {
 
 func TestDupReviewFiles(t *testing.T) {
 	root := t.TempDir()
-	for _, name := range []string{"ProductA", "ProductB"} {
+	for _, name := range []string{"ProductA", "ProductB", "ProductC"} {
 		touch(t, root, "Assets/"+name+"/Shared.zip", "Assets/"+name+"/下载说明.txt", "Assets/"+name+"/cover.png", "Assets/"+name+"/Variant.psd")
 		os.WriteFile(filepath.Join(root, "Assets", name, "Shared.zip"), make([]byte, 80<<10), 0o644)
 	}
 	touch(t, root, "Assets/ProductA/Only.psd")
+	touch(t, root, "Assets/ProductA/TwoCopies.psd", "Assets/ProductB/TwoCopies.psd")
 	os.WriteFile(filepath.Join(root, "Assets", "ProductA", "Variant.psd"), []byte("different texture"), 0o644)
 	os.WriteFile(filepath.Join(root, "Assets", "ProductA", "cover.png"), []byte("larger cover"), 0o644)
 	lib := newTestLibrary(t, root)
@@ -142,10 +143,11 @@ func TestDupReviewFiles(t *testing.T) {
 		Complete bool
 	}
 	json.Unmarshal(encoded, &out)
-	if !out.Complete || len(out.Members) != 2 {
+	if !out.Complete || len(out.Members) != 3 {
 		t.Fatal(string(encoded))
 	}
 	foundOnly, foundDifferent := false, false
+	partial := 0
 	for _, row := range out.Members {
 		for _, file := range row.Files {
 			if file.Name == "Shared.zip" && file.Unique {
@@ -160,9 +162,12 @@ func TestDupReviewFiles(t *testing.T) {
 			if file.Name == "Variant.psd" && file.Different {
 				foundDifferent = true
 			}
+			if file.Name == "TwoCopies.psd" && file.Partial && !file.Unique && !file.Different {
+				partial++
+			}
 		}
 	}
-	if !foundOnly || !foundDifferent {
+	if !foundOnly || !foundDifferent || partial != 2 {
 		t.Fatal("独有文件和大小差异应展示", string(encoded))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -178,13 +183,14 @@ func TestDupReviewFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	encoded, _ = json.Marshal(data)
+	out.Members = nil
 	json.Unmarshal(encoded, &out)
 	if out.Complete {
 		t.Fatal("文件缺失时应报告清单不完整")
 	}
 	for _, row := range out.Members {
 		for _, file := range row.Files {
-			if file.Unique || file.Different {
+			if file.Unique || file.Different || file.Partial {
 				t.Fatal("不完整清单不能推断独有文件")
 			}
 		}

@@ -19,6 +19,7 @@ import (
 type dupReviewMember struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
+	Booth    string `json:"booth,omitempty"`
 	Path     string `json:"path"`
 	Base     string `json:"base"`
 	Location string `json:"location"`
@@ -57,15 +58,24 @@ func (lib *library) dupReviewGroups() []dupReviewGroup {
 	groups := []dupReviewGroup{}
 	for _, ids := range lib.dupMembers {
 		items := []*Item{}
-		kind := ""
+		kind, booth := "", ""
+		conflictingBooth := false
 		for _, id := range ids {
 			item, ref := lib.byID[id], lib.dups[id]
 			if item != nil && ref != nil && ref.Kind != "merge" && item.Root >= 0 && item.Root < len(lib.roots) {
+				// 重新识别期间也不能对 BOOTH 号已经变化的旧分组执行删除。
+				if item.Booth != "" {
+					if booth != "" && booth != item.Booth {
+						conflictingBooth = true
+						break
+					}
+					booth = item.Booth
+				}
 				items = append(items, item)
 				kind = ref.Kind
 			}
 		}
-		if len(items) < 2 {
+		if conflictingBooth || len(items) < 2 {
 			continue
 		}
 		sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
@@ -84,7 +94,7 @@ func (lib *library) dupReviewGroups() []dupReviewGroup {
 			if info := lib.boothCache[item.Booth]; info != nil && info.Name != "" {
 				title = info.Name
 			}
-			m := dupReviewMember{ID: item.ID, Title: title, Root: item.Root, Path: treePath(item.Root, item.Dir), Base: treePath(item.Root, item.Base), Cover: item.Cover, Size: item.Size, Added: item.Added, Count: max(item.Count, len(item.Files))}
+			m := dupReviewMember{ID: item.ID, Title: title, Booth: item.Booth, Root: item.Root, Path: treePath(item.Root, item.Dir), Base: treePath(item.Root, item.Base), Cover: item.Cover, Size: item.Size, Added: item.Added, Count: max(item.Count, len(item.Files))}
 			m.Location = filepath.ToSlash(displayPath(lib.roots[item.Root], item.Base))
 			if _, err := itemPaths(item); err != nil {
 				m.Locked = err.Error()

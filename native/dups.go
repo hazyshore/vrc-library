@@ -19,6 +19,7 @@ import (
 // 同一个商品的几份（多模型版）各自装了不同的模型、后来的那份带来了之前没有的模型时，不算重复，标为「可补全」
 // （kind = merge，同一文件夹里的也算），可以合并成一个商品文件夹（见 merge.go）。
 // 只标出来，不会自动改动文件。
+// 已知 BOOTH 号不同的素材不合组；未绑定素材只有明确指向一个商品号时才并入该商品。
 
 type dupRef struct {
 	Kind  string `json:"kind"`  // file | booth | merge
@@ -37,8 +38,10 @@ func (lib *library) buildDups() {
 	}
 	items := index.Items
 	avatarOf := make(map[string]string, len(items))
+	boothOf := make(map[string]string, len(items))
 	for _, item := range items {
 		avatarOf[item.ID] = lib.singleAvatarOf(item)
+		boothOf[item.ID] = item.Booth
 	}
 	fileAv := lib.fileAvatars
 	lib.mu.RUnlock()
@@ -65,7 +68,32 @@ func (lib *library) buildDups() {
 		}
 	}
 	fileLinked := map[string]bool{}
+	unzipLinked := map[string]bool{}
 	mergeable := map[string]bool{}
+	type mixedLink struct {
+		unbound, known string
+		unzip          bool
+	}
+	var mixed []mixedLink
+	joinMatch := func(a, b string, unzip bool) {
+		union(a, b)
+		if unzip {
+			unzipLinked[a], unzipLinked[b] = true, true
+		} else {
+			fileLinked[a], fileLinked[b] = true, true
+		}
+	}
+	linkMatch := func(a, b string, unzip bool) {
+		if boothOf[a] == boothOf[b] {
+			joinMatch(a, b, unzip)
+			return
+		}
+		if boothOf[a] == "" {
+			mixed = append(mixed, mixedLink{a, b, unzip})
+		} else if boothOf[b] == "" {
+			mixed = append(mixed, mixedLink{b, a, unzip})
+		}
+	}
 
 	byFile := map[string][]string{}
 	byBooth := map[string][]*Item{}
@@ -86,19 +114,18 @@ func (lib *library) buildDups() {
 				if a, b := avatarOf[other], avatarOf[item.ID]; a != "" && b != "" && a != b {
 					continue
 				}
-				union(other, item.ID)
-				fileLinked[other], fileLinked[item.ID] = true, true
+				linkMatch(other, item.ID, false)
 			}
 			if !containsString(byFile[key], item.ID) {
 				byFile[key] = append(byFile[key], item.ID)
 			}
 		}
-		if item.Booth != "" && len(item.Files) > 0 {
-			byBooth[item.Booth] = append(byBooth[item.Booth], item)
+		if booth := boothOf[item.ID]; booth != "" && len(item.Files) > 0 {
+			byBooth[booth] = append(byBooth[booth], item)
 		}
 	}
 	// 压缩包和它解压出来的文件夹：名字一样（去掉商品号、版本号、符号后）、大小差不多
-	unzipLinked := linkUnzipped(items, union)
+	linkUnzipped(items, func(a, b string) { linkMatch(a, b, true) })
 	for _, list := range byBooth {
 		if len(list) < 2 {
 			continue
@@ -141,6 +168,31 @@ func (lib *library) buildDups() {
 			for _, id := range reps[1:] {
 				union(reps[0], id)
 			}
+		}
+	}
+	// 先对未绑定的连通组收集所有相邻商品号，再合组，避免第三份素材串起不同商品。
+	// 保存合组前的根，后续 union 改变根时也不会改变已判定的归属。
+	type boothCandidate struct {
+		id        string
+		ambiguous bool
+	}
+	candidates := map[string]boothCandidate{}
+	unboundRoots := map[string]string{}
+	for _, link := range mixed {
+		root := find(link.unbound)
+		unboundRoots[link.unbound] = root
+		booth := boothOf[link.known]
+		candidate := candidates[root]
+		if candidate.id == "" {
+			candidate.id = booth
+		} else if candidate.id != booth {
+			candidate.ambiguous = true
+		}
+		candidates[root] = candidate
+	}
+	for _, link := range mixed {
+		if !candidates[unboundRoots[link.unbound]].ambiguous {
+			joinMatch(link.unbound, link.known, link.unzip)
 		}
 	}
 	groups := map[string][]string{}
@@ -210,8 +262,8 @@ func unzipKey(name string) string {
 	return b.String()
 }
 
-// linkUnzipped：把解压文件夹和对应的压缩包素材连成一组，返回参与的素材。
-func linkUnzipped(items []*Item, union func(a, b string)) map[string]bool {
+// linkUnzipped：将符合名称和大小条件的解压文件夹与压缩包交给判重逻辑。
+func linkUnzipped(items []*Item, match func(a, b string)) {
 	type archiveRef struct {
 		item *Item
 		size int64
@@ -234,7 +286,6 @@ func linkUnzipped(items []*Item, union func(a, b string)) map[string]bool {
 			}
 		}
 	}
-	linked := map[string]bool{}
 	for _, item := range items {
 		if item.Kind != "extracted" || len(item.Parts) > 0 || item.Size <= 0 {
 			continue
@@ -251,11 +302,9 @@ func linkUnzipped(items []*Item, union func(a, b string)) map[string]bool {
 			if ratio < unzipMinRatio || ratio > unzipMaxRatio {
 				continue
 			}
-			union(a.item.ID, item.ID)
-			linked[a.item.ID], linked[item.ID] = true, true
+			match(a.item.ID, item.ID)
 		}
 	}
-	return linked
 }
 
 // itemAvatarSet：素材里各压缩包的模型合在一起；看不出的返回 nil。

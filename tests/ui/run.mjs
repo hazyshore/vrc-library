@@ -2595,7 +2595,7 @@ try {
         writeFileSync(join(dir, 'Review ' + i + '.zip'), payload);
         writeFileSync(join(dir, 'Review ' + i + '.png'), makePng(color,90+i*10,170));
       }
-      if (copy==='副本A') writeFileSync(join(dir, 'Review 0-下载说明.txt'), 'Review fixture note');
+      if (copy==='副本A') writeFileSync(join(dir, 'Review 0-下载说明.txt'), 'https://booth.pm/ja/items/9062661');
     }
     await page.device({width:1440,height:1000});
     await load(page);
@@ -2620,8 +2620,9 @@ try {
       await __t.until(() => !dupReview.loading);
       if (dupReview.selected.size!==3) throw Error('关闭再打开应保留选择');
       $('dupReviewClear').click();
-      $('dupReviewSearch').value='Review 0';$('dupReviewSearch').dispatchEvent(new Event('input'));await __t.until(()=>!dupReview.searchTimer);
+      $('dupReviewSearch').value='#9062661';$('dupReviewSearch').dispatchEvent(new Event('input'));await __t.until(()=>!dupReview.searchTimer);
       const section = $('dupReviewGroups').querySelector('[data-review-group]');
+      if (!section?.textContent.includes('BOOTH #9062661')) throw Error('应能搜索并看到 BOOTH 号');
       const key = section.dataset.reviewGroup;
       section.querySelector('details').open=true;
       const inventory = section.querySelector('[data-review-inventory]');
@@ -2682,6 +2683,7 @@ try {
 
   await test('重复整理大组分批显示，隐藏副本的选择保留，文件清单可继续展开', async () => {
     const result=await page.eval(`
+      $('dupReviewSearch').value='';
       openDupReview();await __t.until(()=>!dupReview.loading&&dupReviewFiltered().length);
       const saved=dupReview.groups, selected=new Map(dupReview.selected);
       const sample=dupReviewFiltered()[0].members[0];

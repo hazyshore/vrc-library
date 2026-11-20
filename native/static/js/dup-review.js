@@ -7,13 +7,17 @@ const dupReview = {
   memberLimits: new Map(), fileLimits: new Map(), searchTimer: 0,
 };
 const DUP_REVIEW_KIND = {
-  file: '存在同名同大小的素材文件',
+  file: '组内有部分文件同名同大小',
   booth: '同一 BOOTH 商品',
   unzip: '压缩包与疑似解压文件夹',
 };
 
 function dupReviewLocation(member) {
   return member.location || pathLabel(member.base);
+}
+
+function dupReviewSearchText(member) {
+  return `${member.title} ${member.booth ? 'BOOTH #' + member.booth : ''} ${dupReviewLocation(member)}`.toLocaleLowerCase();
 }
 
 function saveDupReview() {
@@ -109,7 +113,7 @@ function dupReviewFiltered() {
     if (view !== 'selected' && $('dupReviewScope').checked && dupReview.scope &&
         !group.members.some(m => m.path === dupReview.scope || m.path.startsWith(dupReview.scope + '/'))) return false;
     if (!terms.length) return true;
-    const text = group.members.map(m => m.title + ' ' + dupReviewLocation(m)).join(' ').toLocaleLowerCase();
+    const text = group.members.map(dupReviewSearchText).join(' ');
     return terms.every(term => text.includes(term));
   });
 }
@@ -121,7 +125,7 @@ function dupReviewVisibleMembers(group) {
   if (selected || terms.length) {
     const preferred = [], others = [];
     for (const member of members) {
-      const text = (member.title + ' ' + dupReviewLocation(member)).toLocaleLowerCase();
+      const text = dupReviewSearchText(member);
       const match = selected ? dupReview.selected.has(member.id) : terms.every(term => text.includes(term));
       (match ? preferred : others).push(member);
     }
@@ -156,7 +160,7 @@ function renderDupReview() {
       <label><input type="checkbox" aria-label="${esc(m.title + ' · ' + dupReviewLocation(m) + ' 待删除')}" data-review-select="${esc(m.id)}"${dupReview.selected.has(m.id) ? ' checked' : ''}${m.locked || group.kept || dupReview.skipped.has(group.key) || dupReview.busy ? ' disabled' : ''}>待删除</label>
       <div class="dup-review-info">
         ${m.cover ? `<img src="${thumbURL(m, m.cover, 160)}" alt="" loading="lazy" onerror="this.hidden=true">` : '<div class="noimg">无预览图</div>'}
-        <div><h4>${esc(m.title)}</h4><div class="dup-review-meta">${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个素材文件${m.added ? ' · ' + esc(new Date(m.added * 1000).toLocaleDateString()) + ' 入库' : ''}</div></div>
+        <div><h4>${esc(m.title)}</h4><div class="dup-review-meta">${m.booth ? `BOOTH #${esc(m.booth)} · ` : ''}${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个素材文件${m.added ? ' · ' + esc(new Date(m.added * 1000).toLocaleDateString()) + ' 入库' : ''}</div></div>
       </div>
       <p class="dup-review-path">${esc(dupReviewLocation(m))}</p>
       ${m.locked ? `<p class="set-help">${esc(m.locked)}</p>` : ''}

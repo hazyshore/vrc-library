@@ -105,6 +105,18 @@ func TestDupReviewKeepSaveFailure(t *testing.T) {
 	}
 }
 
+func TestDupReviewRejectsStaleGroupAfterBoothChanges(t *testing.T) {
+	lib, _ := reviewFixture(t)
+	group := lib.dupReviewGroups()[0]
+	lib.byID[group.Members[0].ID].Booth = "6261661"
+	lib.byID[group.Members[1].ID].Booth = "5968321"
+	admin := &account{Name: "boss", Role: roleAdmin}
+	w := reviewCall(lib, admin, "POST", "", map[string]any{"action": "delete", "choices": []dupReviewChoice{{group.Members[0].ID, group.Key}}})
+	if w.Code != 409 {
+		t.Fatalf("BOOTH 号冲突后的旧分组应拒绝删除：%d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestDupReviewFiles(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"ProductA", "ProductB"} {

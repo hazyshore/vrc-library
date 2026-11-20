@@ -108,3 +108,51 @@ func TestUnzippedDup(t *testing.T) {
 		t.Fatal("unzipKey：版本号、符号不影响；太短的不比")
 	}
 }
+
+func TestDupGroupsRespectBoothIdentity(t *testing.T) {
+	item := func(id, booth string, names ...string) *Item {
+		it := &Item{ID: id, Title: id, Kind: "folder", Dir: id, Base: id, Booth: booth}
+		for _, name := range names {
+			it.Files = append(it.Files, FileEntry{Name: name, Size: 100 << 10, Ext: "zip"})
+		}
+		return it
+	}
+	a := item("LoveTrack", "6261661", "LoveTrack_Manuka.zip", "shared-template.zip")
+	b := item("TodayStandard", "5968321", "TodayStandard_MANUKA.zip", "shared-template.zip")
+	bridgeA := item("unknown-a", "", "LoveTrack_Manuka.zip", "related.zip")
+	bridgeB := item("unknown-b", "", "TodayStandard_MANUKA.zip", "related.zip")
+	copyA := item("LoveTrack-v2", a.Booth, "LoveTrack-v2.zip")
+	copyB := item("TodayStandard-v2", b.Booth, "TodayStandard-v2.zip")
+	lib := newTestLibrary(t, t.TempDir())
+	lib.install(&Index{Items: []*Item{a, b, bridgeA, bridgeB, copyA, copyB}})
+	lib.buildDups()
+	if len(lib.dupMembers) != 3 {
+		t.Fatalf("预期两组已绑定和一组未绑定：%v", lib.dupMembers)
+	}
+	for _, pair := range [][2]*Item{{a, copyA}, {b, copyB}, {bridgeA, bridgeB}} {
+		first, second := lib.dups[pair[0].ID], lib.dups[pair[1].ID]
+		if first == nil || second == nil || first.group != second.group || first.Count != 2 {
+			t.Fatalf("不同 BOOTH 号或未绑定桥接误归组：%v", lib.dupMembers)
+		}
+	}
+	if lib.dups[a.ID].Kind != "booth" || lib.dups[b.ID].Kind != "booth" || lib.dups[bridgeA.ID].Kind != "file" {
+		t.Fatal("判重依据应只使用实际合组的匹配")
+	}
+	lib.install(&Index{Items: []*Item{a, bridgeA, bridgeB, copyA}})
+	lib.buildDups()
+	if d := lib.dups[a.ID]; d == nil || d.Kind != "file" || d.Count != 4 {
+		t.Fatalf("仅匹配一个 BOOTH 号的未绑定素材应参与判重：%+v", d)
+	}
+}
+
+func TestUnzippedDupRejectsDifferentBooth(t *testing.T) {
+	lib := newTestLibrary(t, t.TempDir())
+	lib.install(&Index{Items: []*Item{
+		{ID: "zip", Kind: "pair", Booth: "6261661", Files: []FileEntry{{Name: "Common Outfit.zip", Size: 200 << 10}}},
+		{ID: "folder", Kind: "extracted", Booth: "5968321", Title: "Common Outfit", Size: 210 << 10},
+	}})
+	lib.buildDups()
+	if len(lib.dupMembers) != 0 {
+		t.Fatalf("不同 BOOTH 号不得按解压匹配合组：%v", lib.dupMembers)
+	}
+}

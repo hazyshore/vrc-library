@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -30,6 +31,25 @@ type mergeFile struct {
 	Kind    string   `json:"kind"` // archive | image | note | folder | file
 	Avatars []string `json:"avatars,omitempty"`
 	From    string   `json:"from"` // 相对授权根目录
+	sidecar bool
+}
+
+// comparisonSidecars uses the same preview and note classification as the item detail.
+// Images in a picture pack or a standalone image are the material itself.
+func comparisonSidecars(item *Item) map[string]bool {
+	sidecars := make(map[string]bool, len(item.Images)+len(item.Notes))
+	for _, name := range item.Notes {
+		sidecars[filepath.ToSlash(name)] = true
+	}
+	if item.Kind != "pack" && item.Kind != "image" {
+		for _, name := range item.Images {
+			sidecars[filepath.ToSlash(name)] = true
+		}
+	}
+	for _, file := range item.Files {
+		delete(sidecars, filepath.ToSlash(file.Name))
+	}
+	return sidecars
 }
 
 type mergeMember struct {
@@ -262,6 +282,7 @@ func (lib *library) buildMergePlan(id string) (*mergePlan, error) {
 
 	for i, mem := range members {
 		mm := mergeMember{ID: mem.ID, Title: mem.Title, Path: treePath(mem.Root, mem.Dir), Added: mem.Added, IsTarget: i == targetIdx, Files: []mergeFile{}}
+		sidecars := comparisonSidecars(mem)
 		if clean := cleanTitle(mem.Title); clean != mem.Title {
 			mm.Display = clean
 		}
@@ -292,6 +313,7 @@ func (lib *library) buildMergePlan(id string) (*mergePlan, error) {
 			abs := displayPath(plan.rootDir, from)
 			size, dir := pathSize(abs)
 			f := mergeFile{Name: name, Size: size, Kind: entryKind(name, dir), From: from}
+			f.sidecar = !dir && sidecars[strings.TrimPrefix(from, mem.Base+"/")]
 			if folder {
 				f.Avatars = fileAv[mem.ID][strings.TrimPrefix(from, mem.Base+"/")]
 			} else {
@@ -542,6 +564,10 @@ func (lib *library) handleMerge(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
+		}
+		for i := range plan.Members {
+			member := &plan.Members[i]
+			member.Files = slices.DeleteFunc(member.Files, func(file mergeFile) bool { return file.sidecar })
 		}
 		writeJSON(w, 200, plan)
 		return

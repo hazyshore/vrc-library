@@ -149,6 +149,7 @@ func (lib *library) dupReviewInventory(ctx context.Context, key string) (any, er
 			return nil, err
 		}
 		row := dupReviewFiles{ID: item.ID, Files: []dupReviewFile{}}
+		sidecars := comparisonSidecars(item)
 		paths, err := itemPaths(item)
 		seen := map[string]bool{}
 		if err == nil {
@@ -166,16 +167,16 @@ func (lib *library) dupReviewInventory(ctx context.Context, key string) (any, er
 					if d.IsDir() {
 						return nil
 					}
-					if remaining == 0 {
-						return errors.New("文件清单达到 " + strconv.Itoa(limit) + " 项上限")
-					}
 					name, e := filepath.Rel(displayPath(roots[item.Root], item.Base), p)
 					if e != nil {
 						return e
 					}
 					name = filepath.ToSlash(name)
-					if seen[name] {
+					if seen[name] || sidecars[name] {
 						return nil
+					}
+					if remaining == 0 {
+						return errors.New("文件清单达到 " + strconv.Itoa(limit) + " 项上限")
 					}
 					seen[name] = true
 					info, e := d.Info()

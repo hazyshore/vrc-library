@@ -108,10 +108,11 @@ func TestDupReviewKeepSaveFailure(t *testing.T) {
 func TestDupReviewFiles(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"ProductA", "ProductB"} {
-		touch(t, root, "Assets/"+name+"/Shared.zip", "Assets/"+name+"/下载说明.txt", "Assets/"+name+"/cover.png")
+		touch(t, root, "Assets/"+name+"/Shared.zip", "Assets/"+name+"/下载说明.txt", "Assets/"+name+"/cover.png", "Assets/"+name+"/Variant.psd")
 		os.WriteFile(filepath.Join(root, "Assets", name, "Shared.zip"), make([]byte, 80<<10), 0o644)
 	}
-	touch(t, root, "Assets/ProductA/Only.txt")
+	touch(t, root, "Assets/ProductA/Only.psd")
+	os.WriteFile(filepath.Join(root, "Assets", "ProductA", "Variant.psd"), []byte("different texture"), 0o644)
 	os.WriteFile(filepath.Join(root, "Assets", "ProductA", "cover.png"), []byte("larger cover"), 0o644)
 	lib := newTestLibrary(t, root)
 	lib.buildDups()
@@ -138,10 +139,13 @@ func TestDupReviewFiles(t *testing.T) {
 			if file.Name == "Shared.zip" && file.Unique {
 				t.Fatal("同名同大小应可对照")
 			}
-			if file.Name == "Only.txt" && file.Unique {
+			if file.Name == "cover.png" || file.Name == "下载说明.txt" {
+				t.Fatal("对照清单不应显示预览图和下载说明", file)
+			}
+			if file.Name == "Only.psd" && file.Unique {
 				foundOnly = true
 			}
-			if file.Name == "cover.png" && file.Different {
+			if file.Name == "Variant.psd" && file.Different {
 				foundDifferent = true
 			}
 		}

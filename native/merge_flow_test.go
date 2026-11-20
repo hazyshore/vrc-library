@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +16,11 @@ func TestMergeComplement(t *testing.T) {
 		"其他/Angelic Melody 2/6320235_Mizuki_Sio.zip", "其他/Angelic Melody 2/cover.jpg",
 		"其他/Angelic Melody 2/6320235 Angelic Melody Airi Manuka.jpg",
 		"其他/Angelic Melody 2/6320235_Airi.zip",
+		"其他/Angelic Melody 2/下载说明.txt",
 	)
+	if err := os.WriteFile(filepath.Join(root, "其他", "Angelic Melody 2", "下载说明.txt"), []byte("https://booth.pm/ja/items/6320235"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// 新的那份里的同名图片大小不同 → 冲突
 	if err := os.WriteFile(filepath.Join(root, "其他", "Angelic Melody 2", "6320235 Angelic Melody Airi Manuka.jpg"), []byte("different"), 0o644); err != nil {
 		t.Fatal(err)
@@ -40,6 +46,24 @@ func TestMergeComplement(t *testing.T) {
 	if len(plan.Conflicts) != 1 || plan.Conflicts[0].Same {
 		t.Fatalf("应有一个不同大小的同名冲突：%+v", plan.Conflicts)
 	}
+	w := httptest.NewRecorder()
+	lib.handleMerge(w, httptest.NewRequest("GET", "/api/merge?id="+b.ID, nil))
+	var display mergePlan
+	if err := json.Unmarshal(w.Body.Bytes(), &display); err != nil || w.Code != 200 {
+		t.Fatalf("合并预览：%v %s", err, w.Body.String())
+	}
+	files := 0
+	for _, member := range display.Members {
+		for _, file := range member.Files {
+			files++
+			if file.Kind != "archive" {
+				t.Fatalf("素材对照列表中出现附属文件：%+v", file)
+			}
+		}
+	}
+	if files != 3 || len(display.Conflicts) != 1 {
+		t.Fatalf("应保留三个素材包及同名处理选项：%+v", display)
+	}
 	// 6320235_Airi.zip 只有 Airi，旧包里有 → 多余
 	if len(plan.Redundant) != 1 || plan.Redundant[0].Name != "6320235_Airi.zip" {
 		t.Fatalf("多余压缩包不对：%+v", plan.Redundant)
@@ -50,7 +74,7 @@ func TestMergeComplement(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := "衣服/6320235 Angelic Melody Airi Manuka/"
-	for _, rel := range []string{"6320235 Angelic Melody Airi Manuka.zip", "6320235 Angelic Melody Airi Manuka.jpg", "6320235_Mizuki_Sio.zip", "cover.jpg", "6320235_Airi.zip", plan.Conflicts[0].Renamed} {
+	for _, rel := range []string{"6320235 Angelic Melody Airi Manuka.zip", "6320235 Angelic Melody Airi Manuka.jpg", "6320235_Mizuki_Sio.zip", "cover.jpg", "6320235_Airi.zip", "下载说明.txt", plan.Conflicts[0].Renamed} {
 		if !fileExists(root, target+rel) {
 			t.Fatalf("合并后缺少 %s", rel)
 		}

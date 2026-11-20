@@ -43,10 +43,10 @@ function renderMergePlan(plan) {
     html.push(`<section class="merge-sec"><h4>BOOTH 款式 · 合并后 ${haveN}/${vars.length}<small>${missing.length ? '还缺：' + esc(missing.join('、')) : '全都有了'}</small></h4>
       <div class="merge-vars">${vars.map((v) => `<span class="${v.have ? 'have' : ''}" title="${esc(v.avatars.join('、'))}">${v.have ? '✓ ' : ''}${esc(v.name)}</span>`).join('')}</div></section>`);
   }
-  html.push(`<section class="merge-sec"><h4>各份内容<small>按入库先后</small></h4>${plan.members.map((m) => `<div class="merge-member">
+  html.push(`<section class="merge-sec"><h4>各份内容<small>按入库先后 · 隐藏预览图和下载说明</small></h4>${plan.members.map((m) => `<div class="merge-member">
       <header><b title="${esc(m.title)}">${esc(prefs.cleanTitle && m.display ? m.display : m.title)}</b><small>${m.isTarget ? '目标文件夹 · ' : ''}入库 ${esc(date(m.added))}</small></header>
       <div class="where">${esc(pathLabel(m.path))}</div>
-      <ul class="merge-files">${m.files.map((f) => `<li><span class="n" title="${esc(f.name)}">${esc(f.name)}</span><span class="s">${formatSize(f.size)}</span>${(f.avatars || []).length ? `<span class="av">${f.avatars.map((a) => `<i>${esc(a)}</i>`).join('')}</span>` : ''}</li>`).join('')}</ul>
+      <ul class="merge-files">${m.files.map((f) => `<li><span class="n" title="${esc(f.name)}">${esc(f.name)}</span><span class="s">${formatSize(f.size)}</span>${(f.avatars || []).length ? `<span class="av">${f.avatars.map((a) => `<i>${esc(a)}</i>`).join('')}</span>` : ''}</li>`).join('') || '<li class="set-help">没有可列出的素材文件</li>'}</ul>
     </div>`).join('')}</section>`);
   if (plan.conflicts.length) {
     html.push(`<section class="merge-sec"><h4>同名文件 · ${plan.conflicts.length} 个<small>放进同一个文件夹会重名，逐个选怎么处理</small></h4>${plan.conflicts.map((c, i) => {

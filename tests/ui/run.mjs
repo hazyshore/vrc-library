@@ -2624,7 +2624,9 @@ try {
       const section = $('dupReviewGroups').querySelector('[data-review-group]');
       const key = section.dataset.reviewGroup;
       section.querySelector('details').open=true;
-      await __t.until(() => section.querySelector('[data-review-inventory]').textContent.includes('仅此份有'));
+      const inventory = section.querySelector('[data-review-inventory]');
+      await __t.until(() => inventory.querySelectorAll('li').length === 3);
+      if ([...inventory.querySelectorAll('li')].some(row => !row.textContent.includes('Review 0.zip'))) throw Error('清单只应显示这组的三个素材包');
       section.querySelector('[data-review-retain]').click();
       section.querySelector('input:not(:checked)').click();
       if (section.querySelector('[data-review-warning]').hidden) throw Error('整组勾选应提示');
@@ -2648,7 +2650,9 @@ try {
       return {id:selected.id,base:selected.base,title:selected.title};
     `);
     const original = join(libRoot, chosen.base.split('/').slice(1).join('/'), chosen.title + '.zip');
+    const preview = join(dirname(original), chosen.title + '.png');
     expect(existsSync(original), '待删除文件应存在');
+    expect(existsSync(preview), '隐藏的预览图应存在');
     await page.eval(`
       $('dupReviewDelete').click();
       await __t.until(() => !$('deleteDialog').hidden);
@@ -2658,6 +2662,7 @@ try {
       return true;
     `);
     expect(!existsSync(original), '副本应进入回收站');
+    expect(!existsSync(preview), '隐藏的预览图应随副本进入回收站');
     await page.eval(`
       $('dupReviewUndo').click();
       await __t.until(() => !dupReview.busy && !dupReview.undo.length);
@@ -2665,6 +2670,7 @@ try {
       return true;
     `);
     expect(existsSync(original), '应能恢复整批删除');
+    expect(existsSync(preview), '隐藏的预览图应从回收站恢复');
     await page.device({width:402,height:874,mobile:true,touch:true});
     const fit = await page.eval(`
       const panel=$('dupReviewDialog').querySelector('.dup-review-panel');

@@ -223,7 +223,7 @@ async function loadDupReviewFiles(section) {
     const group = dupReview.groups.find(g => g.key === key);
     if (!group || !box.isConnected) return;
     const visible = dupReviewVisibleMembers(group).map(m => data.members.find(row => row.id === m.id)).filter(Boolean);
-    box.innerHTML = `<p class="set-help">${data.complete ? '按相对文件名和大小比较。勾选删除会连同预览图和说明移入回收站。' : '本组清单未能完整读取，以下列出已读取的文件，独有文件标记暂不可用。'}</p>
+    box.innerHTML = `<p class="set-help">${data.complete ? '按相对文件名和大小比较。清单隐藏预览图和下载说明，移入回收站时会一并处理。' : '本组清单未能完整读取，以下列出已读取的文件，独有文件标记暂不可用。'}</p>
       <div class="dup-review-file-columns">${visible.map(row => {
         const member = group.members.find(m => m.id === row.id);
         if (!member) return '';

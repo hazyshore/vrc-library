@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -228,7 +229,32 @@ func probeBooth(ctx context.Context, t http.RoundTripper) map[string]any {
 		return map[string]any{"ok": false, "ms": ms, "error": err.Error()}
 	}
 	resp.Body.Close()
-	return map[string]any{"ok": resp.StatusCode < 500, "ms": ms, "status": resp.StatusCode}
+	return map[string]any{"ok": resp.StatusCode >= 200 && resp.StatusCode < 300, "ms": ms, "status": resp.StatusCode}
+}
+
+// 用新连接测已保存的 HTTP 代理，避免连接池掩盖 CONNECT 握手失败。
+func probeBoothProxy(ctx context.Context, via *http.Transport, scheme string) map[string]any {
+	t := via.Clone()
+	defer t.CloseIdleConnections()
+	if scheme != "http" && scheme != "https" {
+		return probeBooth(ctx, t)
+	}
+	var connectStatus atomic.Int32
+	t.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, req *http.Request, resp *http.Response) error {
+		if req.Host == "booth.pm:443" {
+			connectStatus.Store(int32(resp.StatusCode))
+		}
+		return nil
+	}
+	result := probeBooth(ctx, t)
+	if reason, failed := result["error"].(string); failed {
+		if status := connectStatus.Load(); status != 0 {
+			result["error"] = fmt.Sprintf("booth.pm 的代理 CONNECT 返回 HTTP %d。%s", status, reason)
+		} else {
+			result["error"] = "未收到 booth.pm 的代理 CONNECT 响应。" + reason
+		}
+	}
+	return result
 }
 
 // handleNetwork：GET /api/network 看状态；POST {proxy} 保存（空 = 不用代理），POST {action:"test"} 测速。只有管理员。
@@ -246,10 +272,10 @@ func (lib *library) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		if body.Action == "test" {
 			out := p.state()
 			p.mu.Lock()
-			via := p.via
+			via, proxy := p.via, p.proxy
 			p.mu.Unlock()
 			if via != nil {
-				out["viaProxy"] = probeBooth(r.Context(), via)
+				out["viaProxy"] = probeBoothProxy(r.Context(), via, proxy.Scheme)
 			}
 			out["viaDirect"] = probeBooth(r.Context(), p.direct)
 			writeJSON(w, 200, out)

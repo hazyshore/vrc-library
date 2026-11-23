@@ -1,14 +1,57 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestProbeBoothHTTPStatus(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusForbidden, http.StatusTooManyRequests, http.StatusBadGateway} {
+		transport := sourceRoundTrip(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+		})
+		result := probeBooth(context.Background(), transport)
+		if result["ok"] != (status == http.StatusOK) || result["status"] != status {
+			t.Errorf("BOOTH HTTP %d: %v", status, result)
+		}
+	}
+}
+
+func TestProbeBoothProxyEOF(t *testing.T) {
+	for _, tc := range []struct{ name, reply, want string }{
+		{"before CONNECT response", "", "未收到 booth.pm 的代理 CONNECT 响应"},
+		{"after CONNECT response", "HTTP/1.1 200 Connection Established\r\n\r\n", "CONNECT 返回 HTTP 200"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodConnect || r.Host != "booth.pm:443" {
+					t.Errorf("unexpected proxy request %s %s", r.Method, r.Host)
+				}
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer conn.Close()
+				io.WriteString(conn, tc.reply)
+			}))
+			defer proxy.Close()
+			u, _ := url.Parse(proxy.URL)
+			result := probeBoothProxy(context.Background(), newProxyTransport(u), u.Scheme)
+			reason, _ := result["error"].(string)
+			if result["ok"] != false || !strings.Contains(reason, tc.want) {
+				t.Errorf("expected %q, got %v", tc.want, result)
+			}
+		})
+	}
+}
 
 // 访问 BOOTH 的代理：能用时走代理；连不上或代理回 502 时回退直连，冷却期内直接直连；不填就一直直连。
 func TestProxyFallback(t *testing.T) {

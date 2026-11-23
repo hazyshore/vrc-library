@@ -151,7 +151,7 @@ function bindNetwork() {
   $('netProxyTest').addEventListener('click', async () => {
     const btn = $('netProxyTest');
     btn.disabled = true;
-    $('netProxyStatus').textContent = '正在测试（最多 15 秒）…';
+    $('netProxyStatus').textContent = '正在测试已保存的设置，每条线路最多 15 秒…';
     try {
       renderNetwork(await api('api/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'test' }) }));
     } catch (error) { $('netProxyStatus').textContent = error.message; } finally { btn.disabled = false; }

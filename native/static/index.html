@@ -506,7 +506,7 @@
           </div>
           <div class="set-block">
             <h3>访问 BOOTH 的代理</h3>
-            <p class="set-help">填了以后，从 BOOTH 补资料、「在 BOOTH 上找」、批量找 Booth 号、下载商品图都先走这个代理；代理连不上或出错时自动改为直连，5 分钟后再试代理。NAS 上的 Mihomo 填 <code>http://127.0.0.1:7890</code>；留空就一直直连。其他商店的商品页始终直连（为了拦住指向 NAS 内网的链接）。</p>
+            <p class="set-help">填了以后，从 BOOTH 补资料、「在 BOOTH 上找」、批量找 Booth 号、下载商品图都先走这个代理。代理不可用时自动直连，5 分钟后再试。先保存地址，再点测试。素材库原生运行在 NAS 上，且 Mihomo 已映射到 NAS 回环端口 7890 时，填 <code>http://127.0.0.1:7890</code>。其他部署请填素材库后端能访问的代理地址，留空则始终直连。其他商店的商品页始终直连（为了拦住指向 NAS 内网的链接）。</p>
             <div class="net-proxy-row">
               <input id="netProxy" placeholder="http://127.0.0.1:7890" autocomplete="off" spellcheck="false" aria-label="代理地址">
               <button class="btn primary" id="netProxySave" type="button">保存</button>

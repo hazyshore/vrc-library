@@ -166,6 +166,8 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	var body struct {
 		Path, Issue, Provider, Key, Model, ID, Text, Session string
+		Issues                                               []string
+		Source                                               string
 		Clear, Remove, Allow                                 bool
 		Images                                               []string
 		aiEdit
@@ -280,13 +282,21 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 			issues = []aiIssue{}
 		}
 		writeJSON(w, 200, map[string]any{"issues": issues, "source": source, "done": done, "unityOpen": unityHasProjectOpen(project), "plugin": installedPluginVersion(project), "pluginMin": aiPluginMin})
-	case "POST analyze":
+	case "POST analyze", "POST issue-draft":
 		if !aiReady(w, body.Path) {
 			return true
 		}
-		issue, ok := findIssue(body.Path, body.Issue)
+		ids := body.Issues
+		if len(ids) == 0 {
+			ids = []string{body.Issue}
+		}
+		issues, ok := resolveIssues(body.Path, body.Source, ids)
 		if !ok {
-			writeJSON(w, 404, map[string]string{"error": "这条报错已经不在了，重新检查一次"})
+			writeJSON(w, 409, map[string]string{"error": "报错清单已变化，请重新检查后再发送"})
+			return true
+		}
+		if r.URL.Path == "/api/ai/issue-draft" {
+			writeJSON(w, 200, map[string]string{"text": "请核对以下报错的共同原因，优先处理根因，修复后重新检查。\n" + issueSummary(body.Path, issues)})
 			return true
 		}
 		provider, err := a.aiProvider(body.Provider)
@@ -294,7 +304,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return true
 		}
-		result, err := analyzeIssue(r.Context(), provider, body.Path, issue)
+		result, err := analyzeIssues(r.Context(), provider, body.Path, issues)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": err.Error()})
 			return true
@@ -462,17 +472,49 @@ func (a *desktopApp) reloadUnity(project string) {
 
 // findIssue：报错由桌面版自己重新读，不信页面传来的内容；id 由内容算出，同一条报错 id 不变。
 func findIssue(project, id string) (aiIssue, bool) {
-	issues, _, _ := currentIssues(project, "")
-	log := editorLogIssues(project, readEditorLog()) // 页面上的可能来自日志，这时结果文件是旧的
-	for i := range log {
-		log[i].fillID()
+	issues, ok := resolveIssues(project, "", []string{id})
+	if !ok {
+		return aiIssue{}, false
 	}
-	for _, issue := range append(issues, log...) {
-		if issue.ID == id {
-			return issue, true
+	return issues[0], true
+}
+
+// 按界面上那轮检查的 ID 和来源读取。清单对不上时整次重查，避免只发一部分。
+func resolveIssues(project, source string, ids []string) ([]aiIssue, bool) {
+	var available []aiIssue
+	alreadyReadLog := false
+	if source != "log" {
+		issues, origin, _ := currentIssues(project, "")
+		if source != "" && source != origin {
+			return nil, false
+		}
+		available = issues
+		alreadyReadLog = origin == "log"
+	}
+	if source == "log" || (source == "" && !alreadyReadLog) {
+		log := editorLogIssues(project, readEditorLog())
+		for i := range log {
+			log[i].fillID()
+		}
+		available = append(available, log...)
+	}
+	byID := make(map[string]aiIssue, len(available))
+	for _, issue := range available {
+		byID[issue.ID] = issue
+	}
+	var selected []aiIssue
+	seen := map[string]bool{}
+	for _, id := range ids {
+		issue, ok := byID[id]
+		if !ok {
+			return nil, false
+		}
+		if !seen[id] {
+			selected = append(selected, issue)
+			seen[id] = true
 		}
 	}
-	return aiIssue{}, false
+	return selected, len(selected) > 0
 }
 
 // issueFiles：这条报错涉及的工程文件：报错所在的文件，加上调用栈里的前几个。

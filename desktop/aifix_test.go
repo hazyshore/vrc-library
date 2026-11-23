@@ -154,11 +154,13 @@ func aiResultJSON(file, find string) string {
 func TestAnalyzeProviders(t *testing.T) {
 	project := aiProject(t, map[string]string{"Assets/A.cs": "int x = 1", "Assets/Other.cs": "a"})
 	issue := aiIssue{Kind: "compile", Message: project + "/Assets/A.cs(1,1): error", File: "Assets/A.cs", Line: 1}
+	var calls int
 	var seen struct {
 		path, auth, body string
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
+		calls++
 		seen.path, seen.auth, seen.body = r.URL.Path, r.Header.Get("Authorization"), string(data)
 		answer := aiResultJSON("Assets/A.cs", "int x = 1")
 		if strings.HasSuffix(r.URL.Path, "/responses") {
@@ -175,7 +177,7 @@ func TestAnalyzeProviders(t *testing.T) {
 	aiGPTBase, aiDeepSeekBase = server.URL+"/v1", server.URL
 	defer func() { aiGPTBase, aiDeepSeekBase = oldGPT, oldDeep }()
 	for _, id := range []string{"gpt", "deepseek"} {
-		result, err := analyzeIssue(context.Background(), aiProviderRuntime{id: id, key: "secret-key", model: "m"}, project, issue)
+		result, err := analyzeIssues(context.Background(), aiProviderRuntime{id: id, key: "secret-key", model: "m"}, project, []aiIssue{issue})
 		if err != nil {
 			t.Fatalf("%s：%v", id, err)
 		}
@@ -184,6 +186,18 @@ func TestAnalyzeProviders(t *testing.T) {
 		}
 		if result.Cause != "少分号" || len(result.Edits) != 2 || result.Edits[0].Problem != "" || result.Edits[1].Problem == "" {
 			t.Fatalf("%s 结果不对：%+v", id, result)
+		}
+		first := issue
+		first.fillID()
+		second := aiIssue{Kind: "compile", Message: "secondary-CS0234", File: "Assets/A.cs", Line: 3}
+		second.fillID()
+		before := calls
+		result, err = analyzeIssues(context.Background(), aiProviderRuntime{id: id, key: "secret-key", model: "m"}, project, []aiIssue{first, second})
+		if err != nil || calls != before+1 || !strings.Contains(seen.body, "secondary-CS0234") || !strings.Contains(seen.body, "A.cs(1,1)") || strings.Count(seen.body, "int x = 1") != 1 || strings.Contains(seen.body, filepath.ToSlash(project)) {
+			t.Fatalf("batch should make one redacted request with both errors and one excerpt, err=%v", err)
+		}
+		if len(result.Files) != 1 || result.Edits[0].IssueID != first.ID || result.Edits[1].Problem == "" {
+			t.Fatal("batch edit must be tied to an original issue and checked against supplied files")
 		}
 	}
 }

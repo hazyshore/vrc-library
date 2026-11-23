@@ -454,26 +454,31 @@ function hintFor(d, responded) {
   if (!d.plugin || d.plugin.localeCompare(d.pluginMin, undefined, { numeric: true }) < 0) return `插件要 ${d.pluginMin} 以上，到「Unity 工程 → 管理」更新。现在只能读日志里的编译错误。`;
   return responded ? 'Unity 没有回应（可能在安全模式或正忙），这里显示的是日志里的编译错误。' : '';
 }
+const batchIssueKey = 'batch';
 async function scan() {
+  const project = st.path;
   if (st.busy) return;
   st.busy = 'scan'; $('scan').disabled = true; $('scan').textContent = '检查中…'; setHint('');
   try {
-    const begin = await post('/api/ai/scan', { path: st.path });
+    const begin = await post('/api/ai/scan', { path: project });
     let d;
     for (let i = 0; i < (begin.scan ? 24 : 1); i++) {
       if (i) await new Promise((r) => setTimeout(r, 500));
-      d = await get('/api/ai/state?' + q() + '&scan=' + encodeURIComponent(begin.scan || ''));
+      d = await get('/api/ai/state?path=' + encodeURIComponent(project) + '&scan=' + encodeURIComponent(begin.scan || ''));
       if (d.done) break;
     }
-    st.issues = d.issues; st.source = d.source;
+    if (project !== st.path) return;
+    st.issues = [...new Map(d.issues.map(issue => [issue.id, issue])).values()]; st.source = d.source;
+    st.results = {};
     setHint(hintFor(d, Boolean(begin.scan)));
-    if (!st.issues.some((i) => i.id === st.cur)) st.cur = st.issues[0]?.id || '';
+    st.cur = st.issues.length > 1 ? batchIssueKey : st.issues[0]?.id || '';
     renderList(); renderDetail();
-  } catch (error) { setHint(error.message); }
-  st.busy = ''; $('scan').disabled = false; $('scan').textContent = '检查报错';
+  } catch (error) { if (project === st.path) setHint(error.message); }
+  finally { st.busy = ''; $('scan').disabled = false; $('scan').textContent = '检查报错'; }
 }
 function renderList() {
-  $('list').innerHTML = st.issues.length ? st.issues.map((i) => `<button class="item${i.id === st.cur ? ' on' : ''}" type="button" data-id="${esc(i.id)}">
+  const all = st.issues.length > 1 ? `<button class="item${st.cur === batchIssueKey ? ' on' : ''}" type="button" data-id="batch"><b>本次全部报错（${st.issues.length} 条）</b></button>` : '';
+  $('list').innerHTML = st.issues.length ? all + st.issues.map((i) => `<button class="item${i.id === st.cur ? ' on' : ''}" type="button" data-id="${esc(i.id)}">
     <b>${esc(i.message)}</b><span class="tag ${esc(i.kind)}">${KIND[i.kind] || esc(i.kind)}</span> <span class="muted">${esc(i.object || i.file || '')}</span></button>`).join('')
     : `<div class="empty"><b>${st.scanned ? '没有发现报错' : '还没有检查'}</b>点右上角「检查报错」</div>`;
   $('main').style.gridTemplateColumns = st.issues.length ? '' : 'minmax(0, 1fr)';
@@ -482,18 +487,30 @@ function renderList() {
 $('list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { st.cur = b.dataset.id; renderList(); renderDetail(); } };
 
 function renderDetail() {
-  const i = st.issues.find((x) => x.id === st.cur);
+  const batch = st.cur === batchIssueKey;
+  const i = batch ? { id: batchIssueKey, message: `本次全部报错（${st.issues.length} 条）` } : st.issues.find((x) => x.id === st.cur);
   if (!i) { $('detail').innerHTML = ''; return; }
   const r = st.results[i.id];
   const busy = st.busy === 'ai';
   $('detail').innerHTML = `<div class="card"><h2>${esc(i.message)}</h2>
-    <div class="row"><span class="tag ${esc(i.kind)}">${KIND[i.kind] || esc(i.kind)}</span>${i.file ? `<span class="muted">${esc(i.file)}${i.line ? ' 第 ' + i.line + ' 行' : ''}</span>` : ''}${i.object ? `<span class="muted">${esc(i.object)}</span>` : ''}</div>
+    <div class="row">${batch ? '<span class="muted">一次发送本次报错，优先分析共同原因和修复顺序。</span>' : `<span class="tag ${esc(i.kind)}">${KIND[i.kind] || esc(i.kind)}</span>` }${i.file ? `<span class="muted">${esc(i.file)}${i.line ? ' 第 ' + i.line + ' 行' : ''}</span>` : ''}${i.object ? `<span class="muted">${esc(i.object)}</span>` : ''}</div>
     ${i.stack ? `<details><summary class="muted">调用栈</summary><pre>${esc(i.stack)}</pre></details>` : ''}
-    <div class="row" style="margin-top:10px"><button class="btn primary" id="analyze" type="button"${busy ? ' disabled' : ''}>${busy ? '分析中，可能要一两分钟…' : r ? '重新分析' : '让 AI 分析'}</button>
-    <button class="btn" id="fixInChat" type="button">让 AI 直接修</button><span class="muted">报错内容和相关脚本会发给所选的服务商</span></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="analyze" type="button"${busy ? ' disabled' : ''}>${busy ? '分析中，可能要一两分钟…' : r ? '重新分析' : batch ? '一起分析全部报错' : '让 AI 分析'}</button>
+    <button class="btn" id="fixInChat" type="button">${batch ? '把全部报错带入对话' : '让 AI 直接修'}</button><span class="muted">报错内容和相关脚本会发给所选的服务商</span></div></div>
     ${r ? resultHTML(r) : ''}`;
-  $('analyze').onclick = () => analyze(i);
-  $('fixInChat').onclick = () => { showPage('chat'); $('prompt').value = '修复这条报错，修完确认它不再出现：\n' + i.message; $('prompt').focus(); };
+  const ids = batch ? st.issues.map(issue => issue.id) : [i.id];
+  $('analyze').onclick = () => analyze(i.id, ids);
+  $('fixInChat').onclick = async () => {
+    const project = st.path;
+    try {
+      const draft = await post('/api/ai/issue-draft', { path: project, source: st.source, issues: ids });
+      if (project !== st.path || st.cur !== i.id) return;
+      showPage('chat');
+      $('prompt').value = draft.text;
+      $('prompt').dispatchEvent(new Event('input'));
+      $('prompt').focus();
+    } catch (error) { toast(error.message); }
+  };
 }
 function resultHTML(r) {
   return `<div class="card"><div class="row"><b>${esc(r.cause)}</b><span class="tag ${esc(r.confidence)}">${LEVEL[r.confidence] || esc(r.confidence)}</span><span class="muted">${esc(r.provider)} · ${esc(r.model)}</span></div>
@@ -508,15 +525,19 @@ $('detail').onclick = async (e) => {
   const issue = st.cur, edit = st.results[issue].edits[Number(n)];
   e.target.disabled = true;
   try {
-    await post('/api/ai/apply', { path: st.path, issue, file: edit.file, find: edit.find, replace: edit.replace, why: edit.why });
+    await post('/api/ai/apply', { path: st.path, issue: edit.issueId || issue, file: edit.file, find: edit.find, replace: edit.replace, why: edit.why });
     edit.done = true; toast('已修改并备份，Unity 正在重新编译'); renderDetail(); loadHistory();
   } catch (error) { edit.problem = error.message; renderDetail(); }
 };
-async function analyze(issue) {
+async function analyze(key, ids) {
+  const project = st.path;
   if (st.busy) return;
   if (!st.providers[$('model').value]?.hasKey) { $('setBox').hidden = false; toast('先填这个服务商的 API Key'); return; }
   st.busy = 'ai'; renderDetail();
-  try { st.results[issue.id] = await post('/api/ai/analyze', { path: st.path, issue: issue.id, provider: $('model').value }); }
+  try {
+    const result = await post('/api/ai/analyze', { path: project, issues: ids, source: st.source, provider: $('model').value });
+    if (project === st.path) st.results[key] = result;
+  }
   catch (error) { toast(error.message); }
   st.busy = ''; renderDetail();
 }

@@ -237,6 +237,7 @@ type aiResult struct {
 	Steps       []string `json:"steps"`
 	Edits       []struct {
 		aiEdit
+		IssueID string `json:"issueId,omitempty"` // 服务端校验后关联原报错
 		Problem string `json:"problem,omitempty"` // 不能应用的原因
 	} `json:"edits"`
 	Provider string   `json:"provider"`
@@ -293,11 +294,61 @@ func aiPrompt(project string, issue aiIssue, files []string) string {
 	return b.String()
 }
 
-func analyzeIssue(ctx context.Context, p aiProviderRuntime, project string, issue aiIssue) (*aiResult, error) {
+// 每条保留位置和错误信息，大批量时缩短每条的调用栈和消息摘要。
+func issueSummary(project string, issues []aiIssue) string {
+	var b strings.Builder
+	budget := min(3000, max(96, 60000/max(1, len(issues))))
+	for i, issue := range issues {
+		fmt.Fprintf(&b, "%d. [%s] %s:%d %s\n", i+1, issue.Kind, issue.File, issue.Line, clipResult(issue.Message, budget))
+		if issue.Object != "" {
+			fmt.Fprintf(&b, "物体：%s\n", clipResult(issue.Object, 200))
+		}
+		if issue.Stack != "" {
+			fmt.Fprintf(&b, "%s\n", clipResult(issue.Stack, budget/2))
+		}
+	}
+	return redact(b.String(), project)
+}
+
+func analyzeIssues(ctx context.Context, p aiProviderRuntime, project string, issues []aiIssue) (*aiResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	files := issueFiles(project, issue)
-	prompt := aiPrompt(project, issue, files)
+	var files []string
+	owners := map[string]string{}
+	var prompt string
+	if len(issues) == 1 {
+		issue := issues[0]
+		files = issueFiles(project, issue)
+		prompt = aiPrompt(project, issue, files)
+		for _, file := range files {
+			owners[file] = issue.ID
+		}
+	} else {
+		var b strings.Builder
+		b.WriteString("请综合分析整批报错，区分共同根因、连锁错误和独立问题，按修复顺序给出建议。只有提供了文件片段时才建议代码替换。\n")
+		b.WriteString(issueSummary(project, issues))
+		for _, issue := range issues {
+			if len(files) >= 6 {
+				break
+			}
+			for _, file := range issueFiles(project, issue) {
+				if _, seen := owners[file]; seen {
+					continue
+				}
+				owners[file] = issue.ID
+				files = append(files, file)
+				line := 0
+				if file == issue.File {
+					line = issue.Line
+				}
+				fmt.Fprintf(&b, "\n文件 %s：\n%s\n", file, clipResult(redact(fileExcerpt(project, file, line), project), 8<<10))
+				if len(files) >= 6 {
+					break
+				}
+			}
+		}
+		prompt = b.String()
+	}
 	var text string
 	var err error
 	if p.id == "gpt" {
@@ -314,6 +365,9 @@ func analyzeIssue(ctx context.Context, p aiProviderRuntime, project string, issu
 	}
 	result.Provider, result.Model, result.Files = p.id, p.model, files
 	checkEdits(project, files, result)
+	for i := range result.Edits {
+		result.Edits[i].IssueID = owners[result.Edits[i].File]
+	}
 	return result, nil
 }
 

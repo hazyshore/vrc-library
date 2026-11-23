@@ -402,7 +402,11 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		var args []string
 		switch body.Op {
-		case "install":
+		case "install", "install-import-dependency":
+			if body.Op == "install-import-dependency" && isProjectSDK(body.Name) {
+				writeJSON(w, 400, map[string]string{"error": "素材导入不能安装或切换工程 SDK，请在工程管理中核对"})
+				return true
+			}
 			args = []string{"install", "-p", body.Path, "-y", body.Name}
 			if body.Version != "" {
 				args = append(args, body.Version)

@@ -420,62 +420,56 @@ async function deps(id, path) {
   if (r.uses.length) lines.push('用到：' + r.uses.join('、') + '（工程里已有）');
   if (r.existing) lines.push(`包里有 ${r.existing} 个文件工程里已经有了（导入时会更新它们）`);
   const unknown = r.unknown ? `<details><summary>还有 ${r.unknown} 处引用在工程里找不到、也认不出是哪个插件</summary>可能要先导入素体本身，或者是作者工程里本来就缺的引用（一般不影响导入）。引用它们的资源：${r.unknownFrom.map((s) => '<code>' + esc(s) + '</code>').join('')}</details>` : '';
+  const sdk = r.sdkHints?.length ? `<p class="hint">有引用匹配到 ${esc(r.sdkHints.join('、'))}。如需调整 SDK，请在工程管理中核对。</p>` : '';
   if (!r.missing.length) {
-    stepState(id, 'ok', (lines.join('；') || `${r.assets} 个资源，不缺插件`) + unknown, true);
+    stepState(id, 'ok', esc(lines.join('；') || `已检查 ${r.assets} 个资源`) + sdk + unknown, true);
     return true;
   }
-  stepState(id, 'now', `<span id="depHead">${esc(`缺 ${r.missing.length} 个插件，正在用 vrc-get 装：`)}</span>` + '<div class="deps" id="depList">' + r.missing.map((m, i) => `
-    <div class="dep" id="dep-${i}"><span><b>${esc(m.name)}</b><small>${esc(m.from.join('、'))}</small></span><span id="depA-${i}">${m.available ? '<span class="hint">等待</span>' : ''}</span></div>`).join('') + '</div>' + unknown, true);
-  const needRepo = [];
-  for (const [i, m] of r.missing.entries()) {
-    if (!m.available) { needRepo.push([i, m]); continue; }
-    await installDep(i, m, path);
-  }
-  if (needRepo.length) {
-    // 仓库没加：问用户（加仓库会改 ALCOM / VCC 的设置）
-    for (const [i, m] of needRepo) {
-      $('depA-' + i).innerHTML = m.repo
-        ? `<button class="btn sm" type="button" data-repo="${i}" title="${esc(m.repo)}">添加仓库并安装</button>`
-        : '<span class="hint">仓库里没有，请手动安装</span>';
-    }
-    return new Promise((resolve) => {
-      const left = new Set(needRepo.filter(([, m]) => m.repo).map(([i]) => i));
-      document.querySelectorAll('[data-repo]').forEach((b) => b.addEventListener('click', async () => {
-        const i = Number(b.dataset.repo), m = r.missing[i];
-        b.disabled = true;
-        $('dep-' + i).className = 'dep busy';
+
+  const rows = r.missing.map((m, i) => {
+    const action = m.available || m.repo
+      ? `<button class="btn sm" type="button" data-install-dep="${i}">${m.available ? '安装此插件' : '添加仓库并安装'}</button>`
+      : '<span class="hint">请在工程管理中核对</span>';
+    return `<div class="dep" id="dep-${i}"><span><b>${esc(m.name)}</b><small>${esc(m.from.join('、'))}</small></span><span>${action}</span></div>`;
+  });
+  stepState(id, 'now', `<span id="depHead">发现 ${rows.length} 个可能缺少的插件，可按需安装。</span><div class="deps" id="depList">${rows.join('')}</div>${sdk}${unknown}`, true);
+  $('footHint').innerHTML = '<button class="btn sm" type="button" id="continueDeps">继续导入素材</button>';
+  return new Promise(resolve => {
+    const next = $('continueDeps');
+    const buttons = [...$('depList').querySelectorAll('[data-install-dep]')];
+    for (const button of buttons) {
+      const i = Number(button.dataset.installDep);
+      const m = r.missing[i];
+      button.onclick = async () => {
+        for (const b of buttons) b.disabled = true;
+        next.disabled = true;
+        const row = $('dep-' + i);
+        row.className = 'dep busy';
         try {
-          await api('/api/repos/add', { url: m.repo, headers: {} });
-          await installDep(i, m, path);
-        } catch (e) { $('dep-' + i).className = 'dep fail'; $('depA-' + i).textContent = e.message; return; }
-        left.delete(i);
-        if (!left.size) { depsDone(r); stepState(id, 'ok'); resolve(true); }
-      }));
-      $('footHint').innerHTML = '<button class="btn sm" type="button" id="skipDeps">先不装，继续导入</button>';
-      $('skipDeps').onclick = () => { $('footHint').innerHTML = ''; depsDone(r); stepState(id, 'ok'); resolve(true); };
-    });
-  }
-  depsDone(r);
-  stepState(id, 'ok');
-  return true;
-}
-// 装完以后把「正在装」改成结果
-function depsDone(r) {
-  const failed = document.querySelectorAll('#depList .dep.fail').length;
-  const skipped = r.missing.length - failed - document.querySelectorAll('#depList .dep.done').length;
-  $('depHead').textContent = `缺 ${r.missing.length} 个插件：` + [r.missing.length - failed - skipped ? `装好 ${r.missing.length - failed - skipped} 个` : '', failed ? `${failed} 个没装上` : '', skipped ? `${skipped} 个没装` : ''].filter(Boolean).join('，');
-}
-async function installDep(i, m, path) {
-  $('dep-' + i).className = 'dep busy';
-  $('depA-' + i).innerHTML = '<span class="hint">安装中…</span>';
-  try {
-    await api('/api/project/op', { path, op: 'install', name: m.id });
-    $('dep-' + i).className = 'dep done';
-    $('depA-' + i).innerHTML = '<span class="tag ok">已装</span>';
-  } catch (e) {
-    $('dep-' + i).className = 'dep fail';
-    $('depA-' + i).textContent = '没装上：' + e.message.split('\n')[0];
-  }
+          if (!m.available) {
+            await api('/api/repos/add', { url: m.repo, headers: {} });
+            m.available = true;
+          }
+          await api('/api/project/op', { path, op: 'install-import-dependency', name: m.id });
+          row.className = 'dep done';
+          button.replaceWith(document.createTextNode('已安装'));
+        } catch (e) {
+          row.className = 'dep fail';
+          row.querySelector('small').textContent = e.message;
+          button.textContent = m.available ? '重试安装' : '重新添加仓库并安装';
+        } finally {
+          for (const b of buttons) b.disabled = false;
+          next.disabled = false;
+        }
+      };
+    }
+    next.onclick = () => {
+      const installed = $('depList').querySelectorAll('.done').length;
+      stepState(id, 'ok', `已检查 ${r.assets} 个资源，本次安装 ${installed} 个插件。` + sdk + unknown, true);
+      $('footHint').innerHTML = '';
+      resolve(true);
+    };
+  });
 }
 
 async function toUnity(id, path) {

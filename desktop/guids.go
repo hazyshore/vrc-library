@@ -26,6 +26,15 @@ type knownPackage struct {
 	Repo string `json:"repo,omitempty"` // 要添加的仓库（VRChat 官方的为空：内置）
 }
 
+// An overlapping GUID cannot identify which package the author intended.
+func recordGUID(owners map[string]knownPackage, guid string, pkg knownPackage) {
+	if old, ok := owners[guid]; !ok {
+		owners[guid] = pkg
+	} else if old.ID != pkg.ID {
+		owners[guid] = knownPackage{}
+	}
+}
+
 var guidKinds = []string{".shader", ".cs", ".dll", ".cginc", ".hlsl", ".compute", ".shadergraph"}
 
 type zipGUIDs struct {
@@ -53,7 +62,7 @@ func knownGUIDs() map[string]knownPackage {
 	for id, p := range table {
 		repos[id] = p.Repo
 		for _, g := range p.GUIDs {
-			out[g] = knownPackage{ID: id, Name: p.Name, Repo: p.Repo}
+			recordGUID(out, g, knownPackage{ID: id, Name: p.Name, Repo: p.Repo})
 		}
 	}
 	root := filepath.Join(os.Getenv("LOCALAPPDATA"), "VRChatCreatorCompanion", "Repos")
@@ -79,10 +88,13 @@ func knownGUIDs() map[string]knownPackage {
 				guidCache.Unlock()
 			}
 			for _, g := range c.guids {
-				if _, ok := out[g]; !ok {
-					out[g] = knownPackage{ID: d.Name(), Name: c.name, Repo: repos[d.Name()]}
-				}
+				recordGUID(out, g, knownPackage{ID: d.Name(), Name: c.name, Repo: repos[d.Name()]})
 			}
+		}
+	}
+	for guid, pkg := range out {
+		if pkg.ID == "" {
+			delete(out, guid)
 		}
 	}
 	return out

@@ -21,4 +21,18 @@ try {
   `);
   if(!Object.values(result).every(Boolean)||page.errors.length)throw Error(JSON.stringify({result,errors:page.errors}));
   console.log('PASS: cached import retry and no retry after ambiguous acknowledgement');
+  const dependencies = await page.eval(`
+    const writes=[];
+    const inspect={assets:23,uses:[],sdkHints:['VRChat SDK - Worlds'],missing:[{id:'fixture.shader',name:'Test shader',available:true,from:['Assets/test.mat']}]};
+    api=async(route,body)=>{if(route==='/api/mod/inspect')return inspect;writes.push(body);return {};};
+    steps([['deps','检查依赖']]);
+    const skipped=deps('deps','C:/TestProject');await sleep(50);
+    if(writes.length||document.querySelectorAll('[data-install-dep]').length!==1)throw Error('inspection installed a package or exposed an SDK install');
+    $('continueDeps').click();await skipped;
+    if(writes.length)throw Error('continue should not install any package');
+    steps([['deps','检查依赖']]);const approved=deps('deps','C:/TestProject');await sleep(30);
+    document.querySelector('[data-install-dep]').click();await sleep(30);$('continueDeps').click();await approved;
+    return writes.length===1 && writes[0].op==='install-import-dependency' && writes[0].name==='fixture.shader';`);
+  if(!dependencies||page.errors.length)throw Error('dependency installation consent failed: '+page.errors.join('\n'));
+  console.log('PASS: SDK advisory, no automatic installation, explicit plugin installation');
 } finally {page?.close();if(browser)await browser.close();server.closeAllConnections();server.close();}

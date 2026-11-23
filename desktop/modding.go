@@ -6,7 +6,7 @@ package main
 //   之后都由桌面程序做：
 //     1. 下载：只取要导入的那一个 unitypackage（在压缩包里时服务器单独取出来），存在数据目录 cache\，下过的不重下；
 //     2. 检查：读这个包引用了哪些着色器 / 脚本（unitypackage.go），工程里没有的对上 GUID 表（guids.go），列出缺的包；
-//        缺的包由 flow.html 调 /api/project/op 用 vrc-get 装（仓库没加的先问用户再加）；
+//        普通依赖由用户选择是否安装；SDK 引用仅作提示；
 //     3. 导入：Unity 没开这个工程 → Unity.exe -projectPath 工程 -importPackage 包（打开工程并直接导入全部内容）；
 //              已经开着 → 由目标工程的插件接收请求并弹出导入窗口。
 //   「当前改模工程」记在 desktop.json，素材库页面顶栏显示「正在改：…」；每次导入记在 imports.json（工程 → 导入过的素材）。
@@ -344,6 +344,7 @@ type missingPackage struct {
 }
 
 type inspectResult struct {
+	SDKHints    []string         `json:"sdkHints,omitempty"`
 	Assets      int              `json:"assets"`
 	Existing    int              `json:"existing"` // 工程里已经有同路径的文件
 	Missing     []missingPackage `json:"missing"`
@@ -366,6 +367,11 @@ func inspect(project string, scan *packageScan) inspectResult {
 		case have[g]:
 			if isKnown {
 				uses[displayKnown(k)] = true
+			}
+		case isKnown && isProjectSDK(k.ID):
+			name := displayKnown(k)
+			if !contains(res.SDKHints, name) {
+				res.SDKHints = append(res.SDKHints, name)
 			}
 		case isKnown:
 			m := missing[k.ID]
@@ -404,9 +410,14 @@ func inspect(project string, scan *packageScan) inspectResult {
 	for u := range uses {
 		res.Uses = append(res.Uses, u)
 	}
+	sort.Strings(res.SDKHints)
 	sort.Strings(res.Uses)
 	sort.Strings(res.UnknownFrom)
 	return res
+}
+
+func isProjectSDK(id string) bool {
+	return id == "com.vrchat.base" || id == "com.vrchat.avatars" || id == "com.vrchat.worlds"
 }
 
 func displayKnown(k knownPackage) string {

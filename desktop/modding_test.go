@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -12,6 +13,65 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestImportSDKReferencesAreAdvisory(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	var table map[string]struct{ GUIDs []string }
+	if err := json.Unmarshal(vpmGUIDTable, &table); err != nil {
+		t.Fatal(err)
+	}
+	// A machine-local Worlds cache can map an external animation reference to Worlds.
+	cache := filepath.Join(os.Getenv("LOCALAPPDATA"), "VRChatCreatorCompanion", "Repos", "com.vrchat.worlds")
+	if err := os.MkdirAll(cache, 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(cache, "vrc-get-com.vrchat.worlds-test.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	meta, err := z.Create("Runtime/Example.cs.meta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const external = "704174e3f5fd50044a762a02753e8bee"
+	if _, err := meta.Write([]byte("fileFormatVersion: 2\nguid: " + external + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	scan := &packageScan{Refs: map[string][]string{external: {"Assets/Kikyo/Animation/Animator/Kikyo_Locomotion.controller"}}}
+	for _, id := range []string{"com.vrchat.avatars", "com.vrchat.base"} {
+		if len(table[id].GUIDs) == 0 {
+			t.Fatalf("missing fixture package %s", id)
+		}
+		scan.Refs[table[id].GUIDs[0]] = []string{"Assets/Kikyo/Animation/Animator/Kikyo_Locomotion.controller"}
+	}
+	result := inspect(t.TempDir(), scan)
+	if len(result.Missing) != 0 || len(result.SDKHints) != 3 {
+		t.Fatalf("SDK references must stay out of installs: %+v", result)
+	}
+}
+
+func TestConflictingPackageOwnersStayAmbiguous(t *testing.T) {
+	owners := map[string]knownPackage{}
+	for _, id := range []string{"com.vrchat.avatars", "com.vrchat.avatars"} {
+		recordGUID(owners, gPrefab, knownPackage{ID: id})
+	}
+	if owners[gPrefab].ID != "com.vrchat.avatars" {
+		t.Fatal("versions of the same package should still match")
+	}
+	for _, id := range []string{"com.vrchat.worlds", "com.vrchat.avatars"} {
+		recordGUID(owners, gPrefab, knownPackage{ID: id})
+	}
+	if owners[gPrefab].ID != "" {
+		t.Fatal("conflicting GUID should not pick either package")
+	}
+}
 
 func TestFetchSelectedPackageBatch(t *testing.T) {
 	dir := t.TempDir()

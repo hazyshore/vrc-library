@@ -406,6 +406,27 @@ try {
     }
   });
 
+  await test('卡片左上角显示补图权限提示，和文件数量角标分行', async () => {
+    const result = await page.eval(`
+      const item = {...state.items[0], kind:'folder', files:[{n:'a.zip',e:'zip',s:2},{n:'b.zip',e:'zip',s:3}], previewWriteDenied:true};
+      const sample = document.createElement('div');
+      sample.style.cssText = 'position:fixed;width:180px;left:0;top:0';
+      document.body.appendChild(sample);
+      try {
+        sample.innerHTML = cardHTML(item, 0);
+        const badge = sample.querySelector('.preview-write-badge');
+        const cover = sample.querySelector('.cover').getBoundingClientRect();
+        const box = badge.getBoundingClientRect();
+        const shown = badge.textContent === '补图无权限' && box.width > 0 && box.left-cover.left < 32 && box.top-cover.top < 12;
+        const separated = box.bottom <= sample.querySelector('.badge').getBoundingClientRect().top;
+        delete item.previewWriteDenied;
+        sample.innerHTML = cardHTML(item, 0);
+        return shown && separated && !sample.querySelector('.preview-write-badge');
+      } finally { sample.remove(); }
+    `);
+    expect(result,'权限标记应只在受影响的卡片左上角显示');
+  });
+
   await test('缩略图加载动画只在可见区域运行，滚动后重新开启，标志眨眼采用单次动画', async () => {
     const r = await page.eval(`
       const grid = $('grid'), main = $('main');

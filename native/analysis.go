@@ -702,6 +702,7 @@ func (lib *library) analysisState() map[string]any {
 			"error": lib.boothError, "pausedUntil": lib.boothPausedUntil,
 			"noteError": writeError, "noteWritten": lib.noteWritten, "notePending": lib.notePendingCount(),
 			"noteRetry": writeFailures[boothWriteNote], "coverRetry": writeFailures[boothWriteCover],
+			"previewWriteRevision": lib.previewWriteRevision,
 			"galleryRetry": writeFailures[boothWriteGallery], "imagePaused": time.Now().Before(lib.imagePausedUntil),
 			"coversAdded": lib.coversAdded, "coverPending": lib.coverPendingCount(),
 			"gallery": lib.settings.BoothGallery, "galleryAdded": lib.galleryAdded, "galleryPending": lib.galleryPendingCount(),

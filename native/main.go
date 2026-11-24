@@ -95,6 +95,7 @@ type library struct {
 	boothSinceSave   int
 
 	boothWriteIssues map[boothWriteJob]boothWriteIssue
+	previewWriteRevision uint64
 	imagePausedUntil time.Time // 图片服务器拒绝访问或连不上：只暂停补图和下商品图，不影响搜索和补资料
 	noteWritten      int
 	coverTried       map[string]bool
@@ -308,8 +309,8 @@ func (lib *library) install(index *Index) {
 	lib.applySources(index.Items)
 	for job := range lib.boothWriteIssues {
 		item := byID[job.item]
-		if item == nil || item.Booth != job.booth || job.kind == boothWriteCover && item.Cover != "" {
-			delete(lib.boothWriteIssues, job)
+		if item == nil || item.Booth != job.booth || job.kind == boothWriteCover && !lib.needsCoverWriteLocked(item) {
+			lib.clearBoothWriteIssueLocked(job)
 		}
 	}
 	lib.fillMatchTimesLocked(index.Items)
@@ -639,6 +640,7 @@ func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
 
 type itemView struct {
 	*Item
+	PreviewWriteDenied bool `json:"previewWriteDenied,omitempty"`
 	Path      string        `json:"path"`
 	Avatars   []AvatarRef   `json:"avatars,omitempty"`
 	Category  string        `json:"category,omitempty"` // 素材类型：单模型下取模型里的分类文件夹，其余取顶层分类
@@ -677,6 +679,7 @@ func (lib *library) view(item *Item) itemView {
 		out.Files = []FileEntry{}
 	}
 	view := itemView{Item: &out, Path: treePath(item.Root, item.Dir), Avatars: lib.avatarsByID[item.ID]}
+	view.PreviewWriteDenied = lib.boothWriteIssues[boothWriteKey(boothWriteCover, item)].imagePermission || lib.boothWriteIssues[boothWriteKey(boothWriteGallery, item)].imagePermission
 	view.Category, view.Model = lib.itemCategory(item)
 	if clean := cleanTitle(item.Title); clean != item.Title {
 		view.Display = clean

@@ -168,7 +168,7 @@ func (lib *library) nextCoverItem() *Item {
 		return nil
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || item.Cover != "" || item.Kind == "image" || lib.coverTried[item.ID] ||
+		if item.Booth == "" || !lib.needsCoverWriteLocked(item) || item.Kind == "image" || lib.coverTried[item.ID] ||
 			lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteCover, item, now) {
 			continue
 		}
@@ -182,7 +182,7 @@ func (lib *library) nextCoverItem() *Item {
 // fillCover 给一个素材补图；旧缓存没有图片地址时先读一次商品 JSON。
 func (lib *library) fillCover(item *Item) error {
 	lib.mu.Lock()
-	if lib.coverTried[item.ID] || item.Cover != "" || item.Root >= len(lib.roots) ||
+	if lib.coverTried[item.ID] || !lib.needsCoverWriteLocked(item) || item.Root >= len(lib.roots) ||
 		lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteCover, item, time.Now()) {
 		lib.mu.Unlock()
 		return nil
@@ -222,6 +222,9 @@ func (lib *library) fillCover(item *Item) error {
 	endOwnWrite()
 	lib.mu.Lock()
 	if len(saved) > 0 {
+		if item.Cover == "" {
+			lib.coversAdded++
+		}
 		// 下载期间可能刚换上新扫描的索引：按 ID 同时更新当前索引里的那一条。
 		for _, it := range lib.currentItems(item) {
 			for _, name := range saved {
@@ -233,10 +236,9 @@ func (lib *library) fillCover(item *Item) error {
 				it.Cover = saved[0]
 			}
 		}
-		lib.coversAdded++
 	}
-	if err == nil || len(saved) > 0 {
-		delete(lib.boothWriteIssues, boothWriteKey(boothWriteCover, item))
+	if err == nil {
+		lib.clearBoothWriteIssueLocked(boothWriteKey(boothWriteCover, item))
 	} else if isBoothFileError(err) {
 		lib.recordBoothWriteIssueLocked(boothWriteCover, item, "", err)
 		delete(lib.coverTried, item.ID)
@@ -308,7 +310,7 @@ func (lib *library) coverPendingCount() int {
 	}
 	n := 0
 	for _, item := range lib.index.Items {
-		if item.Booth != "" && item.Cover == "" && item.Kind != "image" && !lib.coverTried[item.ID] {
+		if item.Booth != "" && lib.needsCoverWriteLocked(item) && item.Kind != "image" && !lib.coverTried[item.ID] {
 			if info := lib.boothCache[item.Booth]; info == nil || info.Status == "ok" {
 				n++
 			}

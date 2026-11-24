@@ -26,10 +26,12 @@ async function openDetail(item, attempt) {
     if (state.detail !== item) return;
     // 打开时刚从 BOOTH 补了图：更新这条素材和列表里的卡片
     const gotCover = !item.cover && data.item.cover;
-    Object.assign(item, data.item, { images: data.item.images || [], files: data.item.files || [] });
+    const denied = !!data.item.previewWriteDenied;
+    const permissionChanged = !!item.previewWriteDenied !== denied;
+    Object.assign(item, data.item, { images: data.item.images || [], files: data.item.files || [], previewWriteDenied: denied });
+    if (gotCover || permissionChanged) refreshCard(item);
     if (gotCover) {
       state.imageIndex = 0;
-      refreshCard(item);
       toast('已从 BOOTH 补上预览图，存进了素材文件夹');
     }
     renderDetail(item, data);

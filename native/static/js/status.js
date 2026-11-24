@@ -14,6 +14,7 @@ async function refreshState() {
     const wasScanning = lastState && (lastState.scanning || lastState.settling || lastState.pending);
     const wasAnalyzing = lastState && lastState.analysis && (lastState.analysis.running || (lastState.analysis.booth && lastState.analysis.booth.running));
     const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
+    const previewPermissionsChanged = lastState?.analysis?.booth && lastState.analysis.booth.previewWriteRevision !== s.analysis?.booth?.previewWriteRevision;
     lastState = s;
     if (deleteChanged) applyDeleteUI();
     noticeTick(s);
@@ -45,6 +46,8 @@ async function refreshState() {
         : `共 ${(s.count || 0).toLocaleString()} 项`;
       toast(`扫描完成，${changes}`, true);
       if (!$('settings').hidden) loadMergePreview();
+    } else if (previewPermissionsChanged && !busy && state.tree) {
+      if (drag.ids) drag.reloadAfter = true; else softReload();
     } else if (!state.tree && s.ready) {
       await loadTree();
     }

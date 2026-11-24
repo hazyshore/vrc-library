@@ -27,9 +27,11 @@ type boothWriteJob struct {
 }
 
 type boothWriteIssue struct {
-	message string
-	at      time.Time
-	retryAt time.Time
+	imagePermission bool // 仅记录补图时的权限或只读错误
+	partialCover    bool // 已保存首图，但剩余预览图仍需重试
+	message         string
+	at              time.Time
+	retryAt         time.Time
 }
 
 func boothWriteKey(kind boothWriteKind, item *Item) boothWriteJob {
@@ -88,12 +90,30 @@ func (lib *library) recordBoothWriteIssueLocked(kind boothWriteKind, item *Item,
 	if isPermissionError(err) {
 		delay = 30 * time.Minute
 	}
-	lib.boothWriteIssues[boothWriteKey(kind, item)] = boothWriteIssue{
-		message: fmt.Sprintf("%s失败 · %s。%s。该素材稍后重试。", kind, location, boothWriteCause(err)),
-		at:      now,
-		retryAt: now.Add(delay),
+	key := boothWriteKey(kind, item)
+	imagePermission := (kind == boothWriteCover || kind == boothWriteGallery) && isPermissionError(err)
+	if lib.boothWriteIssues[key].imagePermission != imagePermission {
+		lib.previewWriteRevision++
+	}
+	lib.boothWriteIssues[key] = boothWriteIssue{
+		imagePermission: imagePermission,
+		partialCover:    kind == boothWriteCover && item.Cover != "",
+		message:         fmt.Sprintf("%s失败 · %s。%s。该素材稍后重试。", kind, location, boothWriteCause(err)),
+		at:              now,
+		retryAt:         now.Add(delay),
 	}
 	log.Printf("%s失败，素材 %s：%v", kind, location, err)
+}
+
+func (lib *library) clearBoothWriteIssueLocked(key boothWriteJob) {
+	if lib.boothWriteIssues[key].imagePermission {
+		lib.previewWriteRevision++
+	}
+	delete(lib.boothWriteIssues, key)
+}
+
+func (lib *library) needsCoverWriteLocked(item *Item) bool {
+	return item.Cover == "" || lib.boothWriteIssues[boothWriteKey(boothWriteCover, item)].partialCover
 }
 
 func (lib *library) boothWriteStatusLocked() (string, map[boothWriteKind]int) {

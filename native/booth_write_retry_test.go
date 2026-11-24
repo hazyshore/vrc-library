@@ -22,6 +22,32 @@ func TestBoothWriteCauseDistinguishesPermissionAndReadOnly(t *testing.T) {
 	}
 }
 
+func TestPreviewWriteBadgeTracksLocalImagePermissions(t *testing.T) {
+	lib := newTestLibrary(t, t.TempDir())
+	item := &Item{ID: "first", Title: "Coat", Kind: "folder", Booth: "12345", Cover: "cover.png"}
+	other := *item
+	other.ID = "second"
+	denied := &os.PathError{Op: "open", Path: "/nas/temp", Err: fs.ErrPermission}
+	lib.recordBoothWriteIssueLocked(boothWriteNote, item, "", denied)
+	lib.recordBoothWriteIssueLocked(boothWriteGallery, item, "", syscall.ENOSPC)
+	if lib.view(item).PreviewWriteDenied || lib.previewWriteRevision != 0 {
+		t.Fatal("非图片权限错误不应显示卡片提示")
+	}
+	lib.recordBoothWriteIssueLocked(boothWriteGallery, item, "", syscall.EROFS)
+	if !lib.view(item).PreviewWriteDenied || lib.view(&other).PreviewWriteDenied {
+		t.Fatal("提示应仅出现在对应素材上，即使它已经有封面")
+	}
+	lib.recordBoothWriteIssueLocked(boothWriteCover, item, "", denied)
+	lib.clearBoothWriteIssueLocked(boothWriteKey(boothWriteGallery, item))
+	if !lib.needsCoverWriteLocked(item) || !lib.view(item).PreviewWriteDenied {
+		t.Fatal("部分补图失败应保留提示并继续重试")
+	}
+	lib.clearBoothWriteIssueLocked(boothWriteKey(boothWriteCover, item))
+	if lib.view(item).PreviewWriteDenied || lib.needsCoverWriteLocked(item) {
+		t.Fatal("成功后应清除提示")
+	}
+}
+
 func TestBoothNoteFailureLeavesOtherAssetsRunning(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "broken") // 该位置是文件，无法在下面写说明。

@@ -191,7 +191,10 @@ func (lib *library) fillGallery(item *Item) error {
 		}
 	}
 	if failure == nil {
-		delete(lib.boothWriteIssues, boothWriteKey(boothWriteGallery, item))
+		lib.clearBoothWriteIssueLocked(boothWriteKey(boothWriteGallery, item))
+		if item.Cover != "" {
+			lib.clearBoothWriteIssueLocked(boothWriteKey(boothWriteCover, item))
+		}
 		if info.GalleryDone == nil {
 			info.GalleryDone = map[string]bool{}
 		}

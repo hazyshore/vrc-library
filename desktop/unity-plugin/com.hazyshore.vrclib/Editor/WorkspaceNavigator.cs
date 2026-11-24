@@ -118,7 +118,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 menu.AddItem(new GUIContent("设置与书签"),false,WorkspaceNavigator.Open);
                 menu.AddItem(new GUIContent("编辑调色板"),false,() => WorkspacePaletteEditor.Open(hierarchy));
                 menu.AddItem(new GUIContent("选择外观数据"),false,() => Selection.activeObject = WorkspaceAppearanceData.instance);
-                menu.AddItem(new GUIContent("清除显示缓存"),false,WorkspaceAppearance.Refresh); menu.ShowAsContext(); e.Use();
+                menu.AddItem(new GUIContent("清除显示缓存"),false,WorkspaceAppearance.ClearDisplayCaches); menu.ShowAsContext(); e.Use();
             }
         }
         internal static bool SetSearch(EditorWindow window, bool hierarchy, string query)

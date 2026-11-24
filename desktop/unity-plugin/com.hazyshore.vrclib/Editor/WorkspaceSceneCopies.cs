@@ -10,6 +10,9 @@ namespace Hazyshore.VrcLibrary.Editor
     {
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] from)
         {
+            foreach (var path in imported) WorkspaceHierarchyInsight.AssetChanged(path);
+            foreach (var path in deleted) WorkspaceHierarchyInsight.AssetChanged(path);
+            foreach (var path in from) WorkspaceHierarchyInsight.AssetChanged(path);
             var paths = imported.Where(p => p.EndsWith(".unity",StringComparison.OrdinalIgnoreCase)).ToArray();
             if (paths.Length > 0) EditorApplication.delayCall += () => Import(paths);
         }

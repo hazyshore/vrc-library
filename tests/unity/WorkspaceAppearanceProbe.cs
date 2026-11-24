@@ -212,14 +212,89 @@ namespace Hazyshore.VrcLibrary.Editor
                 EditorSceneManager.SaveOpenScenes();
                 checks += WorkspaceParityProbe.Run(projectWindow, hierarchyWindow);
                 WorkspaceAppearanceData.instance.Options(false).animate = true; WorkspaceAppearanceData.instance.Options(true).animate = true; WorkspaceAppearanceData.instance.Persist();
-                var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("WorkspaceOriginalPluginProbe"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
-                var module = assembly.DefineDynamicModule("probe");
-                module.DefineType("VFolders.VFolders", TypeAttributes.Public).CreateType(); module.DefineType("VHierarchy.VHierarchy", TypeAttributes.Public).CreateType();
-                WorkspaceAppearance.Refresh();
-                Check(WorkspaceAppearance.FoldersEnabled == EditorPrefs.GetBool("vFolders-pluginDisabled", false), "检测到原文件夹插件时按其启用状态避让");
-                Check(WorkspaceAppearance.HierarchyEnabled == EditorPrefs.GetBool("vHierarchy-pluginDisabled", false), "检测到原层级插件时按其启用状态避让");
-                var output = "{\"passed\":" + checks + ",\"project\":\"temporary fixture only\"}";
-                File.WriteAllText("workspace-test-result.json", output); Debug.Log("WORKSPACE_TESTS_PASSED " + checks); EditorApplication.Exit(0);
+                var regression = IncrementalInsightChecks();
+                EditorApplication.CallbackFunction advance = null;
+                advance = () =>
+                {
+                    try
+                    {
+                        if (regression.MoveNext()) return;
+                        EditorApplication.update -= advance;
+                        var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("WorkspaceOriginalPluginProbe"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+                        var module = assembly.DefineDynamicModule("probe");
+                        module.DefineType("VFolders.VFolders", TypeAttributes.Public).CreateType(); module.DefineType("VHierarchy.VHierarchy", TypeAttributes.Public).CreateType();
+                        WorkspaceAppearance.Refresh();
+                        Check(WorkspaceAppearance.FoldersEnabled == EditorPrefs.GetBool("vFolders-pluginDisabled", false), "检测到原文件夹插件时按其启用状态避让");
+                        Check(WorkspaceAppearance.HierarchyEnabled == EditorPrefs.GetBool("vHierarchy-pluginDisabled", false), "检测到原层级插件时按其启用状态避让");
+                        var output = "{\"passed\":" + checks + ",\"project\":\"temporary fixture only\"}";
+                        File.WriteAllText("workspace-test-result.json", output);
+                        Debug.Log("WORKSPACE_TESTS_PASSED " + checks);
+                        EditorApplication.Exit(0);
+                    }
+                    catch (Exception e) { EditorApplication.update -= advance; Debug.LogException(e); EditorApplication.Exit(1); }
+                };
+                EditorApplication.update += advance;
+        }
+
+        static System.Collections.IEnumerator IncrementalInsightChecks()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            WorkspaceAppearanceData.instance.hierarchy = true;
+            WorkspaceAppearanceData.instance.Options(true).problems = true;
+            WorkspaceAppearance.Refresh();
+            var left = new GameObject("Left");
+            var right = new GameObject("Right");
+            var a = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            a.transform.SetParent(left.transform);
+            b.transform.SetParent(right.transform);
+            string path = Root + "/Shared.obj";
+            string vertices = "o Shared\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3\n";
+            File.WriteAllText(path, vertices);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var mesh = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().First();
+            a.GetComponent<MeshFilter>().sharedMesh = b.GetComponent<MeshFilter>().sharedMesh = mesh;
+            WorkspaceHierarchyInsight.Clear();
+            Check(WorkspaceHierarchyInsight.Get(left) == null, "首次请求在行绘制外计算");
+            var leftRow = Insight(left);
+            var rightRow = Insight(right);
+            Check(leftRow.subtreeTriangles == 1 && rightRow.subtreeTriangles == 1, "两个根共享同一 Mesh");
+            for (int i = 0; i < 8; i++) yield return null;
+
+            var renderer = a.GetComponent<MeshRenderer>();
+            Undo.RecordObject(renderer, "测试空材质");
+            renderer.sharedMaterials = new Material[] { null };
+            Undo.FlushUndoRecordObjects();
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(leftRow.childProblem.Contains("丢失的材质") && rightRow.childProblem == "", "属性事件只更新受影响父级的问题");
+            File.AppendAllText(path, "f 1 3 4\n");
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(leftRow.subtreeTriangles == 2 && rightRow.subtreeTriangles == 2, "重导共享 Mesh 后两个实例都刷新");
+            Undo.SetTransformParent(a.transform, right.transform, "测试换父级");
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(leftRow.subtreeTriangles == 0 && leftRow.childProblem == "" && rightRow.subtreeTriangles == 4 && rightRow.childProblem.Contains("丢失的材质"), "移动后旧父级扣除，新父级补入");
+            var extra = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            extra.transform.SetParent(left.transform);
+            Undo.RegisterCreatedObjectUndo(extra, "测试新建");
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(leftRow.subtreeTriangles == 12, "新建子项进入已有根的汇总");
+            Undo.IncrementCurrentGroup();
+            Undo.DestroyObjectImmediate(a);
+            Undo.IncrementCurrentGroup();
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(rightRow.subtreeTriangles == 2 && rightRow.childProblem == "", "删除后清除祖先面数和问题");
+            Undo.PerformUndo();
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(rightRow.subtreeTriangles == 4 && rightRow.childProblem.Contains("丢失的材质"), $"撤销删除恢复汇总：children={right.transform.childCount}, triangles={rightRow.subtreeTriangles}, issues={rightRow.childProblem}");
+            extra.transform.SetParent(right.transform);
+            double timeout = EditorApplication.timeSinceStartup + 3;
+            while (rightRow.subtreeTriangles != 16 && EditorApplication.timeSinceStartup < timeout) { WorkspaceHierarchyInsight.Get(right); yield return null; }
+            Check(leftRow.subtreeTriangles == 0 && rightRow.subtreeTriangles == 16, $"普通脚本移动物体后两侧汇总刷新：{leftRow.subtreeTriangles}/{rightRow.subtreeTriangles}，子项 {left.transform.childCount}/{right.transform.childCount}，当前 {Insight(left).subtreeTriangles}/{Insight(right).subtreeTriangles}");
+            UnityEngine.Object.DestroyImmediate(extra);
+            timeout = EditorApplication.timeSinceStartup + 3;
+            while (rightRow.subtreeTriangles != 4 && EditorApplication.timeSinceStartup < timeout) { WorkspaceHierarchyInsight.Get(right); yield return null; }
+            Check(rightRow.subtreeTriangles == 4, "普通脚本删除物体后刷新汇总");
         }
         public static void ShowUI()
         {
@@ -246,19 +321,29 @@ namespace Hazyshore.VrcLibrary.Editor
             GuardFixture(); var go = SceneManager.GetActiveScene().GetRootGameObjects().First(g => g.name.Contains("Avatar"));
             WorkspaceComponentPopup.Open(go.GetComponent<AudioSource>());
         }
+        static WorkspaceHierarchyInsight.Row Insight(GameObject go)
+        {
+            for (int i = 0; i < 10000; i++)
+            {
+                var row = WorkspaceHierarchyInsight.Get(go);
+                if (row != null) return row;
+                WorkspaceHierarchyInsight.Tick();
+            }
+            throw new Exception("Hierarchy statistics did not finish");
+        }
         static void InsightChecks()
         {
             var root = new GameObject("InsightRoot"); var cube = GameObject.CreatePrimitive(PrimitiveType.Cube); cube.transform.SetParent(root.transform);
             var broken = new GameObject("Broken"); broken.transform.SetParent(cube.transform); broken.AddComponent<MeshFilter>(); broken.AddComponent<MeshRenderer>().sharedMaterials = new Material[] { null };
             WorkspaceHierarchyInsight.Clear();
-            var rootRow = WorkspaceHierarchyInsight.Get(root); var cubeRow = WorkspaceHierarchyInsight.Get(cube); var brokenRow = WorkspaceHierarchyInsight.Get(broken);
+            var rootRow = Insight(root); var cubeRow = Insight(cube); var brokenRow = Insight(broken);
             Check(cubeRow.triangles == 12 && cubeRow.materials == 1 && cubeRow.Stats == "12 · 1 材质", "Mesh 行显示面数和材质数：" + cubeRow.Stats);
             Check(rootRow.Stats == "共 12", "根物体显示总面数：" + rootRow.Stats);
             Check(brokenRow.problem.Contains("没有 Mesh") && brokenRow.problem.Contains("丢失的材质"), "空 Mesh 和丢失材质标问题：" + brokenRow.problem);
             Check(cubeRow.problem.Length == 0 && cubeRow.childProblem.Contains("Broken") && rootRow.childProblem.Length > 0, "问题冒泡到所有父物体");
             Check(WorkspaceHierarchyInsight.ShortCount(70123) == "70.1k" && WorkspaceHierarchyInsight.ShortCount(999) == "999", "面数缩写");
             broken.GetComponent<MeshFilter>().sharedMesh = cube.GetComponent<MeshFilter>().sharedMesh; WorkspaceHierarchyInsight.Clear();
-            Check(!WorkspaceHierarchyInsight.Get(broken).problem.Contains("Mesh"), "修好后问题消失");
+            Check(!Insight(broken).problem.Contains("Mesh"), "修好后问题消失");
             broken.GetComponent<MeshRenderer>().sharedMaterials = new Material[] { null }; WorkspaceHierarchyInsight.Clear();
             Debug.LogError("AI_DIAGNOSTICS_PROBE first line\nsecond (at Assets/Probe.cs:12)");
             var aiIssues = new System.Collections.Generic.List<AiIssue>(); AiDiagnostics.Console(aiIssues); AiDiagnostics.Scenes(aiIssues);

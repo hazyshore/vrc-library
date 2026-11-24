@@ -1,5 +1,4 @@
-// Hierarchy / Project 的信息增强：问题标记、面数和材质数、文件夹大小、素材来源。
-// 这些都在每行重绘时要用，所以全部先算好缓存：层级按根物体扫一次，文件夹大小在后台线程算，来源读桌面版写的文件。
+// Project 信息增强：文件夹大小在后台线程计算，素材来源读取桌面版写出的文件。
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,64 +9,6 @@ using UnityEngine;
 
 namespace Hazyshore.VrcLibrary.Editor
 {
-    internal static class WorkspaceHierarchyInsight
-    {
-        internal sealed class Row
-        {
-            internal int triangles, materials, subtreeTriangles;
-            internal bool mesh, root;
-            internal string problem = "", childProblem = "";
-            internal string Stats => mesh ? ShortCount(triangles) + " · " + materials + " 材质" : root && subtreeTriangles > 0 ? "共 " + ShortCount(subtreeTriangles) : null;
-        }
-        static readonly Dictionary<int,Row> rows = new Dictionary<int,Row>();
-        static bool dirty;
-        static double nextRefresh;
-        internal static string ShortCount(int value) => value < 1000 ? value.ToString() : value < 1000000 ? (value / 1000f).ToString("0.#") + "k" : (value / 1000000f).ToString("0.#") + "M";
-        internal static void Clear() { rows.Clear(); dirty = false; }
-        // 拖滑块改属性时事件很密，最多半秒重算一次。
-        internal static void MarkDirty() => dirty = true;
-        internal static Row Get(GameObject go)
-        {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return null; // Play 时物体一直在变，也不是修问题的时候
-            if (dirty && EditorApplication.timeSinceStartup >= nextRefresh) { nextRefresh = EditorApplication.timeSinceStartup + .5; Clear(); }
-            if (!rows.TryGetValue(go.GetInstanceID(),out var row)) { Scan(go.transform.root,true); rows.TryGetValue(go.GetInstanceID(),out row); }
-            return row;
-        }
-        static Row Scan(Transform transform, bool root)
-        {
-            var go = transform.gameObject; var row = new Row { root = root }; var problems = new List<string>();
-            int missing = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
-            if (missing > 0) problems.Add(missing + " 个丢失的脚本");
-            var skinned = go.GetComponent<SkinnedMeshRenderer>(); var filter = go.GetComponent<MeshFilter>(); var plain = go.GetComponent<MeshRenderer>();
-            Renderer renderer = skinned ? skinned : (Renderer)plain;
-            if (skinned || filter)
-            {
-                var mesh = skinned ? skinned.sharedMesh : filter.sharedMesh;
-                if (!mesh) problems.Add("没有 Mesh");
-                else
-                {
-                    row.mesh = true;
-                    for (int i = 0; i < mesh.subMeshCount; i++) row.triangles += (int)(mesh.GetIndexCount(i) / 3);
-                }
-            }
-            if (renderer)
-            {
-                var materials = renderer.sharedMaterials; row.materials = materials.Length;
-                int empty = materials.Count(m => !m); if (empty > 0) problems.Add(empty + " 个丢失的材质");
-            }
-            row.problem = string.Join("，",problems); row.subtreeTriangles = row.triangles;
-            var below = new List<string>();
-            for (int i = 0; i < transform.childCount; i++)
-            {
-                var child = transform.GetChild(i); var info = Scan(child,false); row.subtreeTriangles += info.subtreeTriangles;
-                if (info.problem.Length > 0) below.Add(child.name + "：" + info.problem);
-                if (info.childProblem.Length > 0) below.Add(child.name + " 的子物体有问题");
-            }
-            if (below.Count > 0) row.childProblem = string.Join("\n",below.Take(6)) + (below.Count > 6 ? "\n还有 " + (below.Count - 6) + " 处" : "");
-            rows[go.GetInstanceID()] = row; return row;
-        }
-    }
-
     internal static class WorkspaceFolderSizes
     {
         static Dictionary<string,long> sizes = new Dictionary<string,long>(); // 整张换掉，后台线程不改正在读的字典

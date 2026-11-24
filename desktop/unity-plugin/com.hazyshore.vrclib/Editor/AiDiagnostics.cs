@@ -69,6 +69,7 @@ namespace Hazyshore.VrcLibrary.Editor
 
         internal static void Scenes(List<AiIssue> issues)
         {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 var scene = SceneManager.GetSceneAt(i); if (!scene.isLoaded) continue;
@@ -77,9 +78,9 @@ namespace Hazyshore.VrcLibrary.Editor
                     foreach (var transform in root.GetComponentsInChildren<Transform>(true))
                     {
                         if (issues.Count >= MaxIssues) return;
-                        var row = WorkspaceHierarchyInsight.Get(transform.gameObject);
-                        if (row == null || row.problem.Length == 0) continue;
-                        issues.Add(new AiIssue { kind = "scene", message = row.problem, @object = scene.name + "/" + PathOf(transform) });
+                        string problem = WorkspaceHierarchyInsight.InspectProblem(transform.gameObject);
+                        if (problem.Length == 0) continue;
+                        issues.Add(new AiIssue { kind = "scene", message = problem, @object = scene.name + "/" + PathOf(transform) });
                     }
                 }
             }

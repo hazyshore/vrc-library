@@ -112,7 +112,7 @@ namespace Hazyshore.VrcLibrary.Editor
             }
             var old = Section(host,"原插件");
             old.Add(Button("导入原 vFolders / vHierarchy 数据…",WorkspaceMigrationWindow.Open,"box"));
-            old.Add(Button("刷新显示 / 重新检测原插件",WorkspaceAppearance.Refresh,"box"));
+            old.Add(Button("刷新显示 / 重新检测原插件",WorkspaceAppearance.ClearDisplayCaches,"box"));
             foreach (bool hierarchy in new[] { false,true })
                 if (WorkspaceAppearanceStore.OriginalActive(hierarchy))
                     host.Add(Text("原 " + (hierarchy ? "vHierarchy" : "vFolders") + " 仍启用：对应的绘制、工具栏和快捷键正在让位。先导入数据，再在原菜单 Disable。","ws-note"));

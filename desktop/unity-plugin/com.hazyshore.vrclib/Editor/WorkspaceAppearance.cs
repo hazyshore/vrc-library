@@ -49,23 +49,34 @@ namespace Hazyshore.VrcLibrary.Editor
             EditorApplication.projectWindowItemOnGUI += ProjectRow; CleanupMarks.DrawAfterDecorations();
             EditorApplication.hierarchyWindowItemOnGUI += HierarchyRow;
             EditorApplication.projectChanged += Clear; EditorApplication.hierarchyChanged += ClearObjects;
+            EditorApplication.hierarchyChanged += WorkspaceHierarchyInsight.HierarchyChanged;
             ObjectChangeEvents.changesPublished += ObjectsChanged; Undo.undoRedoPerformed += OnUndo; EditorApplication.update += Update;
+            EditorApplication.update += WorkspaceHierarchyInsight.Tick;
+            EditorApplication.playModeStateChanged += _ => WorkspaceHierarchyInsight.Clear();
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += WorkspaceHierarchyInsight.SceneClosed;
             AssemblyReloadEvents.beforeAssemblyReload += () => { foreach (var t in gradients.Values) if (t) UnityEngine.Object.DestroyImmediate(t); };
+            Refresh();
+        }
+        internal static void ClearDisplayCaches()
+        {
+            WorkspaceHierarchyInsight.Clear();
             Refresh();
         }
         internal static void Refresh()
         {
             originalFolders = WorkspaceAppearanceStore.OriginalActive(false); originalHierarchy = WorkspaceAppearanceStore.OriginalActive(true);
+            var options = WorkspaceAppearanceData.instance.Options(true);
+            if (!HierarchyEnabled || (!options.problems && !options.meshStats)) WorkspaceHierarchyInsight.Clear();
             folderMarks.Clear(); ClearObjects(); EditorApplication.RepaintProjectWindow(); EditorApplication.RepaintHierarchyWindow(); WorkspaceNavigator.RepaintAll();
         }
         static void OnUndo() { WorkspaceTeamStorage.RestoreUndo(); WorkspaceAppearanceData.instance.Persist(); }
         static void Clear() { folderCache.Clear(); pending.Clear(); queued.Clear(); WorkspaceFolderSizes.MarkDirty(); WorkspaceSources.Forget(); Refresh(); }
-        static void ClearObjects() { components.Clear(); objectMarks.Clear(); WorkspaceHierarchyInsight.Clear(); WorkspaceHierarchyGuides.Clear(); }
+        static void ClearObjects() { components.Clear(); objectMarks.Clear(); WorkspaceHierarchyGuides.Clear(); }
         static void ObjectsChanged(ref ObjectChangeEventStream stream)
         {
+            WorkspaceHierarchyInsight.Changes(ref stream);
             for (int i = 0; i < stream.length; i++)
-                if (stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectOrComponentProperties) WorkspaceHierarchyInsight.MarkDirty();
-                else if (stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectStructure || stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectParent || stream.GetEventType(i) == ObjectChangeKind.UpdatePrefabInstances) { ClearObjects(); break; }
+                if (stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectStructure || stream.GetEventType(i) == ObjectChangeKind.ChangeGameObjectParent || stream.GetEventType(i) == ObjectChangeKind.UpdatePrefabInstances) { ClearObjects(); break; }
         }
         static void Update()
         {

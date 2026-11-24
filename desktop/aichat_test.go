@@ -37,19 +37,35 @@ func TestAIChatPersist(t *testing.T) {
 		t.Fatalf("旧记录的 token 应保留，费用未计价：%+v", usage)
 	}
 	k.status = "running"
-	if k.reset() == nil {
+	if k.reset(false) == nil {
 		t.Fatal("AI 在做事时不能开新对话")
 	}
 	k.status = "idle"
 	oldID := k.sessionID
-	if err := k.reset(); err != nil || len(k.events) != 0 || len(k.history) != 0 || k.context != nil {
+	if err := k.reset(false); err != nil || len(k.events) != 0 || len(k.history) != 0 || k.context != nil {
 		t.Fatalf("新对话没清干净：%v", err)
 	}
 	if k.sessionID == oldID {
 		t.Fatal("新会话需要独立编号")
 	}
-	if err := k.switchChat(oldID); err != nil || len(k.events) != 2 || k.context == nil {
+	if err := k.switchChat(oldID, false); err != nil || len(k.events) != 2 || k.context == nil {
 		t.Fatalf("历史会话应可恢复：%v", err)
+	}
+}
+
+func TestAIChatDraftOnlySessions(t *testing.T) {
+	a := &desktopApp{dataDir: t.TempDir()}
+	j := a.aiJobFor(t.TempDir())
+	first := j.sessionID
+	if err := j.reset(true); err != nil || j.sessionID == first {
+		t.Fatalf("有草稿时新对话应有独立编号：%v", err)
+	}
+	second := j.sessionID
+	if err := j.switchChat(first, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.switchChat(second, false); err != nil || j.sessionID != second {
+		t.Fatalf("切换时也要保留只有草稿的会话：%v", err)
 	}
 }
 

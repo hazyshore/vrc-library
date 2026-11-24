@@ -37,6 +37,9 @@ var homePage []byte
 //go:embed ai.html
 var aiPage []byte
 
+//go:embed ai-drafts.js
+var aiDraftScript []byte
+
 //go:embed projects.html
 var projectsPage []byte
 
@@ -195,6 +198,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet {
 		switch r.URL.Path {
+		case "/ai-drafts.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(aiDraftScript)
 		case "/", "/projects":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")

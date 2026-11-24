@@ -81,4 +81,11 @@ func TestFaceBoard(t *testing.T) {
 	if out := do("GET", "/api/face/state?path=D:/nope", ""); out["code"] != float64(404) {
 		t.Fatal("不在工程清单里的不处理", out)
 	}
+	t.Setenv("USERPROFILE", t.TempDir()) // 没有 Unity 连接也能放图，重新打开时仍应能看到。
+	if out := do("POST", "/api/face/reference", `{`+path+`,"image":"`+testShot+`"}`); out["ok"] != true {
+		t.Fatal(out)
+	}
+	if out := do("GET", "/api/face/state"+q, ""); out["reference"] != testShot || out["error"] == nil {
+		t.Fatal("离线时应带回参考图", out)
+	}
 }

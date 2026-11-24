@@ -355,6 +355,7 @@
 </div>
 <button id="sideBackdrop" type="button" aria-label="关闭侧栏"></button>
 <div id="toast" role="status"></div>
+<script src="/ai-drafts.js"></script>
 <script>
 { // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
   let timer;
@@ -391,7 +392,8 @@ async function loadProjects() {
   const list = (await get('/api/mod/projects')).projects || [];
   const s = await get('/api/mod/state').catch(() => ({}));
   const cur = s.current && s.current.path;
-  st.path = st.path || cur || (list[0] && list[0].Path) || '';
+  st.path = st.path || aiDrafts.project(list, cur);
+  aiDrafts.rememberProject(st.path);
   $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}</option>`).join('');
   $('proj').hidden = !list.length;
 }
@@ -561,7 +563,7 @@ async function loadSkills() {
 }
 $('skillDir').onclick = async () => { try { await post('/api/ai/skills/open', {}); toast('改完不用重启，点「AI 设置」重新打开就能看到；下次对话生效'); } catch (e) { toast(e.message); } };
 $('scan').onclick = async () => { await scan(); st.scanned = true; renderList(); };
-$('proj').onchange = () => { st.path = $('proj').value; st.issues = []; st.results = {}; st.cur = ''; st.scanned = false; setHint(''); renderList(); renderDetail(); loadHistory(); loadTools();
+$('proj').onchange = () => { st.path = $('proj').value; aiDrafts.rememberProject(st.path); st.issues = []; st.results = {}; st.cur = ''; st.scanned = false; setHint(''); renderList(); renderDetail(); loadHistory(); loadTools();
   resetChatView(); loadSessions().then(pollJob).catch((error) => toast(error.message)); };
 
 // ---------- 让 AI 动手 ----------
@@ -571,6 +573,7 @@ function resetChatView() {
   chat.generation++;
   chat.seen = 0; chat.status = 'idle'; chat.changes = []; chat.loaded = false; chat.session = '';
   $('chat').innerHTML = '<div class="empty"><b>说说要做什么</b>比如「把报错修掉」「给模型换件衣服」<br>附一张参考图，就能让 AI 照着图捏脸</div>';
+  draftKey = ''; $('compose').inert = true;
   $('prompt').value = ''; attach.list = []; renderAttach();
   $('ask').hidden = true;
   $('send').hidden = false; $('stop').hidden = true;
@@ -580,12 +583,14 @@ function resetChatView() {
 
 async function loadSessions() {
   const path = st.path, generation = chat.generation;
-  if (!path) { chat.sessions = []; renderSessions(); return; }
+  if (!path) { chat.sessions = []; renderSessions(); await restoreDraft(); return; }
   const data = await get('/api/ai/sessions?' + q());
   if (path !== st.path || generation !== chat.generation) return;
   chat.session = data.current;
   chat.sessions = data.sessions || [];
   renderSessions();
+  await restoreDraft();
+  if (path !== st.path || generation !== chat.generation) return;
   if ($('usageScope').value === 'session') renderUsage(data.usage);
   else await loadUsage();
 }
@@ -610,10 +615,12 @@ function renderSessions() {
 $('sessionSearch').oninput = renderSessions;
 $('sessionList').onclick = async (event) => {
   const row = event.target.closest('[data-session]');
-  if (!row || row.dataset.session === chat.session || chat.status !== 'idle') return;
+  if (!row || row.dataset.session === chat.session || chat.status !== 'idle' || $('compose').inert) return;
+  const generation = chat.generation;
   row.disabled = true;
   try {
-    await post('/api/ai/sessions/switch', { path: st.path, id: row.dataset.session });
+    await post('/api/ai/sessions/switch', { path: st.path, id: row.dataset.session, hasDraft: hasDraft() });
+    if (generation !== chat.generation) return;
     resetChatView();
     showPage('chat');
     await loadSessions();
@@ -825,7 +832,7 @@ function mdRender(src) {
     s = s.replace(/`([^`\n]+)`/g, (m, c) => `\u0000${codes.push(c) - 1}\u0000`); // 行内代码先拿出来，里面不再处理
     s = esc(s)
       .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, text, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`)
-      .replace(/\[([^\]\n]+)\]\(vrclib:item\/([A-Za-z0-9_-]{1,128})\)/g, (m, text, id) => `<a class="lib-ref" href="#" data-lib-item="${id}" title="在素材库里打开（详情页里可以「导入到当前工程」）">${text}</a>`)
+      .replace(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\(vrclib:(?:item\/)?([A-Za-z0-9_-]{1,128})\)/g, (m, text, id) => `<a class="lib-ref" href="#" data-lib-item="${id}" title="在素材库里打开（详情页里可以「导入到当前工程」）">${text}</a>`)
       .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/__([^_\n]+)__/g, '<b>$1</b>')
       .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[^_\w])_([^_\n]+)_(?!\w)/g, '$1<i>$2</i>')
       .replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
@@ -1080,9 +1087,11 @@ function showContext(c) {
   }
 }
 $('newChat').onclick = async () => {
-  if (!st.path || chat.status !== 'idle') return;
+  if (!st.path || chat.status !== 'idle' || $('compose').inert) return;
+  const generation = chat.generation;
   try {
-    await post('/api/ai/new', { path: st.path });
+    await post('/api/ai/new', { path: st.path, hasDraft: hasDraft() });
+    if (generation !== chat.generation) return;
     resetChatView();
     showPage('chat');
     await loadSessions();
@@ -1092,42 +1101,80 @@ $('newChat').onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 async function send() {
+  if (!draftKey || $('compose').inert || chat.sending) return;
+  const key = draftKey, original = $('prompt').value, generation = chat.generation;
   const images = attach.list.slice();
-  const text = $('prompt').value.trim() || (images.length ? '照这张参考图给模型捏脸' : '');
+  const text = original.trim() || (images.length ? '照这张参考图给模型捏脸' : '');
   if (!text || chat.status !== 'idle') return;
   const provider = $('model').value;
   if (!st.providers[provider]?.hasKey) { $('setBox').hidden = false; toast('先填这个服务商的 API Key'); return; }
   loadPrice();
-  try { await post('/api/ai/chat', { path: st.path, provider, text, images }); $('prompt').value = ''; attach.list = []; renderAttach(); chat.status = 'running'; pollJob(); }
-  catch (error) { toast(error.message); }
+  chat.sending = true;
+  try {
+    await post('/api/ai/chat', { path: st.path, provider, text, images });
+    if (aiDrafts.text(key) === original) {
+      aiDrafts.setText(key, '');
+      if (draftKey === key) $('prompt').value = '';
+    }
+    if (images.length && (draftKey !== key || attach.list.length === images.length && images.every((src, i) => src === attach.list[i]))) {
+      if (draftKey === key) { attach.list = []; renderAttach(); }
+      await aiDrafts.images(key, []).catch(() => toast('清除已发送的参考图草稿失败'));
+    }
+    if (generation === chat.generation) { chat.status = 'running'; pollJob(); }
+  } catch (error) { toast(error.message); }
+  finally { chat.sending = false; }
 }
 
 /* ---------- AI 捏脸的参考图：点按钮选、粘贴或拖进来。发之前缩到 1280 像素以内的 JPEG，不用传原图 ---------- */
 const attach = { list: [], max: 2, side: 1280 };
+let draftKey = '';
+function hasDraft() { return !!($('prompt').value || attach.list.length); }
+$('compose').inert = true;
+async function restoreDraft() {
+  const key = aiDrafts.key(st.path, chat.session);
+  if (key === draftKey) return;
+  draftKey = key;
+  $('compose').inert = true;
+  $('prompt').value = aiDrafts.text(key);
+  try {
+    const images = await aiDrafts.images(key);
+    if (key === draftKey) { attach.list = images; renderAttach(); }
+  } catch { toast('读不到暂存的参考图'); }
+  finally { if (key === draftKey) $('compose').inert = false; }
+}
+$('prompt').oninput = () => { if (draftKey) aiDrafts.setText(draftKey, $('prompt').value); };
+function saveAttachments() {
+  aiDrafts.images(draftKey, attach.list.slice()).catch(() => toast('参考图暂存失败'));
+  renderAttach();
+}
 function renderAttach() {
   $('attach').hidden = !attach.list.length;
-  $('attach').innerHTML = attach.list.map((src, i) => `<figure><img src="${src}" alt="参考图 ${i + 1}"><button type="button" data-drop="${i}" aria-label="去掉这张图">×</button></figure>`).join('');
+  $('attach').innerHTML = attach.list.map((src, i) => `<figure><img src="${esc(src)}" alt="参考图 ${i + 1}"><button type="button" data-drop="${i}" aria-label="去掉这张图">×</button></figure>`).join('');
   $('prompt').placeholder = attach.list.length ? '说说要怎么捏（不填就照图捏脸），Enter 发送' : '告诉 AI 要做什么（Enter 发送，Shift+Enter 换行）';
 }
 async function addImage(file) {
+  const key = draftKey;
+  if (!key || $('compose').inert) return;
   if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { toast('只能附 PNG、JPEG、WebP 或 GIF 图片'); return; }
   if (attach.list.length >= attach.max) { toast('最多附 2 张参考图'); return; }
   try {
     const bitmap = await createImageBitmap(file);
+    if (key !== draftKey || attach.list.length >= attach.max) { bitmap.close(); return; }
     const scale = Math.min(1, attach.side / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
     const g = canvas.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); // 透明背景的 PNG 转 JPEG 时垫白
     g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
     attach.list.push(canvas.toDataURL('image/jpeg', 0.9));
-    renderAttach();
+    saveAttachments();
     $('prompt').focus();
   } catch { toast('这张图读不出来'); }
 }
 $('attachBtn').onclick = () => $('attachFile').click();
 $('attachFile').onchange = () => { for (const f of $('attachFile').files) addImage(f); $('attachFile').value = ''; };
-$('attach').onclick = (e) => { const b = e.target.closest('[data-drop]'); if (b) { attach.list.splice(Number(b.dataset.drop), 1); renderAttach(); } };
+$('attach').onclick = (e) => { const b = e.target.closest('[data-drop]'); if (b) { attach.list.splice(Number(b.dataset.drop), 1); saveAttachments(); } };
 $('prompt').addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
   if (files.length) { e.preventDefault(); files.forEach(addImage); }

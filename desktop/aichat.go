@@ -90,7 +90,7 @@ func (j *aiJob) save() {
 }
 
 // reset：保存当前会话后开始新对话。
-func (j *aiJob) reset() error {
+func (j *aiJob) reset(hasDraft bool) error {
 	j.fileMu.Lock()
 	defer j.fileMu.Unlock()
 	j.mu.Lock()
@@ -98,10 +98,10 @@ func (j *aiJob) reset() error {
 	if j.status != "idle" {
 		return errors.New("AI 还在做事，先停止再开始新对话")
 	}
-	if len(j.events) == 0 && len(j.history) == 0 {
+	if !hasDraft && len(j.events) == 0 && len(j.history) == 0 {
 		return nil
 	}
-	if err := j.archiveChat(); err != nil {
+	if err := j.archiveChat(hasDraft); err != nil {
 		return err
 	}
 	f := aiChatFile{Version: 1, ID: rand.Text(), Created: time.Now().Unix(), Updated: time.Now().Unix()}
@@ -181,8 +181,8 @@ func chatSummary(f aiChatFile) aiSessionInfo {
 	return info
 }
 
-func (j *aiJob) archiveChat() error {
-	if j.file == "" || len(j.events) == 0 && len(j.history) == 0 {
+func (j *aiJob) archiveChat(hasDraft bool) error {
+	if j.file == "" || !hasDraft && len(j.events) == 0 && len(j.history) == 0 {
 		return nil
 	}
 	f := j.snapshotChat()
@@ -225,7 +225,7 @@ func (j *aiJob) sessionsLocked() []aiSessionInfo {
 	return sessions
 }
 
-func (j *aiJob) switchChat(id string) error {
+func (j *aiJob) switchChat(id string, hasDraft bool) error {
 	j.fileMu.Lock()
 	defer j.fileMu.Unlock()
 	j.mu.Lock()
@@ -249,7 +249,7 @@ func (j *aiJob) switchChat(id string) error {
 	if err != nil || json.Unmarshal(data, &f) != nil || f.Version != 1 || f.ID != id {
 		return errors.New("会话无法读取")
 	}
-	if err := j.archiveChat(); err != nil {
+	if err := j.archiveChat(hasDraft); err != nil {
 		return err
 	}
 	if err := writeAIChat(j.file, f); err != nil {

@@ -36,7 +36,7 @@ func TestAIChatSessionsRestoreAndPersistPrices(t *testing.T) {
 	j.recordUsage(time.Now(), "deepseek-flash", price, &aiTokenUsage{Input: 5000, Cached: 4000, Output: 200}, false)
 	j.save()
 	first := j.sessionID
-	if err := j.reset(); err != nil {
+	if err := j.reset(false); err != nil {
 		t.Fatal(err)
 	}
 	j.add(aiEvent{Kind: "user", Text: "调整裙子颜色"})
@@ -48,7 +48,7 @@ func TestAIChatSessionsRestoreAndPersistPrices(t *testing.T) {
 	if len(list) != 2 || list[0].Title == list[1].Title {
 		t.Fatalf("会话目录不对：%+v", list)
 	}
-	if err := j.switchChat(first); err != nil {
+	if err := j.switchChat(first, false); err != nil {
 		t.Fatal(err)
 	}
 	if j.events[0].Text != "拼双马尾" || len(j.usage) != 1 || j.sessionID != first {
@@ -58,15 +58,15 @@ func TestAIChatSessionsRestoreAndPersistPrices(t *testing.T) {
 	if restarted.sessionID != first || len(restarted.usage) != 1 {
 		t.Fatal("重开没有恢复当前会话")
 	}
-	if err := restarted.switchChat(second); err != nil || restarted.events[0].Text != "调整裙子颜色" {
+	if err := restarted.switchChat(second, false); err != nil || restarted.events[0].Text != "调整裙子颜色" {
 		t.Fatal(err)
 	}
 	restarted.status = "running"
-	if restarted.switchChat(first) == nil {
+	if restarted.switchChat(first, false) == nil {
 		t.Fatal("执行中不应切换会话")
 	}
 	restarted.status = "idle"
-	if restarted.switchChat("../bad") == nil {
+	if restarted.switchChat("../bad", false) == nil {
 		t.Fatal("无效路径不应读取文件")
 	}
 	price.Input = 999

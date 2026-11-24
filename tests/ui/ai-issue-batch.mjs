@@ -8,6 +8,10 @@ const issues = ['A', 'B'].map(id => ({id, kind:'compile', message:`error CS0234 
 const requests = [];
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/ai-drafts.js') {
+    res.setHeader('Content-Type','text/javascript');
+    res.end(readFileSync('desktop/ai-drafts.js')); return;
+  }
   if (url.pathname === '/ai') {
     res.setHeader('Content-Type','text/html; charset=utf-8');
     res.end(readFileSync('desktop/ai.html')); return;

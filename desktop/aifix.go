@@ -168,7 +168,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		Path, Issue, Provider, Key, Model, ID, Text, Session string
 		Issues                                               []string
 		Source                                               string
-		Clear, Remove, Allow                                 bool
+		Clear, Remove, Allow, HasDraft                       bool
 		Images                                               []string
 		aiEdit
 	}
@@ -227,7 +227,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if !aiReady(w, body.Path) {
 			return true
 		}
-		if err := a.aiJobFor(body.Path).switchChat(body.ID); err != nil {
+		if err := a.aiJobFor(body.Path).switchChat(body.ID, body.HasDraft); err != nil {
 			writeJSON(w, 409, map[string]string{"error": err.Error()})
 			return true
 		}
@@ -406,7 +406,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 		if !aiReady(w, body.Path) {
 			return true
 		}
-		if err := a.aiJobFor(body.Path).reset(); err != nil {
+		if err := a.aiJobFor(body.Path).reset(body.HasDraft); err != nil {
 			writeJSON(w, 409, map[string]string{"error": err.Error()})
 			return true
 		}

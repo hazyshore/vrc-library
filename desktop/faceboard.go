@@ -173,12 +173,6 @@ func (s *faceSession) addRound(project, image, by string) faceRound {
 	return r
 }
 
-func (s *faceSession) roundList() []faceRound {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]faceRound{}, s.rounds...)
-}
-
 func (a *desktopApp) faceBusy(project string) error {
 	j := a.aiJobFor(project)
 	j.mu.Lock()
@@ -285,7 +279,11 @@ func (a *desktopApp) handleFaceAPI(w http.ResponseWriter, r *http.Request) bool 
 	// Unity 没开时 callUnity 会等很久（编译期间的重试），这里直接说
 	if _, online := mcpPort(project); !online && r.URL.Path != "/api/face/reference" {
 		if r.Method == http.MethodGet {
-			writeJSON(w, 200, map[string]any{"error": "连不上 Unity：请打开这个工程，并确认 AI 改模页里 AI 工具已装好", "shapes": []any{}, "rounds": faceSessionFor(project).roundList()})
+			s := faceSessionFor(project)
+			s.mu.Lock()
+			out := map[string]any{"error": "连不上 Unity：请打开这个工程，并确认 AI 改模页里 AI 工具已装好", "shapes": []any{}, "rounds": append([]faceRound{}, s.rounds...), "reference": s.reference}
+			s.mu.Unlock()
+			writeJSON(w, 200, out)
 			return true
 		}
 		if r.URL.Path != "/api/face/ai" {

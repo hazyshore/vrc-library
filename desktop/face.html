@@ -152,6 +152,7 @@
 </div>
 <div id="zoom" hidden><img alt="放大的图片"></div>
 <div id="toast" role="status"></div>
+<script src="/ai-drafts.js"></script>
 <script>
 { // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
   let timer;
@@ -190,7 +191,9 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 async function loadProjects() {
   const list = (await get('/api/mod/projects')).projects || [];
   const s = await get('/api/mod/state').catch(() => ({}));
-  st.path = st.path || (s.current && s.current.path) || (list[0] && list[0].Path) || '';
+  st.path = aiDrafts.project(list, s.current?.path, st.path);
+  aiDrafts.rememberProject(st.path);
+  restoreDraft();
   $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}</option>`).join('');
   $('proj').hidden = !list.length;
   $('back').href = '/ai';
@@ -403,12 +406,17 @@ function renderButtons() {
 async function aiGo() {
   const provider = $('model').value;
   if (!st.providers[provider]?.hasKey) { toast('先在 AI 改模页的「AI 设置」里填这个服务商的 Key'); return; }
-  const text = $('say').value.trim();
+  const path = st.path, key = aiDrafts.key(path), original = $('say').value;
+  const text = original.trim();
   if (!text && !st.reference) { toast('先放一张参考图，或说说要怎么捏'); return; }
   try {
     await sending;
-    await post('/api/face/ai', { path: st.path, provider, text });
-    $('say').value = ''; st.job = 'running'; renderButtons(); renderSliders(); pollJob();
+    await post('/api/face/ai', { path, provider, text });
+    if (aiDrafts.text(key) === original) {
+      aiDrafts.setText(key, '');
+      if (path === st.path) $('say').value = '';
+    }
+    if (path === st.path) { st.job = 'running'; renderButtons(); renderSliders(); pollJob(); }
   } catch (error) { toast(error.message); }
 }
 $('aiGo').onclick = aiGo;
@@ -447,7 +455,13 @@ async function pollJob() {
 
 /* ---------- 其他 ---------- */
 
-$('proj').onchange = async () => { st.path = $('proj').value; st.seen = -1; st.viewing = 0; delete $('status').dataset.said; await loadState(); pollJob(); };
+$('say').disabled = true;
+function restoreDraft() {
+  $('say').value = aiDrafts.text(aiDrafts.key(st.path));
+  $('say').disabled = false;
+}
+$('say').oninput = () => aiDrafts.setText(aiDrafts.key(st.path), $('say').value);
+$('proj').onchange = async () => { st.path = $('proj').value; aiDrafts.rememberProject(st.path); restoreDraft(); st.seen = -1; st.viewing = 0; delete $('status').dataset.said; await loadState(); pollJob(); };
 $('refresh').onclick = loadState;
 document.addEventListener('click', (e) => { const img = e.target.closest('#nowFrame img'); if (img) { $('zoom').querySelector('img').src = img.src; $('zoom').hidden = false; } });
 $('zoom').onclick = () => { $('zoom').hidden = true; };

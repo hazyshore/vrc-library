@@ -1401,7 +1401,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   #menuBtn { order: 0; }
   .brand { display: none; }
   .search { order: 1; min-width: 0; padding: 0 10px; border-color: var(--line); }
-  #rescanBtn { order: 2; }
+  #refreshLibraryBtn { order: 2; }
   #settingsBtn { order: 3; }
   .avatar-picker { order: 5; flex: 1 1 0; min-width: 0; }
   .picker-btn { width: 100%; max-width: none; height: 34px; gap: 4px; padding: 0 8px; }
@@ -1754,7 +1754,7 @@ textarea.https-hosts, textarea.https-pem { min-height: 0; }
 /* 成人内容标记、访客模式、选分类对话框 */
 .adult-chip { display: inline-flex; align-items: center; padding: 0 5px; border-radius: 4px; font: 700 10px/16px var(--font-data); color: #fff; background: #d0384b; letter-spacing: .02em; }
 #detailTitle .adult-chip { margin-right: 8px; vertical-align: 3px; font-size: 11px; line-height: 18px; }
-body.is-guest #sourceQueueBtn, body.is-guest #checkSelect, body.is-guest #checkSelectBox, body.is-guest #rescanBtn,
+body.is-guest #sourceQueueBtn, body.is-guest #checkSelect, body.is-guest #checkSelectBox, body.is-guest #libraryScanSettings,
 body.is-guest #selectBtn, body.is-guest .upload-btn, body.is-guest #suggestAllBtn, body.is-guest #activityBlock, body.is-guest .scan-state,
 body.is-guest .settings-nav [data-tab]:not([data-tab="general"]):not([data-tab="account"]):not([data-tab="contrib"]):not([data-tab="pointshop"]):not([data-tab="about"]), body.is-guest .no-guest,
 body.is-guest #passwordForm, body.is-guest #passwordHelp, body.is-guest #detailPath, body.is-guest #copyPath, body.is-guest .info-block:has(> .path-row) { display: none !important; }

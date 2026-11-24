@@ -223,6 +223,7 @@ func (lib *library) fillCover(item *Item) error {
 	endOwnWrite()
 	lib.mu.Lock()
 	if len(saved) > 0 {
+		lib.catalogRevision.Add(1)
 		if item.Cover == "" {
 			lib.coversAdded++
 		}

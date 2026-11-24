@@ -898,6 +898,9 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("账号：%s 对 %q 执行了 %s", me.Name, body.Name, body.Action)
+		if body.Action == "blocked" || body.Action == "role" || body.Action == "perms" {
+			lib.catalogRevision.Add(1)
+		}
 		if body.Action == "create" || body.Action == "role" {
 			if a := s.userByName(body.Name); a != nil && a.Role == roleMember && lib.contribs != nil {
 				lib.enrollMember(a.Name, time.Now()) // 新成员送分（以前当过成员的不再送）

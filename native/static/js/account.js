@@ -27,9 +27,7 @@ function isAdminUser() {
   return me.role === 'admin';
 }
 
-// 启动时先取当前账号：把服务器上存的偏好写进本地，再往下初始化
-async function loadMe() {
-  const data = await api('api/me');
+function applyAccountAccess(data) {
   me.name = data.name;
   me.role = data.role;
   me.perms = data.perms || {};
@@ -38,6 +36,12 @@ async function loadMe() {
   applyGuestUI();
   // 没有的权限：页面上对应的按钮藏起来（styles.css 里 body.no-<权限>）
   for (const p of PERMS) document.body.classList.toggle('no-' + p.key, !can(p.key));
+}
+
+// 启动时先取当前账号：把服务器上存的偏好写进本地，再往下初始化
+async function loadMe() {
+  const data = await api('api/me');
+  applyAccountAccess(data);
   for (const [key, value] of Object.entries(data.prefs || {})) {
     if (!SYNC_KEYS.includes(key)) continue;
     store.set(key, value, true);

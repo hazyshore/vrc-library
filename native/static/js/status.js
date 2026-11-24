@@ -6,58 +6,79 @@
 
 let lastState = null;
 let pollTimer = 0;
+let displayedRevision = '';
+let stateRequest = null;
+let lastListRefresh = 0;
 
-async function refreshState() {
-  try {
-    const s = await api('api/state');
-    // pending：移动后等着的延迟扫描（连续移动只扫一次）。这期间不提示扫描、不刷新列表，只继续轮询
-    const wasScanning = lastState && (lastState.scanning || lastState.settling || lastState.pending);
-    const wasAnalyzing = lastState && lastState.analysis && (lastState.analysis.running || (lastState.analysis.booth && lastState.analysis.booth.running));
-    const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
-    const previewPermissionsChanged = lastState?.analysis?.booth && lastState.analysis.booth.previewWriteRevision !== s.analysis?.booth?.previewWriteRevision;
-    lastState = s;
-    if (deleteChanged) applyDeleteUI();
-    noticeTick(s);
-    companionBusy(Boolean(s.scanning || s.settling));
-    const analyzing = s.analysis && (s.analysis.running || (s.analysis.booth && s.analysis.booth.running));
-    renderProgress();
-    if (wasAnalyzing && !analyzing) {
-      loadAvatars();
-      if (!$('settings').hidden && !isGuestUser()) api('api/insights').then((d) => { insightsData = d; renderInsights(); }).catch(() => {});
-    }
-    $('rescanBtn').classList.toggle('spinning', Boolean(s.scanning || s.settling));
-    updateCheckCounts(s);
-    $('scanState').textContent = s.scanning ? `扫描中 · ${s.walked} 个文件夹` : s.settling ? '等待导入完成' : '';
-    const notice = $('notice');
-    const problems = [].concat(s.errors || [], s.error ? [s.error] : []);
-    notice.hidden = problems.length === 0;
-    notice.className = 'notice warn';
-    notice.textContent = problems.length ? `有 ${problems.length} 个目录无法读取：${problems.slice(0, 3).join('；')}` : '';
-    const busy = s.scanning || s.settling || s.pending;
-    renderScanBar();
-    if (wasScanning && !busy) {
-      if (!$('dupReviewDialog').hidden) loadDupReview();
-      await loadTree();
-      // 正在拖动时先不刷新列表（会把手里的卡片换掉、拖动中断），拖完再刷新
-      if (drag.ids) drag.reloadAfter = true; else softReload();
-      const ls = s.lastScan;
-      const changes = ls && (ls.added || ls.removed)
-        ? `新增 ${ls.added.toLocaleString()} 个${ls.removed ? `、移走 ${ls.removed.toLocaleString()} 个` : ''}${ls.added && s.analysis?.booth?.enabled ? '，后台开始补介绍与图片' : ''}`
-        : `共 ${(s.count || 0).toLocaleString()} 项`;
-      toast(`扫描完成，${changes}`, true);
-      if (!$('settings').hidden) loadMergePreview();
-    } else if (previewPermissionsChanged && !busy && state.tree) {
-      if (drag.ids) drag.reloadAfter = true; else softReload();
-    } else if (!state.tree && s.ready) {
-      await loadTree();
-    }
-    clearTimeout(pollTimer);
-    if (busy) pollTimer = setTimeout(refreshState, 1500);
-    else if (analyzing) pollTimer = setTimeout(refreshState, !$('settings').hidden ? 3000 : !$('scanBar').hidden ? 6000 : 15000);
-  } catch {
-    clearTimeout(pollTimer);
-    pollTimer = setTimeout(refreshState, 5000);
+function refreshState(mode) {
+  clearTimeout(pollTimer);
+  if (stateRequest) {
+    return mode === 'manual' ? stateRequest.then(() => refreshState('manual')) : stateRequest;
   }
+  stateRequest = readLibraryState(mode).catch(() => false).finally(() => {
+    stateRequest = null;
+    clearTimeout(pollTimer);
+    if (document.hidden) return;
+    const s = lastState || {};
+    const busy = s.scanning || s.settling || s.pending;
+    const analyzing = s.analysis?.running || s.analysis?.booth?.running;
+    const delay = busy ? 1500 : analyzing && !$('settings').hidden ? 3000 : 6000;
+    pollTimer = setTimeout(() => refreshState(busy || analyzing ? undefined : 'idle'), delay);
+  });
+  return stateRequest;
+}
+
+async function readLibraryState(mode) {
+  const since = mode === 'idle' && displayedRevision ? '?since=' + encodeURIComponent(displayedRevision) : '';
+  const s = await api('api/state' + since);
+  if (s.unchanged) return true;
+  // pending：移动后等着的延迟扫描（连续移动只扫一次）。这期间不提示扫描、不刷新列表，只继续轮询
+  const wasScanning = lastState && (lastState.scanning || lastState.settling || lastState.pending);
+  const wasAnalyzing = lastState && lastState.analysis && (lastState.analysis.running || (lastState.analysis.booth && lastState.analysis.booth.running));
+  const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
+  const changed = displayedRevision && displayedRevision !== s.revision;
+  lastState = s;
+  if (deleteChanged) applyDeleteUI();
+  noticeTick(s);
+  companionBusy(Boolean(s.scanning || s.settling));
+  const analyzing = s.analysis && (s.analysis.running || (s.analysis.booth && s.analysis.booth.running));
+  renderProgress();
+  if (wasAnalyzing && !analyzing) {
+    if (!$('settings').hidden && !isGuestUser()) api('api/insights').then((d) => { insightsData = d; renderInsights(); }).catch(() => {});
+  }
+  updateCheckCounts(s);
+  $('scanState').textContent = s.scanning ? `扫描中 · ${s.walked} 个文件夹` : s.settling ? '等待导入完成' : '';
+  const notice = $('notice');
+  const problems = [].concat(s.errors || [], s.error ? [s.error] : []);
+  notice.hidden = problems.length === 0;
+  notice.className = 'notice warn';
+  notice.textContent = problems.length ? `有 ${problems.length} 个目录无法读取：${problems.slice(0, 3).join('；')}` : '';
+  const busy = s.scanning || s.settling || s.pending;
+  renderScanBar();
+  if (state.started && (mode === 'manual' || (changed && (!busy || Date.now() - lastListRefresh >= 6000)))) {
+    if (drag.ids || drag.touching || document.hidden || (mode !== 'manual' && state.loading)) return false;
+    applyAccountAccess(await api('api/me'));
+    await loadTree();
+    if (!await softReload(mode !== 'manual')) return false;
+    await loadAvatars(mode !== 'manual');
+    await refreshOpenDetail();
+    if (!$('settings').hidden) renderLibraryStats();
+    if (!$('dupReviewDialog').hidden) loadDupReview();
+    displayedRevision = s.revision;
+    lastListRefresh = Date.now();
+  } else if (!state.started || !displayedRevision) {
+    if (!state.tree && s.ready) await loadTree();
+    displayedRevision = s.revision;
+  }
+  if (wasScanning && !busy) {
+    const ls = s.lastScan;
+    const changes = ls && (ls.added || ls.removed)
+      ? `新增 ${ls.added.toLocaleString()} 个${ls.removed ? `、移走 ${ls.removed.toLocaleString()} 个` : ''}${ls.added && s.analysis?.booth?.enabled ? '，后台开始补介绍与图片' : ''}`
+      : `共 ${(s.count || 0).toLocaleString()} 项`;
+    toast(`扫描完成，${changes}`, true);
+    if (!$('settings').hidden) loadMergePreview();
+  }
+  return true;
 }
 
 // 扫描状态条：扫描中、等待导入完成、后台为新素材补资料
@@ -169,10 +190,13 @@ function sortTree(node) {
 
 const SRC_LABEL = { folder: '单模型文件夹', name: '素材名', archive: '压缩包内文件', booth: 'BOOTH' };
 
-async function loadAvatars() {
+async function loadAvatars(onlyChanged = false) {
   try {
-    state.avatars = await api('api/avatars');
-  } catch {
+    const avatars = await api('api/avatars');
+    if (onlyChanged === true && JSON.stringify(avatars) === JSON.stringify(state.avatars)) return;
+    state.avatars = avatars;
+  } catch (error) {
+    if (onlyChanged === true) throw error;
     state.avatars = [];
   }
   renderAvatarList();

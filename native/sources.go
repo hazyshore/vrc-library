@@ -234,6 +234,7 @@ func (lib *library) updateSources(change func(map[string]sourceReview, *settings
 		return fmt.Errorf("保存失败：%w", err)
 	}
 	lib.settings = next
+	lib.catalogRevision.Add(1)
 	if lib.index != nil {
 		lib.applyBinds(lib.index.Items)
 		lib.applySources(lib.index.Items)

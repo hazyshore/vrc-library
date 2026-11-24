@@ -98,7 +98,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
         <input id="densityRange" type="range" min="140" max="320" step="10" value="200">
       </label>
-      <button class="icon-btn" id="rescanBtn" type="button" title="重新扫描资源库" aria-label="重新扫描资源库">
+      <button class="icon-btn" id="refreshLibraryBtn" type="button" title="刷新当前页面" aria-label="刷新当前页面">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>
       </button>
       <button class="text-icon-btn" id="selectBtn" type="button" aria-pressed="false" title="选择素材后可以移动到其他文件夹">
@@ -478,10 +478,10 @@
               <label class="switch" for="moveCatToggle"><input id="moveCatToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">移动时只列出分类文件夹</span></label>
             </div>
           </div>
-          <div class="set-block admin-only">
+          <div class="set-block" id="libraryScanSettings">
             <h3>资源库</h3>
             <p class="set-status" id="scanInfo"></p>
-            <div class="set-line">
+            <div class="set-line admin-only">
               <div>
                 <span>自动同步文件管理里的改动</span>
                 <p class="set-help">切回应用窗口时、以及应用开着时每 2 分钟比对分类文件夹，有新建、移入、移出、改名就自动重新扫描。30 分钟没人用就停，避免一直唤醒硬盘。</p>

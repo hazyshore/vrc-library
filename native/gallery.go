@@ -205,6 +205,9 @@ func (lib *library) fillGallery(item *Item) error {
 		delete(lib.galleryTried, key)
 	}
 	lib.galleryAdded += len(saved)
+	if len(saved) > 0 {
+		lib.catalogRevision.Add(1)
+	}
 	lib.mu.Unlock()
 	if len(saved) > 0 {
 		log.Printf("已从 BOOTH 补 %d 张商品图：%s", len(saved), item.Base)

@@ -28,6 +28,7 @@ func (lib *library) noteEmptyDir(p string) {
 	}
 	lib.index.EmptyDirs = append(lib.index.EmptyDirs, p)
 	lib.tree = buildTree(lib.index)
+	lib.catalogRevision.Add(1)
 }
 
 // forgetEmptyDir：删掉的文件夹（连同它下面的空子文件夹）从分类树里去掉。
@@ -45,6 +46,7 @@ func (lib *library) forgetEmptyDir(p string) {
 	}
 	lib.index.EmptyDirs = kept
 	lib.tree = buildTree(lib.index)
+	lib.catalogRevision.Add(1)
 }
 
 // emptyDirTree：dir 下一个文件都没有时，返回它和所有子文件夹（深的在前）；有文件时返回第一个文件的相对路径。

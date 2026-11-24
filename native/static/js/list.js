@@ -270,21 +270,9 @@ async function reload() {
 }
 
 // 扫描完成后原位刷新：重新取回已加载的那么多项，按滚动位置最上面那张卡片对齐，不回到顶部。
-async function softReload() {
-  if (!state.items.length) return reload();
+async function softReload(onlyChanged = false) {
+  if (!state.started) return false;
   const main = $('main');
-  const top = main.getBoundingClientRect().top;
-  let anchor = null;
-  let offset = 0;
-  for (const card of document.querySelectorAll('.card[data-index]')) {
-    const rect = card.getBoundingClientRect();
-    if (rect.bottom > top + 1) {
-      anchor = state.items[Number(card.dataset.index)]?.id;
-      offset = rect.top - top;
-      break;
-    }
-  }
-  const scroll = main.scrollTop;
   const want = Math.max(state.items.length, PAGE);
   const token = ++state.token;
   state.loading = true;
@@ -304,14 +292,38 @@ async function softReload() {
       items.push(...data.items);
       if (data.items.length === 0 || items.length >= data.total) break;
     }
+    if (drag.ids || drag.touching) return false;
+    const top = main.getBoundingClientRect().top;
+    let anchor = null;
+    let offset = 0;
+    for (const card of main.scrollTop > 0 ? document.querySelectorAll('.card[data-index]') : []) {
+      const rect = card.getBoundingClientRect();
+      if (rect.bottom > top + 1) {
+        anchor = state.items[Number(card.dataset.index)]?.id;
+        offset = rect.top - top;
+        break;
+      }
+    }
+    const scroll = main.scrollTop;
+    const previous = state.items;
     state.items = items;
     state.total = data.total;
     state.done = items.length >= data.total;
     renderLocation(data.subdirs);
     renderCtagBar(facets);
     renderSameBody(data.sameBody);
+    renderTemps(data.temps);
+    renderBatchBar(data.total);
+    renderRenameBar(data.total);
+    renderStrayBar(data.total);
     refreshSuggestAll();
-    $('grid').innerHTML = data.total === 0 ? emptyHTML() : items.map((item, i) => cardHTML(item, i)).join('');
+    if (onlyChanged === true && items.length && previous.length === items.length && items.every((item, i) => item.id === previous[i].id)) {
+      items.forEach((item, i) => {
+        if (JSON.stringify(item) !== JSON.stringify(previous[i])) refreshCard(item);
+      });
+    } else {
+      $('grid').innerHTML = data.total === 0 ? emptyHTML() : items.map((item, i) => cardHTML(item, i)).join('');
+    }
     $('count').textContent = `${data.total.toLocaleString()} 项`;
     if (selection.on) refreshSelection();
     const at = anchor ? items.findIndex((i) => i.id === anchor) : -1;
@@ -319,11 +331,12 @@ async function softReload() {
     if (card) main.scrollTop += card.getBoundingClientRect().top - top - offset;
     else main.scrollTop = scroll;
   } catch {
-    /* 保留当前列表，下次扫描再刷新 */
+    return false;
   } finally {
     if (token === state.token) state.loading = false;
   }
   if (token === state.token && !state.done && sentinelVisible()) loadMore();
+  return token === state.token;
 }
 
 async function loadMore() {

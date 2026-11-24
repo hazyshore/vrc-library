@@ -119,13 +119,17 @@ function bind() {
       setTimeout(refreshState, 400);
     } catch (error) { toast(error.message); }
   });
-  $('rescanBtn').addEventListener('click', async () => {
+  $('refreshLibraryBtn').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.classList.add('spinning');
     try {
-      await api('api/rescan', { method: 'POST' });
-      toast('开始重新扫描资源库');
-      lastState = { ...(lastState || {}), scanning: true };
-      setTimeout(refreshState, 400);
-    } catch (error) { toast(error.message); }
+      const ok = await refreshState('manual');
+      toast(ok ? '已刷新当前页面' : '刷新未完成，请稍后重试');
+    } finally {
+      button.disabled = false;
+      button.classList.remove('spinning');
+    }
   });
   $('menuBtn').addEventListener('click', () => { $('sidebar').classList.add('open'); $('scrim').hidden = false; });
   $('scrim').addEventListener('click', closeSidebar);

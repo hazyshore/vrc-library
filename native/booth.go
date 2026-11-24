@@ -240,6 +240,7 @@ func (lib *library) storeBooth(id string, info *boothInfo, intro string) {
 		}
 	}
 	lib.boothCache[id] = info
+	lib.catalogRevision.Add(1)
 	lib.boothError = ""
 	lib.boothSinceSave++
 	lib.mu.Unlock()

@@ -2832,6 +2832,43 @@ try {
 
   await runShopTests({ page, test, expect, login, load, ADMIN, MEMBER });
 
+  await test('停在筛选页能看到另一账号上传和修改，手动刷新不启动扫描', async () => {
+    const title = 'Cross Session Refresh';
+    const headers = {'Content-Type':'application/json', 'X-VRC-Request':'1'};
+    const auth = await fetch(base + 'api/login', {method:'POST', headers, body:JSON.stringify(ADMIN)});
+    expect(auth.ok, '第二个账号无法登录');
+    const cookie = auth.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    const post = async (path, body) => {
+      const response = await fetch(base + path, {method:'POST', headers:{...headers, cookie}, body:JSON.stringify(body)});
+      expect(response.ok, path + ' ' + response.status);
+      return response.json();
+    };
+    await login(MEMBER);
+    await load(page, '', true);
+    await page.eval(`await __t.idle(); state.q = $('searchInput').value = ${JSON.stringify(title)}; await reload(); return true`, 65000);
+    const data = makeZip(['Model.prefab']);
+    const {id} = await post('api/upload/start', {target:'0/未整理', name:title+'.zip', size:data.length});
+    const chunk = await fetch(base+'api/upload/chunk?id='+id+'&offset=0', {method:'PUT', headers:{cookie,'X-VRC-Request':'1'}, body:data});
+    expect(chunk.ok, '远端上传块失败');
+    await post('api/upload/finish', {id});
+    const itemId = await page.eval(`
+      await __t.until(() => state.items.length === 1 && __t.card(${JSON.stringify(title)}), 40000, '自动出现远端上传的素材');
+      await openDetail(state.items[0]); return state.detail.id;`, 50000);
+    await post('api/adult', {ids:[itemId], mark:'adult'});
+    const updated = await page.eval(`
+      await __t.until(() => state.detail?.adult && state.items[0]?.adult, 30000, '列表和已打开的详情同步');
+      closeDetail();
+      const original = window.fetch, urls = [];
+      window.fetch = (u, o) => { urls.push(String(u)); return original(u, o); };
+      try {
+        $('refreshLibraryBtn').click();
+        await __t.until(() => !$('refreshLibraryBtn').disabled);
+        return state.q === ${JSON.stringify(title)} && urls.some(u=>u.startsWith('api/items?')) &&
+          urls.includes('api/tree') && !urls.some(u=>u.startsWith('api/rescan') || u.startsWith('api/check'));
+      } finally { window.fetch = original; }`, 40000);
+    expect(updated, '手动刷新应保留筛选并仅读取服务端数据');
+  });
+
   page.close();
 } catch (error) {
   results.push({ name: '测试环境', ok: false, error: error.message });

@@ -19,16 +19,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 var version = "dev"
+var catalogEpoch = time.Now().UnixNano()
 
 //go:embed static
 var staticFiles embed.FS
 
 type library struct {
+	catalogRevision atomic.Uint64
 	downloadPriority downloadPriority
 	sourceSearch sourceSearchJob
 	batch        batchFind           // 批量找 Booth 号（batchfind.go），有自己的锁
@@ -317,6 +320,7 @@ func (lib *library) install(index *Index) {
 	lib.strays = lib.computeStraysLocked(index.Items)
 	lib.coverTried = map[string]bool{} // 新索引里仍没有封面的素材可以再试（已存在的图直接用，不重复下载）
 	lib.galleryTried = map[string]bool{}
+	lib.catalogRevision.Add(1)
 	lib.mu.Unlock()
 }
 
@@ -562,11 +566,20 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	w.Header().Set("Cache-Control", "private, no-store")
+	revision := fmt.Sprintf("%x-%x-%x", catalogEpoch, lib.catalogRevision.Load(), lib.previewWriteRevision)
+	if r.URL.Query().Get("since") == revision && !lib.scanning && !lib.settling && !lib.rescanWait && !lib.analysisRunning && !lib.boothRunning {
+		writeJSON(w, 200, map[string]bool{"unchanged": true})
+		return
+	}
 	if v := lib.visibilityFor(r); v != nil {
-		writeJSON(w, 200, lib.guestState(v))
+		state := lib.guestState(v)
+		state["revision"] = revision
+		writeJSON(w, 200, state)
 		return
 	}
 	state := map[string]any{
+		"revision": revision,
 		"version":     version,
 		"roots":       lib.roots,
 		"scanning":    lib.scanning,
@@ -969,12 +982,13 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 说明文件里的商品介绍优先；没有时用 BOOTH 补充的介绍（必要时现在抓取一次）。
-	if item.Cover == "" && item.Booth != "" {
+	passive := r.URL.Query().Get("passive") == "1"
+	if !passive && item.Cover == "" && item.Booth != "" {
 		lib.ensureBoothIntro(item.Booth) // 先确保有商品资料（含图片地址），再补图
 		lib.ensureCover(item)
 	}
 	galleryPending := false
-	if item.Booth != "" && lib.galleryEnabled() && !lib.scanBusy() {
+	if !passive && item.Booth != "" && lib.galleryEnabled() && !lib.scanBusy() {
 		lib.mu.RLock()
 		galleryPending = !lib.galleryTried[galleryKey(item)] && galleryNeeded(item, lib.boothCache[item.Booth])
 		lib.mu.RUnlock()
@@ -984,7 +998,9 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 	extras := collectExtras(nasPath, item.Notes, item.Booth)
 	if len(extras.Intros) == 0 && item.Booth != "" {
-		lib.ensureBoothIntro(item.Booth)
+		if !passive {
+			lib.ensureBoothIntro(item.Booth)
+		}
 		if text := lib.readBoothIntro(item.Booth); text != "" {
 			extras.Intros = append(extras.Intros, introBlock{Source: "booth", URL: "https://booth.pm/ja/items/" + item.Booth, Text: text})
 		}

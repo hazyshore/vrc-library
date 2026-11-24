@@ -96,5 +96,12 @@ function bindSettingsPages() {
   });
   $('recheckToggle').addEventListener('change', (e) => saveSettings({ recheck: e.target.checked }, e.target.checked ? '已开启定期检查商品更新与下架' : '已关闭定期检查'));
   $('galleryToggle').addEventListener('change', (e) => saveSettings({ boothGallery: e.target.checked }, e.target.checked ? '已开启下载全部商品图，后台开始下载' : '已关闭下载全部商品图'));
-  $('rescanNow').addEventListener('click', () => $('rescanBtn').click());
+  $('rescanNow').addEventListener('click', async () => {
+    try {
+      await api('api/rescan', { method: 'POST' });
+      toast('开始重新扫描资源库');
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 400);
+    } catch (error) { toast(error.message); }
+  });
 }

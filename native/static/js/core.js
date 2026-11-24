@@ -127,7 +127,7 @@ async function api(path, options) {
   if (!response.ok) {
     let message = `请求失败（${response.status}）`;
     try { message = (await response.json()).error || message; } catch { /* 非 JSON */ }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response.json();
 }

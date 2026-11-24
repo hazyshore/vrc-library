@@ -119,6 +119,7 @@ func (lib *library) saveListings() {
 func (lib *library) saveSettings() error {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	lib.catalogRevision.Add(1)
 	return writeJSONAtomic(lib.dataPath("settings.json"), lib.settings)
 }
 
@@ -404,6 +405,7 @@ func (lib *library) rematch() {
 	lib.buildTagIndex()
 	lib.buildHealth()
 	lib.buildUpdates()
+	lib.catalogRevision.Add(1)
 }
 
 func (lib *library) requestAnalyze() {

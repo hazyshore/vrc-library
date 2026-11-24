@@ -47,6 +47,33 @@ async function openDetail(item, attempt) {
   }
 }
 
+async function refreshOpenDetail() {
+  const current = state.detail;
+  if (!current || $('detail').hidden) return;
+  let data;
+  try {
+    data = await api('api/item?passive=1&id=' + encodeURIComponent(current.id));
+  } catch (error) {
+    if (state.detail !== current) return;
+    if (error.status !== 404 && error.status !== 403) throw error;
+    closeDetail();
+    toast('这件素材已移走或已不可见');
+    return;
+  }
+  if (state.detail !== current) return;
+  const image = current.images?.[state.imageIndex];
+  const item = data.item;
+  const at = state.items.findIndex(row => row.id === item.id);
+  if (at >= 0) {
+    item.sameBody = state.items[at].sameBody;
+    state.items[at] = item;
+  }
+  state.imageIndex = Math.max(0, item.images.indexOf(image));
+  state.detail = item;
+  updateItemNav(item);
+  renderDetail(item, data);
+}
+
 const INTRO_SOURCE = { note: '来自下载说明', 'note-booth': '来自下载说明（BOOTH 补充）', page: '来自保存的 BOOTH 网页', booth: 'BOOTH 补充（暂存在应用里，尚未写进下载说明）' };
 
 // 介绍原文按空行分段；单独一行的「【标题】」作为小标题；网址转成链接（只认 http / https）。
@@ -306,7 +333,7 @@ function renderStage() {
   if (!$('viewer').hidden) renderViewer();
   // 同一个素材里切图只更新选中的缩略图，不重建整排（避免切换动画时缩略图条闪动）
   const strip = $('strip');
-  const stripKey = many ? item.id + '|' + images.length : '';
+  const stripKey = many ? JSON.stringify([item.id, images]) : '';
   if (strip.dataset.key !== stripKey) {
     strip.dataset.key = stripKey;
     strip.innerHTML = many ? images.map((n, i) =>

@@ -317,6 +317,7 @@ func (lib *library) patchMoved(target string, moved []movedItem) {
 		}
 	}
 	lib.tree = buildTree(lib.index)
+	lib.catalogRevision.Add(1)
 }
 
 func isArchiveFile(name, ext string) bool {

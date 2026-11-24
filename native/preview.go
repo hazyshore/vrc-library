@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"path"
 	"sort"
@@ -172,5 +173,12 @@ func (lib *library) scanOptions() scanOptions {
 	for k, v := range lib.settings.FolderModes {
 		modes[k] = v
 	}
-	return scanOptions{MergeFolders: lib.settings.MergeFolders, FolderModes: modes}
+	titles := make(map[string]string, len(lib.boothCache))
+	for id, info := range lib.boothCache {
+		if info != nil && info.Name != "" {
+			titles[id] = info.Name
+		}
+	}
+	return scanOptions{MergeFolders: lib.settings.MergeFolders, FolderModes: modes,
+		BoothTitles: titles, BoothBinds: maps.Clone(lib.settings.BoothBinds)}
 }

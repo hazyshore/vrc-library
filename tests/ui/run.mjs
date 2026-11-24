@@ -2082,6 +2082,34 @@ try {
     expect(existsSync(zip) && statSync(zip).size === 30000, '文件应完整传到「未整理」');
     expect(r.items.length === 1 && r.items[0].includes('|pair|'), '压缩包和图片应配成一个素材：' + r.items.join(' / '));
   });
+  await test('一起拖入压缩包和商品号封面，在已有素材的分类只新增一张卡', async () => {
+    const title = '【複数アバター対応】もにゃもにゃビキニ';
+    const zip = makeZip(['Model/Manuka.prefab']), png = makePng(50, 100, 150);
+    const result = await page.eval(`
+      const zip = new File([Uint8Array.from(atob(${JSON.stringify(zip.toString('base64'))}), c => c.charCodeAt(0))], ${JSON.stringify(title + '.zip')});
+      const cover = new File([Uint8Array.from(atob(${JSON.stringify(png.toString('base64'))}), c => c.charCodeAt(0))], '7163499.png');
+      const dt = new DataTransfer(); dt.items.add(cover); dt.items.add(zip);
+      document.dispatchEvent(new DragEvent('drop', { bubbles:true, cancelable:true, dataTransfer:dt }));
+      await __t.until(() => !$('uploadDialog').hidden && upload.files.length === 2);
+      const groups = upload.groups.length, dir = upload.files[0].dir;
+      const valid = numberedCoverUploadDir([zip, cover]) === dir && !numberedCoverUploadDir([zip, cover, zip]) &&
+        !numberedCoverUploadDir([new File(['a'], '8888888 Other.zip'), cover]) &&
+        !numberedCoverUploadDir([zip, new File(['a'], '20261124.png')]);
+      upload.target = '0/未整理';
+      await startUpload();
+      const done = upload.files.every(f => f.status === 'done');
+      closeUpload();
+      const item = await __t.until(async () => {
+        const {items} = await api('api/items?q=7163499');
+        return items.length === 1 && items[0].cover === cover.name && items[0].files.some(f => f.n === zip.name) && items[0];
+      }, 30000, '一张带商品号封面的素材卡');
+      await __t.idle();
+      return {groups, valid, done, dir, booth:item.booth, name:item.files[0]?.n};
+    `, 60000);
+    expect(result.groups === 1 && result.valid && result.done && result.booth === '7163499' && result.name === title + '.zip', JSON.stringify(result));
+    const dir = join(libRoot, '未整理', result.dir);
+    expect(readFileSync(join(dir, title + '.zip')).equals(zip) && readFileSync(join(dir, '7163499.png')).equals(png), '两个原文件应完整保留');
+  });
   await test('上传：单独取消卡住的当前文件，同素材的其余文件和后续素材继续上传', async () => {
     const result = await page.eval(`
       upload.files = []; upload.groups = [];

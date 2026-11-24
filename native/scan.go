@@ -36,7 +36,7 @@ var (
 	boothOgURL       = regexp.MustCompile(`og:url"\s+content="https://[^"]*booth\.pm/(?:[a-z-]+/)?items/(\d{4,9})`)
 	// 名称开头的商品号（"5200038 komino_ToeMotion"、"[5200038]"、"Booth-5200038-01"），或任意位置带 booth 前缀的商品号。
 	boothLeading = regexp.MustCompile(`(?i)^[\[【(（#]?(?:booth[-_ #]?)?(\d{5,8})(?:\D|$)`)
-	boothMarked  = regexp.MustCompile(`(?i)booth(?:\.pm/(?:[a-z-]+/)?items/|[-_ #]?(?:id)?[-_ #:]?)(\d{4,8})(?:\D|$)`)
+	boothMarked  = regexp.MustCompile(`(?i)booth(?:\.pm/(?:[a-z-]+/)?items/|[-_ #]?(?:id)?[-_ #:]?)(\d{4,9})(?:\D|$)`)
 )
 
 type FileEntry struct {
@@ -148,6 +148,8 @@ type scanner struct {
 // scanOptions：MergeFolders 启用新规则；FolderModes 是用户手动指定的文件夹（树路径 → item | category）；
 // Cache 不为空时增量扫描：文件夹自身修改时间没变的，直接用上次读到的文件列表，不再逐个读取文件信息。
 type scanOptions struct {
+	BoothTitles map[string]string
+	BoothBinds  map[string]string
 	BoothImages boothImageCatalog
 	MergeFolders bool
 	FolderModes  map[string]string
@@ -567,6 +569,10 @@ func (s *scanner) classify(root int, n *dirNode) {
 	}
 	start := len(s.items)
 	s.addPairs(root, abs, n.rel, n.archives, n.images, n.notes)
+	if len(n.archives) > 0 && len(n.images) > 0 {
+		local := s.pairNumberedCovers(s.items[start:], n.count == 2 && len(n.children) == 0)
+		s.items = s.items[:start+len(local)]
+	}
 	if n.imageProduct != "" {
 		for _, item := range s.items[start:] {
 			for _, file := range item.Files {

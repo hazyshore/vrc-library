@@ -134,17 +134,41 @@ function uploadSkipped(name) {
 }
 
 // 文件名里的 Booth 商品号（「8866539 VENUS2026」「Booth-8866539-01」「[8866539]」）：提示会自动识别
+const uploadDateID = /^(19|20)\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
 function uploadBoothHint(name) {
-  const m = name.match(/^[\[【(（#]?(?:booth[-_ #]?)?(\d{5,8})(?:\D|$)/i) || name.match(/booth[-_ #]?(\d{4,8})(?:\D|$)/i);
-  return m ? m[1] : '';
+  const m = name.match(/^[\[【(（#]?(?:booth[-_ #]?)?(\d{5,8})(?:\D|$)/i) || name.match(/booth[-_ #]?(?:id)?[-_ #:]?(\d{4,9})(?:\D|$)/i);
+  return m && !uploadDateID.test(m[1]) ? m[1] : '';
+}
+
+// 同一次选中的压缩包与纯商品号封面保留原文件名，用商品目录把对应关系带到 NAS。
+function numberedCoverUploadDir(entries) {
+  if (entries.length !== 2) return '';
+  const files = entries.map(entry => entry instanceof File ? entry : entry.file);
+  if (entries.some((entry, i) => entry.rel?.includes('/') || files[i].webkitRelativePath ||
+      !files[i].size || uploadSkipped(files[i].name))) return '';
+  const cover = files.find(f => /^\d{4,9}\.(png|jpe?g|webp|gif)$/i.test(f.name));
+  if (!cover) return '';
+  const archive = files.find(f => /\.(zip|rar|7z|unitypackage|vrca|vrcw|tar|gz|tgz|xz|(?:zip|rar|7z)\.\d{3})$/i.test(f.name));
+  if (!archive) return '';
+  const id = uploadStem(cover.name);
+  if (uploadDateID.test(id)) return '';
+  const title = uploadStem(archive.name);
+  const archiveID = uploadBoothHint(title);
+  if (archiveID && archiveID !== id) return '';
+  if (title === id && archiveID === id) return ''; // 已是普通同名配对
+  const prefix = 'BOOTH-' + id;
+  const dir = (archiveID === id ? title : prefix + ' ' + title).replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().replace(/[. ]+$/, '');
+  return new TextEncoder().encode(dir).length <= 200 && !uploadSkipped(dir) ? dir : prefix;
 }
 
 // list：File，或 { file, rel }（rel 是从选的 / 拖进来的文件夹开始的相对路径「Folder/sub/x.png」）
 function addUploadFiles(list) {
   const skipped = new Map();
-  for (const entry of list) {
+  const entries = Array.from(list);
+  const pairedDir = numberedCoverUploadDir(entries);
+  for (const entry of entries) {
     const file = entry instanceof File ? entry : entry.file;
-    const rel = (entry instanceof File ? file.webkitRelativePath : entry.rel) || '';
+    const rel = pairedDir ? pairedDir + '/' + file.name : (entry instanceof File ? file.webkitRelativePath : entry.rel) || '';
     const parts = rel.split('/').filter(Boolean);
     const dir = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
     if (uploadSkipped(file.name) || parts.slice(0, -1).some(uploadSkipped)) continue; // 系统文件、隐藏文件夹：不提示，直接略过

@@ -97,6 +97,7 @@ func downloadCovers(base string, item *Item, id string, urls []string) ([]string
 	names := coverNames(item, id, len(urls))
 	var saved []string
 	for i, stem := range names {
+		stem = previewStem(item, stem)
 		if i >= len(urls) {
 			break
 		}

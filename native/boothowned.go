@@ -556,6 +556,12 @@ func (lib *library) boothOwnedViews(items []boothOwned, m *matcher, vis *visibil
 			hits := byFile[ownedFileKey(f.Name)]
 			plain := !ownedGenericName(f.Name, m) && len(hits) <= ownedMaxNameHits
 			have := false
+			for _, item := range byBooth[it.ID] {
+				if containsString(item.BoothImageIDs, f.ID) {
+					have = true
+					break
+				}
+			}
 			for _, item := range hits {
 				if item.Booth != it.ID && (!plain || item.Booth != "") && !ownedTitleLike(it.Title, item) {
 					// 文件名太常见、标题也对不上：多半是别的商品里的同名文件；
@@ -874,7 +880,7 @@ func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (st
 		return "", 0, false, err
 	}
 	name, part, got := result.name, result.part, result.size
-	if result.skipped {
+	if result.skipped && !boothImageExt(strings.ToLower(filepath.Ext(name))) {
 		return treeDest + "/" + name, got, true, nil
 	}
 	beginOwnWrite()
@@ -885,16 +891,34 @@ func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (st
 			if err := lib.checkOwnedExisting(d); err != nil {
 				return err
 			}
-		} else if err := os.MkdirAll(destDir, 0o775); err != nil {
-			return err
+		}
+		if result.skipped {
+			info, err := os.Lstat(filepath.Join(destDir, name))
+			if err != nil || !info.Mode().IsRegular() || info.Size() != got {
+				return errors.New("原文件已变化，请重新下载")
+			}
+			writeOwnedNote(destDir, d.Title, d.Booth)
+			return lib.recordBoothImage(d, name, got)
+		}
+		if !d.Existing {
+			if err := os.MkdirAll(destDir, 0o775); err != nil {
+				return err
+			}
 		}
 		writeOwnedNote(destDir, d.Title, d.Booth)
 		name = freeName(destDir, name)
+		if err := lib.recordBoothImage(d, name, got); err != nil {
+			return err
+		}
 		return os.Rename(part, filepath.Join(destDir, name))
 	}()
 	endOwnWrite()
 	if err != nil {
 		return "", 0, false, describeRenameError(err, name)
+	}
+	if result.skipped {
+		ownedRescan(lib)
+		return treeDest + "/" + name, got, true, nil
 	}
 	os.Remove(filepath.Join(filepath.Dir(part), "meta.json"))
 	os.Remove(filepath.Dir(part)) // 只删空目录，不碰别的账号或尚未完成的文件

@@ -117,6 +117,7 @@ func (lib *library) rescan() {
 		lib.mu.Unlock()
 
 		opts := lib.scanOptions()
+		opts.BoothImages = lib.boothImageCatalog()
 		cache.full = full && round == 1
 		opts.Cache = cache
 		index = scanLibrary(lib.roots, previous, func(n int) {

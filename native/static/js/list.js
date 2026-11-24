@@ -140,7 +140,7 @@ function cardHTML(item, index) {
   // 只有一个文件时不显示文件数，各类型统一
   if ((item.kind === 'folder' || item.kind === 'pair') && item.files.length >= 2) badge = `<span class="badge">${ICON.stack}${item.files.length} 个文件</span>`;
   else if (item.kind === 'extracted') badge = `<span class="badge">${ICON.folder}解压文件夹 · ${item.count || 0} 个文件</span>`;
-  else if (item.kind === 'pack') badge = `<span class="badge">${ICON.image}图片包 · ${item.images.length} 张</span>`;
+  else if (item.kind === 'pack') badge = `<span class="badge">${ICON.image}图片包 · ${item.files.filter(isProductImage).length || item.images.length} 张</span>`;
   else if (item.kind === 'image') badge = `<span class="badge">${ICON.image}仅图片</span>`;
   if (item.previewWriteDenied) badge += '<span class="preview-write-badge" title="素材库无权写入预览图，请检查素材所在目录的写入权限或只读挂载。">补图无权限</span>';
   const problems = (item.health || []).filter((h) => h.kind !== 'encrypted');

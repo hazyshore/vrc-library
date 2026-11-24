@@ -671,6 +671,7 @@ type strayView struct {
 // view 输出副本：图片、文件列表为空时给空数组（前端不必判空），也不在读锁下改动共享的 Item。
 func (lib *library) view(item *Item) itemView {
 	out := *item
+	out.BoothImageIDs = nil
 	out.Source = lib.confirmedSource(item)
 	if out.Images == nil {
 		out.Images = []string{}
@@ -1121,7 +1122,7 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	ext := strings.ToLower(path.Ext(name))
 	disposition := "inline"
-	if query.Get("dl") == "1" || archiveExts[ext] {
+	if query.Get("dl") == "1" || archiveExts[ext] || item.isDownloadImage(name) {
 		disposition = "attachment"
 		if a := currentUser(r); a != nil {
 			// 每日下载限量：只在开始一个新文件前检查，已经开始的（续传）照常下完

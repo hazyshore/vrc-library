@@ -62,7 +62,7 @@ func (lib *library) replaceCheck(r *http.Request, id, file string) (*Item, int, 
 	if item == nil || !lib.visibilityFor(r).allows(lib, item) {
 		return nil, 404, errors.New("这个素材已经不在了（可能刚被移动或改名），请刷新后重试")
 	}
-	if len(item.Parts) > 0 || item.Kind == "extracted" || item.Kind == "pack" || item.Kind == "image" || len(item.Files) == 0 {
+	if len(item.Parts) > 0 || item.Kind == "extracted" || item.Kind == "pack" || item.Kind == "image" || len(item.Files) == 0 || item.isDownloadImage(file) {
 		return nil, 400, errors.New("这个素材没有可以替换的压缩包")
 	}
 	if !containsString(fileNames(item), file) || strings.Contains(file, "..") {

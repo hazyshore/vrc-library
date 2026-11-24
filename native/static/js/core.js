@@ -93,6 +93,10 @@ function thumbURL(item, name, width) {
 function boothURL(id) {
   return `https://booth.pm/ja/items/${encodeURIComponent(id)}`;
 }
+function isProductImage(file) {
+  return /^(png|jpe?g|webp|gif|psd|tga|tiff?|bmp|exr|hdr)$/i.test(file.e);
+}
+
 function rawURL(item, name, download) {
   return `raw?id=${encodeURIComponent(item.id)}&n=${encodeURIComponent(name)}${download ? '&dl=1' : ''}`;
 }

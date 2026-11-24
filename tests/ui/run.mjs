@@ -427,6 +427,24 @@ try {
     expect(result,'权限标记应只在受影响的卡片左上角显示');
   });
 
+  await test('图片商品的详情提供原件下载，展示图仍只用于预览', async () => {
+    const ok = await page.eval(`
+      const source = state.items.find(i => i.cover);
+      const item = {...source, kind:'pack', count:3, images:[source.cover],
+        files:[{n:'Face.png',e:'png',s:10},{n:'Mask.psd',e:'psd',s:20}]};
+      const before = state.detail;
+      try {
+        state.detail = item;
+        renderDetail(item, null);
+        const links = [...$('detailFiles').querySelectorAll('a[download]')].map(a => new URL(a.href));
+        return links.length === 2 && links.every((url, i) =>
+          url.searchParams.get('dl') === '1' && url.searchParams.get('n') === item.files[i].n)
+          && !$('filesTitle').textContent.includes('不提供下载');
+      } finally { state.detail = before; }
+    `);
+    expect(ok, '图片原件应有独立的下载链接');
+  });
+
   await test('缩略图加载动画只在可见区域运行，滚动后重新开启，标志眨眼采用单次动画', async () => {
     const r = await page.eval(`
       const grid = $('grid'), main = $('main');

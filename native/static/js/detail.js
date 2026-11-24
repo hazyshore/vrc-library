@@ -201,7 +201,7 @@ function renderDetail(item, data) {
   if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
   if (!item.booth && !item.noSource) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
   if (item.booth) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
-  if (canReplace(item) && item.files.length === 1) actions.push(`<button class="btn" type="button" data-replace-file="${esc(item.files[0].n)}" title="选一个新的压缩包替换这个文件：旧文件进回收站，收藏和 BOOTH 绑定保留">${REFRESH_ICON}上传新版本</button>`);
+  if (canReplace(item) && item.files.length === 1 && !isProductImage(item.files[0])) actions.push(`<button class="btn" type="button" data-replace-file="${esc(item.files[0].n)}" title="选一个新的压缩包替换这个文件：旧文件进回收站，收藏和 BOOTH 绑定保留">${REFRESH_ICON}上传新版本</button>`);
   if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 回收站 里恢复">${ICON.trash}删除</button>`);
   if (typeof deskModActions === 'function') actions.push(deskModActions(item)); // 桌面版：用它开始改模、导入到当前工程（desktop.js）
   if (can('download') && !isGuestUser() && item.files && item.files.length) actions.push(`<button class="btn" type="button" data-spell-make title="生成一句咒语发给访客，访客念对后就能下载这个素材">✨ 魔法咒语</button>`);
@@ -217,7 +217,7 @@ function renderDetail(item, data) {
   $('passwordList').innerHTML = passwords.map((p) => `<li><code>${esc(p)}</code><button class="text-btn" type="button" data-copy="${esc(p)}">复制</button></li>`).join('');
 
   const extracted = item.kind === 'extracted' || item.kind === 'pack';
-  const files = (item.files || []).map((f) => extracted
+  const files = (item.files || []).map((f) => extracted && !isProductImage(f)
     ? `<li class="file plain">
       <span class="ext ${esc(f.e.toLowerCase())}">${esc(f.e)}</span>
       <span class="file-name">${esc(f.n)}</span>
@@ -227,8 +227,8 @@ function renderDetail(item, data) {
       <span class="ext ${esc(f.e.toLowerCase())}">${esc(f.e)}</span>
       <span class="file-name">${esc(f.n)}</span>
       <span class="file-size">${formatSize(f.s)}</span>
-      ${canReplace(item) && item.files.length >= 2 ? `<button class="file-swap" type="button" data-replace-file="${esc(f.n)}" title="上传新版本替换这个文件（旧文件进回收站）" aria-label="上传新版本替换 ${esc(f.n)}">${REFRESH_ICON}</button>` : ''}
-      ${deleteOn() && item.files.length >= 2 ? `<button class="file-del" type="button" data-del-file="${esc(f.n)}" title="只删除这个压缩包（移进回收站）" aria-label="删除 ${esc(f.n)}">${ICON.trash}</button>` : ''}
+      ${canReplace(item) && !isProductImage(f) && item.files.length >= 2 ? `<button class="file-swap" type="button" data-replace-file="${esc(f.n)}" title="上传新版本替换这个文件（旧文件进回收站）" aria-label="上传新版本替换 ${esc(f.n)}">${REFRESH_ICON}</button>` : ''}
+      ${!extracted && deleteOn() && item.files.length >= 2 ? `<button class="file-del" type="button" data-del-file="${esc(f.n)}" title="只删除这个文件（移进回收站）" aria-label="删除 ${esc(f.n)}">${ICON.trash}</button>` : ''}
       <a href="${rawURL(item, f.n, true)}" download title="下载 ${esc(f.n)}" aria-label="下载 ${esc(f.n)}">${ICON.download}</a>
     </li>`);
   const notes = (item.notes || []).map((n) => `<li class="file">
@@ -238,7 +238,7 @@ function renderDetail(item, data) {
       <a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>
     </li>`);
   setTimeout(renderQuotaNote);
-  $('filesTitle').textContent = extracted
+  $('filesTitle').textContent = extracted && !(item.files || []).some(isProductImage)
     ? `${KIND_LABEL[item.kind]} · ${item.count || 0} 个文件 · ${formatSize(item.size)}（不提供下载，可复制 NAS 位置到文件管理打开）`
     : item.files && item.files.length ? `文件 · ${item.files.length} 个 · ${formatSize(item.size)}` : '文件';
   $('detailFiles').innerHTML = files.concat(notes).join('') || '<li class="file-size">只有图片，没有压缩包</li>';

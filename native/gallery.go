@@ -164,7 +164,7 @@ func (lib *library) fillGallery(item *Item) error {
 		if i == 0 && hadImages {
 			continue // 第一张是商品主图，素材里已经有了
 		}
-		stem := galleryStem(item, item.Booth, i)
+		stem := previewStem(item, galleryStem(item, item.Booth, i))
 		if existingImage(base, stem) != "" {
 			continue
 		}

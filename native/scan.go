@@ -55,6 +55,7 @@ type Item struct {
 	Cover    string           `json:"cover,omitempty"`
 	Images   []string         `json:"images"`
 	Files    []FileEntry      `json:"files"`
+	BoothImageIDs []string    `json:"boothImageIds,omitempty"` // BOOTH 原图的下载编号，供已购清单核对
 	Notes    []string         `json:"notes,omitempty"`
 	Size     int64            `json:"size"`
 	MTime    int64            `json:"mtime"`
@@ -147,6 +148,7 @@ type scanner struct {
 // scanOptions：MergeFolders 启用新规则；FolderModes 是用户手动指定的文件夹（树路径 → item | category）；
 // Cache 不为空时增量扫描：文件夹自身修改时间没变的，直接用上次读到的文件列表，不再逐个读取文件信息。
 type scanOptions struct {
+	BoothImages boothImageCatalog
 	MergeFolders bool
 	FolderModes  map[string]string
 	Cache        *dirCache
@@ -213,6 +215,22 @@ func scanLibrary(roots []string, previous *Index, progress func(int), opts ...sc
 	if s.opts.MergeFolders {
 		items = merged
 	}
+	for _, item := range items {
+		if len(s.opts.BoothImages[item.Booth]) == 0 {
+			continue
+		}
+		for _, f := range item.Files {
+			if id := s.opts.BoothImages.match(item.Booth, path.Base(f.Name), f.Size); id != "" {
+				item.BoothImageIDs = append(item.BoothImageIDs, id)
+			}
+		}
+		if len(item.BoothImageIDs) > 0 {
+			// 原来的首个压缩包仍是绑定和入库时间使用的标识。
+			sort.SliceStable(item.Files, func(i, j int) bool {
+				return !boothImageExt("."+item.Files[i].Ext) && boothImageExt("."+item.Files[j].Ext)
+			})
+		}
+	}
 	assignAdded(items, previous, started)
 	sortByAdded(items)
 	return &Index{Version: indexVersion, Roots: roots, Items: items, ScanTime: time.Now(), Took: time.Since(started).Seconds(),
@@ -239,6 +257,8 @@ type dirNode struct {
 	count     int
 	mtime     int64
 	dirMTime  int64 // 文件夹自身的修改时间（新增、移入、移出、改名时变化）
+	imageProduct string // 本目录里有来自该商品下载清单的图片
+	imageFileCount int
 }
 
 func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func(int)) *dirNode {
@@ -262,6 +282,15 @@ func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func
 		progress(s.walked)
 	}
 	subdirs := listing.subdirs
+	booth := boothFromName(n.name)
+	if len(s.opts.BoothImages) > 0 && booth == "" {
+		for _, file := range listing.files {
+			if file.name == "下载说明.txt" {
+				booth = s.findBooth(root, abs, n.name, []dirFile{file})
+				break
+			}
+		}
+	}
 	for _, file := range listing.files {
 		ext := file.ext
 		if tempDownloadExts[ext] {
@@ -271,6 +300,10 @@ func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func
 		n.count++
 		n.mtime = max(n.mtime, file.mtime)
 		switch {
+		case s.opts.BoothImages.match(booth, file.name, file.size) != "":
+			n.archives = append(n.archives, file)
+			n.imageProduct = booth
+			n.imageFileCount++
 		case archiveExts[ext] || volumeExt.MatchString(file.name):
 			n.archives = append(n.archives, file)
 		case imageExts[ext]:
@@ -458,8 +491,11 @@ func (s *scanner) classify(root int, n *dirNode) {
 			dir = n.rel
 		}
 		kind := productKind(n)
-		if boothFromName(n.name) != "" && n.subArch > 0 {
+		if (boothFromName(n.name) != "" || n.imageProduct != "") && n.subArch > 0 {
 			kind = "folder"
+			if n.subArch == n.imageFileCount && !n.sig {
+				kind = "pack"
+			}
 		}
 		s.addProduct(root, n, dir, kind)
 		if boothFromName(n.name) != "" {
@@ -473,13 +509,15 @@ func (s *scanner) classify(root int, n *dirNode) {
 	}
 	// 带 BOOTH 号的文件夹是明确的商品边界：在库顶层、或各版本自带压缩包和预览图时也一样。
 	// 两种扫描模式都按这条走，只有手动指定为分类时例外。
-	if n.rel != "" && mode != "category" && boothBoundary(n) {
+	if n.rel != "" && mode != "category" && (boothBoundary(n) || n.imageProduct != "" && len(n.children) == 0) {
 		dir := ownDir
 		if isAvatarFolder(n) {
 			dir = n.rel
 		}
 		kind := "folder"
-		if n.subArch == 0 && (n.sig || n.subImages > 0) {
+		if n.imageFileCount > 0 && n.subArch == n.imageFileCount && !n.sig {
+			kind = "pack"
+		} else if n.subArch == 0 && (n.sig || n.subImages > 0) {
 			kind = productKind(n) // 解压工程和图片包保持原来的显示方式
 		}
 		s.addProduct(root, n, dir, kind)
@@ -527,7 +565,17 @@ func (s *scanner) classify(root int, n *dirNode) {
 			return
 		}
 	}
+	start := len(s.items)
 	s.addPairs(root, abs, n.rel, n.archives, n.images, n.notes)
+	if n.imageProduct != "" {
+		for _, item := range s.items[start:] {
+			for _, file := range item.Files {
+				if item.Booth == "" && s.opts.BoothImages.match(n.imageProduct, file.Name, file.Size) != "" {
+					item.Booth = n.imageProduct
+				}
+			}
+		}
+	}
 	if s.collect {
 		key := treePath(root, n.rel)
 		s.watch[key] = n.dirMTime
@@ -726,8 +774,8 @@ func (s *scanner) addProduct(root int, n *dirNode, dir, kind string) {
 	}
 	// 文件夹型商品的压缩包要全部能下载；工程文件和图片只用来展示，照常限量。
 	for i, f := range append(archives, unity...) {
-		if len(item.Files) >= maxProductFiles && (kind != "folder" || i >= len(archives)) {
-			break
+		if len(item.Files) >= maxProductFiles && (kind != "folder" || i >= len(archives)) && !boothImageExt(f.ext) {
+			continue
 		}
 		item.Files = append(item.Files, FileEntry{f.name, f.size, strings.TrimPrefix(f.ext, ".")})
 		item.fileMTime = max(item.fileMTime, f.mtime)
@@ -1168,7 +1216,7 @@ func assignAdded(items []*Item, previous *Index, now time.Time) {
 }
 
 func contentKey(item *Item) string {
-	if len(item.Files) == 0 {
+	if len(item.Files) == 0 || boothImageExt("."+item.Files[0].Ext) {
 		return ""
 	}
 	return strings.ToLower(item.Files[0].Name) + "\x00" + strconv.FormatInt(item.Files[0].Size, 10)

@@ -6,7 +6,7 @@
 // 一次可以传很多个素材：选的散文件按名字配对（同名的压缩包、预览图、下载说明算一个素材，规则和扫描一样），
 // 选的或拖进来的文件夹整个算一个素材（里面的子文件夹原样保留）；每个素材可以各填一个 BOOTH 链接。
 // 传的过程中还可以接着添加，排在后面。
-const upload = { files: [], groups: [], target: '', running: false, chunk: 8 << 20, stallTimeout: 90000, controlTimeout: 30000, cancelTimeout: 10000 };
+const upload = { files: [], groups: [], target: '', running: false, chunk: 8 << 20, stallTimeout: 90000, controlTimeout: 30000, ackTimeout: 10000, cancelTimeout: 10000 };
 
 // 散文件能传的类型（和服务器 uploadExts 一致）；文件夹里另外允许 Unity 工程文件和常见贴图（解压开的商品）
 const UPLOAD_EXTS = new Set(['.zip', '.rar', '.7z', '.unitypackage', '.vrca', '.vrcw', '.gz', '.tgz', '.tar', '.xz',
@@ -215,13 +215,13 @@ function groupProgress(g) {
   const files = g.files.filter((f) => f.status !== 'cancel');
   const total = files.reduce((sum, f) => sum + f.file.size, 0);
   const sent = files.reduce((sum, f) => sum + (f.status === 'done' ? f.file.size : Math.min(f.file.size, f.received + (f.sending || 0))), 0);
-  return { total, sent, pct: total ? Math.min(100, Math.floor((sent / total) * 100)) : 100 };
+  return { total, sent, pct: total ? Math.min(files.every(f => f.status === 'done') ? 100 : 99, Math.floor((sent / total) * 100)) : 0 };
 }
 
 function groupStateLabel(g) {
   const st = groupStatus(g);
   const errors = g.files.filter((f) => f.status === 'error');
-  if (st === 'run') return `${groupProgress(g).pct}%`;
+  if (st === 'run') return g.files.find(f => f.status === 'run')?.phase || `${groupProgress(g).pct}%`;
   if (st === 'error') return errors.length === 1 ? errors[0].error : `${errors.length} 个文件失败：${errors[0].error}`;
   if (st === 'done') {
     if (g.files.some(f => f.cancelTooLate)) return '完成（取消前已上传）';
@@ -236,11 +236,11 @@ function groupStateLabel(g) {
 }
 
 function fileStateLabel(f) {
-  const pct = f.file.size ? Math.min(100, Math.floor(((f.received + (f.sending || 0)) / f.file.size) * 100)) : 100;
+  const pct = f.file.size ? Math.min(99, Math.floor(((f.received + (f.sending || 0)) / f.file.size) * 100)) : 0;
   if (f.status === 'cancel' && f.cancelPending) return '取消中…';
   if (f.status === 'cancel' && f.cancelError) return '已停止，取消待确认';
   if (f.status === 'done' && f.cancelTooLate) return '已完成（取消前已上传）';
-  return { wait: '等待', run: `${pct}%`, done: f.existed ? '已存在，跳过' : f.renamed ? `完成（改名为 ${f.renamed}）` : '完成', error: f.error, cancel: '已取消' }[f.status];
+  return { wait: '等待', run: f.phase || `${pct}%`, done: f.existed ? '已存在，跳过' : f.renamed ? `完成（改名为 ${f.renamed}）` : '完成', error: f.error, cancel: '已取消' }[f.status];
 }
 
 // 整个列表重画（加 / 删文件、状态变化时）；正在填的 BOOTH 链接输入框保持焦点
@@ -300,14 +300,15 @@ function renderUploadProgress() {
   const batch = upload.files.filter((f) => f.inRun && f.status !== 'cancel');
   const total = batch.reduce((sum, f) => sum + f.file.size, 0);
   const sent = batch.reduce((sum, f) => sum + (f.status === 'done' ? f.file.size : Math.min(f.file.size, f.received + (f.sending || 0))), 0);
-  const pct = total ? Math.min(100, Math.floor((sent / total) * 100)) : 0;
+  const pct = total ? Math.min(batch.every(f => f.status === 'done') ? 100 : 99, Math.floor((sent / total) * 100)) : 0;
+  const progressText = batch.find(f => f.status === 'run')?.phase || `${pct}%`;
   const failed = upload.files.filter((f) => f.status === 'error').length;
   const finished = batch.filter((f) => f.status === 'done').length;
   let text = '上传';
   let mode = '';
   if (upload.running) {
     mode = 'uploading';
-    text = `上传中 ${pct}%`;
+    text = `上传中 · ${progressText}`;
   } else if (failed && upload.notice) {
     mode = 'failed';
     text = `${failed} 个失败`;
@@ -321,12 +322,12 @@ function renderUploadProgress() {
   btn.style.setProperty('--p', `${pct}%`);
   $('uploadBtnText').textContent = text;
   btn.title = mode === 'uploading'
-    ? `正在后台上传：${finished} / ${batch.length} 个文件，${formatSize(sent)} / ${formatSize(total)}。点开查看`
+    ? `${progressText} · 已完成 ${finished} / ${batch.length} 个文件，${formatSize(sent)} / ${formatSize(total)}。点开查看`
     : mode === 'failed' ? '有文件没传成功，点开查看原因' : '上传素材到当前分类（也可以直接把文件拖进页面）';
   float.hidden = !mode || !$('uploadDialog').hidden;
   float.className = `upload-float ${mode}`;
   float.style.setProperty('--p', `${pct * 3.6}deg`);
-  $('uploadFloatText').textContent = mode === 'uploading' ? `上传中 ${pct}% · ${Math.min(finished + 1, batch.length)}/${batch.length}` : text;
+  $('uploadFloatText').textContent = mode === 'uploading' ? `${progressText} · ${Math.min(finished + 1, batch.length)}/${batch.length}` : text;
   float.title = btn.title;
   if (!renderUploadProgress.title) renderUploadProgress.title = document.title;
   document.title = mode === 'uploading' ? `↑${pct}% ${renderUploadProgress.title}` : renderUploadProgress.title;
@@ -373,14 +374,45 @@ async function uploadPost(path, body, signal, timeout = upload.controlTimeout) {
     throw error;
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
 }
-function uploadRetryable(error) { return !error.status || error.status === 409 || error.status === 408 || error.status === 429 || (error.status >= 500 && error.status !== 507); } // 507 空间不够，重试没有用
+function uploadRetryable(error) { return error.data?.retryable !== false && (!error.status || error.status === 409 || error.status === 408 || error.status === 429 || (error.status >= 500 && error.status !== 507)); }
+
+async function checkUploadReceipt(f) {
+  f.phase = '核对服务器回执';
+  renderUploadRow(f);
+  try {
+    return await uploadPost('api/upload/status', { id: f.id }, f.controller.signal, upload.ackTimeout);
+  } catch {
+    uploadCheck(f);
+    return null; // 查询也断线时，沿用原上传编号重试。
+  }
+}
+
 async function uploadControl(f, path, body) {
+  const finishing = path === 'api/upload/finish';
   for (let failures = 0; ; failures++) {
     uploadCheck(f);
-    try { return await uploadPost(path, body, f.controller.signal); }
-    catch (error) {
+    try {
+      if (finishing) {
+        f.phase = '正在保存到素材库';
+        renderUploadRow(f);
+      }
+      const reply = await uploadPost(path, body, f.controller.signal, finishing ? upload.ackTimeout : upload.controlTimeout);
+      if (finishing && !reply.completed) throw new Error('未收到保存回执');
+      return reply;
+    } catch (error) {
       uploadCheck(f);
-      if (!uploadRetryable(error) || failures >= 5) throw error;
+      if (finishing && (error.status === 404 || (error.status === 409 && Number.isSafeInteger(error.data?.received)))) {
+        f.finishing = false;
+        throw error;
+      }
+      if (!uploadRetryable(error)) throw error;
+      if (finishing) {
+        const receipt = await checkUploadReceipt(f);
+        if (receipt?.completed) return receipt;
+      }
+      if (failures >= 5) throw error;
+      f.phase = `等待重试（${failures + 1}/5）`;
+      renderUploadRow(f);
       await uploadDelay(1000 * (failures + 1), f.controller.signal);
     }
   }
@@ -393,11 +425,19 @@ function uploadChunk(f, blob) {
     const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); f.sending = 0; };
     const end = (error, value) => { if (settled) return; settled = true; cleanup(); error ? reject(error) : resolve(value); };
     const abort = () => { xhr.abort(); end(uploadAborted()); };
-    const activity = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; xhr.abort(); end(new Error('上传长时间没有进展，稍后可重试')); }, upload.stallTimeout); };
+    const activity = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; xhr.abort(); end(new Error('上传长时间没有进展，稍后可重试')); }, f.sending === blob.size ? upload.ackTimeout : upload.stallTimeout); };
     if (signal.aborted) { end(uploadAborted()); return; }
     xhr.open('PUT', `api/upload/chunk?id=${encodeURIComponent(f.id)}&offset=${f.received}`);
     xhr.setRequestHeader('X-VRC-Request', '1');
-    xhr.upload.onprogress = (event) => { f.sending = Math.min(blob.size, event.loaded); activity(); renderUploadRow(f); };
+    f.phase = '';
+    const sent = bytes => {
+      if (settled || bytes <= (f.sending || 0)) return;
+      f.sending = Math.min(blob.size, bytes);
+      if (f.sending === blob.size && f.received + blob.size === f.file.size) f.phase = '等待服务器确认接收';
+      activity(); renderUploadRow(f);
+    };
+    xhr.upload.onprogress = event => sent(event.loaded);
+    xhr.upload.onload = () => sent(blob.size);
     xhr.onprogress = activity;
     xhr.onload = () => {
       if (xhr.status === 401) location.href = 'login';
@@ -414,11 +454,13 @@ function uploadChunk(f, blob) {
 // 传一个文件：开始（或接着上次的进度）→ 分块 → 完成。开始、分块、完成和重试等待共用这个文件的取消信号。
 async function uploadOne(f, booth) {
   const { file } = f;
-  const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth, item: f.item, file: f.oldFile });
-  if (begin.id) f.id = begin.id;
-  uploadCheck(f);
-  if (begin.exists) { f.existed = true; f.committed = true; return; }
-  f.received = begin.received || 0;
+  if (!f.finishing) {
+    const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth, item: f.item, file: f.oldFile });
+    if (begin.id) f.id = begin.id;
+    uploadCheck(f);
+    if (begin.exists) { f.existed = true; f.committed = true; return; }
+    f.received = begin.received || 0;
+  }
   let failures = 0;
   while (f.received < file.size) {
     uploadCheck(f);
@@ -435,12 +477,20 @@ async function uploadOne(f, booth) {
       failures = 0;
     } catch (error) {
       uploadCheck(f);
-      if (!uploadRetryable(error) || ++failures > 5) throw error;
+      if (!uploadRetryable(error)) throw error;
+      if (end === file.size) {
+        const status = await checkUploadReceipt(f);
+        if (status?.received === end) { f.received = end; break; }
+      }
+      if (++failures > 5) throw error;
+      f.phase = `等待重试（${failures}/5）`;
+      renderUploadRow(f);
       await uploadDelay(1000 * failures, f.controller.signal);
     }
     renderUploadRow(f);
   }
   uploadCheck(f);
+  f.finishing = true;
   const done = await uploadControl(f, 'api/upload/finish', { id: f.id });
   f.committed = true;
   f.renamed = done.renamed ? done.name : '';
@@ -488,6 +538,7 @@ async function startUpload() {
   // 每次取下一个还在等的文件：传的过程中新加进来的也会接着传
   for (let f; (f = upload.files.find((x) => x.status === 'wait'));) {
     f.status = 'run';
+    f.phase = '';
     f.error = '';
     f.controller = new AbortController();
     f.committed = false; f.cancelError = ''; f.cancelPending = false;

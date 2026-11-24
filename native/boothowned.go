@@ -906,7 +906,11 @@ func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (st
 			}
 		}
 		writeOwnedNote(destDir, d.Title, d.Booth)
-		name = freeName(destDir, name)
+		available, err := freeName(destDir, name)
+		if err != nil {
+			return err
+		}
+		name = available
 		if err := lib.recordBoothImage(d, name, got); err != nil {
 			return err
 		}

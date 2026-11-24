@@ -2223,6 +2223,40 @@ try {
     expect(result.states.join(',') === 'done,done' && result.late && result.label.includes('取消前已上传'), JSON.stringify(result));
     expect(readFileSync(join(libRoot, '未整理/CommittedCancel.zip'), 'utf8') === 'committed' && !existsSync(join(libRoot, '未整理/CommittedCancel (2).zip')), '成品必须保留且不能重复提交');
   });
+  await test('上传：末块和保存回执都丢失时核对服务器进度，只提交一次并继续下一项', async () => {
+    const result = await page.eval(`
+      upload.files = []; upload.groups = [];
+      const oldSend = XMLHttpRequest.prototype.send, oldFetch = window.fetch, oldAck = upload.ackTimeout;
+      let chunks = 0, finishes = 0, queries = 0, saving = false, awaiting = false;
+      const first = () => upload.files[0]?.status === 'run';
+      XMLHttpRequest.prototype.send = function(body) {
+        if (first()) {
+          chunks++;
+          this.onload = () => { awaiting = groupStateLabel(upload.groups[0]) === '等待服务器确认接收' && groupProgress(upload.groups[0]).pct < 100; };
+        }
+        return oldSend.call(this, body);
+      };
+      window.fetch = async (u, options) => {
+        if (first() && String(u) === 'api/upload/status') queries++;
+        const res = await oldFetch(u, options);
+        if (first() && String(u) === 'api/upload/finish') {
+          finishes++; await res.clone().json(); saving = groupStateLabel(upload.groups[0]) === '正在保存到素材库';
+          return new Promise(() => {}); // 服务器已落盘，客户端收不到回执
+        }
+        return res;
+      };
+      upload.ackTimeout = 700;
+      try {
+        openUpload([new File(['original'], 'LostReceipt.zip'), new File(['next'], 'AfterLostReceipt.zip')], '0/未整理');
+        await startUpload();
+        const states = upload.files.map(f => f.status);
+        closeUpload();
+        return { states, chunks, finishes, queries, awaiting, saving };
+      } finally { XMLHttpRequest.prototype.send = oldSend; window.fetch = oldFetch; upload.ackTimeout = oldAck; }
+    `, 20000);
+    expect(result.states.join() === 'done,done' && result.chunks === 1 && result.finishes === 1 && result.queries === 2 && result.awaiting && result.saving, JSON.stringify(result));
+    expect(readFileSync(join(libRoot, '未整理/LostReceipt.zip'), 'utf8') === 'original' && !existsSync(join(libRoot, '未整理/LostReceipt (2).zip')), '原件必须完整且只有一份');
+  });
   await test('上传：全部取消会中断当前请求和等待项，并解除离开页面提示', async () => {
     const result = await page.eval(`
       upload.files = []; upload.groups = [];

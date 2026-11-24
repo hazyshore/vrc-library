@@ -498,6 +498,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/upload/start", lib.handleUploadStart)
 	mux.HandleFunc("/api/upload/chunk", lib.handleUploadChunk)
 	mux.HandleFunc("/api/upload/finish", lib.handleUploadFinish)
+	mux.HandleFunc("/api/upload/status", lib.handleUploadStatus)
 	mux.HandleFunc("/api/upload/cancel", lib.handleUploadCancel)
 	mux.HandleFunc("/api/login", lib.handleLogin)
 	mux.HandleFunc("/api/logout", lib.handleLogout)

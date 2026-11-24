@@ -17,6 +17,17 @@ import (
 
 type brokenBody struct{ sent bool }
 
+func TestFreeNameStopsOnLookupError(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := freeName(dir, "invalid\x00.zip"); err == nil {
+		t.Fatal("invalid path should return its filesystem error")
+	}
+	touch(t, dir, "valid.zip", "valid (2).zip")
+	if name, err := freeName(dir, "valid.zip"); err != nil || name != "valid (3).zip" {
+		t.Fatalf("existing files must still be preserved: %q, %v", name, err)
+	}
+}
+
 func (b *brokenBody) Read(p []byte) (int, error) {
 	if b.sent {
 		return 0, io.ErrUnexpectedEOF
@@ -196,6 +207,9 @@ func TestUploadCompletionIsIdempotentAndLateCancelPreservesPublishedFile(t *test
 	if code, _ := call("PUT", "/api/upload/chunk?id="+id+"&offset=0", "done"); code != 200 {
 		t.Fatal(code)
 	}
+	if code, data := call("POST", "/api/upload/status", `{"id":"`+id+`"}`); code != 200 || data["received"] != float64(4) || data["completed"] == true {
+		t.Fatalf("unpublished bytes must not count as a completed upload: %d %v", code, data)
+	}
 	for i := 0; i < 2; i++ {
 		if code, data := call("POST", "/api/upload/finish", `{"id":"`+id+`"}`); code != 200 || data["completed"] != true || data["name"] != "done.zip" {
 			t.Fatalf("finish receipt: %d %v", code, data)
@@ -203,6 +217,9 @@ func TestUploadCompletionIsIdempotentAndLateCancelPreservesPublishedFile(t *test
 	}
 	if code, data := call("POST", "/api/upload/cancel", `{"id":"`+id+`"}`); code != 200 || data["completed"] != true {
 		t.Fatalf("late cancel must report completion: %d %v", code, data)
+	}
+	if code, data := call("POST", "/api/upload/status", `{"id":"`+id+`"}`); code != 200 || data["completed"] != true || data["name"] != "done.zip" {
+		t.Fatalf("lost finish response should be recoverable: %d %v", code, data)
 	}
 	if string(mustRead(t, filepath.Join(root, "Uploads/done.zip"))) != "done" || fileExists(root, "Uploads/done (2).zip") {
 		t.Fatal("published data deleted or duplicated")

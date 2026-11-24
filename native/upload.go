@@ -514,6 +514,33 @@ func (lib *library) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"received": m.Received})
 }
 
+// A missing HTTP reply does not mean the chunk or file failed to commit.
+// Received is published in meta.json only after the chunk has been written.
+func (lib *library) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
+		return
+	}
+	var body struct{ ID string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
+		return
+	}
+	user := uploadUser(r)
+	if done, ok := lib.completedUpload(body.ID, user); ok {
+		writeJSON(w, 200, done.response())
+		return
+	}
+	_, m, err := lib.findUpload(body.ID, user)
+	if err == nil {
+		writeJSON(w, 200, map[string]int64{"received": m.Received})
+	} else if done, ok := lib.completedUpload(body.ID, user); ok {
+		writeJSON(w, 200, done.response())
+	} else {
+		writeJSON(w, 404, map[string]string{"error": err.Error()})
+	}
+}
+
 // handleUploadFinish：POST /api/upload/finish {id} —— 大小核对无误后移到目标文件夹，同名自动改名。
 func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -593,13 +620,15 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	unlockDest, _ := lockUpload("destination:"+destKey, true)
 	beginOwnWrite()
 	if err = os.MkdirAll(destDir, 0o775); err == nil {
-		name = freeName(destDir, m.Name)
-		err = os.Rename(data, filepath.Join(destDir, name))
+		name, err = freeName(destDir, m.Name)
+		if err == nil {
+			err = os.Rename(data, filepath.Join(destDir, name))
+		}
 	}
 	endOwnWrite()
 	unlockDest()
 	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": describeRenameError(err, m.Name).Error()})
+		writeJSON(w, 500, map[string]any{"error": describeRenameError(err, m.Name).Error(), "retryable": false})
 		return
 	}
 	result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(m.Target, m.Dir, name)), at: time.Now()}
@@ -656,17 +685,17 @@ func (lib *library) handleUploadCancel(w http.ResponseWriter, r *http.Request) {
 }
 
 // freeName：目标文件夹里已有同名文件时改成「名字 (2).zip」。
-func freeName(dir, name string) string {
-	if _, err := os.Lstat(filepath.Join(dir, name)); os.IsNotExist(err) {
-		return name
-	}
+func freeName(dir, name string) (string, error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
+	candidate := name
 	for n := 2; ; n++ {
-		candidate := fmt.Sprintf("%s (%d)%s", stem, n, ext)
 		if _, err := os.Lstat(filepath.Join(dir, candidate)); os.IsNotExist(err) {
-			return candidate
+			return candidate, nil
+		} else if err != nil {
+			return "", err
 		}
+		candidate = fmt.Sprintf("%s (%d)%s", stem, n, ext)
 	}
 }
 

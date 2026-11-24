@@ -119,7 +119,10 @@ func (lib *library) replaceFile(r *http.Request, m *uploadMeta, data string) (st
 	absDir := displayPath(rootDir, dir)
 	name := m.Name
 	if !gone[strings.ToLower(path.Join(sub, name))] { // 同名的旧文件马上要移走，不用改名
-		name = freeName(absDir, m.Name)
+		name, err = freeName(absDir, m.Name)
+		if err != nil {
+			return "", 500, describeRenameError(err, m.Name)
+		}
 	}
 	dest := filepath.Join(absDir, name)
 
@@ -135,7 +138,10 @@ func (lib *library) replaceFile(r *http.Request, m *uploadMeta, data string) (st
 					continue // 不以原名开头的（如 Booth-商品号-01.jpg）不动
 				}
 				seen[f] = true
-				to := freeName(absDir, stem+f[len(item.Title):])
+				to, err := freeName(absDir, stem+f[len(item.Title):])
+				if err != nil {
+					return "", 500, describeRenameError(err, f)
+				}
 				renamed[f] = to
 				follow = append(follow, moveEntry{From: path.Join(dir, f), To: path.Join(dir, to)})
 			}

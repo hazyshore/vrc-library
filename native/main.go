@@ -575,6 +575,9 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := lib.visibilityFor(r); v != nil {
 		state := lib.guestState(v)
+		if a := currentUser(r); a != nil && a.Role != roleGuest {
+			state["allowDelete"] = lib.settings.AllowDelete
+		}
 		state["revision"] = revision
 		writeJSON(w, 200, state)
 		return
@@ -635,6 +638,14 @@ func (lib *library) handleTree(w http.ResponseWriter, r *http.Request) {
 	defer lib.mu.RUnlock()
 	if lib.tree == nil {
 		writeJSON(w, 200, &treeNode{Name: "全部素材"})
+		return
+	}
+	if r.URL.Query().Get("streamerFolders") == "1" {
+		var vis *visibility
+		if a := currentUser(r); a != nil && a.Role == roleGuest {
+			vis = &visibility{blocked: a.Blocked}
+		}
+		writeJSON(w, 200, folderNamesOnly(lib.treeFor(vis)))
 		return
 	}
 	writeJSON(w, 200, lib.treeFor(lib.visibilityFor(r)))
@@ -894,6 +905,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	views := []itemView{}
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
 		v := lib.view(matched[i])
+		filterStreamLinks(&v, vis)
 		v.Fav = favs[bindKey(matched[i])]
 		v.SameBody = sameBodies[matched[i].ID]
 		if v.Unlocked = !me.can(permDownload) && me.unlocked(bindKey(matched[i])); v.Unlocked {
@@ -913,7 +925,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		f.Types = lib.categoryCounts(pool, 10)
 		result["facets"] = f
 	}
-	if kind == "problem" && offset == 0 {
+	if kind == "problem" && offset == 0 && vis == nil {
 		// 未下载完的临时文件（不是素材，单独列出）
 		temps := []tempFile{}
 		for _, t := range lib.index.TempFiles {
@@ -1007,7 +1019,13 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	lib.mu.RLock()
+	if !vis.allows(lib, lib.item(item.ID)) {
+		lib.mu.RUnlock()
+		writeJSON(w, 404, map[string]string{"error": "素材不可见"})
+		return
+	}
 	view := lib.view(item)
+	filterStreamLinks(&view, vis)
 	view.Fav = favSet(r)[bindKey(item)]
 	if a := currentUser(r); a != nil && !a.can(permDownload) {
 		if view.Unlocked = a.unlocked(bindKey(item)); view.Unlocked {
@@ -1047,6 +1065,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 			out := []itemView{}
 			for _, v := range views {
 				if vis.allows(lib, lib.item(v.ID)) {
+					filterStreamLinks(&v, vis)
 					out = append(out, v)
 				}
 			}

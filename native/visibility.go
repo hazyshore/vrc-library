@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,16 +21,29 @@ import (
 
 // visibility：一个访客能看到什么。nil = 不限制（管理员、成员）。
 type visibility struct {
-	blocked []string // 屏蔽的分类（树路径）
+	blocked  []string // 屏蔽的分类（树路径）
+	streamer bool
 }
 
 func (lib *library) visibilityFor(r *http.Request) *visibility {
-	a := currentUser(r)
-	if a == nil || a.Role != roleGuest {
+	return accountVisibility(currentUser(r))
+}
+
+func accountVisibility(a *account) *visibility {
+	if a == nil || (!a.Streamer && a.Role != roleGuest) {
 		return nil
 	}
-	return &visibility{blocked: a.Blocked}
+	v := &visibility{streamer: a.Streamer}
+	if a.Role == roleGuest {
+		v.blocked = a.Blocked
+	}
+	if a.Streamer {
+		v.blocked = append(append([]string(nil), v.blocked...), a.StreamDirs...)
+	}
+	return v
 }
+
+var streamAdultLabel = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:r[-_ ]?18g?|nsfw|18\+)(?:$|[^a-z0-9])`)
 
 func underPath(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+"/")
@@ -62,6 +77,19 @@ func (v *visibility) allows(lib *library, item *Item) bool {
 	if item == nil || lib.isAdultLocked(item) {
 		return false
 	}
+	if v.streamer && lib.settings.AdultMarks[bindKey(item)] != "safe" {
+		if streamAdultLabel.MatchString(item.Title) || streamAdultLabel.MatchString(item.Base) {
+			return false
+		}
+		for _, f := range item.Files {
+			if streamAdultLabel.MatchString(f.Name) {
+				return false
+			}
+		}
+		if b := lib.boothCache[item.Booth]; b != nil && (streamAdultLabel.MatchString(b.Name) || streamAdultLabel.MatchString(strings.Join(b.Tags, " "))) {
+			return false
+		}
+	}
 	return !v.blockedPath(treePath(item.Root, item.Dir)) && !v.blockedPath(treePath(item.Root, item.Base))
 }
 
@@ -84,7 +112,10 @@ func (lib *library) guestTree(v *visibility) *treeNode {
 	}
 	view := &Index{Roots: lib.index.Roots}
 	for _, p := range lib.index.EmptyDirs {
-		if !v.blockedPath(p) {
+		if v.blockedPath(p) || (v.streamer && streamAdultLabel.MatchString(p)) {
+			continue
+		}
+		if !slices.ContainsFunc(lib.settings.AdultDirs, func(dir string) bool { return underPath(p, dir) }) {
 			view.EmptyDirs = append(view.EmptyDirs, p)
 		}
 	}
@@ -93,7 +124,33 @@ func (lib *library) guestTree(v *visibility) *treeNode {
 			view.Items = append(view.Items, item)
 		}
 	}
-	return buildTree(view)
+	tree := buildTree(view)
+	kept := tree.Children[:0]
+	for _, child := range tree.Children {
+		if !v.blockedPath(child.Path) {
+			kept = append(kept, child)
+		} else {
+			delete(tree.childMap, child.Path)
+		}
+	}
+	tree.Children = kept
+	return tree
+}
+
+// The settings picker can uncheck previously hidden folders without loading artwork.
+func folderNamesOnly(n *treeNode) *treeNode {
+	out := &treeNode{Name: n.Name, Path: n.Path}
+	for _, c := range n.Children {
+		out.Children = append(out.Children, folderNamesOnly(c))
+	}
+	return out
+}
+
+func filterStreamLinks(view *itemView, vis *visibility) {
+	if vis != nil && vis.streamer {
+		// These cross-item hints can carry another material's name or category.
+		view.Dup, view.Stray, view.Suggest = nil, nil, nil
+	}
 }
 
 // treeFor：当前账号看到的分类树。调用方持有读锁。

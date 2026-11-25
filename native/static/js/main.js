@@ -263,6 +263,19 @@ async function restoreView(view) {
 }
 
 async function init() {
+  window.addEventListener('pageshow', async event => {
+    if (!event.persisted) return;
+    document.documentElement.classList.add('streamer-transition');
+    try {
+      const data = await api('api/me');
+      if (Boolean(data.streamer) !== me.streamer ||
+          (me.streamer && JSON.stringify(data.streamDirs || []) !== JSON.stringify(me.streamDirs))) {
+        reloadStreamerPage();
+      } else {
+        document.documentElement.classList.remove('streamer-transition');
+      }
+    } catch { location.reload(); }
+  });
   addEventListener('pagehide', saveView);
   // 先取当前账号：服务器上存的显示偏好写进本地后，下面读到的就是这个账号的设置
   try { await loadMe(); } catch { return; } // 没登录时已跳到登录页
@@ -270,7 +283,8 @@ async function init() {
   state.kind = store.get('kind', '');
   state.sort = store.get('sort', 'new');
   state.dir = store.get('dir', '');
-  const view = takeView();
+  const savedView = takeView();
+  const view = me.streamer ? null : savedView;
   if (view) {
     if (typeof view.dir === 'string') state.dir = view.dir;
     state.q = String(view.q || '');
@@ -293,6 +307,7 @@ async function init() {
   bindDragMove();
   bindTouchDrag();
   bindAccount();
+  bindStreamer();
   bindUpload();
   bindSuggest();
   bindTrash();
@@ -332,7 +347,7 @@ async function init() {
   if (window.ResizeObserver) new ResizeObserver(syncTop).observe(topbar);
   bindTopbarTuck(topbar);
   applyPrefs();
-  const avatar = store.get('avatar', '');
+  const avatar = me.streamer ? '' : store.get('avatar', '');
   if (avatar) {
     state.avatar = avatar;
     $('avatarLabel').textContent = avatarLabel(avatar);
@@ -367,9 +382,9 @@ async function init() {
   }
   // 桌面版素材清单选好发来的素材
   const boardIds = new URLSearchParams(location.search).getAll('board');
-  if (boardIds.length) await addBoardFromLink(boardIds);
+  if (!me.streamer && boardIds.length) await addBoardFromLink(boardIds);
   // 桌面版 AI 改模页的「照图找件」
-  if (new URLSearchParams(location.search).get('partfind') === '1') openPartFind();
+  if (!me.streamer && new URLSearchParams(location.search).get('partfind') === '1') openPartFind();
 }
 
 init();

@@ -700,7 +700,8 @@ func (lib *library) handleDirs(w http.ResponseWriter, r *http.Request) {
 	onlyCategories := r.URL.Query().Get("only") == "category" // 只列分类文件夹，不列素材自己的文件夹
 	lib.mu.RLock()
 	roots := lib.roots
-	tree := lib.tree
+	vis := lib.visibilityFor(r)
+	tree := lib.treeFor(vis)
 	products := map[string]bool{}
 	if lib.index != nil {
 		for _, p := range lib.index.ProductDirs {
@@ -716,6 +717,9 @@ func (lib *library) handleDirs(w http.ResponseWriter, r *http.Request) {
 	if p == "" {
 		rows := []dirRow{}
 		for i, root := range roots {
+			if vis.blockedPath(strconv.Itoa(i)) {
+				continue
+			}
 			rows = append(rows, dirRow{Name: filepath.Base(root), Path: strconv.Itoa(i)})
 		}
 		writeJSON(w, 200, map[string]any{"path": "", "dirs": rows, "single": len(roots) == 1})
@@ -724,6 +728,10 @@ func (lib *library) handleDirs(w http.ResponseWriter, r *http.Request) {
 	root, rel, err := lib.parseTreePath(p)
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if vis != nil && findNode(tree, p) == nil {
+		writeJSON(w, 404, map[string]string{"error": "分类不可见"})
 		return
 	}
 	entries, err := os.ReadDir(displayPath(roots[root], rel))
@@ -746,7 +754,7 @@ func (lib *library) handleDirs(w http.ResponseWriter, r *http.Request) {
 			row.Count = node.Count
 		}
 		lib.mu.RUnlock()
-		if onlyCategories && (node == nil || products[child]) {
+		if (vis != nil && node == nil) || (onlyCategories && (node == nil || products[child])) {
 			hidden++
 			continue
 		}

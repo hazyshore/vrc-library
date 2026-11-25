@@ -10,9 +10,9 @@ let insightsData = null;
 async function openSettings() {
   $('settings').hidden = false;
   document.body.style.overflow = 'hidden';
-  const guest = isGuestUser(); // 访客只有常规、账号、关于三页，统计和识别预览不用取
+  const guest = isGuestUser();
   try {
-    [settingsData, insightsData] = await Promise.all([api('api/settings'), guest ? Promise.resolve(insightsData) : api('api/insights')]);
+    [settingsData, insightsData] = await Promise.all([api('api/settings'), guest || me.streamer ? Promise.resolve(null) : api('api/insights')]);
   } catch (error) {
     toast(error.message);
     return;
@@ -27,7 +27,7 @@ async function openSettings() {
   renderSettingsExtras();
   const saved = store.get('settingsTab', 'general');
   showSettingsTab(guest && !['general', 'account', 'contrib', 'pointshop', 'about'].includes(saved) ? 'general' : saved);
-  if (guest) return;
+  if (guest || me.streamer) return;
   renderInsights();
   renderProgress();
   loadMergePreview();

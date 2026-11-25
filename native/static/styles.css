@@ -2969,3 +2969,10 @@ body.rw-dim .grid .card:not(.rw-focus) { opacity: .45; filter: saturate(.6); tra
   .pf-part.fresh, .pf-part.fresh .pf-card, .pf-plan li.fresh, .pf-drop.is-new img { animation: none; }
   .pf-card, .pf-open img { transition: none; }
 }
+.streamer-transition body { display: none !important; }
+html.streamer-transition { background: var(--bg, #f3f5f8); }
+html.streamer-transition::after { content: attr(data-stream-wait); position: fixed; inset: 0; display: grid; place-items: center; }
+body.streamer :is(#sourceQueueBtn, #partFindBtn, #boardBtn, #ownedBtn, #storeBrowserBtn,
+  #companion, #noticeBtn, #noticeBar, #activityBlock, #dupReviewBtn, #suggestAllBtn, #suggestAiBtn,
+  #renameBar, #strayBar, #batchBar, [data-source-find], [data-booth-find], [data-shop-search],
+  [data-page="account"] .admin-only, .settings-nav [data-tab]:not([data-tab="general"], [data-tab="account"], [data-tab="about"])) { display: none !important; }

@@ -438,12 +438,19 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := []row{}
 	configured := parseAliasText(lib.aliasText())
-	portraits, types := lib.avatarOverview()
 	vis := lib.visibilityFor(r)
+	portraits, types, counts := lib.avatarOverview(vis)
 	for _, name := range lib.avatarNames {
-		rw := row{Name: name, Count: lib.avatarCounts[name], Folder: single[name], Mine: containsString(mine, name),
+		count := lib.avatarCounts[name]
+		if vis != nil {
+			count = counts[name]
+			if count == 0 {
+				continue
+			}
+		}
+		rw := row{Name: name, Count: count, Folder: single[name], Mine: containsString(mine, name),
 			Ja: japaneseName(name, configured), Types: types[name]}
-		if single[name] && lib.singleDir != "" {
+		if single[name] && lib.singleDir != "" && !vis.blockedPath(treePath(lib.singleRoot, lib.singleDir+"/"+name)) {
 			rw.Dir = treePath(lib.singleRoot, lib.singleDir+"/"+name)
 		}
 		if p, ok := portraits[name]; ok && (vis == nil || vis.allows(lib, lib.item(p.ID))) {

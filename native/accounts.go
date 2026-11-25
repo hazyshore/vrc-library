@@ -71,6 +71,8 @@ type account struct {
 	DLFiles    []string         `json:"dlFiles,omitempty"`
 	DLBonus    int64            `json:"dlBonus,omitempty"` // 今天用贡献值换的额外额度（字节），换天清零
 	Blocked    []string         `json:"blocked,omitempty"` // 访客：看不到的分类（树路径，大分类或其中的小分类）
+	Streamer   bool             `json:"streamer,omitempty"`
+	StreamDirs []string         `json:"streamDirs,omitempty"`
 	Unlocks    map[string]int64 `json:"unlocks,omitempty"` // 念魔法咒语解锁下载的素材：bindKey → 到期时间（spell.go）
 }
 
@@ -413,6 +415,7 @@ func (a *account) snapshot() *account {
 	out.Favorites = append([]string(nil), a.Favorites...)
 	out.MyAvatars = append([]string(nil), a.MyAvatars...)
 	out.Blocked = append([]string(nil), a.Blocked...)
+	out.StreamDirs = append([]string(nil), a.StreamDirs...)
 	out.Perms = make(map[string]bool, len(a.Perms))
 	for k, v := range a.Perms {
 		out.Perms[k] = v
@@ -679,6 +682,8 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 			NewPassword *string        `json:"newPassword"`
 			Prefs       map[string]any `json:"prefs"`
 			MyAvatars   *[]string      `json:"myAvatars"`
+			Streamer    *bool          `json:"streamer"`
+			StreamDirs  *[]string      `json:"streamDirs"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -698,7 +703,22 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		var streamDirs []string
+		if body.StreamDirs != nil {
+			var err error
+			streamDirs, err = lib.cleanTreePaths(*body.StreamDirs)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+		}
 		err := lib.accounts.update(user.Name, func(a *account) error {
+			if body.StreamDirs != nil {
+				a.StreamDirs = streamDirs
+			}
+			if body.Streamer != nil {
+				a.Streamer = *body.Streamer
+			}
 			if body.NewPassword != nil {
 				a.setPassword(*body.NewPassword)
 			}
@@ -733,9 +753,12 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		user = lib.accounts.userByName(user.Name)
+		if body.Streamer != nil || body.StreamDirs != nil {
+			lib.catalogRevision.Add(1)
+		}
 	}
 	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites), "perms": user.effectivePerms(),
-		"quota": lib.accounts.quota(user.Name)})
+		"quota": lib.accounts.quota(user.Name), "streamer": user.Streamer, "streamDirs": user.StreamDirs})
 }
 
 func nonNilMap(m map[string]any) map[string]any {

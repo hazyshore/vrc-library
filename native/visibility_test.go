@@ -124,6 +124,32 @@ func TestGuestVisibility(t *testing.T) {
 		t.Fatalf("访客不应能收藏看不到的素材：%d", w.Code)
 	}
 	// 手动标为「不是成人内容」后，访客能看到
+	if w := do("POST", "/api/me", `{"streamer":true,"streamDirs":["0/衣服/常服","0/头发"]}`, boss); w.Code != 200 {
+		t.Fatalf("enable streamer: %d %s", w.Code, w.Body.String())
+	}
+	if got := strings.Join(titles(boss), ","); got != "Ring" {
+		t.Fatalf("streamer should hide R18 and selected subtrees: %s", got)
+	}
+	if got := strings.Join(titles(guest), ","); !strings.Contains(got, "Twin") {
+		t.Fatalf("another account's streamer mode changed guest visibility: %s", got)
+	}
+	for _, path := range []string{"/api/item?id="+bikini.ID, "/thumb?id="+twin.ID+"&n=Twin.png", "/raw?id="+twin.ID+"&n=Twin.zip"} {
+		if w := do("GET", path, "", boss); w.Code != 404 {
+			t.Fatalf("%s still visible in streamer mode: %d", path, w.Code)
+		}
+	}
+	if w := do("GET", "/api/tree?streamerFolders=1", "", boss); !strings.Contains(w.Body.String(), "常服") || strings.Contains(w.Body.String(), "coverId") {
+		t.Fatalf("picker must allow unblocking without showing thumbnails: %s", w.Body.String())
+	}
+	if w := do("POST", "/api/me", `{"streamer":false}`, boss); w.Code != 200 || !strings.Contains(w.Body.String(), "常服") || !strings.Contains(strings.Join(titles(boss), ","), "Bikini") {
+		t.Fatal("disabling streamer mode should restore the library and remember selections")
+	}
+	for _, on := range []string{"true", "false"} {
+		do("POST", "/api/me", `{"streamer":`+on+`,"streamDirs":[]}`, guest)
+		if strings.Contains(strings.Join(titles(guest), ","), "Ring") || strings.Contains(do("GET", "/api/tree?streamerFolders=1", "", guest).Body.String(), "饰品") {
+			t.Fatal("personal settings must preserve guest restrictions")
+		}
+	}
 	if w := do("POST", "/api/adult", `{"ids":["`+bikini.ID+`"],"mark":"safe"}`, boss); w.Code != 200 {
 		t.Fatalf("标记失败：%d %s", w.Code, w.Body.String())
 	}

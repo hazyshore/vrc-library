@@ -44,7 +44,7 @@
           <g class="eyes"><ellipse class="pupil" cx="26" cy="30" rx="2.8" ry="3.2" fill="#1d232a"/><ellipse class="pupil" cx="38" cy="30" rx="2.8" ry="3.2" fill="#1d232a"/></g>
         </g>
       </svg>
-      <span>素材库</span>
+      <span id="libraryBrandText">素材库</span>
     </a>
     <label class="search" for="searchInput">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
@@ -417,6 +417,14 @@
               </select>
             </div>
             <p class="set-help">毛玻璃主题在新版桌面版中透出窗口后的背景，浏览器中显示玻璃质感配色。</p>
+            <div class="set-line">
+              <div><label for="streamerToggle">主播模式</label><p class="set-help">隐藏 R18 素材和选定分类下的全部内容，仅对当前账号生效。</p></div>
+              <label class="switch" for="streamerToggle"><input id="streamerToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">主播模式</span></label>
+            </div>
+            <div class="set-line">
+              <span id="streamDirsSummary">已选 0 个屏蔽分类</span>
+              <button class="btn" id="streamDirsBtn" type="button">选择屏蔽分类</button>
+            </div>
             <div class="set-line">
               <span>切换图片时左右滑动</span>
               <label class="switch" for="slideToggle"><input id="slideToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">切换图片时左右滑动</span></label>

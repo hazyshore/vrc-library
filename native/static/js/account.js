@@ -28,6 +28,16 @@ function isAdminUser() {
 }
 
 function applyAccountAccess(data) {
+  const enabled = Boolean(data.streamer), dirs = data.streamDirs || [];
+  const changed = me.streamer !== undefined && (me.streamer !== enabled ||
+    (enabled && JSON.stringify(me.streamDirs) !== JSON.stringify(dirs)));
+  me.streamer = enabled;
+  me.streamDirs = dirs;
+  document.body.classList.toggle('streamer', enabled);
+  $('streamerToggle').checked = enabled;
+  $('streamDirsSummary').textContent = `已选 ${dirs.length} 个屏蔽分类`;
+  $('libraryBrandText').textContent = enabled ? '主播模式' : '素材库';
+  if (changed && state.started) reloadStreamerPage();
   me.name = data.name;
   me.role = data.role;
   me.perms = data.perms || {};
@@ -110,6 +120,7 @@ async function loadMatchTokens() {
 async function renderAccountPage() {
   try { me.quota = (await api('api/me')).quota || me.quota; } catch { /* 用上次的 */ }
   $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${ROLE_LABEL[me.role] || '成员'}${me.quota.limit ? ` · ${quotaText()}` : ''}`;
+  if (me.streamer) return;
   if (!isGuestUser()) { loadActivity(); loadMatchTokens(); }
   if (!isAdminUser()) return;
   loadAdultDirs();

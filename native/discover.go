@@ -225,12 +225,13 @@ func (lib *library) handleShops(w http.ResponseWriter, r *http.Request) {
 
 // avatarOverview：每个模型的头像和素材构成。调用方持有读锁。
 // 头像优先用「单模型适配/模型名/」下本体的封面，其次是这个模型文件夹里的其他素材，最后是只适配这一个模型的素材。
-func (lib *library) avatarOverview() (map[string]shopCover, map[string][]facetCount) {
+func (lib *library) avatarOverview(vis *visibility) (map[string]shopCover, map[string][]facetCount, map[string]int) {
 	portraits := map[string]shopCover{}
+	totals := map[string]int{}
 	rank := map[string]int{}
 	counts := map[string]map[string]int{}
 	if lib.index == nil {
-		return portraits, nil
+		return portraits, nil, totals
 	}
 	set := func(name string, r int, item *Item) {
 		if old, ok := rank[name]; !ok || r < old {
@@ -239,6 +240,9 @@ func (lib *library) avatarOverview() (map[string]shopCover, map[string][]facetCo
 		}
 	}
 	for _, item := range lib.index.Items {
+		if !vis.allows(lib, item) {
+			continue
+		}
 		refs := lib.avatarsByID[item.ID]
 		c := lib.catOf(item)
 		seen := map[string]bool{}
@@ -247,6 +251,7 @@ func (lib *library) avatarOverview() (map[string]shopCover, map[string][]facetCo
 				continue
 			}
 			seen[ref.Name] = true
+			totals[ref.Name]++
 			if counts[ref.Name] == nil {
 				counts[ref.Name] = map[string]int{}
 			}
@@ -273,7 +278,7 @@ func (lib *library) avatarOverview() (map[string]shopCover, map[string][]facetCo
 	for name, m := range counts {
 		types[name] = topCounts(m, 5)
 	}
-	return portraits, types
+	return portraits, types, totals
 }
 
 // handlePeek：GET /api/peek?dir=。左侧分类悬停时的小卡片：最新 4 张封面、素材数、子分类数。
@@ -282,10 +287,11 @@ func (lib *library) handlePeek(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	var items []*Item
+	vis := lib.visibilityFor(r)
 	if lib.index != nil {
 		for _, item := range lib.index.Items {
 			p := treePath(item.Root, item.Dir)
-			if dir == "" || p == dir || strings.HasPrefix(p, dir+"/") {
+			if (dir == "" || p == dir || strings.HasPrefix(p, dir+"/")) && vis.allows(lib, item) {
 				items = append(items, item)
 			}
 		}
@@ -301,7 +307,7 @@ func (lib *library) handlePeek(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	subdirs := 0
-	if node := findNode(lib.tree, dir); node != nil {
+	if node := findNode(lib.treeFor(vis), dir); node != nil {
 		subdirs = len(node.Children)
 	}
 	writeJSON(w, 200, map[string]any{"covers": covers, "count": len(items), "subdirs": subdirs})

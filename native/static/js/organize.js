@@ -278,7 +278,7 @@ async function refreshSuggestAll() {
   const btn = $('suggestAllBtn'), ai = $('suggestAiBtn');
   btn.hidden = true;
   ai.hidden = true;
-  if (!state.dir || state.q || state.avatar) return;
+  if (me.streamer || !state.dir || state.q || state.avatar) return;
   const dir = state.dir;
   try {
     const data = await api('api/suggestions?dir=' + encodeURIComponent(dir));

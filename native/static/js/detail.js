@@ -19,7 +19,8 @@ async function openDetail(item, attempt) {
     $('detailPanel').scrollTop = 0;
     $('productScroll').scrollTop = 0;
     document.querySelector('.info').scrollTop = 0;
-    renderDetail(item, null);
+    if (me.streamer) $('detail').hidden = true;
+    else renderDetail(item, null);
   }
   try {
     const data = await api('api/item?id=' + encodeURIComponent(item.id));
@@ -34,6 +35,7 @@ async function openDetail(item, attempt) {
       state.imageIndex = 0;
       toast('已从 BOOTH 补上预览图，存进了素材文件夹');
     }
+    $('detail').hidden = false;
     renderDetail(item, data);
     // 后台正好在补这一个时，隔几秒再查，补好就显示
     if (((!item.cover && item.booth && data.boothEnabled) || data.galleryPending) && (attempt || 0) < 4) {
@@ -41,6 +43,7 @@ async function openDetail(item, attempt) {
     }
   } catch (error) {
     if (state.detail === item) {
+      if (me.streamer) { closeDetail(); toast(error.message); return; }
       $('detailPath').textContent = error.message;
       $('introBody').innerHTML = `<p class="intro-empty">${esc(error.message)}</p>`;
     }

@@ -2903,6 +2903,46 @@ try {
     expect(updated, '手动刷新应保留筛选并仅读取服务端数据');
   });
 
+  await test('主播模式：屏蔽子树和成人素材，重开后仍生效，关闭后恢复', async () => {
+    await login(ADMIN);
+    await load(page, '', true);
+    const ids = await page.eval(`
+      const ring = (await api('api/items?q=Ring')).items.find(i=>i.title==='Ring');
+      const coat = (await api('api/items?q=Airi%20Coat')).items.find(i=>i.title==='Airi Coat');
+      await api('api/adult', {method:'POST',body:JSON.stringify({ids:[ring.id],mark:'adult'})});
+      await openDetail(coat);
+      await openSettings(); showSettingsTab('general'); $('streamDirsBtn').click();
+      await __t.until(()=>!$('dirPickDialog').hidden);
+      const folder = [...$('dirPickList').querySelectorAll('input')].find(b=>b.dataset.dirPick==='0/单模型适配 Single/Airi');
+      folder.click(); $('dirPickSave').click();
+      await __t.until(()=>me.streamDirs.length===1);
+      $('streamerToggle').click();
+      return [ring.id,coat.id];
+    `);
+    const waitMode = async enabled => {
+      for (let i=0; i<120; i++) {
+        if (await page.eval(`return typeof state !== 'undefined' && state.started && me.streamer === ${enabled} && !document.documentElement.classList.contains('streamer-transition')`).catch(()=>false)) return;
+        await sleep(100);
+      }
+      throw Error('切换主播模式超时');
+    };
+    await waitMode(true);
+    const hidden = await page.eval(`
+      const ids=${JSON.stringify(ids)};
+      return $('libraryBrandText').textContent==='主播模式' && $('detail').hidden && !findNode('0/单模型适配 Single/Airi') &&
+        (await Promise.all(ids.map(id=>fetch('api/item?id='+id).then(r=>r.status)))).every(s=>s===404)
+        && !(await api('api/items?q=Ring')).items.some(i=>ids.includes(i.id));
+    `);
+    expect(hidden, '旧详情、分类或素材仍然可见');
+    await load(page);
+    await page.eval(`await openSettings(); showSettingsTab('general'); $('streamDirsBtn').click(); await __t.until(()=>!$('dirPickDialog').hidden);
+      if (!$('dirPickList').querySelector('[data-dir-pick="0/单模型适配 Single/Airi"]').checked) throw Error('已屏蔽的分类应可修改');
+      $('dirPickDialog').querySelector('[data-close-dirpick]').click(); $('streamerToggle').click(); return true;`);
+    await waitMode(false);
+    const restored = await page.eval(`return (await Promise.all(${JSON.stringify(ids)}.map(id=>fetch('api/item?id='+id).then(r=>r.status)))).every(s=>s===200) && me.streamDirs.length===1`);
+    expect(restored, '关闭后应恢复完整素材并保留分类选择');
+  });
+
   page.close();
 } catch (error) {
   results.push({ name: '测试环境', ok: false, error: error.message });

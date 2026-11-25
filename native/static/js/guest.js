@@ -10,19 +10,18 @@ function isGuestUser() {
 
 // pickDirs：列出分类树（大分类和下面两层小分类）让人勾选，返回选中的树路径；取消返回 null。
 // 勾了上层，下层自动算进去（显示成勾上、灰掉）。
-function pickDirs({ title, help, selected }) {
+function pickDirs({ title, help, selected, tree = state.tree, allLevels = false }) {
   return new Promise((resolve) => {
     const chosen = new Set(selected || []);
-    const tree = state.tree;
     const rows = [];
     const walk = (node, depth) => {
       for (const child of node.children || []) {
         rows.push({ path: child.path, name: child.name, count: child.count || 0, depth });
-        if (depth < 2) walk(child, depth + 1);
+        if (allLevels || depth < 2) walk(child, depth + 1);
       }
     };
     // 只有一个授权目录时直接从资源库里面开始
-    const start = tree && state.singleRoot && tree.children && tree.children.length === 1 ? tree.children[0] : tree;
+    const start = tree?.children?.length === 1 ? tree.children[0] : tree;
     if (start) walk(start, 0);
     const covered = (p) => [...chosen].some((c) => c !== p && p.startsWith(c + '/'));
     const render = () => {
@@ -30,7 +29,7 @@ function pickDirs({ title, help, selected }) {
         const inherit = covered(r.path);
         return `<li style="--depth:${r.depth}"><label class="${inherit ? 'inherit' : ''}">
           <input type="checkbox" data-dir-pick="${esc(r.path)}"${chosen.has(r.path) || inherit ? ' checked' : ''}${inherit ? ' disabled' : ''}>
-          <span class="name">${esc(r.name)}</span><span class="num">${r.count.toLocaleString()}</span></label></li>`;
+          <span class="name">${esc(r.name)}</span>${allLevels ? '' : `<span class="num">${r.count.toLocaleString()}</span>`}</label></li>`;
       }).join('') || '<li class="move-empty">还没有分类</li>';
       $('dirPickCount').textContent = chosen.size ? `已选 ${chosen.size} 个分类` : '没有选';
     };
@@ -74,6 +73,44 @@ function dirsText(list) {
 }
 
 /* ---------- 成人内容 ---------- */
+
+function reloadStreamerPage() {
+  document.documentElement.classList.add('streamer-transition');
+  if (upload.running) {
+    document.documentElement.dataset.streamWait = '正在切换主播模式，当前上传结束后自动显示素材库';
+    clearTimeout(reloadStreamerPage.timer);
+    reloadStreamerPage.timer = setTimeout(reloadStreamerPage, 400);
+    return;
+  }
+  if (state.detail) closeDetail();
+  location.reload();
+}
+
+async function saveStreamer(patch) {
+  const switching = 'streamer' in patch || me.streamer;
+  if (switching) document.documentElement.classList.add('streamer-transition');
+  try {
+    const data = await api('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+    if (switching) reloadStreamerPage();
+    else applyAccountAccess(data);
+  } catch (error) {
+    document.documentElement.classList.remove('streamer-transition');
+    $('streamerToggle').checked = me.streamer;
+    toast(error.message);
+  }
+}
+
+function bindStreamer() {
+  $('streamerToggle').addEventListener('change', e => saveStreamer({ streamer: e.target.checked }));
+  $('streamDirsBtn').addEventListener('click', async () => {
+    try {
+      const tree = await api('api/tree?streamerFolders=1');
+      const dirs = await pickDirs({ tree, allLevels: true, title: '主播模式屏蔽分类',
+        help: '勾选后，该分类及其所有子分类会在主播模式下隐藏。', selected: me.streamDirs });
+      if (dirs) await saveStreamer({ streamDirs: dirs });
+    } catch (error) { toast(error.message); }
+  });
+}
 
 let adultDirs = [];
 

@@ -73,6 +73,9 @@ func (lib *library) handleDesktopTicket(w http.ResponseWriter, r *http.Request) 
 	}
 	lib.mu.RLock()
 	item := lib.item(body.ID)
+	if !lib.visibilityFor(r).allows(lib, item) {
+		item = nil
+	}
 	allowed := item != nil && canDownloadItem(a, item)
 	var id string
 	if item != nil {
@@ -148,6 +151,9 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	item := lib.item(t.item)
+	if !accountVisibility(a).allows(lib, item) {
+		item = nil
+	}
 	allowed := item != nil && canDownloadItem(a, item)
 	var base string
 	var files []FileEntry

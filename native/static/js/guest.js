@@ -13,24 +13,39 @@ function isGuestUser() {
 function pickDirs({ title, help, selected, tree = state.tree, allLevels = false }) {
   return new Promise((resolve) => {
     const chosen = new Set(selected || []);
-    const rows = [];
-    const walk = (node, depth) => {
-      for (const child of node.children || []) {
-        rows.push({ path: child.path, name: child.name, count: child.count || 0, depth });
-        if (allLevels || depth < 2) walk(child, depth + 1);
-      }
-    };
     // 只有一个授权目录时直接从资源库里面开始
     const start = tree?.children?.length === 1 ? tree.children[0] : tree;
-    if (start) walk(start, 0);
-    const covered = (p) => [...chosen].some((c) => c !== p && p.startsWith(c + '/'));
-    const render = () => {
-      $('dirPickList').innerHTML = rows.map((r) => {
-        const inherit = covered(r.path);
-        return `<li style="--depth:${r.depth}"><label class="${inherit ? 'inherit' : ''}">
-          <input type="checkbox" data-dir-pick="${esc(r.path)}"${chosen.has(r.path) || inherit ? ' checked' : ''}${inherit ? ' disabled' : ''}>
-          <span class="name">${esc(r.name)}</span>${allLevels ? '' : `<span class="num">${r.count.toLocaleString()}</span>`}</label></li>`;
-      }).join('') || '<li class="move-empty">还没有分类</li>';
+    const list = $('dirPickList');
+    const expanded = new Set();
+    for (const p of chosen) {
+      for (let i = p.indexOf('/'); i !== -1; i = p.indexOf('/', i + 1)) expanded.add(p.slice(0, i));
+    }
+    const showFold = allLevels && start?.children?.some(node => node.children?.length);
+    $('dirPickFold').hidden = !showFold;
+    list.classList.toggle('foldable', allLevels);
+    const render = (focusKey, focusPath) => {
+      const rows = [];
+      let anyOpen = false, anyClosed = false;
+      const walk = (node, depth, inherit) => {
+        for (const r of node.children || []) {
+          const checked = inherit || chosen.has(r.path);
+          let toggle = '';
+          if (allLevels && r.children?.length) {
+            const open = expanded.has(r.path);
+            if (open) anyOpen = true; else anyClosed = true;
+            toggle = `<button type="button" class="twisty" data-dir-toggle="${esc(r.path)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'} ${esc(r.name)}">${ICON.chevron}</button>`;
+          } else if (allLevels) toggle = '<span class="twisty leaf" aria-hidden="true"></span>';
+          rows.push(`<li style="--depth:${depth}">${toggle}<label class="${inherit ? 'inherit' : ''}">
+            <input type="checkbox" data-dir-pick="${esc(r.path)}"${checked ? ' checked' : ''}${inherit ? ' disabled' : ''}>
+            <span class="name">${esc(r.name)}</span>${allLevels ? '' : `<span class="num">${(r.count || 0).toLocaleString()}</span>`}</label></li>`);
+          if (allLevels ? expanded.has(r.path) : depth < 2) walk(r, depth + 1, checked);
+        }
+      };
+      if (start) walk(start, 0, chosen.has(start.path));
+      list.innerHTML = rows.join('') || '<li class="move-empty">还没有分类</li>';
+      $('dirPickExpandAll').disabled = !anyClosed;
+      $('dirPickCollapseAll').disabled = !anyOpen;
+      if (focusKey) list.querySelector(`[${focusKey}="${CSS.escape(focusPath)}"]`)?.focus({preventScroll:true});
       $('dirPickCount').textContent = chosen.size ? `已选 ${chosen.size} 个分类` : '没有选';
     };
     $('dirPickTitle').textContent = title;
@@ -38,6 +53,7 @@ function pickDirs({ title, help, selected, tree = state.tree, allLevels = false 
     render();
     const dialog = $('dirPickDialog');
     dialog.hidden = false;
+    list.scrollTop = 0;
     const done = (value) => {
       dialog.hidden = true;
       dialog.removeEventListener('click', onClick);
@@ -54,9 +70,26 @@ function pickDirs({ title, help, selected, tree = state.tree, allLevels = false 
       } else {
         chosen.delete(p);
       }
-      render();
+      render('data-dir-pick', p);
     };
     const onClick = (event) => {
+      const toggle = event.target.closest('[data-dir-toggle]');
+      if (toggle) {
+        const p = toggle.dataset.dirToggle;
+        if (expanded.has(p)) expanded.delete(p); else expanded.add(p);
+        render('data-dir-toggle', p);
+        return;
+      }
+      if (event.target.closest('#dirPickExpandAll')) {
+        const expand = node => {
+          for (const child of node.children || []) {
+            if (child.children?.length) { expanded.add(child.path); expand(child); }
+          }
+        };
+        expand(start);
+        render();
+      }
+      if (event.target.closest('#dirPickCollapseAll')) { expanded.clear(); render(); list.scrollTop = 0; }
       if (event.target.closest('[data-close-dirpick]')) done(null);
       if (event.target.closest('#dirPickSave')) done([...chosen]);
       if (event.target.closest('#dirPickClear')) { chosen.clear(); render(); }

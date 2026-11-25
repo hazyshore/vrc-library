@@ -637,6 +637,16 @@ func (lib *library) handleTree(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	if lib.tree == nil {
+		if r.URL.Query().Get("destinations") == "1" {
+			roots := buildTree(&Index{Roots: lib.roots})
+			vis := lib.visibilityFor(r)
+			exclude := map[string]bool{}
+			for _, root := range roots.Children {
+				exclude[root.Path] = vis.blockedPath(root.Path)
+			}
+			writeJSON(w, 200, pickerTree(roots, exclude, true))
+			return
+		}
 		writeJSON(w, 200, &treeNode{Name: "全部素材"})
 		return
 	}
@@ -645,7 +655,15 @@ func (lib *library) handleTree(w http.ResponseWriter, r *http.Request) {
 		if a := currentUser(r); a != nil && a.Role == roleGuest {
 			vis = &visibility{blocked: a.Blocked}
 		}
-		writeJSON(w, 200, folderNamesOnly(lib.treeFor(vis)))
+		writeJSON(w, 200, pickerTree(lib.treeFor(vis), nil, false))
+		return
+	}
+	if r.URL.Query().Get("destinations") == "1" {
+		exclude := map[string]bool{}
+		for _, p := range lib.index.ProductDirs {
+			exclude[p] = true
+		}
+		writeJSON(w, 200, pickerTree(lib.treeFor(lib.visibilityFor(r)), exclude, true))
 		return
 	}
 	writeJSON(w, 200, lib.treeFor(lib.visibilityFor(r)))

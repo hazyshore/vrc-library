@@ -517,32 +517,19 @@ function boardPickHTML(item, i, tag) {
 }
 
 // 找素材左边的分类树：和主界面的分类一样（同样的样式），点分类只筛搭配图里的搜索结果，不动主界面
-function boardTreeNode(node, isAll, depth = 0) {
-  const children = isAll ? [] : node.children || [];
-  const open = board.expanded.has(node.path);
-  const active = board.dir === node.path;
-  const onPath = !isAll && !active && board.dir && board.dir.startsWith(node.path + '/');
-  const ava = !isAll && avatarByDir(node.path);
-  const thumb = isAll ? '' : ava ? avatarFace(ava, 48, 'xs') : node.coverId
-    ? `<span class="node-thumb"><img src="${thumbURL({ id: node.coverId }, node.cover, 48)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')"></span>`
-    : `<span class="node-thumb none">${ICON.folder}</span>`;
-  const cls = ['tree-li', `d${Math.min(depth, 3)}`, children.length && open ? 'open' : '', onPath ? 'on-path' : ''].filter(Boolean).join(' ');
-  return `<li class="${cls}" style="--d:${depth}">
-    <div class="node${active ? ' active' : ''}">
-      <button class="twisty${children.length ? '' : ' leaf'}" type="button" data-board-toggle="${esc(node.path)}" aria-expanded="${open}" aria-label="展开 ${esc(node.name)}" tabindex="${children.length ? 0 : -1}">${ICON.chevron}</button>
-      <button class="node-link" type="button" data-board-dir="${esc(node.path)}" title="${esc(node.name)}">
-        ${thumb}<span class="node-name">${esc(isAll ? node.name : nodeLabel(node))}</span><span class="node-count">${node.count}</span>
-      </button>
-    </div>
-    ${children.length && open ? '<ul>' + children.map((c) => boardTreeNode(c, false, depth + 1)).join('') + '</ul>' : ''}
-  </li>`;
-}
-
 function renderBoardTree() {
   const tree = state.tree;
-  if (!tree || !tree.children) { $('boardTree').innerHTML = ''; return; }
-  const top = tree.children.length === 1 ? tree.children[0].children || [] : tree.children;
-  $('boardTree').innerHTML = '<ul>' + boardTreeNode({ name: '全部分类', path: '', count: tree.count }, true) + top.map((n) => boardTreeNode(n)).join('') + '</ul>';
+  const roots = tree?.children || [];
+  const nodes = [{name:'全部分类', path:'', count:tree?.count || 0}, ...(roots.length === 1 ? roots[0].children || [] : roots)];
+  const iconFor = n => {
+    if (!n.path) return '';
+    const avatar = avatarByDir(n.path);
+    if (avatar) return avatarFace(avatar, 48, 'xs');
+    return n.coverId ? `<span class="node-thumb"><img src="${thumbURL({id:n.coverId}, n.cover, 48)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')"></span>` : ICON.folder;
+  };
+  mountCategoryPicker({list:$('boardDirList'), tools:$('boardDirFold'), nodes,
+    chosen:new Set([board.dir || '']), expanded:board.expanded, multiple:false, attr:'data-board-dir', showCounts:true, iconFor,
+    onChange:path => { board.dir = path; boardSearch(); }});
 }
 
 async function boardSearch() {
@@ -2169,21 +2156,6 @@ function bindBoard() {
   $('boardTabs').addEventListener('click', (e) => {
     const tab = e.target.closest('[data-board-tab]')?.dataset.boardTab;
     if (tab && tab !== board.tab) { board.tab = tab; boardSearch(); }
-  });
-  $('boardTree').addEventListener('click', (e) => {
-    const toggle = e.target.closest('[data-board-toggle]');
-    if (toggle) {
-      const path = toggle.dataset.boardToggle;
-      if (board.expanded.has(path)) board.expanded.delete(path); else board.expanded.add(path);
-      renderBoardTree();
-      return;
-    }
-    const node = e.target.closest('[data-board-dir]');
-    if (!node) return;
-    board.dir = node.dataset.boardDir;
-    if (board.dir) board.expanded.add(board.dir); // 点分类顺便展开下一层
-    renderBoardTree();
-    boardSearch();
   });
   $('boardResults').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-board-add]');

@@ -847,7 +847,7 @@ try {
       node.click();
       const dir = node.dataset.boardDir;
       const inDir = () => board.results.length > 0 && board.results.every((i) => i.path === dir || i.path.startsWith(dir + '/'));
-      res.tree = await __t.until(() => board.dir === dir && inDir() && document.querySelector('#boardTree .node.active [data-board-dir="' + CSS.escape(dir) + '"]'), 5000, '按分类筛').catch(() => false);
+      res.tree = await __t.until(() => board.dir === dir && inDir() && document.querySelector('#boardTree .current[data-board-dir="' + CSS.escape(dir) + '"]'), 5000, '按分类筛').catch(() => false);
       document.querySelector('#boardTree [data-board-dir=""]').click();
       const label = document.querySelector('[data-board-label="0"]');
       label.value = '前髪'; label.dispatchEvent(new Event('input', { bubbles: true }));
@@ -2901,6 +2901,42 @@ try {
           urls.includes('api/tree') && !urls.some(u=>u.startsWith('api/rescan') || u.startsWith('api/check'));
       } finally { window.fetch = original; }`, 40000);
     expect(updated, '手动刷新应保留筛选并仅读取服务端数据');
+  });
+
+  await test('分类选择器：多选和单选都可折叠，展开不改变目标', async () => {
+    await login(ADMIN);
+    await load(page, '', true);
+    const ok = await page.eval(`
+      const parent = '0/单模型适配 Single', model = parent+'/Airi', leaf = model+'/衣服 Clothes';
+      const click = (list, attr, value) => list.querySelector('['+attr+'="'+CSS.escape(value)+'"]').click();
+      for (const open of [editAdultDirs, () => editBlocked('visitor', [])]) {
+        const done = open();
+        const list = $('dirPickList');
+        if (list.querySelector('[data-dir-pick="'+leaf+'"]')) return false;
+        click(list, 'data-dir-toggle', parent); click(list, 'data-dir-toggle', model);
+        click(list, 'data-dir-pick', leaf); $('dirPickCollapseAll').click();
+        if (!$('dirPickCount').textContent.includes('1')) return false;
+        $('dirPickDialog').querySelector('[data-close-dirpick]').click(); await done;
+      }
+      for (const [open, listId, attr, path] of [
+        [loadUploadDir,'uploadDirList','data-upload-dir',()=>upload.picking],
+        [loadOwnedDir,'ownedDirList','data-owned-dir',()=>owned.picking],
+        [loadMoveDir,'moveList','data-move-dir',()=>mover.path]]) {
+        mover.all = false;
+        await open(leaf);
+        const list = $(listId);
+        if (path() !== leaf || !list.querySelector('.current['+attr+'="'+leaf+'"]')) return false;
+        click(list,'data-dir-toggle',parent);
+        if (path() !== leaf || list.querySelector('['+attr+'="'+leaf+'"]')) return false;
+        click(list,'data-dir-toggle',parent); click(list,attr,model);
+        if (path() !== model) return false;
+      }
+      await openSettings(); showSettingsTab('booth'); $('noBoothPick').click();
+      const flat = $('dirPickFold').hidden && !$('dirPickList').querySelector('[data-dir-toggle]');
+      $('dirPickDialog').querySelector('[data-close-dirpick]').click(); closeSettings();
+      return flat;
+    `);
+    expect(ok,'分类选择器应区分折叠、勾选和选择目标');
   });
 
   await test('主播模式：屏蔽子树和成人素材，重开后仍生效，关闭后恢复', async () => {

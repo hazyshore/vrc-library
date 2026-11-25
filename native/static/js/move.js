@@ -58,12 +58,8 @@ async function openMover(ids, startPath) {
   $('moveTitle').textContent = `移动 ${ids.length} 个素材`;
   $('moveError').hidden = true;
   $('newFolderName').value = '';
-  let start = startPath || state.dir || '';
-  try {
-    const top = await api('api/dirs?path=');
-    mover.single = top.single;
-    if (!start && top.single) start = '0';
-  } catch { /* 留在根 */ }
+  const start = startPath || state.dir || '';
+  mover.single = state.singleRoot;
   mover.all = !prefs.moveCategories;
   loadMoveDir(start);
   renderMoveRecent();
@@ -80,6 +76,7 @@ async function renderMoveRecent() {
   for (const b of batches) {
     const target = `${b.root || 0}/${b.target || ''}`.replace(/\/$/, ''); // 记录里是相对授权目录的路径
     if (b.undone || b.kind === 'rename' || seen.has(target)) continue;
+    if (me.streamer && !findNode(target)) continue;
     seen.add(target);
     targets.push(target);
     if (targets.length >= 6) break;
@@ -101,14 +98,33 @@ function closeMover() {
 
 async function loadMoveDir(path) {
   const list = $('moveList');
+  const hiddenNote = $('moveHidden');
+  hiddenNote.hidden = false;
+  hiddenNote.innerHTML = mover.all
+    ? '正在显示全部文件夹。<button type="button" data-move-toggle>只看分类文件夹</button>'
+    : '只显示分类文件夹。<button type="button" data-move-toggle>显示全部文件夹</button>';
+  if (!mover.all) {
+    return loadCategoryDestination({list, crumbs:$('moveCrumbs'), confirm:$('moveHere'), attr:'data-move-dir',
+      action:'移到', rules:true, select:p => { mover.path = p; $('newFolderRow').hidden = !p; }}, path);
+  }
+  const request = list.pickerRequest = (list.pickerRequest || 0) + 1;
+  list.onclick = list.onchange = null;
+  list.classList.remove('dirpick-list', 'foldable');
+  list.previousElementSibling.hidden = true;
+  $('moveHere').disabled = true;
+  $('newFolderRow').hidden = true;
+  mover.path = '';
   list.innerHTML = '<li class="move-empty">读取中…</li>';
   let data;
   try {
-    data = await api('api/dirs?path=' + encodeURIComponent(path) + (mover.all ? '' : '&only=category'));
+    data = await api('api/dirs?path=' + encodeURIComponent(path));
   } catch (error) {
+    if (request !== list.pickerRequest) return;
     list.innerHTML = `<li class="move-empty">${esc(error.message)}</li>`;
     return;
   }
+  if (request !== list.pickerRequest) return;
+  if (!data.path && data.single && data.dirs.length === 1) return loadMoveDir(data.dirs[0].path);
   mover.path = data.path;
   // 面包屑：根 / 一级 / 二级 …
   const parts = data.path ? data.path.split('/') : [];
@@ -126,11 +142,6 @@ async function loadMoveDir(path) {
   list.innerHTML = data.dirs.length
     ? data.dirs.map((d) => `<li><button type="button" data-move-dir="${esc(d.path)}">${ICON.folder}<span class="name">${esc(d.name)}${planRule(d.name) ? `<small class="rule">放：${esc(planRule(d.name))}</small>` : ''}</span>${d.count ? `<span class="num">${d.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
     : '<li class="move-empty">这里没有子文件夹。可以直接移到这里，或在下面新建一个。</li>';
-  const hiddenNote = $('moveHidden');
-  hiddenNote.hidden = !(data.hidden || (mover.all && prefs.moveCategories));
-  hiddenNote.innerHTML = mover.all
-    ? '正在显示全部文件夹。<button type="button" data-move-toggle>只看分类文件夹</button>'
-    : `已隐藏 ${data.hidden} 个素材文件夹。<button type="button" data-move-toggle>显示全部</button>`;
   const here = shown.at(-1)?.name || '';
   const canMove = Boolean(data.path);
   $('moveHere').disabled = !canMove;

@@ -296,33 +296,9 @@ function placeFreeSide(on) {
 
 /* ---------- 下载位置：逐层选分类文件夹（和上传一样） ---------- */
 
-async function loadOwnedDir(path) {
-  const list = $('ownedDirList');
-  list.innerHTML = '<li class="move-empty">读取中…</li>';
-  let data;
-  try { data = await api('api/dirs?path=' + encodeURIComponent(path) + '&only=category'); } catch (error) {
-    if (path) return loadOwnedDir(''); // 上次的位置不在了：从头选
-    list.innerHTML = `<li class="move-empty">${esc(error.message)}</li>`; return;
-  }
-  if (!data.path && state.singleRoot && data.dirs.length === 1) return loadOwnedDir(data.dirs[0].path);
-  owned.picking = data.path;
-  const parts = data.path ? data.path.split('/') : [];
-  const crumbs = [];
-  for (let i = state.singleRoot ? 1 : 0; i <= parts.length; i++) {
-    const p = parts.slice(0, i).join('/');
-    if (i === 0) { crumbs.push({ name: '授权目录', path: '' }); continue; }
-    const node = findNode(p);
-    crumbs.push({ name: i === 1 && state.singleRoot ? '资源库' : node ? node.name : parts[i - 1], path: p });
-  }
-  $('ownedCrumbs').innerHTML = crumbs.map((c, i) => i < crumbs.length - 1
-    ? `<button type="button" data-owned-dir="${esc(c.path)}">${esc(c.name)}</button><span class="sep">/</span>`
-    : `<span class="here">${esc(c.name)}</span>`).join('');
-  data.dirs.sort((a, b) => nameCompare(a.name, b.name));
-  list.innerHTML = data.dirs.length
-    ? data.dirs.map((x) => `<li><button type="button" data-owned-dir="${esc(x.path)}">${ICON.folder}<span class="name">${esc(x.name)}</span>${x.count ? `<span class="num">${x.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
-    : '<li class="move-empty">这里没有子分类，可以直接选这里。</li>';
-  $('ownedPickHere').disabled = !data.path;
-  $('ownedPickHere').textContent = data.path ? `下载到「${crumbs.at(-1).name}」` : '先选一个文件夹';
+function loadOwnedDir(path) {
+  return loadCategoryDestination({list:$('ownedDirList'), crumbs:$('ownedCrumbs'), confirm:$('ownedPickHere'),
+    attr:'data-owned-dir', action:'下载到', select:p => { owned.picking = p; } }, path);
 }
 
 // 已绑定到唯一商品文件夹时直接补下；其他情况仍选择分类并新建商品文件夹。
@@ -339,6 +315,7 @@ async function pickThenDownload(body, what) {
     return;
   }
   owned.pending = body;
+  $('ownedPickHere').disabled = true;
   const last = owned.data?.target || uploadDefaultTarget() || '';
   $('ownedPickNote').innerHTML = `<b>${esc(what)}</b>放到哪个分类？会在里面建一个「商品名」文件夹。`;
   $('ownedPicker').hidden = false;
@@ -346,6 +323,10 @@ async function pickThenDownload(body, what) {
   const ids = [...new Set(items.filter(Boolean).map((it) => it.id))];
   let start = last;
   if (ids.length === 1) {
+    const list = $('ownedDirList');
+    list.pickerRequest = (list.pickerRequest || 0) + 1;
+    list.previousElementSibling.hidden = true;
+    $('ownedCrumbs').replaceChildren();
     $('ownedDirList').innerHTML = '<li class="move-empty">正在找合适的分类…</li>';
     try {
       const { suggest } = await ownedPost({ action: 'suggest-dir', url: ids[0], title: items[0].title || '' });
@@ -356,6 +337,7 @@ async function pickThenDownload(body, what) {
       }
     } catch { /* 推荐失败：从上次的位置打开 */ }
   }
+  if (owned.pending !== body) return;
   loadOwnedDir(start);
 }
 
@@ -385,7 +367,7 @@ function bindOwned() {
     $('ownedPickNote').textContent = '默认打开的下载位置（每次下载时还可以再选）';
     $('ownedPicker').hidden = false;
     const t = owned.data?.target || uploadDefaultTarget();
-    loadOwnedDir(t.includes('/') ? t.slice(0, t.lastIndexOf('/')) : '');
+    loadOwnedDir(t);
   });
   $('ownedPickCancel').addEventListener('click', () => { owned.pending = null; $('ownedPicker').hidden = true; });
   $('ownedPickHere').addEventListener('click', () => {

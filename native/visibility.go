@@ -138,10 +138,15 @@ func (lib *library) guestTree(v *visibility) *treeNode {
 }
 
 // The settings picker can uncheck previously hidden folders without loading artwork.
-func folderNamesOnly(n *treeNode) *treeNode {
+func pickerTree(n *treeNode, exclude map[string]bool, counts bool) *treeNode {
 	out := &treeNode{Name: n.Name, Path: n.Path}
+	if counts {
+		out.Count = n.Count
+	}
 	for _, c := range n.Children {
-		out.Children = append(out.Children, folderNamesOnly(c))
+		if !exclude[c.Path] {
+			out.Children = append(out.Children, pickerTree(c, exclude, counts))
+		}
 	}
 	return out
 }

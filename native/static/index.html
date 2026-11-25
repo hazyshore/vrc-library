@@ -557,7 +557,7 @@
           <div class="set-block">
             <h3>不需要 Booth 号的分类</h3>
             <p class="set-help">勾选的顶层分类里的素材（比如 VRCA、VRCW、别处来的模型）不算「没有 Booth 号」：不进这个筛选和计数，「批量在 BOOTH 上找」也跳过。文件全是 .vrca / .vrcw 的素材不管在哪都不算。真要绑定，详情里照样可以手动找。</p>
-            <div class="nobooth-dirs" id="noBoothDirs"></div>
+            <div class="set-line"><span id="noBoothDirs"></span><button type="button" class="btn" id="noBoothPick">选择分类…</button></div>
           </div>
         </section>
 
@@ -1300,6 +1300,7 @@
         </div>
         <div class="upload-picker" id="uploadPicker" hidden>
           <nav class="move-crumbs" id="uploadCrumbs" aria-label="选择上传位置"></nav>
+          <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
           <ul class="move-list" id="uploadDirList"></ul>
           <div class="upload-picker-actions">
             <button class="btn" id="uploadPickCancel" type="button">取消</button>
@@ -1508,7 +1509,8 @@
       <p class="set-help">选择目标文件夹。只移动、不删除；目标里有同名文件时整批都不会移动；移动后可以撤销。</p>
       <div class="move-recent" id="moveRecent" hidden></div>
       <nav class="crumbs move-crumbs" id="moveCrumbs" aria-label="目标位置"></nav>
-      <ul class="move-list" id="moveList"></ul>
+      <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+          <ul class="move-list" id="moveList"></ul>
       <p class="move-hidden" id="moveHidden" hidden></p>
       <div class="new-folder" id="newFolderRow">
         <input id="newFolderName" type="text" placeholder="在这里新建文件夹，如：泳装 Swimwear" autocomplete="off" aria-label="新文件夹名">
@@ -1629,7 +1631,10 @@
         </div>
         <input class="board-q" type="search" id="boardQ" placeholder="搜索素材名，或贴 BOOTH 链接 / 商品号">
         <div class="board-finder-cols">
-          <nav class="tree board-tree" id="boardTree" aria-label="按分类找"></nav>
+          <nav class="board-tree" id="boardTree" aria-label="按分类找">
+            <div class="dirpick-fold" id="boardDirFold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+            <ul id="boardDirList"></ul>
+          </nav>
           <div class="board-results" id="boardResults"></div>
         </div>
         </div>
@@ -1723,7 +1728,8 @@
       <div class="owned-picker" id="ownedPicker" hidden>
         <p class="owned-pick-note" id="ownedPickNote"></p>
         <div class="move-crumbs" id="ownedCrumbs"></div>
-        <ul class="move-list" id="ownedDirList"></ul>
+        <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+          <ul class="move-list" id="ownedDirList"></ul>
         <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">选这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
       </div>
     </section>
@@ -1868,6 +1874,7 @@
 <script src="js/detail.js"></script>
 <script src="js/status.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/category-picker.js"></script>
 <script src="js/move.js"></script>
 <script src="js/merge.js"></script>
 <script src="js/trash.js"></script>

@@ -1,5 +1,5 @@
 // 改模信息：把场景里每个 Avatar 的信息写到工程的 Library/VrcLibrary/modinfo.json，桌面版（轮盘「改模信息」）读了显示。
-// Unity 开着时，场景一有改动（加删物体、改组件、改参数资源）过 1.5 秒自动写一次，不用按运行。
+// 桌面版查看模型信息时才自动更新编辑态报告。对象变化先合并，每次编辑器更新最多采集一个角色。
 // 按运行时另写一份 modinfo-play.json：进入运行模式 3 秒后（NDMF / Modular Avatar / AAO 已经在运行时合并、优化完）统计一次，
 // 这份接近上传后的样子；退出运行模式后这份留着，下次运行再更新。
 // 也可以手动：菜单「VRC 素材库 → 更新改模信息」。只读场景，不改任何东西；写文件先写临时文件再改名，桌面版不会读到一半。
@@ -70,23 +70,50 @@ namespace Hazyshore.VrcLibrary.Editor
     [InitializeOnLoad]
     internal static class ModInfoExporter
     {
-        static double due = -1;
+        static double due = -1, firstChange;
+        static readonly string WatchPath = Path.Combine(Path.GetDirectoryName(ReportPath), "modinfo-watch");
+        static bool watching;
+        static IEnumerator capture;
+        static bool capturingPlay;
+        static int sceneRevision;
 
         static ModInfoExporter()
         {
             ObjectChangeEvents.changesPublished += (ref ObjectChangeEventStream stream) => Schedule();
             EditorApplication.hierarchyChanged += Schedule;
-            EditorSceneManager.sceneOpened += (scene, mode) => Schedule();
+            EditorSceneManager.sceneOpened += (scene, mode) => SceneChanged();
+            EditorSceneManager.sceneClosed += scene => SceneChanged();
+            EditorSceneManager.activeSceneChangedInEditMode += (before, after) => SceneChanged();
             EditorApplication.update += Tick;
             EditorApplication.playModeStateChanged += state =>
             {
+                CancelCapture();
+                playDue = -1;
                 if (state == PlayModeStateChange.EnteredPlayMode) playDue = EditorApplication.timeSinceStartup + 3;
                 if (state == PlayModeStateChange.EnteredEditMode) Schedule();
             };
             Schedule();
         }
 
-        static void Schedule() => due = EditorApplication.timeSinceStartup + 1.5;
+        static void SceneChanged()
+        {
+            sceneRevision++;
+            if (capture != null && capturingPlay) playDue = EditorApplication.timeSinceStartup + 3;
+            Schedule();
+        }
+
+        static void Schedule()
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (due < 0) firstChange = now;
+            due = Math.Min(firstChange + 10, now + 1.5);
+        }
+
+        static void CancelCapture()
+        {
+            (capture as IDisposable)?.Dispose();
+            capture = null;
+        }
 
         static double nextRequestCheck;
         static double playDue = -1;
@@ -97,22 +124,58 @@ namespace Hazyshore.VrcLibrary.Editor
             {
                 nextRequestCheck = EditorApplication.timeSinceStartup + 1;
                 CheckRequest();
+                // 页面每两秒续期。关闭窗口、切到素材清单或桌面程序退出后自动停止。
+                watching = HasViewer();
             }
-            if (playDue > 0 && EditorApplication.isPlaying && EditorApplication.timeSinceStartup > playDue)
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            if (capture != null && !capturingPlay && (!watching || EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                playDue = -1;
-                try { Export(true); } catch (Exception e) { Debug.LogWarning("[VRC 素材库] 写运行后的改模信息失败：" + e.Message); }
+                CancelCapture();
+                Schedule();
             }
-            if (due < 0 || EditorApplication.timeSinceStartup < due) return;
-            due = -1;
-            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
-            try { Export(); } catch (Exception e) { Debug.LogWarning("[VRC 素材库] 写改模信息失败：" + e.Message); }
+            if (capture == null)
+            {
+                capturingPlay = EditorApplication.isPlaying;
+                if (capturingPlay)
+                {
+                    if (playDue < 0 || EditorApplication.timeSinceStartup < playDue) return;
+                    playDue = -1;
+                }
+                else
+                {
+                    if (!watching || EditorApplication.isPlayingOrWillChangePlaymode || due < 0 || EditorApplication.timeSinceStartup < due) return;
+                    due = -1;
+                }
+                capture = Capture(capturingPlay, sceneRevision);
+            }
+            try
+            {
+                if (!capture.MoveNext()) CancelCapture();
+            }
+            catch (Exception e)
+            {
+                CancelCapture();
+                Debug.LogWarning("[VRC 素材库] 写改模信息失败：" + e.Message);
+            }
+        }
+
+        static bool HasViewer()
+        {
+            try
+            {
+                var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(WatchPath);
+                return age >= TimeSpan.Zero && age < TimeSpan.FromSeconds(6);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         [MenuItem("VRC 素材库/更新改模信息", priority = 2)]
         static void ExportNow()
         {
+            CancelCapture();
             Export(EditorApplication.isPlaying);
+            if (EditorApplication.isPlaying) playDue = -1; else due = -1;
             Debug.Log("[VRC 素材库] 改模信息已更新，桌面版轮盘「改模信息」里看。");
         }
 
@@ -152,6 +215,13 @@ namespace Hazyshore.VrcLibrary.Editor
 
         internal static void Export(bool play)
         {
+            var work = Capture(play, sceneRevision);
+            try { while (work.MoveNext()) { } }
+            finally { (work as IDisposable)?.Dispose(); }
+        }
+
+        static IEnumerator Capture(bool play, int revision)
+        {
             var report = new ModReport
             {
                 playMode = play,
@@ -163,12 +233,22 @@ namespace Hazyshore.VrcLibrary.Editor
             var avatars = Avatars();
             bool fallback = avatars.Count == 0;
             if (fallback) avatars = ModelLikeRoots();
+            yield return null;
             foreach (var root in avatars)
             {
-                var info = Collect(root);
-                info.noDescriptor = fallback;
-                report.avatars.Add(info);
+                if (revision != sceneRevision) yield break;
+                if (!root) continue;
+                UnityEngine.Profiling.Profiler.BeginSample("VrcLibrary.ModInfo.CollectAvatar", root);
+                try
+                {
+                    var info = Collect(root);
+                    info.noDescriptor = fallback;
+                    report.avatars.Add(info);
+                }
+                finally { UnityEngine.Profiling.Profiler.EndSample(); }
+                yield return null;
             }
+            if (revision != sceneRevision) yield break;
             var loaded = new HashSet<string>();
             for (int i = 0; i < SceneManager.sceneCount; i++) loaded.Add(SceneManager.GetSceneAt(i).path);
             var active = SceneManager.GetActiveScene().path;
@@ -182,8 +262,8 @@ namespace Hazyshore.VrcLibrary.Editor
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             var tmp = file + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(report));
-            if (File.Exists(file)) File.Delete(file);
-            File.Move(tmp, file);
+            if (File.Exists(file)) File.Replace(tmp, file, null);
+            else File.Move(tmp, file);
         }
 
         static string PluginVersion()

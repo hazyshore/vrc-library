@@ -195,8 +195,9 @@ async function poll() {
   clearTimeout(st.timer);
   if (!st.path) { render(); return; }
   try {
-    const q = '/api/modinfo?path=' + encodeURIComponent(st.path) + (st.data && (st.data.report || st.data.play) ? '&since=' + encodeURIComponent(st.key) : '');
-    const d = await get(q);
+    const watching = st.page === 'info' && !document.hidden;
+    const q = (watching ? '/api/modinfo/watch?path=' : '/api/modinfo?path=') + encodeURIComponent(st.path) + (st.data && (st.data.report || st.data.play) ? '&since=' + encodeURIComponent(st.key) : '');
+    const d = watching ? await post(q, {}) : await get(q);
     if (d.same && st.data) { st.data.unityOpen = d.unityOpen; renderLive(); }
     else {
       // 刚出现（或刚更新）运行后的那份：自动切过去看
@@ -233,7 +234,7 @@ function render() {
     return;
   }
   if (!d.report && !d.play) {
-    main.innerHTML = `<div class="empty"><b>还没有信息</b><p>${d.unityOpen ? 'Unity 开着：等插件加载完（第一次要编译一下），场景里随便动一下，或用菜单「VRC 素材库 → 更新改模信息」。' : '在 Unity 里打开这个工程，插件加载后会自动写出信息。'}${d.plugin !== d.latest ? `<br>插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}，可以在「Unity 工程」页的「管理」里更新。` : ''}</p>${d.unityOpen ? '' : '<button class="btn primary" type="button" id="openUnity">在 Unity 中打开</button>'}</div>`;
+    main.innerHTML = `<div class="empty"><b>还没有信息</b><p>${d.unityOpen ? '保持模型信息页打开，等 Unity 插件加载并完成统计，或用菜单「VRC 素材库 → 更新改模信息」。' : '在 Unity 里打开这个工程，再查看模型信息。'}${d.plugin !== d.latest ? `<br>插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}，可以在「Unity 工程」页的「管理」里更新。` : ''}</p>${d.unityOpen ? '' : '<button class="btn primary" type="button" id="openUnity">在 Unity 中打开</button>'}</div>`;
     if ($('openUnity')) $('openUnity').onclick = async () => { try { await post('/api/project/open', { path: st.path }); toast('正在启动 Unity…'); } catch (e) { toast(e.message); } };
     return;
   }

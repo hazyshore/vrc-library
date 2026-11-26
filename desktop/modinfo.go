@@ -1,7 +1,7 @@
 package main
 
 // 改模信息（轮盘「改模信息」→ /modinfo）：读工程里插件写的 Library/VrcLibrary/modinfo.json 和 modinfo-play.json（unity-plugin 的 ModInfo.cs），
-// 页面显示模型大小、贴图、参数、动骨等。Unity 开着、装了插件时，场景一改插件就重写这个文件，页面每 2 秒看一次有没有变。
+// 正在查看的模型信息页面每 2 秒续期并读取最新报告。
 
 import (
 	_ "embed"
@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 //go:embed modinfo.html
@@ -55,7 +56,8 @@ func (a *desktopApp) handleModinfoAPI(w http.ResponseWriter, r *http.Request) bo
 		writeJSON(w, 200, map[string]bool{"ok": true})
 		return true
 	}
-	if r.Method != http.MethodGet || (r.URL.Path != "/modinfo" && r.URL.Path != "/api/modinfo") {
+	watch := r.Method == http.MethodPost && r.URL.Path == "/api/modinfo/watch"
+	if !watch && (r.Method != http.MethodGet || (r.URL.Path != "/modinfo" && r.URL.Path != "/api/modinfo")) {
 		return false
 	}
 	if r.URL.Path == "/modinfo" {
@@ -80,10 +82,18 @@ func (a *desktopApp) handleModinfoAPI(w http.ResponseWriter, r *http.Request) bo
 		writeJSON(w, 404, map[string]string{"error": "ALCOM / VCC 的工程清单里没有这个工程"})
 		return true
 	}
+	open := unityHasProjectOpen(project)
+	plugin := installedPluginVersion(project)
+	if watch && open && plugin != "" {
+		if err := renewModinfoWatch(project); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "请求 Unity 更新改模信息失败：" + err.Error()})
+			return true
+		}
+	}
 	res := map[string]any{
 		"project":   map[string]string{"path": project, "name": filepath.Base(project)},
-		"unityOpen": unityHasProjectOpen(project),
-		"plugin":    installedPluginVersion(project),
+		"unityOpen": open,
+		"plugin":    plugin,
 		"latest":    pluginVersion(),
 	}
 	// 两份：场景里的（modinfo.json）和运行后的（modinfo-play.json，NDMF 合并、优化后）。
@@ -108,6 +118,19 @@ func (a *desktopApp) handleModinfoAPI(w http.ResponseWriter, r *http.Request) bo
 	}
 	writeJSON(w, 200, res)
 	return true
+}
+
+func renewModinfoWatch(project string) error {
+	dir := filepath.Dir(modinfoPath(project))
+	path := filepath.Join(dir, "modinfo-watch")
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, nil, 0o644)
 }
 
 func jsonNumber(n int64) string {

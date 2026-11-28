@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -120,7 +121,24 @@ def check_chat(page):
     print('PASS: chat, background and asset list', flush=True)
 
 
-def run(base, output):
+def choose_model(page, archive):
+    page.locator('#settingsBtn').click()
+    page.locator('[data-tab="general"]').click()
+    page.locator('#companionZip').set_input_files(str(archive.resolve()), timeout=120000)
+    page.wait_for_function("!document.getElementById('companionPickZip').disabled", timeout=180000)
+    status = page.locator('#companionModelStatus').inner_text()
+    assert status.startswith('当前模型'), status
+    page.locator('#settings:not(.dialog-ghost) button[data-close-settings]').click()
+
+
+def model_moc_size(archive):
+    with zipfile.ZipFile(archive) as z:
+        entry = next(f for f in z.namelist() if f.endswith('.model3.json'))
+        moc = json.loads(z.read(entry).decode('utf-8-sig'))['FileReferences']['Moc']
+        return z.getinfo(entry.rsplit('/', 1)[0] + '/' + moc).file_size
+
+
+def run(base, output, model, second):
     output.mkdir(parents=True, exist_ok=True)
     errors, requests = [], []
     with sync_playwright() as p:
@@ -138,12 +156,11 @@ def run(base, output):
         page.goto(base, wait_until='networkidle')
         page.wait_for_selector('#companion', state='attached')
         assert page.locator('#companion').is_hidden()
+        assert page.locator('#companionToggle').is_disabled()
         assert not any('/live2d/' in url for url in requests), 'Disabled companion downloaded model assets'
+        assert context.request.get(base + 'live2d/deepseek-v1/model.model3.json').status == 404
         print('PASS: disabled does not load assets', flush=True)
-        page.locator('#settingsBtn').click()
-        page.locator('[data-tab="general"]').click()
-        page.locator('#settings:not(.dialog-ghost) #companionToggle').check()
-        page.locator('#settings:not(.dialog-ghost) button[data-close-settings]').click()
+        choose_model(page, model)
         print('Loading actual model', flush=True)
         try:
             page.wait_for_selector('#companion[data-state="ready"], #companion[data-state="error"]', timeout=30000)
@@ -166,7 +183,7 @@ def run(base, output):
         root = page.locator('#companion')
         assert root.locator('canvas').is_visible()
         # The composed canvas screenshot must have a varied image palette.
-        from PIL import Image
+        from PIL import Image, ImageChops, ImageStat
         import io
         stage_image = Image.open(io.BytesIO(root.locator('canvas').screenshot()))
         assert len(stage_image.getcolors(stage_image.width * stage_image.height) or []) > 200, 'Model rendered blank'
@@ -214,26 +231,26 @@ def run(base, output):
         page.reload(wait_until='networkidle')
         page.wait_for_selector('#companion[data-state="ready"]', timeout=90000)
         print('PASS: close/reopen and preferences', flush=True)
-        # Hold a download, close during loading, then reopen. An old completion
+        # Hold a local read, close during loading, then reopen. An old completion
         # must not resurrect the disabled companion or invalidate the new model.
         page.locator('#companion .companion-close').click()
-        held = []
-        page.route('**/model.moc3*', lambda route: held.append(route))
+        moc_size = model_moc_size(model)
+        page.evaluate("""size => {
+          const original = Blob.prototype.arrayBuffer;
+          Blob.prototype.arrayBuffer = function () {
+            if (this.size !== size) return original.call(this);
+            Blob.prototype.arrayBuffer = original;
+            return new Promise(resolve => {
+              window.releaseMocRead = () => resolve(original.call(this));
+            });
+          };
+        }""", moc_size)
         page.locator('#settingsBtn').click()
         page.locator('#settings:not(.dialog-ghost) #companionToggle').check()
         page.locator('#settings:not(.dialog-ghost) button[data-close-settings]').click()
-        for _ in range(100):
-            if held:
-                break
-            page.wait_for_timeout(50)
-        assert held
+        page.wait_for_function('!!window.releaseMocRead', timeout=10000)
         page.locator('#companion .companion-close').click()
-        for route in held:
-            try:
-                route.abort()
-            except Exception:
-                pass
-        page.unroute('**/model.moc3*')
+        page.evaluate('window.releaseMocRead()')
         page.wait_for_timeout(150)
         assert page.locator('#companion').is_hidden()
         page.locator('#settingsBtn').click()
@@ -252,17 +269,23 @@ def run(base, output):
             page.locator('#settings:not(.dialog-ghost) #companionToggle').check()
             page.locator('#settings:not(.dialog-ghost) button[data-close-settings]').click()
             page.wait_for_selector('#companion[data-state="ready"]', timeout=90000)
-        # Cancel a slow load, then reopen; stale completion cannot recreate it.
+        # A local read failure should surface a retry button.
         page.locator('#companion .companion-close').click()
-        page.route('**/model.moc3*', lambda route: route.abort())
+        page.evaluate("""size => {
+          const original = Blob.prototype.arrayBuffer;
+          Blob.prototype.arrayBuffer = function () {
+            if (this.size !== size) return original.call(this);
+            Blob.prototype.arrayBuffer = original;
+            return Promise.reject(new Error('fixture read failure'));
+          };
+        }""", moc_size)
         page.locator('#settingsBtn').click()
         page.locator('#settings:not(.dialog-ghost) #companionToggle').check()
         page.locator('#settings:not(.dialog-ghost) button[data-close-settings]').click()
         page.wait_for_selector('#companion[data-state="error"]', timeout=30000)
-        page.unroute('**/model.moc3*')
         page.locator('#companion .companion-status button').click()
         page.wait_for_selector('#companion[data-state="ready"]', timeout=90000)
-        print('PASS: failed download and retry', flush=True)
+        print('PASS: failed local file read and retry', flush=True)
         # Reduced motion gives a still image and keeps expression controls working.
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_timeout(500)
@@ -284,11 +307,78 @@ def run(base, output):
         page.reload(wait_until='networkidle')
         assert page.locator('#companion').is_hidden()
         assert not any('/live2d/' in url for url in requests)
+        if second:
+            choose_model(page, second)
+            page.wait_for_selector('#companion[data-state="ready"]', timeout=120000)
+            root = page.locator('#companion')
+            root.locator('.companion-menu-btn').click()
+            assert root.locator('.companion-expression option').count() == 33
+            assert root.locator('.companion-action option').count() == 1
+            root.locator('.companion-hotkeys summary').click()
+            watermark = root.locator('.companion-hotkey').filter(has_text='水印关')
+            assert watermark.locator('kbd').inner_text() == 'S + Y'
+            assert watermark.get_attribute('aria-pressed') == 'false'
+            root.locator('.companion-menu-btn').click()
+            page.wait_for_function("document.querySelector('.companion-bubble').hidden", timeout=8000)
+            canvas = root.locator('canvas')
+            default_watermark = canvas.screenshot()
+            page.keyboard.down('s')
+            page.keyboard.press('y')
+            page.keyboard.up('s')
+            assert watermark.get_attribute('aria-pressed') == 'true'
+            hidden_watermark = canvas.screenshot()
+            page.keyboard.down('y')
+            page.keyboard.press('s')
+            page.keyboard.up('y')
+            assert watermark.get_attribute('aria-pressed') == 'false'
+            restored_watermark = canvas.screenshot()
+            def difference(a, b):
+                before = Image.open(io.BytesIO(a)).convert('RGB')
+                after = Image.open(io.BytesIO(b)).convert('RGB')
+                return sum(ImageStat.Stat(ImageChops.difference(before, after)).mean) / 3
+            hidden_delta = difference(default_watermark, hidden_watermark)
+            restored_delta = difference(default_watermark, restored_watermark)
+            if hidden_delta <= 0.3 or restored_delta >= hidden_delta / 2:
+                for name, image in [('default', default_watermark), ('hidden', hidden_watermark), ('restored', restored_watermark)]:
+                    (output / ('watermark-' + name + '.png')).write_bytes(image)
+                raise AssertionError(f'Watermark did not render as a reversible switch ({hidden_delta:.2f}, {restored_delta:.2f})')
+            page.evaluate("""() => {
+              const input = document.createElement('input');
+              input.id = 'fixtureHotkeyInput';
+              document.body.append(input);
+              input.focus();
+            }""")
+            page.keyboard.down('s')
+            page.keyboard.press('y')
+            page.keyboard.up('s')
+            assert watermark.get_attribute('aria-pressed') == 'false', 'Typing must not activate a model hotkey'
+            page.locator('#fixtureHotkeyInput').evaluate('(el) => el.remove()')
+            root.locator('.companion-menu-btn').click()
+            watermark.click()
+            assert watermark.get_attribute('aria-pressed') == 'true'
+            watermark.click()
+            assert watermark.get_attribute('aria-pressed') == 'false'
+            root.locator('.companion-menu-btn').click()
+            print('PASS: original Snow S+Y and panel button toggle the rendered watermark', flush=True)
+            stage_image = Image.open(io.BytesIO(root.locator('canvas').screenshot()))
+            assert len(stage_image.getcolors(stage_image.width * stage_image.height) or []) > 200, 'Second model rendered blank'
+            page.screenshot(path=str(output / 'companion-second.png'))
+            page.reload(wait_until='networkidle')
+            page.wait_for_selector('#companion[data-state="ready"]', timeout=120000)
+            assert '雪女' in root.locator('canvas').get_attribute('aria-label')
+            assert watermark.count() == 1, 'VTS hotkeys must survive a refresh'
+            page.locator('#settingsBtn').click()
+            page.locator('#companionRemove').click()
+            page.wait_for_function("document.getElementById('companionModelStatus').textContent === '尚未选择模型'")
+            assert root.is_hidden() and page.locator('#companionToggle').is_disabled()
+            print('PASS: second VTS archive renders, persists and can be removed', flush=True)
         # First-time desktop behavior and graceful lack of WebGL, in isolation.
         desktop_context = browser.new_context(viewport={'width': 1280, 'height': 800}, storage_state={'cookies': context.cookies(), 'origins': []})
         desktop_page = desktop_context.new_page()
         desktop_page.add_init_script("const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl'?null:original.call(this,type,...args)}")
         desktop_page.goto(base + '#vrc-desktop', wait_until='networkidle')
+        assert desktop_page.locator('#companion').is_hidden()
+        choose_model(desktop_page, model)
         desktop_page.wait_for_selector('#companion[data-state="error"]')
         assert '图形加速' in desktop_page.locator('#companion .companion-status').inner_text()
         assert desktop_page.locator('#settingsBtn').is_enabled()
@@ -301,10 +391,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base')
     parser.add_argument('--exe', type=Path, default=Path('build/live2d/vrc-library-preview.exe'))
+    parser.add_argument('--model', type=Path, required=True, help='DeepSeek VTS ZIP for the expression and lifecycle assertions')
+    parser.add_argument('--second', type=Path, help='Snow model VTS ZIP for the replacement test')
     parser.add_argument('--output', type=Path, default=Path('build/live2d/screenshots'))
     args = parser.parse_args()
     if args.base:
-        run(args.base, args.output)
+        run(args.base, args.output, args.model, args.second)
     else:
         # with_server.py launches through cmd.exe on Windows; terminating that
         # shell can leave its server alive. Own the actual process directly.
@@ -330,7 +422,7 @@ if __name__ == '__main__':
                         time.sleep(.1)
                 else:
                     raise RuntimeError('Temporary server did not start')
-                run(base, args.output)
+                run(base, args.output, args.model, args.second)
             finally:
                 server.terminate()
                 server.wait(timeout=15)

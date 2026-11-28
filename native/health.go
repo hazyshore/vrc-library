@@ -144,16 +144,16 @@ func needsBooth(item *Item) bool {
 	return item.Booth == "" && item.Source == nil && item.NoSource == "" && item.Kind != "image" && item.Kind != "pack" && !noBoothNeeded(item)
 }
 
-// 不需要 Booth 号的顶层分类（设置 → BOOTH 里勾选；没设过时是 VRCA、VRCW）：里面多是 .vrca / .vrcw、
-// 别处来的模型等，一般不是 BOOTH 商品。
+// 旧设置按顶层分类名匹配，默认跳过 VRCA、VRCW。新版也可以按素材库内的路径选择子分类。
 var defaultNoBoothDirs = []string{"VRCA", "VRCW"}
 
 var noBoothDirs = struct {
 	sync.RWMutex
-	m map[string]bool
+	m     map[string]bool
+	paths []string
 }{m: map[string]bool{"vrca": true, "vrcw": true}}
 
-func setNoBoothDirs(names []string) {
+func setNoBoothDirs(names, paths []string) {
 	m := map[string]bool{}
 	for _, n := range names {
 		if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
@@ -162,6 +162,7 @@ func setNoBoothDirs(names []string) {
 	}
 	noBoothDirs.Lock()
 	noBoothDirs.m = m
+	noBoothDirs.paths = paths // 设置保存时替换切片，发布后的内容不再修改。
 	noBoothDirs.Unlock()
 }
 
@@ -173,12 +174,59 @@ func (lib *library) currentNoBoothDirs() []string {
 	return *lib.settings.NoBoothDirs
 }
 
+// Resolve legacy names separately for each authorized root. Keep names that
+// don't exist in the current tree so a temporarily unavailable folder retains its rule.
+// Caller holds lib.mu.
+func (lib *library) noBoothFolderSelections() (paths, unmatched []string) {
+	selected := map[string]bool{}
+	for _, p := range lib.settings.NoBoothFolderPaths {
+		selected[p] = true
+	}
+	names := lib.currentNoBoothDirs()
+	matched := make(map[string]bool, len(names))
+	for _, name := range names {
+		matched[strings.ToLower(strings.TrimSpace(name))] = false
+	}
+	if lib.tree != nil {
+		for _, root := range lib.tree.Children {
+			for _, folder := range root.Children {
+				key := strings.ToLower(folder.Name)
+				if _, ok := matched[key]; ok {
+					selected[folder.Path] = true
+					matched[key] = true
+				}
+			}
+		}
+	}
+	unmatched = []string{}
+	for _, name := range names {
+		if !matched[strings.ToLower(strings.TrimSpace(name))] {
+			unmatched = append(unmatched, name)
+		}
+	}
+	paths = make([]string, 0, len(selected))
+	for p := range selected {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths, unmatched
+}
+
 // noBoothNeeded：放在上面这些分类下，或者文件全是 .vrca / .vrcw 的素材，不算缺 Booth 号
 // （不进「缺 Booth 号」筛选和批量找）。真要绑定也可以在详情里手动找。
 func noBoothNeeded(item *Item) bool {
 	top, _, _ := strings.Cut(item.Base, "/")
 	noBoothDirs.RLock()
 	skip := noBoothDirs.m[strings.ToLower(strings.TrimSpace(top))]
+	if !skip && len(noBoothDirs.paths) > 0 {
+		rel := treePath(item.Root, item.Base)
+		for _, p := range noBoothDirs.paths {
+			if underPath(rel, p) {
+				skip = true
+				break
+			}
+		}
+	}
 	noBoothDirs.RUnlock()
 	if skip {
 		return true

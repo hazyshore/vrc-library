@@ -298,7 +298,7 @@ function placeFreeSide(on) {
 
 function loadOwnedDir(path) {
   return loadCategoryDestination({list:$('ownedDirList'), crumbs:$('ownedCrumbs'), confirm:$('ownedPickHere'),
-    attr:'data-owned-dir', action:'下载到', select:p => { owned.picking = p; } }, path);
+    attr:'data-owned-dir', action:'下载到这里', select:p => { owned.picking = p; } }, path);
 }
 
 // 已绑定到唯一商品文件夹时直接补下；其他情况仍选择分类并新建商品文件夹。

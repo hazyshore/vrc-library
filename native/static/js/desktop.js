@@ -7,8 +7,10 @@
 // 其余和浏览器里一样：登录、下载都直接连这台素材库。
 const inDesktop = (() => {
   try {
-    if (location.hash === '#vrc-desktop') {
+    const marker = /^#vrc-desktop(?:&netdisk=([0-9a-f]{32}))?$/.exec(location.hash);
+    if (marker) {
       sessionStorage.setItem('vrc-desktop', '1');
+      if (marker[1]) sessionStorage.setItem('vrc-netdisk-token', marker[1]);
       history.replaceState(null, '', location.pathname + location.search);
     }
     return sessionStorage.getItem('vrc-desktop') === '1';

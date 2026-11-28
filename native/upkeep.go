@@ -116,6 +116,7 @@ func (lib *library) upkeepTick(now time.Time) {
 					log.Printf("账号维持：删除 %s 失败：%v", a.name, err)
 				} else {
 					delete(alive, strings.ToLower(a.name))
+					lib.catalogRevision.Add(1)
 					log.Printf("账号维持：%s 创建 %d 天一直没登录，已自动删除", a.name, cfg.Expire)
 					lib.activity.add(a.name, "account", fmt.Sprintf("创建 %d 天一直没登录，账号已自动注销", cfg.Expire))
 				}
@@ -156,6 +157,7 @@ func (lib *library) upkeepTick(now time.Time) {
 		}
 		if bal <= 0 {
 			if err := lib.accounts.autoDisable(a.name, autoOffPoints); err == nil {
+				lib.catalogRevision.Add(1)
 				log.Printf("账号维持：%s 贡献分扣光，已停用", a.name)
 				lib.activity.add(a.name, "account", "贡献分扣光，账号已自动停用（管理员加分后自动恢复）")
 			}
@@ -187,6 +189,7 @@ func (lib *library) restoreIfFunded(name string) bool {
 		return false
 	}
 	if lib.accounts.autoEnable(name, autoOffPoints) {
+		lib.catalogRevision.Add(1)
 		lib.activity.add(name, "account", "贡献分已补上，账号自动恢复")
 		return true
 	}

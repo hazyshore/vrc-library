@@ -63,6 +63,7 @@ async function readLibraryState(mode) {
     await loadAvatars(mode !== 'manual');
     await refreshOpenDetail();
     if (!$('settings').hidden) renderLibraryStats();
+    if (!$('settings').hidden && !$('aboutPage').hidden) loadAboutSupport();
     if (!$('dupReviewDialog').hidden) loadDupReview();
     displayedRevision = s.revision;
     lastListRefresh = Date.now();
@@ -201,6 +202,7 @@ async function loadAvatars(onlyChanged = false) {
   }
   renderAvatarList();
   renderAvatarChip();
+  if (!$('storeCatalogDialog').hidden) refreshCatalogModels();
   if (typeof deskRender === 'function' && inDesktop) deskRender(); // 桌面版「适配 …」按钮要认模型名
   renderTree(); // 模型文件夹配上头像
   if (state.lastSubdirs) renderLocation(state.lastSubdirs);

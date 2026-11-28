@@ -115,7 +115,7 @@ type aiTool struct {
 	AllAuto                  bool              // 没有 action 的工具
 	Props                    map[string]string // 参数说明
 	Local                    bool              // 桌面版自己执行
-	Schema                   map[string]any    // 素材库的工具（librarymcp.go）：参数定义由素材库给
+	Schema                   map[string]any    // 自定义参数定义，包括素材库工具和嵌套参数
 }
 
 func set(names ...string) map[string]bool {
@@ -129,7 +129,7 @@ func set(names ...string) map[string]bool {
 var aiTools = []aiTool{
 	{Name: "read_compile_errors", Label: "读编译错误", Local: true, AllAuto: true, Description: "读 Unity 日志里的编译错误。Unity 没开、连不上或在安全模式时也能用。"},
 	{Name: "read_packages", Label: "查看包", Local: true, AllAuto: true, Description: "查看工程装了哪些 VPM 包和版本，以及 Unity 版本。问工程装了什么时用这个。"},
-	{Name: "recent_imports", Label: "看导入记录", Local: true, AllAuto: true, Description: "看这个工程最近从素材库导入了什么（素材名、包名、时间，最近的在前）。用户说「导入好了」之后用它确认导入的是哪个，再用 manage_asset search 找里面的 prefab。"},
+	{Name: "recent_imports", Label: "看导入记录", Local: true, AllAuto: true, Description: "看这个工程最近从素材库导入了什么（素材名、包名、时间，最近的在前）。用户说「导入好了」之后用它确认导入的是哪个，再用 vrc_assembly catalog 或 manage_asset search 找 Prefab。"},
 	{Name: "load_skill", Label: "读技能", Local: true, AllAuto: true, Description: "读一篇改模技能的全文（系统提示里列了有哪些）。任务对得上某篇技能时，先读再动手。", Props: map[string]string{"name": "技能名，如 outfit"}},
 	{Name: "read_file", Label: "读脚本", Local: true, AllAuto: true, Description: "读工程里的脚本或着色器。", Props: map[string]string{"file": "工程相对路径，如 Assets/Scripts/A.cs"}},
 	{Name: "edit_script", Label: "改脚本", Local: true, AllAuto: true, Description: "替换脚本或着色器里的一段文本，改之前自动备份。find 必须逐字存在且只出现一次。改完要调用 refresh_unity 让 Unity 重新编译。",
@@ -173,6 +173,24 @@ var aiTools = []aiTool{
 			"default_on": "add_toggle 用：默认开（显示）还是关，不写时按物体现在是否显示", "saved": "add_toggle 用：换模型后是否记住开关状态，默认 true",
 			"synced": "add_toggle 用：别人能不能看到开关的效果，默认 true（占 1 位）", "controller": "set_wd 用：动画控制器的名字（animator 里列的）", "on": "set_wd 用：true 全开、false 全关",
 			"angle": "capture 用：front（默认）、back、side、three_quarter", "prefab": "add_prefab 用：Assets/ 开头的 .prefab 路径", "outfit": "setup_outfit 用：衣服在模型下面的路径（add_prefab 返回的 path）"}},
+	{Name: "vrc_assembly", Label: "装配素材", Auto: set("catalog", "preview", "apply"),
+		Description: "在已打开的场景里给指定 VRChat Avatar 装上工程里已有的衣服和配件。catalog 列场景模型（含 id、场景、层级、可用骨骼），按关键词查 Prefab；preview 用选定的 avatar、items、menu 预检；用户明确要求装配且至少有一项 ready 时，apply 原样传同一份参数和预检的 stamp，只装 ready 项，返回各项结果和目标模型检查报告。可在 Unity 撤销整批，不保存场景。",
+		Schema: map[string]any{
+			"type": "object", "required": []string{"action"}, "properties": map[string]any{
+				"action": map[string]any{"type": "string", "enum": []string{"catalog", "preview", "apply"}},
+				"query":  map[string]any{"type": "string", "description": "catalog 用：可选，按名称或 Assets 路径搜索；more=true 时用更具体的关键词"},
+				"avatar": map[string]any{"type": "integer", "description": "preview 和 apply 必填：catalog 返回的目标模型 id（可能为负数）"},
+				"items": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "description": "preview 和 apply 必填：要装配的 Prefab 清单", "items": map[string]any{
+					"type": "object", "required": []string{"path", "kind"}, "properties": map[string]any{
+						"path":  map[string]any{"type": "string", "description": "Assets/ 开头的 .prefab 路径"},
+						"kind":  map[string]any{"type": "string", "enum": []string{"outfit", "accessory"}, "description": "outfit 为穿戴服装，accessory 为配件"},
+						"mount": map[string]any{"type": "string", "enum": []string{"Head", "Chest", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot"}, "description": "配件可选，取 catalog 返回的目标模型骨骼之一；留空时保留作者配置或放入模型根物体"},
+					},
+				}},
+				"menu":  map[string]any{"type": "boolean", "description": "只有用户要求开关才设 true，为没有作者菜单的素材分别添加开关"},
+				"stamp": map[string]any{"type": "string", "description": "apply 必填：原样填入 preview 返回的 stamp"},
+			},
+		}},
 	{Name: "vrc_face", Label: "AI 捏脸", Actions: []string{"list", "set", "capture"}, Auto: set("list", "set", "capture"),
 		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列），每个键带 hint：程序按网格算出的「部位 · 哪侧 · 怎么动 · 幅度」（如「眼 · 两侧 · 变大 · 中」「身体（不是脸）」），按 hint 挑键，不要只看名字猜；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，有参考图时程序会把参考图和截图拼成一张带刻度线的对比图，作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
 		Schema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{
@@ -207,6 +225,9 @@ func classifyTool(name string, args map[string]any) string {
 		return "auto"
 	}
 	action, _ := args["action"].(string)
+	if name == "vrc_assembly" && !tool.Auto[action] {
+		return "deny"
+	}
 	if !tool.Auto[strings.ToLower(action)] {
 		return "confirm"
 	}
@@ -242,6 +263,7 @@ func toolTitle(name string, args map[string]any) (string, string) {
 		"manage_prefabs":    {"get_info": {"read", join("查看 Prefab", base("prefabPath"))}, "get_hierarchy": {"read", join("查看 Prefab 层级", base("prefabPath"))}},
 		"vrc_avatar":        {"info": {"read", "查看模型整体情况"}, "check": {"read", "检查模型有没有问题"}, "menu": {"read", "查看菜单和参数"}, "animator": {"read", "查看动画层和 Write Defaults"}, "physbones": {"read", "查看 PhysBone 和碰撞体"}, "fix_pose": {"write", "修复 T-Pose"}, "add_toggle": {"write", join("加开关", str("name"))}, "set_wd": {"write", join("统一 Write Defaults", str("controller"))}, "capture": {"read", "拍全身照"}, "add_prefab": {"write", join("放入", base("prefab"))}, "setup_outfit": {"write", join("穿上衣服", str("outfit"))}},
 		"vrc_face":          {"list": {"read", "读取捏脸用的形态键"}, "set": {"write", "调整脸部形态键"}, "capture": {"read", "拍脸部截图"}},
+		"vrc_assembly":      {"catalog": {"read", join("查找模型和 Prefab", str("query"))}, "preview": {"read", "预检装配清单"}, "apply": {"write", "装配素材并检查目标模型"}},
 		"manage_packages":   {"status": {"read", "查询包操作结果"}, "add_package": {"danger", join("安装包", str("package"))}, "remove_package": {"danger", join("卸载包", str("package"))}},
 	}
 	if t, ok := titles[name][action]; ok {

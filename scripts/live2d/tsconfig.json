@@ -4,5 +4,5 @@
     "lib": ["ES2022", "DOM"], "skipLibCheck": true, "strict": false,
     "types": [], "noEmit": true, "useDefineForClassFields": false
   },
-  "include": ["renderer.ts", "../../third_party/live2d/Core/live2dcubismcore.d.ts"]
+  "include": ["renderer.ts", "model-zip.ts", "../../third_party/live2d/Core/live2dcubismcore.d.ts"]
 }

@@ -18,6 +18,7 @@ try {
     $ldflags = "-s -w -X main.version=$version"
     & $go build -trimpath -ldflags $ldflags -o ../build/vrc-library-preview.exe .
     if ($LASTEXITCODE -ne 0) { throw 'Windows 预览程序编译失败' }
+    Copy-Item -LiteralPath (Join-Path $root 'CHANGELOG.md') -Destination (Join-Path $root 'build\CHANGELOG.md') -Force
     # 前端回归测试：用无界面的 Edge / Chrome 按电脑、手机、平板把主要流程点一遍（tests/ui/run.mjs）。
     # 设环境变量 VRC_SKIP_UI_TESTS=1 可以跳过（比如电脑上没有 Node 或浏览器时）。
     if ($env:VRC_SKIP_UI_TESTS -ne '1') {
@@ -25,7 +26,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw '前端测试失败' }
     }
     $env:GOOS = 'linux'; $env:GOARCH = 'amd64'
-    & $go build -trimpath -ldflags $ldflags -o ../build/vrc-library-linux-amd64 .
+    & $go build -trimpath -ldflags "$ldflags -X main.deployment=fnos" -o ../build/vrc-library-linux-amd64 .
     if ($LASTEXITCODE -ne 0) { throw 'Linux 程序编译失败' }
 } finally {
     Pop-Location

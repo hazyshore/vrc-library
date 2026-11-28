@@ -105,6 +105,7 @@ func (lib *library) restoreBackup(b *backupFile) (restoreResult, error) {
 	var res restoreResult
 	lib.mu.Lock()
 	lib.settings = b.Settings
+	setNoBoothDirs(lib.currentNoBoothDirs(), lib.settings.NoBoothFolderPaths)
 	if lib.index != nil {
 		lib.applyBinds(lib.index.Items)
 		lib.applySources(lib.index.Items)

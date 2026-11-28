@@ -205,8 +205,10 @@ $('password').addEventListener('input', () => $('password').classList.remove('ba
 // 在桌面版窗口里：左上角显示「切换素材库」，回到桌面版的起始页。桌面版打开素材库时地址带 #vrc-desktop
 // （从首页 302 跳到登录页时也带着），记在这个窗口的 sessionStorage 里，登录后进首页（js/desktop.js）也认得
 try {
-  if (location.hash === '#vrc-desktop') {
+  const marker = /^#vrc-desktop(?:&netdisk=([0-9a-f]{32}))?$/.exec(location.hash);
+  if (marker) {
     sessionStorage.setItem('vrc-desktop', '1');
+    if (marker[1]) sessionStorage.setItem('vrc-netdisk-token', marker[1]);
     history.replaceState(null, '', location.pathname + location.search);
   }
   if (sessionStorage.getItem('vrc-desktop') === '1') $('deskSwitch').hidden = false;

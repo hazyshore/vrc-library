@@ -121,6 +121,8 @@ function catalogOwnedKind(row) {
 /* ---------- 左边的常用标签 ---------- */
 
 function catalogTagLabel(tag) {
+  const model = catalog.models?.find(([value]) => value === tag);
+  if (model) return model[1];
   for (const g of CATALOG_TAG_GROUPS) for (const [value, label] of g.tags) if (value === tag) return label;
   return tag;
 }
@@ -129,9 +131,72 @@ function catalogChips() {
   return [...$('catalogTagGroups').querySelectorAll('[data-catalog-chip][aria-pressed="true"]')];
 }
 
+function catalogTagButton([value, label, search], selected = false) {
+  return `<button type="button" data-catalog-chip="${esc(value)}" aria-pressed="${selected}"${search ? ` data-model-search="${esc(search)}"` : ''}${value === label ? '' : ` title="BOOTH 标签：${esc(value)}"`}>${esc(label)}</button>`;
+}
+
+function catalogModelKey(name) {
+  return name.normalize('NFKC').trim().toLowerCase();
+}
+
+function catalogModelOptions() {
+  const models = [], byName = new Map(), byTag = new Map();
+  const add = (tag, name) => {
+    const model = [tag, name, catalogModelKey(name + ' ' + tag)];
+    models.push(model);
+    byName.set(catalogModelKey(name), model);
+    byTag.set(catalogModelKey(tag), model);
+  };
+  for (const [tag, name] of CATALOG_TAG_GROUPS[0].tags) add(tag, name);
+  for (const avatar of [...(state.avatars || [])].sort((a, b) => nameCompare(a.name, b.name))) {
+    const name = avatar.name.trim();
+    const tag = avatar.ja?.trim() || name;
+    if (!name) continue;
+    const known = byName.get(catalogModelKey(name)) || byTag.get(catalogModelKey(tag));
+    if (known) {
+      // 同一模型保留已核对过的 BOOTH 标签，同时可以输入库内名称或别名找到它。
+      known[2] += ' ' + catalogModelKey(name + ' ' + tag);
+    } else add(tag, name);
+  }
+  return models;
+}
+
+function refreshCatalogModels() {
+  const list = $('catalogModelOptions');
+  if (!list) return;
+  const active = list.querySelector('[aria-pressed="true"]');
+  const tag = active?.dataset.catalogChip;
+  const restoreFocus = list.contains(document.activeElement) && document.activeElement.dataset.catalogChip;
+  const models = catalogModelOptions();
+  if (tag && !models.some(([value]) => value === tag)) models.push([tag, active.textContent, active.dataset.modelSearch]);
+  catalog.models = models;
+  $('catalogModelCount').textContent = `${models.length} 个`;
+  list.innerHTML = models.map((model) => catalogTagButton(model, model[0] === tag)).join('');
+  filterCatalogModels();
+  if (restoreFocus) {
+    [...list.querySelectorAll('button:not([hidden])')].find((button) => button.dataset.catalogChip === restoreFocus)?.focus({ preventScroll: true });
+  }
+}
+
+function filterCatalogModels(resetScroll = false) {
+  const list = $('catalogModelOptions');
+  const terms = catalogModelKey($('catalogModelSearch').value).split(/\s+/).filter(Boolean);
+  let found = false;
+  for (const button of list.querySelectorAll('[data-model-search]')) {
+    button.hidden = !terms.every((term) => button.dataset.modelSearch.includes(term));
+    found ||= !button.hidden;
+  }
+  list.hidden = !found;
+  $('catalogModelEmpty').textContent = found ? '' : '没有匹配的模型';
+  if (resetScroll) list.scrollTop = 0;
+}
+
 function renderCatalogTagGroups() {
-  $('catalogTagGroups').innerHTML = CATALOG_TAG_GROUPS.map((g) => `<details class="catalog-tag-group" data-group="${g.id}"${g.open ? ' open' : ''}><summary>${esc(g.name)}<span class="catalog-tag-picked"></span></summary>
-    <div class="catalog-tag-presets">${g.tags.map(([value, label]) => `<button type="button" data-catalog-chip="${esc(value)}" aria-pressed="false"${value === label ? '' : ` title="BOOTH 标签：${esc(value)}"`}>${esc(label)}</button>`).join('')}</div></details>`).join('');
+  $('catalogTagGroups').innerHTML = CATALOG_TAG_GROUPS.map((g) => `<details class="catalog-tag-group" data-group="${g.id}"${g.open ? ' open' : ''}><summary>${esc(g.name)}<span class="catalog-tag-picked"></span>${g.id === 'model' ? '<span class="catalog-model-count" id="catalogModelCount"></span>' : ''}</summary>
+    ${g.id === 'model' ? `<input type="search" id="catalogModelSearch" placeholder="搜索模型名" aria-label="筛选适配模型列表" aria-controls="catalogModelOptions" autocomplete="off">
+    <div class="catalog-tag-presets catalog-model-options" id="catalogModelOptions" role="group" aria-label="可选模型"></div>
+    <p class="catalog-model-empty" id="catalogModelEmpty" role="status"></p>` : `<div class="catalog-tag-presets">${g.tags.map((row) => catalogTagButton(row)).join('')}</div>`}</details>`).join('');
+  refreshCatalogModels();
 }
 
 // pickCatalogChip：同一组里只留一个；再点一次取消。summary 上写着选了哪个，收起时也看得到
@@ -298,6 +363,7 @@ function catalogKey(event) {
 function catalogResetFilters(vrchat = false) {
   $('catalogFilters').reset();
   clearCatalogChips();
+  filterCatalogModels(true);
   $('catalogVRChat').checked = vrchat;
   $('catalogSort').value = 'popularity';
 }
@@ -542,6 +608,7 @@ async function openStoreBrowser(item = null) {
   catalogReplay($('storeCatalogDialog'), 'is-opening', 800);
   document.body.style.overflow = 'hidden';
   catalogResetFilters(true);
+  refreshCatalogModels();
   setCatalogFeed('');
   renderCatalogRecent();
   $('catalogQuery').value = item ? shopMaterialQuery(item) : '';
@@ -568,6 +635,13 @@ async function openStoreBrowser(item = null) {
 
 function bindStoreCatalog() {
   renderCatalogTagGroups();
+  $('catalogModelSearch').addEventListener('input', () => filterCatalogModels(true));
+  $('catalogModelSearch').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      $('catalogModelOptions').querySelector('button:not([hidden])')?.focus();
+    }
+  });
   $('storeCatalogDialog').addEventListener('error', (e) => {
     if (e.target.tagName !== 'IMG') return;
     const span = document.createElement('span');

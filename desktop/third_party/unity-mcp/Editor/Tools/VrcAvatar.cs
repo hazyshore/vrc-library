@@ -34,7 +34,7 @@ namespace MCPForUnity.Editor.Tools
     [McpForUnityTool("vrc_avatar")]
     public static class VrcAvatar
     {
-        const string DescriptorType = "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor";
+        internal const string DescriptorType = "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor";
 
         public static object HandleCommand(JObject @params)
         {
@@ -92,7 +92,7 @@ namespace MCPForUnity.Editor.Tools
             return null;
         }
 
-        static Type FindType(string name)
+        internal static Type FindType(string name)
         {
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
@@ -112,9 +112,9 @@ namespace MCPForUnity.Editor.Tools
             return pr != null && pr.GetIndexParameters().Length == 0 ? pr.GetValue(o) : null;
         }
 
-        static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
+        internal static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
-        static string RelPath(Transform root, Transform t)
+        internal static string RelPath(Transform root, Transform t)
         {
             if (t == root) return "";
             var parts = new List<string>();
@@ -386,7 +386,7 @@ namespace MCPForUnity.Editor.Tools
 
         // ---------- check ----------
 
-        static object Check(GameObject avatar)
+        internal static object Check(GameObject avatar)
         {
             var issues = new List<object>();
             void Add(string level, string kind, string path, string text)
@@ -707,9 +707,9 @@ namespace MCPForUnity.Editor.Tools
 
         // ---------- add_toggle ----------
 
-        static Type MaType(string name) => FindType("nadena.dev.modular_avatar.core." + name);
+        internal static Type MaType(string name) => FindType("nadena.dev.modular_avatar.core." + name);
 
-        static object AddToggle(GameObject avatar, JObject args)
+        internal static object AddToggle(GameObject avatar, JObject args)
         {
             string name = (args["name"]?.ToString() ?? "").Trim();
             if (name == "" || name.Length > 40) return new ErrorResponse("name 要写开关在菜单里显示的名字（1～40 个字）");
@@ -844,13 +844,8 @@ namespace MCPForUnity.Editor.Tools
             var descriptorType = FindType(DescriptorType);
             if (descriptorType != null && asset.GetComponentInChildren(descriptorType, true) != null)
                 return new ErrorResponse("这是一个完整的模型（带 Avatar Descriptor），不是衣服 / 配件，不能放到模型下面");
-            var go = PrefabUtility.InstantiatePrefab(asset, avatar.scene) as GameObject;
+            var go = PlacePrefab(asset, avatar.transform);
             if (go == null) return new ErrorResponse("放不进场景");
-            Undo.RegisterCreatedObjectUndo(go, "AI 放入 " + asset.name);
-            Undo.SetTransformParent(go.transform, avatar.transform, "AI 放入 " + asset.name);
-            go.transform.localPosition = Vector3.zero;
-            go.transform.localRotation = Quaternion.identity;
-            go.transform.localScale = Vector3.one;
             EditorUtility.SetDirty(avatar);
             bool hasArmature = go.GetComponentsInChildren<Transform>(true).Any(x => x.name.IndexOf("hips", StringComparison.OrdinalIgnoreCase) >= 0);
             bool hasMa = go.GetComponentsInChildren<Component>(true).Any(c => c != null && Owner(c.GetType()) == "MA");
@@ -864,15 +859,39 @@ namespace MCPForUnity.Editor.Tools
             });
         }
 
+        internal static GameObject PlacePrefab(GameObject asset, Transform parent, bool keepOffset = false)
+        {
+            var go = PrefabUtility.InstantiatePrefab(asset, parent.gameObject.scene) as GameObject;
+            if (go == null) return null;
+            Undo.RegisterCreatedObjectUndo(go, "放入 " + asset.name);
+            Undo.SetTransformParent(go.transform, parent, "放入 " + asset.name);
+            Undo.RecordObject(go.transform, "定位 " + asset.name);
+            go.transform.localPosition = keepOffset ? asset.transform.localPosition : Vector3.zero;
+            go.transform.localRotation = keepOffset ? asset.transform.localRotation : Quaternion.identity;
+            go.transform.localScale = keepOffset ? asset.transform.localScale : Vector3.one;
+            return go;
+        }
+
+        internal static MethodInfo FindSetupOutfit()
+        {
+            var editor = FindType("nadena.dev.modular_avatar.core.editor.SetupOutfit");
+            return editor?.GetMethod("SetupOutfitUI", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(GameObject) }, null);
+        }
+
         static object SetupOutfit(GameObject avatar, string outfitPath)
         {
             if (string.IsNullOrEmpty(outfitPath)) return new ErrorResponse("outfit 要写衣服在模型下面的路径（如 Dress）");
             var tr = avatar.transform.Find(outfitPath);
             if (tr == null) return new ErrorResponse($"模型下面没有「{outfitPath}」");
+            return SetupOutfit(avatar, tr);
+        }
+
+        internal static object SetupOutfit(GameObject avatar, Transform tr)
+        {
+            var outfitPath = RelPath(avatar.transform, tr);
             var hips = avatar.GetComponent<Animator>() is Animator an && an.isHuman ? an.GetBoneTransform(HumanBodyBones.Hips) : null;
             if (hips != null && (hips == tr || hips.IsChildOf(tr))) return new ErrorResponse($"「{outfitPath}」是模型自己的骨架，不是衣服");
-            var editor = FindType("nadena.dev.modular_avatar.core.editor.SetupOutfit");
-            var method = editor?.GetMethod("SetupOutfitUI", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(GameObject) }, null);
+            var method = FindSetupOutfit();
             if (method == null) return new ErrorResponse("这个工程的 Modular Avatar 没有 Setup Outfit（没装或太旧），先在「Unity 工程 → 管理」装 / 更新 MA");
             method.Invoke(null, new object[] { tr.gameObject });
             var merge = tr.GetComponentsInChildren<Component>(true).FirstOrDefault(c => c != null && c.GetType().Name == "ModularAvatarMergeArmature");

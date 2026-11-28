@@ -105,7 +105,7 @@ async function loadMoveDir(path) {
     : '只显示分类文件夹。<button type="button" data-move-toggle>显示全部文件夹</button>';
   if (!mover.all) {
     return loadCategoryDestination({list, crumbs:$('moveCrumbs'), confirm:$('moveHere'), attr:'data-move-dir',
-      action:'移到', rules:true, select:p => { mover.path = p; $('newFolderRow').hidden = !p; }}, path);
+      action:'移动到这里', rules:true, select:p => { mover.path = p; $('newFolderRow').hidden = !p; }}, path);
   }
   const request = list.pickerRequest = (list.pickerRequest || 0) + 1;
   list.onclick = list.onchange = null;
@@ -142,10 +142,9 @@ async function loadMoveDir(path) {
   list.innerHTML = data.dirs.length
     ? data.dirs.map((d) => `<li><button type="button" data-move-dir="${esc(d.path)}">${ICON.folder}<span class="name">${esc(d.name)}${planRule(d.name) ? `<small class="rule">放：${esc(planRule(d.name))}</small>` : ''}</span>${d.count ? `<span class="num">${d.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
     : '<li class="move-empty">这里没有子文件夹。可以直接移到这里，或在下面新建一个。</li>';
-  const here = shown.at(-1)?.name || '';
   const canMove = Boolean(data.path);
   $('moveHere').disabled = !canMove;
-  $('moveHere').textContent = canMove ? `移到「${here}」` : '先选择一个文件夹';
+  $('moveHere').textContent = canMove ? '移动到这里' : '请选择文件夹';
   $('newFolderRow').hidden = !canMove;
 }
 

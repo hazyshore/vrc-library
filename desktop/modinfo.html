@@ -576,5 +576,6 @@ $('back').addEventListener('click', (e) => { if (history.length > 1) { e.prevent
 setInterval(renderLive, 15000); // 「几秒前更新」跟着走
 loadProjects().then(() => { poll(); loadAssets(); }).catch((e) => { $('main').innerHTML = `<div class="empty"><b>读不了工程清单</b><p>${esc(e.message)}</p></div>`; });
 </script>
+<script src="/clipboard-prompt.js"></script>
 </body>
 </html>

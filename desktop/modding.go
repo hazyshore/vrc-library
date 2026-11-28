@@ -491,7 +491,7 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 				cur = &c
 			}
 			a.mu.Unlock()
-			res := map[string]any{"current": cur, "origins": keys(a.libraryOrigins())}
+			res := map[string]any{"current": cur, "origins": keys(a.libraryOrigins()), "version": version}
 			if cur != nil {
 				res["exists"] = isUnityProject(cur.Path)
 				res["unityOpen"] = unityHasProjectOpen(cur.Path)

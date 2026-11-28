@@ -264,6 +264,35 @@ try {
     expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
   });
 
+  await test('关于页显示本版更新、扫描和备份，并可复制脱敏报告', async () => {
+    const checked = await page.eval(`
+      await openSettings();
+      showSettingsTab('about');
+      const original = copyText;
+      let report = '';
+      try {
+        const settings = await api('api/settings');
+        $('aboutReleases').open = true;
+        await __t.until(() => $('aboutReleaseList').querySelector('h4')?.textContent.includes(settings.version));
+        await __t.until(() => !$('aboutCopySupport').disabled);
+        copyText = async (text) => { report = text; return true; };
+        $('aboutCopySupport').click();
+        await __t.until(() => !!report);
+        const state = $('aboutInfo').textContent;
+        return $('aboutVersions').textContent.includes(settings.version) &&
+          state.includes('最近扫描') && state.includes('扫描耗时') && state.includes('最近应用数据备份') &&
+          report.includes('运行环境') && report.includes('最近错误摘要') &&
+          !report.includes(settings.dataDir) && settings.roots.every(path => !report.includes(path));
+      } finally {
+        copyText = original;
+        $('aboutReleases').open = false;
+        showSettingsTab('general');
+        closeSettings();
+      }
+    `);
+    expect(checked, '关于页的字段、发布记录或可分享诊断有误');
+  });
+
   await test('素材圆盘：卡片上按住右键拖动弹出圆盘，松开执行（收藏），之后不弹右键菜单；只是右键单击照旧弹菜单', async () => {
     const r = await page.eval(`
       const card = document.querySelector('.card[data-index]');
@@ -425,6 +454,36 @@ try {
       } finally { sample.remove(); }
     `);
     expect(result,'权限标记应只在受影响的卡片左上角显示');
+  });
+
+  await test('已购与成员已购标在卡片左上角，和新入库点及其他角标错开', async () => {
+    const result = await page.eval(`
+      const item = {...state.items[0], kind:'folder', files:[{n:'a.zip',e:'zip',s:2},{n:'b.zip',e:'zip',s:3}],
+        boothPurchase:'member', previewWriteDenied:true};
+      const sample = document.createElement('div');
+      sample.style.cssText = 'position:fixed;width:140px;left:0;top:0';
+      document.body.appendChild(sample);
+      try {
+        sample.innerHTML = cardHTML(item, 0);
+        const cover = sample.querySelector('.cover');
+        if (!cover.querySelector('.new-dot')) cover.insertAdjacentHTML('afterbegin', '<span class="new-dot"></span>');
+        const status = cover.querySelector('.purchase-badge');
+        const rect = status.getBoundingClientRect();
+        const aligned = rect.top-cover.getBoundingClientRect().top < 12 &&
+          cover.querySelector('.new-dot').getBoundingClientRect().right <= rect.left &&
+          rect.bottom <= cover.querySelector('.preview-write-badge').getBoundingClientRect().top &&
+          rect.right <= cover.getBoundingClientRect().right;
+        const member = status.textContent === '成员已购' && sample.querySelector('.card').getAttribute('aria-label').includes('，成员已购，补图无权限');
+        item.boothPurchase = 'self';
+        sample.innerHTML = cardHTML(item, 0);
+        const own = sample.querySelectorAll('.purchase-badge').length === 1 &&
+          sample.querySelector('.purchase-badge').textContent === '已购';
+        delete item.boothPurchase;
+        sample.innerHTML = cardHTML(item, 0);
+        return aligned && member && own && !sample.querySelector('.purchase-badge');
+      } finally { sample.remove(); }
+    `);
+    expect(result,'购买者和其他成员应各看到相应的角标');
   });
 
   await test('图片商品的详情提供原件下载，展示图仍只用于预览', async () => {
@@ -1153,6 +1212,46 @@ try {
     expect(chip, '卡片上应显示「→ 女仆服」');
   });
 
+  await test('整理建议：在设置排除一个子分类，建议立即避开，取消后恢复', async () => {
+    const result = await page.eval(`
+      const folder = state.dir, target = folder + '/女仆服';
+      const title = 'Elegant メイド服';
+      const card = () => __t.card(title);
+      const chooser = async () => {
+        $('noSuggestDirsPick').click();
+        await __t.until(() => !$('dirPickDialog').hidden);
+      };
+      const box = () => $('dirPickList').querySelector('[data-dir-pick="' + CSS.escape(target) + '"]');
+      const rows = () => api('api/suggestions?dir=' + encodeURIComponent(folder));
+      await openSettings();
+      showSettingsTab('general');
+      const previous = settingsData.noSuggestDirs || [];
+      try {
+        await chooser();
+        if (!box()) $('dirPickList').querySelector('[data-dir-toggle="' + CSS.escape(folder) + '"]').click();
+        box().click();
+        $('dirPickSave').click();
+        await __t.until(() => settingsData.noSuggestDirs.includes(target));
+        const saved = await api('api/settings');
+        const filtered = (await rows()).items.every(row => !row.target.path.startsWith(target + '/') && row.target.path !== target);
+        await chooser();
+        const checked = box()?.checked && !$('dirPickList').querySelector('[data-dir-pick="' + CSS.escape(folder) + '"]').checked;
+        box().click();
+        $('dirPickSave').click();
+        await __t.until(() => !settingsData.noSuggestDirs.includes(target));
+        await __t.until(async () => (await rows()).items.some(row => row.title === title && row.target.path === target));
+        await softReload();
+        return saved.noSuggestDirs.includes(target) && filtered && checked &&
+          !!card()?.querySelector('[data-suggest]');
+      } finally {
+        if (!$('dirPickDialog').hidden) $('dirPickDialog').querySelector('[data-close-dirpick]').click();
+        if (JSON.stringify(previous) !== JSON.stringify(settingsData.noSuggestDirs)) await saveSettings({noSuggestDirs:previous});
+        closeSettings();
+      }
+    `, 40000);
+    expect(result, '保存子分类排除后只跳过所选分支，放开后应重新推荐');
+  });
+
   await test('筛选：仅图片、检查…里的「文件名不一致」', async () => {
     const r = await page.eval(`
       await go('');
@@ -1456,6 +1555,7 @@ try {
   await test('BOOTH 商城：左边按模型 / 部件 / 风格分组的标签可以组合，已购的商品标「已购」，能从左边读取已购',async()=>{
     const r=await page.eval(`
       const old=window.fetch,calls=[],posts=[];let syncing=false,count=3;
+      const avatars=state.avatars;
       const data=await api('api/items?q=Loose%20Item%2002');const item=data.items.find(i=>i.title==='Loose Item 02');
       const pic=new URL(thumbURL(item,item.cover,480),location.href).href;
       window.fetch=async(input,options)=>{
@@ -1468,8 +1568,22 @@ try {
         return new Response(JSON.stringify({status:'ok',total:24,owned:{hasCookie:true,synced:Math.floor(Date.now()/1000)-7200,count,syncing:false},cards:Array.from({length:12},(_,i)=>({id:String(7000+i),name:['Fluffy Hair','Ribbon Shoes','Star Earring','Makeup Set'][i%4],shop:'Material Studio',price:'¥ '+(i*100),thumb:pic,url:'https://booth.pm/ja/items/'+(7000+i),owned:i%5===0?['purchase']:i===3?['free']:undefined,library:{status:'no_visible_match',matches:[]}}))}));
       };
       try{
+        state.avatars=[...avatars,{name:'Manuka',ja:'まぬか'},{name:'Fixture Model',ja:'フィクスチャ'},{name:'English Fixture'}];
         await openStoreBrowser();
         const groups=[...$('catalogTagGroups').querySelectorAll('.catalog-tag-group summary')].map(s=>s.firstChild.textContent).join('|')==='适配模型|部件类型|风格';
+        const modelSearch=$('catalogModelSearch'), models=$('catalogModelOptions');
+        modelSearch.value='フィクスチャ';modelSearch.dispatchEvent(new Event('input'));
+        const extra=models.querySelector('[data-catalog-chip="フィクスチャ"]');
+        const fallback=models.querySelector('[data-catalog-chip="English Fixture"]');
+        const localModels=extra?.textContent==='Fixture Model'&&!extra.hidden&&fallback?.hidden&&
+          models.querySelectorAll('button:not([hidden])').length===1&&
+          [...models.querySelectorAll('button')].filter(b=>b.textContent==='Manuka').length===1;
+        extra.click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).includes('フィクスチャ'));
+        refreshCatalogModels();
+        const kept=models.querySelector('[data-catalog-chip="フィクスチャ"]')?.getAttribute('aria-pressed')==='true';
+        const localLabel=$('catalogActiveFilters').textContent.includes('#Fixture Model');
+        $('catalogReset').click();await __t.until(()=>$('catalogBusy').hidden);
+        const localReset=!modelSearch.value&&!models.querySelector('[aria-pressed="true"]');
         const hair=document.querySelector('[data-catalog-chip="髪型"]');hair.click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).includes('髪型'));
         document.querySelector('[data-catalog-chip="桔梗"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).length===2);
         const combo=calls.at(-1).join('|')==='桔梗|髪型'&&$('catalogActiveFilters').textContent.includes('#头发');
@@ -1483,8 +1597,8 @@ try {
         await selectCatalogCard(0);const detail=$('catalogDetail').querySelector('.cd-owned')?.textContent.includes('已购');
         $('catalogReset').click();await __t.until(()=>$('catalogBusy').hidden);const reset=calls.at(-1).length===0&&!document.querySelector('[data-catalog-chip][aria-pressed="true"]');
         document.querySelector('[data-catalog-chip="桔梗"]').click();document.querySelector('[data-catalog-chip="メイク"]').click();await __t.until(()=>$('catalogBusy').hidden&&calls.at(-1).length===2);
-        return {groups,combo,oneEach,owned,sync,detail,reset};
-      }finally{window.fetch=old;}
+        return {groups,localModels,kept,localLabel,localReset,combo,oneEach,owned,sync,detail,reset};
+      }finally{window.fetch=old;state.avatars=avatars;refreshCatalogModels();}
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
     await page.eval('await __t.wait(350);return true;');
     writeFileSync(join(here,'../../build/booth-tags-desktop.png'),Buffer.from((await page.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
@@ -2732,15 +2846,20 @@ try {
       if (dupReview.selected.size!==3) throw Error('关闭再打开应保留选择');
       $('dupReviewClear').click();
       $('dupReviewSearch').value='#9062661';$('dupReviewSearch').dispatchEvent(new Event('input'));await __t.until(()=>!dupReview.searchTimer);
-      const section = $('dupReviewGroups').querySelector('[data-review-group]');
+      let section = $('dupReviewGroups').querySelector('[data-review-group]');
       if (!section?.textContent.includes('BOOTH #9062661')) throw Error('应能搜索并看到 BOOTH 号');
       const key = section.dataset.reviewGroup;
       const path=section.querySelector('[data-review-path]');
       path.querySelector('summary').click();
       if(!path.open || !path.querySelector('p').textContent.includes('重复整理测试'))throw Error('点击短路径应展开完整位置');
       section.querySelector('[data-review-files]').open=true;
+      await __t.until(() => {
+        section = $('dupReviewGroups').querySelector('[data-review-group]');
+        return section?.dataset.reviewGroup === key &&
+          section.querySelectorAll('[data-review-inventory] li').length === 3 &&
+          !section.querySelector('[data-review-only-differences]').disabled;
+      });
       const inventory = section.querySelector('[data-review-inventory]');
-      await __t.until(() => inventory.querySelectorAll('li').length === 3);
       if ([...inventory.querySelectorAll('li')].some(row => !row.textContent.includes('Review 0.zip'))) throw Error('清单只应显示这组的三个素材包');
       if (!section.querySelector('.dup-review-filename')?.textContent.includes('Review 0.zip')) throw Error('副本行应先显示素材文件名');
       const onlyDiff=section.querySelector('[data-review-only-differences]');
@@ -2918,23 +3037,48 @@ try {
         if (!$('dirPickCount').textContent.includes('1')) return false;
         $('dirPickDialog').querySelector('[data-close-dirpick]').click(); await done;
       }
-      for (const [open, listId, attr, path] of [
-        [loadUploadDir,'uploadDirList','data-upload-dir',()=>upload.picking],
-        [loadOwnedDir,'ownedDirList','data-owned-dir',()=>owned.picking],
-        [loadMoveDir,'moveList','data-move-dir',()=>mover.path]]) {
+      for (const [open, listId, attr, path, confirm, text] of [
+        [loadUploadDir,'uploadDirList','data-upload-dir',()=>upload.picking,'uploadPickHere','确认上传位置'],
+        [loadOwnedDir,'ownedDirList','data-owned-dir',()=>owned.picking,'ownedPickHere','下载到这里'],
+        [loadMoveDir,'moveList','data-move-dir',()=>mover.path,'moveHere','移动到这里']]) {
         mover.all = false;
         await open(leaf);
         const list = $(listId);
-        if (path() !== leaf || !list.querySelector('.current['+attr+'="'+leaf+'"]')) return false;
+        if (path() !== leaf || !list.querySelector('.current['+attr+'="'+leaf+'"] .dirpick-mark') || $(confirm).textContent !== text) return false;
         click(list,'data-dir-toggle',parent);
         if (path() !== leaf || list.querySelector('['+attr+'="'+leaf+'"]')) return false;
         click(list,'data-dir-toggle',parent); click(list,attr,model);
         if (path() !== model) return false;
       }
-      await openSettings(); showSettingsTab('booth'); $('noBoothPick').click();
-      const flat = $('dirPickFold').hidden && !$('dirPickList').querySelector('[data-dir-toggle]');
-      $('dirPickDialog').querySelector('[data-close-dirpick]').click(); closeSettings();
-      return flat;
+      await openSettings(); showSettingsTab('booth');
+      const previous = settingsData.noBoothFolderPaths;
+      const text = $('noBoothDirs').textContent;
+      $('noBoothDirs').textContent = 'Unity素材、Blender、VRCA、VRCW、星穹铁道、福瑞模型 FurryAvatars、'.repeat(8);
+      const button = $('noBoothPick'), range = document.createRange();
+      range.selectNodeContents(button);
+      const singleLine = getComputedStyle(button).whiteSpace === 'nowrap' &&
+        [...range.getClientRects()].filter(rect => rect.height > 0).length === 1;
+      try {
+        button.click();
+        await __t.until(() => !$('dirPickDialog').hidden);
+        const list = $('dirPickList'), fold = $('dirPickFold');
+        if (fold.hidden || $('dirPickClear').textContent !== '清空选择') return false;
+        click(list, 'data-dir-toggle', parent); click(list, 'data-dir-toggle', model);
+        click(list, 'data-dir-pick', leaf);
+        $('dirPickCollapseAll').click();
+        if (list.querySelector('[data-dir-pick="'+leaf+'"]')) return false;
+        $('dirPickSave').click();
+        await __t.until(() => settingsData.noBoothFolderPaths.includes(leaf));
+        button.click();
+        await __t.until(() => !$('dirPickDialog').hidden);
+        return singleLine && list.querySelector('[data-dir-pick="'+leaf+'"]')?.checked &&
+          !list.querySelector('[data-dir-pick="'+parent+'"]')?.checked;
+      } finally {
+        if (!$('dirPickDialog').hidden) $('dirPickDialog').querySelector('[data-close-dirpick]').click();
+        if (JSON.stringify(previous) !== JSON.stringify(settingsData.noBoothFolderPaths)) await saveSettings({noBoothFolderPaths:previous});
+        $('noBoothDirs').textContent = text;
+        closeSettings();
+      }
     `);
     expect(ok,'分类选择器应区分折叠、勾选和选择目标');
   });

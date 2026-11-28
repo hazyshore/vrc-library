@@ -4,6 +4,7 @@ import (
 	"math"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -250,6 +251,7 @@ func (lib *library) buildSuggestions() {
 // suggestInputs：算建议要用的东西（特征向量、各文件夹里的素材），正式计算和回测评估（suggest_eval_test.go）共用。
 type suggestInputs struct {
 	tree      *treeNode
+	excluded  []string
 	products  map[string]bool
 	byPath    map[string][]*Item
 	vecs      map[string]sparseVec
@@ -298,7 +300,11 @@ func (lib *library) suggestInputs() *suggestInputs {
 		archive string
 	}
 	items := make([]itemData, 0, len(index.Items))
+	excluded := lib.settings.NoSuggestDirs
 	for _, item := range index.Items {
+		if suggestionItemExcluded(item, excluded) {
+			continue
+		}
 		var paths []string
 		if item.Root < len(lib.roots) {
 			base := displayPath(lib.roots[item.Root], item.Base)
@@ -364,7 +370,7 @@ func (lib *library) suggestInputs() *suggestInputs {
 		cats[d.item.ID] = itemCategory(d.item, products)
 	}
 	model := newDirModel(n, df, skip, vecs, cats)
-	return &suggestInputs{tree: tree, products: products, byPath: byPath, vecs: vecs, dict: dictFeat, precision: precision, model: model, single: single, matcher: avatarMatcher}
+	return &suggestInputs{tree: tree, excluded: excluded, products: products, byPath: byPath, vecs: vecs, dict: dictFeat, precision: precision, model: model, single: single, matcher: avatarMatcher}
 }
 
 // 待整理中的商品目录不能变成分类目标；保留完整路径以区分各模型下同名的「贴图」。
@@ -374,7 +380,7 @@ func (in *suggestInputs) inboxTargets(dir string) []*treeNode {
 	var walk func(*treeNode)
 	walk = func(node *treeNode) {
 		for _, c := range node.Children {
-			if inboxDir.MatchString(c.Path) || in.products[c.Path] || productFolder(c, in.byPath) {
+			if suggestionPathExcluded(c.Path, in.excluded) || inboxDir.MatchString(c.Path) || in.products[c.Path] || productFolder(c, in.byPath) {
 				continue
 			}
 			if !isSingleDirName(c.Name) {
@@ -414,7 +420,7 @@ func (in *suggestInputs) targets(node *treeNode) []*treeNode {
 	}
 	var targets []*treeNode
 	for _, c := range node.Children {
-		if !inboxDir.MatchString(c.Path) && !in.products[c.Path] && !productFolder(c, in.byPath) {
+		if !suggestionPathExcluded(c.Path, in.excluded) && !inboxDir.MatchString(c.Path) && !in.products[c.Path] && !productFolder(c, in.byPath) {
 			targets = append(targets, c)
 		}
 	}
@@ -428,7 +434,7 @@ func (lib *library) applySuggestInputs(in *suggestInputs) {
 	var top1 int
 	var walk func(node *treeNode)
 	walk = func(node *treeNode) {
-		if in.single != "" && node.Path == in.single {
+		if (in.single != "" && node.Path == in.single) || suggestionPathExcluded(node.Path, in.excluded) {
 			return
 		}
 		targets := in.targets(node)
@@ -498,7 +504,15 @@ func (lib *library) applySuggestInputs(in *suggestInputs) {
 	}
 	stats.At = time.Now().Unix()
 	lib.mu.Lock()
+	if !slices.Equal(lib.settings.NoSuggestDirs, in.excluded) {
+		lib.suggestDirty = true
+		lib.mu.Unlock()
+		return
+	}
 	lib.suggestions = result
+	if lib.suggestStats.At == 0 {
+		lib.catalogRevision.Add(1)
+	}
 	lib.suggestStats = stats
 	lib.dirModel = model
 	lib.mu.Unlock()

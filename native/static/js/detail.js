@@ -28,11 +28,15 @@ async function openDetail(item, attempt) {
     // 打开时刚从 BOOTH 补了图：更新这条素材和列表里的卡片
     const gotCover = !item.cover && data.item.cover;
     const denied = !!data.item.previewWriteDenied;
+    const packagePreviewChanged = item.packagePreview !== data.item.packagePreview || !!item.archiveCover !== !!data.item.archiveCover;
     const permissionChanged = !!item.previewWriteDenied !== denied;
-    Object.assign(item, data.item, { images: data.item.images || [], files: data.item.files || [], previewWriteDenied: denied });
-    item.deletableImages = data.item.deletableImages || [];
+    const purchaseChanged = item.boothPurchase !== data.item.boothPurchase;
+    const nameChanged = (item.customName || '') !== (data.item.customName || '');
+    const suggestionsChanged = JSON.stringify(item.suggest) !== JSON.stringify(data.item.suggest);
+    Object.assign(item, data.item, { images: data.item.images || [], files: data.item.files || [], deletableImages: data.item.deletableImages || [], previewWriteDenied: denied, packagePreview: data.item.packagePreview, archiveCover: !!data.item.archiveCover, boothPurchase: data.item.boothPurchase, suggest: data.item.suggest });
     item.confirmableCover = data.item.confirmableCover || '';
-    if (gotCover || permissionChanged) refreshCard(item);
+    item.customName = data.item.customName || '';
+    if (gotCover || permissionChanged || packagePreviewChanged || purchaseChanged || suggestionsChanged || nameChanged) refreshCard(item);
     if (gotCover) {
       state.imageIndex = 0;
       toast('已从 BOOTH 补上预览图，存进了素材文件夹');
@@ -179,15 +183,80 @@ async function setFolderMode(folderPath, mode) {
   }
 }
 
-function renderDetail(item, data) {
-  const booth = data && data.booth;
-  const title = shownTitle(item, booth?.name);
+function renderDetailTitle(item, boothName) {
+  const title = shownTitle(item, boothName);
   $('detailTitle').textContent = title;
-  $('detail').classList.toggle('unlocked', Boolean(item.unlocked)); // 念咒语解锁了：下载按钮照常显示
   if (item.adult) $('detailTitle').insertAdjacentHTML('afterbegin', adultBadge(item));
   const raw = title !== item.title;
   $('detailRaw').hidden = !raw;
   $('detailRaw').textContent = raw ? item.title : '';
+  $('itemNameEdit').hidden = !can('organize') || isGuestUser();
+  return title;
+}
+
+function bindItemName() {
+  const dialog = $('itemNameDialog');
+  const form = $('itemNameForm');
+  const input = $('itemNameInput');
+  const reset = $('itemNameReset');
+  const status = $('itemNameStatus');
+  const save = $('itemNameSave');
+  const cancel = $('itemNameCancel');
+  $('itemNameEdit').addEventListener('click', () => {
+    const item = state.detail;
+    if (!item || !can('organize') || isGuestUser()) return;
+    form.dataset.id = item.id;
+    input.value = shownTitle(item);
+    reset.hidden = !item.customName;
+    status.textContent = '';
+    dialog.showModal();
+    input.select();
+  });
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', (event) => { if (save.disabled) event.preventDefault(); });
+  async function saveName(restoring) {
+    if (save.disabled) return;
+    const name = restoring ? '' : input.value.trim();
+    if (!restoring && !name) {
+      status.textContent = '请输入素材名称。';
+      input.focus();
+      return;
+    }
+    const id = form.dataset.id;
+    status.textContent = '';
+    for (const control of [save, reset, cancel, input]) control.disabled = true;
+    try {
+      const data = await api('api/item-name', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) });
+      const card = state.items.find((item) => item.id === id);
+      if (card) {
+        card.customName = data.customName;
+        refreshCard(card);
+      }
+      if (state.detail?.id === id) {
+        state.detail.customName = data.customName;
+        renderDetailTitle(state.detail);
+      }
+      dialog.close();
+      toast(restoring ? '已恢复自动名称' : '素材名称已保存');
+      refreshState();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      for (const control of [save, reset, cancel, input]) control.disabled = false;
+      if (dialog.open) input.focus();
+    }
+  }
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveName(false);
+  });
+  reset.addEventListener('click', () => saveName(true));
+}
+
+function renderDetail(item, data) {
+  const booth = data && data.booth;
+  const title = renderDetailTitle(item, booth?.name);
+  $('detail').classList.toggle('unlocked', Boolean(item.unlocked)); // 念咒语解锁了：下载按钮照常显示
   $('detailPath').textContent = data ? data.nasPath : '读取中…';
 
   const shop = [];
@@ -263,11 +332,13 @@ function renderDetail(item, data) {
       ${!extracted && deleteOn() && item.files.length >= 2 ? `<button class="file-del" type="button" data-del-file="${esc(f.n)}" title="只删除这个文件（移进回收站）" aria-label="删除 ${esc(f.n)}">${ICON.trash}</button>` : ''}
       <a href="${rawURL(item, f.n, true)}" download title="下载 ${esc(f.n)}" aria-label="下载 ${esc(f.n)}">${ICON.download}</a>
     </li>`);
-  const notes = (item.notes || []).map((n) => `<li class="file">
+  const notes = [...new Set([...(item.notes || []), ...(item.documents || [])])].map((n) => `<li class="file">
       <span class="ext">${esc(n.split('.').pop())}</span>
       <span class="file-name">${esc(n)}</span>
       <span class="file-size">说明</span>
-      <a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>
+      ${documentKind(n)
+        ? (canDownload(item) ? `<button class="btn file-preview" type="button" data-document="${esc(n)}" title="查看 ${esc(n)}" aria-label="查看 ${esc(n)}">查看</button>` : '')
+        : `<a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>`}
     </li>`);
   setTimeout(renderQuotaNote);
   $('filesTitle').textContent = extracted && !(item.files || []).some(isProductImage)
@@ -282,7 +353,7 @@ function renderDetail(item, data) {
   renderUpdate(item);
   renderHealth(item);
   renderDups(item, data);
-  renderSuggest(item);
+  renderItemSuggestions(item);
   renderRename(item);
   renderFix(item, data);
   renderIntro(item, data);
@@ -318,9 +389,12 @@ function renderStage() {
   const images = item.images || [];
   const img = $('stageImg');
   const many = images.length > 1;
+  const packagePreview = !images.length && item.packagePreview;
+  img.classList.toggle('package-preview-image', Boolean(packagePreview) && !item.archiveCover);
   $('prevImg').hidden = $('nextImg').hidden = !many;
-  $('stageIndex').textContent = many ? `${state.imageIndex + 1} / ${images.length}` : '';
-  if (!images.length) {
+  $('stageIndex').textContent = many ? `${state.imageIndex + 1} / ${images.length}` : packagePreview ? packagePreviewLabel(item) : '';
+  if (!images.length && !packagePreview) {
+    closeViewer();
     $('stageBg').style.backgroundImage = 'none';
     img.hidden = true;
     $('stageEmpty').hidden = false;
@@ -331,10 +405,10 @@ function renderStage() {
   img.hidden = false;
   $('stageEmpty').hidden = true;
   const name = images[state.imageIndex];
-  img.alt = name;
-  img.src = thumbURL(item, name, 1600);
-  $('stageBg').style.backgroundImage = `url("${thumbURL(item, name, 360)}")`;
-  img.onerror = () => { img.onerror = null; img.src = rawURL(item, name); };
+  img.alt = packagePreview ? packagePreviewLabel(item) : name;
+  img.onerror = packagePreview ? null : () => { img.onerror = null; img.src = rawURL(item, name); };
+  img.src = packagePreview ? packagePreviewURL(item) : thumbURL(item, name, 1600);
+  $('stageBg').style.backgroundImage = `url("${packagePreview ? packagePreviewURL(item, 360) : thumbURL(item, name, 360)}")`;
   if (!$('viewer').hidden) renderViewer();
   // 同一个素材里切图只更新选中的缩略图，不重建整排（避免切换动画时缩略图条闪动）
   const strip = $('strip');
@@ -404,22 +478,23 @@ function stepImage(delta) {
 function renderViewer() {
   const item = state.detail, images = item?.images || [];
   const name = images[state.imageIndex];
-  if (!name) { closeViewer(); return; }
+  const packagePreview = !name && item?.packagePreview;
+  if (!name && !packagePreview) { closeViewer(); return; }
   const img = $('viewerImg');
-  const preview = thumbURL(item, name, 1600);
-  img.alt = name;
+  const preview = packagePreview ? packagePreviewURL(item) : thumbURL(item, name, 1600);
+  img.alt = packagePreview ? packagePreviewLabel(item) : name;
   img.src = preview;
   $('viewer').classList.remove('actual');
-  $('viewerIndex').textContent = images.length > 1 ? `${state.imageIndex + 1} / ${images.length}` : '';
+  $('viewerIndex').textContent = images.length > 1 ? `${state.imageIndex + 1} / ${images.length}` : packagePreview ? packagePreviewLabel(item) : '';
   $('viewerPrev').hidden = $('viewerNext').hidden = images.length < 2;
-  if (canDownload(item)) {
+  if (name && canDownload(item)) {
     const full = new Image();
     full.onload = () => { if (img.src.endsWith(preview) && $('viewerImg').alt === name) img.src = full.src; };
     full.src = rawURL(item, name);
   }
 }
 function openViewer() {
-  if (!state.detail?.images?.length || $('stageImg').hidden) return;
+  if ((!state.detail?.images?.length && !state.detail?.packagePreview) || $('stageImg').hidden) return;
   $('viewer').hidden = false;
   renderViewer();
   $('viewerClose').focus();
@@ -459,6 +534,7 @@ function showImage(index) {
 function closeDetail() {
   companionViewing(null);
   closeViewer();
+  closeDocumentViewer();
   $('detail').hidden = true;
   document.body.style.overflow = '';
   $('stageImg').removeAttribute('src');

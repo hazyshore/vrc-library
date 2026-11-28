@@ -1,10 +1,89 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestSuggestionFolderExclusions(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "未整理/Glitch Shader.zip", "Unity插件/Shader/Glitch Tool.zip", "Unity插件备份/Shader/Spare.zip")
+	lib := newTestLibrary(t, root)
+	from := findItem(t, lib, "Glitch Shader")
+	excluded := findItem(t, lib, "Glitch Tool")
+	const branch, child, sibling = "0/Unity插件", "0/Unity插件/Shader", "0/Unity插件备份/Shader"
+	primary := suggestion{Path: child, Name: "Shader"}
+	alternate := suggestion{Path: sibling, Name: "Backup Shader"}
+	lib.suggestions = map[string][]suggestion{from.ID: {primary, alternate}, excluded.ID: {alternate}}
+	allowed := map[string]bool{child: true}
+	if got := lib.suggestDir("Glitch Shader", nil, "", allowed, nil); got == nil || got.Path != child {
+		t.Fatalf("fixture target is available before exclusion: %v", got)
+	}
+	lib.settings.NoSuggestDirs = []string{branch}
+	if got := lib.view(from).Suggest; len(got) != 1 || got[0].Path != sibling || len(lib.view(excluded).Suggest) != 0 {
+		t.Fatalf("filter cached source and target suggestions without excluding similarly named folders: %v", got)
+	}
+	in := lib.suggestInputs()
+	if len(in.byPath[child]) != 0 || len(in.byPath[sibling]) != 1 || len(in.vecs[excluded.ID]) != 0 {
+		t.Fatal("excluded files must stay out of the training data")
+	}
+	for _, target := range in.inboxTargets("0/未整理") {
+		if underPath(target.Path, branch) {
+			t.Fatalf("excluded target appears in automatic and AI candidates: %s", target.Path)
+		}
+	}
+	if got := lib.suggestDir("Glitch Shader", nil, "", allowed, in.model); got != nil {
+		t.Fatalf("automatic destination must exclude descendants: %v", got)
+	}
+	if err := os.WriteFile(lib.dataPath("assistant.json"), []byte(`{"key":"fixture"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.startAISuggest(child, "fixture"); err == nil || err.Error() != "这个文件夹已排除在整理建议之外" {
+		t.Fatalf("excluded source must not launch AI classification: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	lib.handleSuggestions(rec, httptest.NewRequest("GET", "/api/suggestions?dir="+child, nil))
+	var list struct {
+		Items   []json.RawMessage
+		Pending int
+		AI      struct{ Ready bool }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Items) != 0 || list.Pending != 0 || list.AI.Ready {
+		t.Fatalf("exclude folder from batch suggestions and AI counts: %s", rec.Body)
+	}
+	if _, err := lib.moveItemsWith([]string{from.ID}, child, false, true); err == nil {
+		t.Fatal("stale suggested move should be rejected")
+	}
+	if _, err := lib.moveItemsWith([]string{from.ID}, child, false, false); err != nil || !fileExists(root, "Unity插件/Shader/Glitch Shader.zip") {
+		t.Fatalf("manual move remains available: %v", err)
+	}
+
+	settingsLib := &library{roots: []string{root}, dataDir: t.TempDir()}
+	update := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		settingsLib.handleSettings(w, httptest.NewRequest("POST", "/api/settings", strings.NewReader(body)))
+		return w
+	}
+	if w := update(`{"noSuggestDirs":["0/Unity插件","0/Unity插件"]}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"noSuggestDirs":["0/Unity插件"]`) {
+		t.Fatalf("save folder exclusion: %d %s", w.Code, w.Body)
+	}
+	reloaded := &library{dataDir: settingsLib.dataDir}
+	reloaded.loadAnalysisState()
+	if !suggestionPathExcluded(child, reloaded.settings.NoSuggestDirs) || suggestionPathExcluded(sibling, reloaded.settings.NoSuggestDirs) {
+		t.Fatal("loading persisted settings must restore the same subtree")
+	}
+	if w := update(`{"noSuggestDirs":["0/../Unity插件"]}`); w.Code != 400 {
+		t.Fatalf("malformed path: %d %s", w.Code, w.Body)
+	}
+	if w := update(`{"noSuggestDirs":[]}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"noSuggestDirs":[]`) {
+		t.Fatalf("clear folder exclusions: %d %s", w.Code, w.Body)
+	}
+}
 
 // 未整理里的模型 / 商品文件夹不是已经分类好的样本。
 func TestSuggestionsExcludeInbox(t *testing.T) {

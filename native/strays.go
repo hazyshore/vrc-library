@@ -162,7 +162,7 @@ func (lib *library) handleStrays(w http.ResponseWriter, r *http.Request) {
 	var errs []string
 	joined := 0
 	for _, j := range jobs {
-		batch, err := lib.moveItemsWith([]string{j.move}, j.target, false)
+		batch, err := lib.moveItemsWith([]string{j.move}, j.target, false, false)
 		if batch != nil && len(batch.Items) > 0 {
 			batch.User = currentUserName(r)
 			lib.tagMoves(r, batch.ID)

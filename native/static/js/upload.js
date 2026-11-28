@@ -30,11 +30,12 @@ function renderUploadTarget() {
 
 function loadUploadDir(path) {
   return loadCategoryDestination({list:$('uploadDirList'), crumbs:$('uploadCrumbs'), confirm:$('uploadPickHere'),
-    attr:'data-upload-dir', action:'传到', select:p => { upload.picking = p; } }, path);
+    attr:'data-upload-dir', action:'确认上传位置', select:p => { upload.picking = p; } }, path);
 }
 
 function openUpload(files, target) {
   if (!can('upload')) { toast('这个账号没有「上传」权限，请找管理员开通'); return; }
+  closeNetdisk(null);
   if (!upload.running) upload.notice = false; // 看过了：按钮回到平常的样子
   if (!upload.running) upload.target = target || uploadDefaultTarget();
   $('uploadPicker').hidden = true;
@@ -79,6 +80,7 @@ function startReplace(item, name, file) {
 }
 
 function closeUpload() {
+  closeNetdisk(null);
   $('uploadDialog').hidden = true;
   if (!upload.running) {
     upload.files = upload.files.filter((f) => f.status !== 'done');
@@ -590,7 +592,11 @@ function bindUpload() {
   $('uploadBtn').addEventListener('click', () => openUpload());
   $('uploadFloat').addEventListener('click', () => openUpload());
   $('uploadDialog').addEventListener('click', (event) => {
-    if (event.target.closest('[data-close-upload]')) closeUpload();
+    if (event.target.closest('[data-close-upload]')) {
+      if ($('netdiskPanel').hidden) closeUpload();
+      else closeNetdisk();
+      return;
+    }
     const remove = event.target.closest('[data-upload-remove]');
     if (remove) {
       const g = upload.groups[Number(remove.dataset.uploadRemove)];

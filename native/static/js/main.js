@@ -51,7 +51,7 @@ function bind() {
     const chip = event.target.closest('[data-suggest]');
     if (chip) {
       const item = state.items[Number(chip.dataset.suggest)];
-      moveItemsTo([item.id], item.suggest[0].path).catch((error) => toast(error.message));
+      moveItemsTo([item.id], item.suggest[0].path, true);
       return;
     }
     if (card) openDetail(state.items[Number(card.dataset.index)]);
@@ -154,12 +154,18 @@ function bind() {
   }, { passive: true });
   $('nextImg').addEventListener('click', () => stepImage(1));
   $('copyPath').addEventListener('click', copyPath);
+  bindDocumentViewer();
+  bindItemName();
   bindViewer();
 
   bindSpotlight();
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
-    if ($('modelCategoryDialog').open || $('shopBuyDialog').open) return;
+    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open) return;
+    if (!$('uploadDialog').hidden && !$('netdiskPanel').hidden) {
+      netdiskKey(event);
+      return;
+    }
     // Ctrl+K / ⌘K：任何时候呼出（再按一次关闭）聚光灯搜索；它打开时键盘交给它自己
     if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
@@ -309,6 +315,7 @@ async function init() {
   bindAccount();
   bindStreamer();
   bindUpload();
+  bindNetdisk();
   bindSuggest();
   bindTrash();
   bindDupReview();
@@ -385,6 +392,7 @@ async function init() {
   if (!me.streamer && boardIds.length) await addBoardFromLink(boardIds);
   // 桌面版 AI 改模页的「照图找件」
   if (!me.streamer && new URLSearchParams(location.search).get('partfind') === '1') openPartFind();
+  bindNetdiskClipboard();
 }
 
 init();

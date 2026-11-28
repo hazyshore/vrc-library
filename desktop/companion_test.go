@@ -86,7 +86,7 @@ func TestCompanionChat(t *testing.T) {
 		t.Fatalf("只认固定选项：%+v", move)
 	}
 	first := model.request(0)
-	if !strings.Contains(first, "搜索「水着」") || !strings.Contains(first, "大肥鱼") || strings.Contains(first, "改模助手") {
+	if !strings.Contains(first, "搜索「水着」") || !strings.Contains(first, "Live2D 看板娘") || strings.Contains(first, "改模助手") {
 		t.Fatalf("要带上最近操作和看板娘的设定：%s", first)
 	}
 	if !strings.Contains(first, `"name":"react"`) || strings.Contains(first, "edit_script") {

@@ -130,19 +130,25 @@ const CAN_TOUCH = TOUCH || navigator.maxTouchPoints > 0 || 'ontouchstart' in win
 function cardHTML(item, index) {
   const exts = uniqueExts(item);
   const dirLabel = cardDirLabel(item);
+  const packagePreview = !item.cover && item.packagePreview;
+  const previewLabel = packagePreview ? packagePreviewLabel(item) : '';
   let cover;
   if (item.cover) {
     cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
+  } else if (packagePreview) {
+    cover = `<img class="${item.archiveCover ? '' : 'package-preview-image'}" src="${packagePreviewURL(item, window.devicePixelRatio > 1 ? 720 : 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else {
     cover = `<div class="placeholder">${esc((exts[0] || '无图').toUpperCase())}<small>${item.booth && !item.previewWriteDenied ? '没有预览图 · 打开可从 BOOTH 补图' : '没有预览图'}</small></div>`;
   }
-  let badge = '';
+  const purchased = item.boothPurchase === 'self' ? '已购' : item.boothPurchase === 'member' ? '成员已购' : '';
+  let badges = purchased ? `<span class="purchase-badge${item.boothPurchase === 'member' ? ' member' : ''}">${purchased}</span>` : '';
+  if (item.previewWriteDenied) badges += '<span class="preview-write-badge" title="素材库无权写入预览图，请检查素材所在目录的写入权限或只读挂载。">补图无权限</span>';
   // 只有一个文件时不显示文件数，各类型统一
-  if ((item.kind === 'folder' || item.kind === 'pair') && item.files.length >= 2) badge = `<span class="badge">${ICON.stack}${item.files.length} 个文件</span>`;
-  else if (item.kind === 'extracted') badge = `<span class="badge">${ICON.folder}解压文件夹 · ${item.count || 0} 个文件</span>`;
-  else if (item.kind === 'pack') badge = `<span class="badge">${ICON.image}图片包 · ${item.files.filter(isProductImage).length || item.images.length} 张</span>`;
-  else if (item.kind === 'image') badge = `<span class="badge">${ICON.image}仅图片</span>`;
-  if (item.previewWriteDenied) badge += '<span class="preview-write-badge" title="素材库无权写入预览图，请检查素材所在目录的写入权限或只读挂载。">补图无权限</span>';
+  if ((item.kind === 'folder' || item.kind === 'pair') && item.files.length >= 2) badges += `<span class="badge">${ICON.stack}${item.files.length} 个文件</span>`;
+  else if (item.kind === 'extracted') badges += `<span class="badge">${ICON.folder}解压文件夹 · ${item.count || 0} 个文件</span>`;
+  else if (item.kind === 'pack') badges += `<span class="badge">${ICON.image}图片包 · ${item.files.filter(isProductImage).length || item.images.length} 张</span>`;
+  else if (item.kind === 'image') badges += `<span class="badge">${ICON.image}仅图片</span>`;
+  let badge = badges ? `<div class="cover-badges">${badges}</div>` : '';
   const problems = (item.health || []).filter((h) => h.kind !== 'encrypted');
   if (problems.length) badge += `<span class="health-badge" title="${esc(problems.map((h) => `${h.file}：${h.msg}`).join('\n'))}">⚠ ${esc(HEALTH_LABEL[problems[0].kind])}</span>`;
   if (item.dup) badge += `<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? `可补全 ×${item.dup.count}` : `重复 ×${item.dup.count}`}</button>`;
@@ -153,12 +159,12 @@ function cardHTML(item, index) {
     : store
       ? `<a class="booth-link store-link" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer" title="在 ${esc(store)} 打开商品${item.source.name ? '：' + esc(item.source.name) : ''}" aria-label="在 ${esc(store)} 打开 ${esc(item.title)}">${ICON.open}${esc(store)}</a>`
       : '';
-  return `<div class="card${pendingMoves.has(item.id) ? ' moved' : ''}" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}${item.previewWriteDenied ? '，补图无权限' : ''}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
-    <div class="cover">${cover}${isNewItem(item) ? '<span class="new-dot" title="上次来过以后新入库的"></span>' : ''}${favButton(item, index)}${quickButtons(item)}${badge}${booth}</div>
+  return `<div class="card${pendingMoves.has(item.id) ? ' moved' : ''}" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}${purchased ? '，' + purchased : ''}${item.previewWriteDenied ? '，补图无权限' : ''}${previewLabel ? '，' + previewLabel : ''}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
+    <div class="cover">${cover}${isNewItem(item) ? '<span class="new-dot" title="上次来过以后新入库的"></span>' : ''}${favButton(item, index)}${quickButtons(item)}${badge}${booth}${previewLabel ? `<span class="package-preview-tag">${previewLabel}</span>` : ''}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
     <div class="card-meta"><span class="meta-chips">${spellBadge(item)}${adultBadge(item)}${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${item.stray ? `<span class="gone-chip stray-chip" title="${esc(`压缩包「${item.stray.title}」在「${pathLabel(item.stray.path)}」，可在 质量检查 → 残留图片 里并回或删除`)}">残留</span>` : ''}${mineBadge(item)}${fitBadge(item)}${typeof deskBadge === 'function' ? deskBadge(item) : ''}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
     ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}
-    ${item.suggest && item.suggest.length ? `<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? '\n依据：' + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
+    ${item.suggest?.length ? `<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? '\n依据：' + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
   </div>`;
 }
 
@@ -170,8 +176,9 @@ function shortName(name) {
 
 const PERSON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
 
-// 有已关联的 BOOTH 商品名时优先显示，原始文件名留在详情和提示里。
+// 自定义名称优先，其次是关联的 BOOTH 商品名；原始文件名留在详情和提示里。
 function shownTitle(item, boothName) {
+  if (item.customName) return item.customName;
   const name = item.booth ? (boothName?.trim() || item.boothName?.trim()) : '';
   if (name) return name;
   return prefs.cleanTitle && item.display ? item.display : item.title;

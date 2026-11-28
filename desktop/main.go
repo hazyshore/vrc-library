@@ -43,6 +43,9 @@ var aiDraftScript []byte
 //go:embed projects.html
 var projectsPage []byte
 
+//go:embed clipboard-prompt.js
+var clipboardPromptScript []byte
+
 // 起始页所在的地址（Wails 在 Windows 上的固定起始地址）
 const homeURL = "http://wails.localhost/"
 
@@ -64,17 +67,18 @@ type config struct {
 }
 
 type desktopApp struct {
-	ctx        context.Context
-	dataDir    string
-	mu         sync.Mutex
-	cfg        config
-	current    string // 窗口正在用的素材库地址（「在浏览器中打开」用）
-	local      localServer
-	aiJobs     map[string]*aiJob // AI 改模的任务，按工程
-	aiPricing  aiPricingCache
-	aiExchange aiExchangeCache
-	chat       companionChat // 看板娘聊天（companion.go）
-	downloads  saveDownloads
+	ctx              context.Context
+	dataDir          string
+	mu               sync.Mutex
+	cfg              config
+	current          string // 窗口正在用的素材库地址（「在浏览器中打开」用）
+	local            localServer
+	aiJobs           map[string]*aiJob // AI 改模的任务，按工程
+	aiPricing        aiPricingCache
+	aiExchange       aiExchangeCache
+	chat             companionChat // 看板娘聊天（companion.go）
+	downloads        saveDownloads
+	netdiskClipboard netdiskClipboard
 }
 
 func main() {
@@ -90,6 +94,7 @@ func main() {
 		log.Fatalf("无法创建数据目录：%v", err)
 	}
 	app := &desktopApp{dataDir: dataDir}
+	app.netdiskClipboard.sequence = clipboardSequence()
 	aiSkillsDir = filepath.Join(dataDir, "skills") // AI 改模的用户技能（aiskills.go）
 	if data, err := os.ReadFile(app.cfgPath()); err == nil {
 		_ = json.Unmarshal(data, &app.cfg)
@@ -193,11 +198,15 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
-	if a.handleWindowTheme(w, r) || handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleAIAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleTextureCleanupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
+	if a.handleNetdiskClipboard(w, r) || a.handleWindowTheme(w, r) || handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleAIAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleTextureCleanupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {
 		switch r.URL.Path {
+		case "/clipboard-prompt.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(clipboardPromptScript)
 		case "/ai-drafts.js":
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
@@ -326,7 +335,8 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // corsPaths：改模步骤页经素材库页面转发时能用的接口（另外还有 /api/mod/ 下的全部）。
 var corsPaths = map[string]bool{
-	"/api/create/options": true, "/api/create/pick-folder": true, "/api/create": true,
+	"/api/netdisk-clipboard": true,
+	"/api/create/options":    true, "/api/create/pick-folder": true, "/api/create": true,
 	"/api/project/op": true, "/api/repos/add": true, "/api/backup": true, "/api/backup/status": true, "/api/plugin/install": true,
 }
 

@@ -434,12 +434,12 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 400, map[string]string{"error": "不支持的操作"})
 			return true
 		}
-		if body.Pre || isPrerelease(body.Version) {
+		if args[0] != "reinstall" && args[0] != "remove" && (body.Pre || isPrerelease(body.Version)) {
 			args = append(args, "--prerelease")
 		}
 		vrcGetBusy.Lock()
 		defer vrcGetBusy.Unlock()
-		out, cached, err := packageOp(r.Context(), runVrcGet, args)
+		out, cached, err := projectPackageOp(r.Context(), runVrcGet, args, body.Path, body.Name, body.Version, body.Pre)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": err.Error()})
 			return true

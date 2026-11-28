@@ -157,7 +157,7 @@ func TestAssistantChat(t *testing.T) {
 		t.Fatalf("Key 只发给模型：%s", model.auth)
 	}
 	first := model.bodies[0]
-	if !strings.Contains(first, "搜索「水着」") || !strings.Contains(first, "大肥鱼") || !strings.Contains(first, `"search_assets"`) {
+	if !strings.Contains(first, "搜索「水着」") || !strings.Contains(first, "Live2D 看板娘") || !strings.Contains(first, `"search_assets"`) {
 		t.Fatalf("要带上最近操作、设定和工具：%s", first)
 	}
 	if !strings.Contains(model.bodies[1], "Maya Dress") {

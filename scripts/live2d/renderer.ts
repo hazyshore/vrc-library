@@ -1,4 +1,4 @@
-// Fixed, bundled model only. Uses the unmodified official Cubism Web Framework.
+// Local Cubism models rendered with the official Cubism Web Framework.
 import { CubismFramework } from '../../third_party/live2d/Framework/src/live2dcubismframework';
 import { CubismUserModel } from '../../third_party/live2d/Framework/src/model/cubismusermodel';
 import { CubismModelSettingJson } from '../../third_party/live2d/Framework/src/cubismmodelsettingjson';
@@ -31,9 +31,11 @@ const GESTURES: Record<string, { seconds: number, at: (t: number) => Record<stri
 };
 
 class Companion extends CubismUserModel {
-  expressions = new Map<string, { name: string, value: number }[]>();
+  expressions = new Map<string, { name: string, value: number, blend: string }[]>();
   actions: any[] = [];
-  queue: number[] = [];
+  motions = new Map<string, any>();
+  hotkeyExpressions: string[] = [];
+  frozenMotion = '';
   manual = '';
   wanted: string[] = [];
   weights = new Map<string, number>();
@@ -52,9 +54,11 @@ class Companion extends CubismUserModel {
   blinkIds = new csmVector<any>();
   lipIds = new csmVector<any>();
 
-  setup(setting: CubismModelSettingJson, data: ArrayBuffer, physics: ArrayBuffer) {
+  setup(setting: CubismModelSettingJson, data: ArrayBuffer, physics?: ArrayBuffer, pose?: ArrayBuffer) {
     this.loadModel(data, true);
-    this.loadPhysics(physics, physics.byteLength);
+    if (!this._model) throw new Error('无法打开 .moc3，请检查 Cubism 模型版本');
+    if (physics) this.loadPhysics(physics, physics.byteLength);
+    if (pose) this.loadPose(pose, pose.byteLength);
     this.blink = CubismEyeBlink.create(setting);
     for (let i = 0; i < setting.getEyeBlinkParameterCount(); i++) this.blinkIds.pushBack(setting.getEyeBlinkParameterId(i));
     for (let i = 0; i < setting.getLipSyncParameterCount(); i++) this.lipIds.pushBack(setting.getLipSyncParameterId(i));
@@ -74,7 +78,6 @@ class Companion extends CubismUserModel {
   expression(name: string) {
     this.manual = name;
     if (name) return;
-    this.queue = []; // 「恢复默认」也要放下手部动作留下的姿势
     this.reset();
   }
 
@@ -97,18 +100,25 @@ class Companion extends CubismUserModel {
   }
 
   layers(dt: number, still: boolean) {
-    const wanted = new Set([this.manual, ...this.wanted].filter(Boolean));
+    const wanted = new Set([this.manual, ...this.wanted, ...this.hotkeyExpressions].filter(Boolean));
     wanted.forEach(name => { if (!this.weights.has(name)) this.weights.set(name, 0); });
     this.weights.forEach((weight, name) => {
       const target = wanted.has(name) ? 1 : 0;
       const next = still ? target : target > weight ? Math.min(target, weight + dt / .25) : Math.max(target, weight - dt / .35);
       if (!next && !target) { this.weights.delete(name); return; }
       this.weights.set(name, next);
-      const face = FACES[name];
-      if (face) for (const id of Object.keys(face)) this.nudge(id, face[id] * next);
-      else for (const part of this.expressions.get(name) || []) {
-        const i = this.index(part.name);
-        if (i >= 0) this._model.addParameterValueByIndex(i, part.value * next);
+      const expression = this.expressions.get(name);
+      if (expression) {
+        for (const part of expression) {
+          const i = this.index(part.name);
+          if (i < 0) continue;
+          if (part.blend === 'Overwrite') this._model.setParameterValueByIndex(i, part.value, next);
+          else if (part.blend === 'Multiply') this._model.multiplyParameterValueByIndex(i, part.value, next);
+          else this._model.addParameterValueByIndex(i, part.value, next);
+        }
+      } else {
+        const face = FACES[name];
+        if (face) for (const id of Object.keys(face)) this.nudge(id, face[id] * next);
       }
     });
   }
@@ -138,30 +148,47 @@ class Companion extends CubismUserModel {
   }
 
   reset() {
+    this.frozenMotion = '';
     this._motionManager.stopAllMotions();
     this.baseline.forEach((value, i) => this._model.setParameterValueByIndex(i, value));
     this._model.saveParameters();
   }
 
   action(index: number) {
-    this.queue = [];
+    if (!this.actions[index]) return;
     this.reset();
+    this.actions[index].setLoop(false);
     this._motionManager.startMotionPriority(this.actions[index], false, 3);
   }
 
-  // Hand motions are pose changes that end where the next one starts: play them in pairs.
-  sequence(indexes: number[]) {
-    this.queue = indexes.slice(1);
-    this._motionManager.startMotionPriority(this.actions[indexes[0]], false, 3);
+  triggerMotion(file: string, freeze: boolean) {
+    const motion = this.motions.get(file);
+    if (!motion) return;
+    if (freeze && this.frozenMotion === file) {
+      this.reset();
+      return;
+    }
+    this._motionManager.stopAllMotions();
+    this.frozenMotion = freeze ? file : '';
+    motion.setLoop(false);
+    this._motionManager.startMotionPriority(motion, false, 3);
+  }
+
+  changeIdle(file: string) {
+    const motion = this.motions.get(file);
+    if (!motion) return;
+    this._motionManager.stopAllMotions();
+    this.frozenMotion = '';
+    this.idle = motion;
   }
 
   update(dt: number, x: number, y: number, still: boolean) {
     this.elapsed += dt;
     this._model.loadParameters();
     if (!still) {
-      if (this._motionManager.isFinished()) {
-        if (this.queue.length) this._motionManager.startMotionPriority(this.actions[this.queue.shift()], false, 3);
-        else this._motionManager.startMotionPriority(this.idle, false, 1);
+      if (this.idle && !this.frozenMotion && this._motionManager.isFinished()) {
+        this.idle.setLoop(true);
+        this._motionManager.startMotionPriority(this.idle, false, 1);
       }
       this._motionManager.updateMotion(this._model, dt);
     }
@@ -171,7 +198,7 @@ class Companion extends CubismUserModel {
     this.gaze.y += (y - this.gaze.y) * blend;
     const id = (name: string) => CubismFramework.getIdManager().getId(name);
     if (!still) {
-      this.blink.updateParameters(this._model, dt);
+      this.blink?.updateParameters(this._model, dt);
       this._model.addParameterValueById(id('ParamAngleX'), this.gaze.x * 15);
       this._model.addParameterValueById(id('ParamAngleY'), this.gaze.y * 10);
       this._model.addParameterValueById(id('ParamBodyAngleX'), this.gaze.x * 3);
@@ -182,8 +209,9 @@ class Companion extends CubismUserModel {
     this.layers(dt, still);
     if (!still) {
       this.animate(dt);
-      this._physics.evaluate(this._model, dt);
+      this._physics?.evaluate(this._model, dt);
     }
+    this._pose?.updateParameters(this._model, still ? 0 : dt);
     this._model.update();
   }
 
@@ -205,6 +233,7 @@ class Companion extends CubismUserModel {
     }
     // Stored once so idle animation does not make the framing pulse.
     const [minX, minY, maxX, maxY] = this.bounds;
+    if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) throw new Error('模型没有可显示的图形');
     const scale = Math.min(1.8 / (maxX - minX), 1.86 * height / width / (maxY - minY));
     projection.scale(scale, scale * width / height);
     projection.translate(-(minX + maxX) / 2 * scale, -(minY + maxY) / 2 * scale * width / height);
@@ -226,7 +255,25 @@ class Companion extends CubismUserModel {
   bounds: number[];
 }
 
-export async function createCompanion(canvas: HTMLCanvasElement, manifest: URL, signal: AbortSignal, progress = (_message: string) => {}) {
+async function companionTexture(file: Blob, limit: number): Promise<ImageBitmap> {
+  // VTS textures are PNG. Read the IHDR dimensions before decoding so
+  // 4096/8192 atlases can go directly into a smaller GPU texture.
+  const header = new DataView(await file.slice(0, 24).arrayBuffer());
+  if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(12) !== 0x49484452) {
+    throw new Error('VTS 模型贴图应为 PNG 文件');
+  }
+  const width = header.getUint32(16), height = header.getUint32(20);
+  if (!width || !height) throw new Error('模型贴图尺寸无效');
+  const ratio = Math.min(1, limit / Math.max(width, height));
+  return createImageBitmap(file, {
+    premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none',
+    resizeWidth: Math.max(1, Math.round(width * ratio)),
+    resizeHeight: Math.max(1, Math.round(height * ratio)),
+    resizeQuality: 'high',
+  });
+}
+
+export async function createCompanion(canvas: HTMLCanvasElement, archive: { manifest: string, files: Map<string, Blob> }, signal: AbortSignal, progress = (_message: string) => {}) {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'low-power' });
   if (!gl) throw new Error('当前设备无法显示 Live2D，请开启浏览器的图形加速后重试');
   const model = new Companion();
@@ -236,38 +283,39 @@ export async function createCompanion(canvas: HTMLCanvasElement, manifest: URL, 
     if (disposed) return;
     disposed = true;
     model.release();
-    model.actions.forEach(motion => ACubismMotion.delete(motion));
-    if (model.idle) ACubismMotion.delete(model.idle);
+    model.motions.forEach(motion => ACubismMotion.delete(motion));
     textures.forEach(t => gl.deleteTexture(t));
     CubismShaderManager_WebGL.deleteInstance();
     if (CubismFramework.isInitialized()) CubismFramework.dispose();
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   };
   const asset = (name: string) => {
-    const url = new URL(name, manifest);
-    url.search = manifest.search;
-    return url;
+    const file = archive.files.get(name);
+    if (!file) throw new Error('缺少模型文件：' + name);
+    return file;
   };
-  const read = async (url: URL) => {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error('模型文件读取失败（' + response.status + '）');
-    return response.arrayBuffer();
+  const read = async (name: string) => {
+    signal.throwIfAborted();
+    const bytes = await asset(name).arrayBuffer();
+    signal.throwIfAborted();
+    return bytes;
   };
   try {
     signal.throwIfAborted();
     progress('正在准备动画…');
     CubismFramework.startUp();
     CubismFramework.initialize(64 * 1024 * 1024);
-    const data = await read(manifest);
-    const json = JSON.parse(new TextDecoder().decode(data));
+    const data = new TextEncoder().encode(archive.manifest).buffer;
+    const json = JSON.parse(archive.manifest);
     const settings = new CubismModelSettingJson(data, data.byteLength);
     const refs = json.FileReferences;
     progress('正在读取模型…');
-    const moc = await read(asset(refs.Moc));
-    const physics = await read(asset(refs.Physics));
+    const moc = await read(refs.Moc);
+    const physics = refs.Physics ? await read(refs.Physics) : undefined;
+    const pose = refs.Pose ? await read(refs.Pose) : undefined;
     signal.throwIfAborted();
     progress('正在初始化模型…');
-    model.setup(settings, moc, physics);
+    model.setup(settings, moc, physics, pose);
     // The default single 256px mask texture holds 36 clip groups; this model has far more.
     // Groups past the limit are drawn unclipped: blush, nose highlight and inner mouth all show.
     model.createRenderer();
@@ -276,10 +324,11 @@ export async function createCompanion(canvas: HTMLCanvasElement, manifest: URL, 
     model.getRenderer().setClippingMaskBufferSize(1024);
     model.getRenderer().startUp(gl);
     model.getRenderer().setIsPremultipliedAlpha(true);
+    const textureLimit = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      Math.floor(Math.sqrt((128 * 1024 * 1024) / (Math.max(1, refs.Textures.length) * 4))));
     for (let i = 0; i < refs.Textures.length; i++) {
       progress('正在读取贴图 ' + (i + 1) + ' / ' + refs.Textures.length + '…');
-      const data = await read(asset(refs.Textures[i]));
-      const bitmap = await createImageBitmap(new Blob([data]), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
+      const bitmap = await companionTexture(asset(refs.Textures[i]), textureLimit);
       try {
         signal.throwIfAborted();
         if (Math.max(bitmap.width, bitmap.height) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('当前设备支持的贴图尺寸过小');
@@ -297,17 +346,28 @@ export async function createCompanion(canvas: HTMLCanvasElement, manifest: URL, 
       } finally { bitmap.close(); }
     }
     progress('正在准备表情和动作…');
-    for (const expression of refs.Expressions) {
-      const data = await read(asset(expression.File));
-      const parts = JSON.parse(new TextDecoder().decode(data)).Parameters;
-      model.expressions.set(expression.Name, parts.map(p => ({ name: p.Id, value: p.Value })));
+    for (const expression of refs.Expressions ?? []) {
+      const data = await read(expression.File);
+      const parts = JSON.parse(new TextDecoder().decode(data)).Parameters ?? [];
+      model.expressions.set(expression.Name, parts.filter(p => typeof p?.Id === 'string' && Number.isFinite(p.Value))
+        .map(p => ({ name: p.Id, value: p.Value, blend: p.Blend })));
     }
-    for (const entry of refs.Motions.Idle) model.idle = model.motion(await read(asset(entry.File)), true);
-    for (const entry of refs.Motions.Actions) {
-      const action = model.motion(await read(asset(entry.File)), false);
-      action.setFadeInTime(0); // Start and end on the pose the next motion expects
-      action.setFadeOutTime(0);
-      model.actions.push(action);
+    const actions: string[] = [];
+    for (const [group, entries] of Object.entries(refs.Motions ?? {})) {
+      if (!Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        const idle = /^idle$/i.test(group) && !model.idle;
+        let motion = model.motions.get(entry.File);
+        if (!motion) {
+          motion = model.motion(await read(entry.File), idle);
+          model.motions.set(entry.File, motion);
+        }
+        if (idle) model.idle = motion;
+        else {
+          actions.push(entry.Name || entry.File.split(/[\\/]/).at(-1).replace(/\.motion3\.json$/i, ''));
+          model.actions.push(motion);
+        }
+      }
     }
     // R4 embeds shader sources; no CDN or shader fetch at runtime.
     const shader = CubismShaderManager_WebGL.getInstance().getShader(gl);
@@ -315,8 +375,8 @@ export async function createCompanion(canvas: HTMLCanvasElement, manifest: URL, 
     progress('正在完成准备…');
     signal.throwIfAborted();
     return {
-      expressions: refs.Expressions.map(e => e.Name),
-      actions: refs.Motions.Actions.map(e => e.Name),
+      expressions: [...model.expressions.keys()],
+      actions,
       draw: (dt: number, x: number, y: number, still: boolean) => {
         if (disposed) return;
         model.update(dt, x, y, still);
@@ -324,9 +384,12 @@ export async function createCompanion(canvas: HTMLCanvasElement, manifest: URL, 
       },
       expression: (name: string) => model.expression(name),
       action: (index: number) => model.action(index),
+      setHotkeyExpressions: (names: string[]) => { model.hotkeyExpressions = names; },
+      clearExpressions: () => { model.manual = ''; model.hotkeyExpressions = []; },
+      triggerMotion: (file: string, freeze: boolean) => model.triggerMotion(file, freeze),
+      changeIdle: (file: string) => model.changeIdle(file),
       mood: (names: string[]) => { model.wanted = names; },
       gesture: (name: string) => { if (GESTURES[name]) model.gesture = { name, t: 0 }; },
-      sequence: (indexes: number[]) => model.sequence(indexes),
       talk: (seconds: number) => { model.talking = seconds; },
       sleep: (value: boolean) => { model.asleep = value; },
       probe: (x: number, y: number) => { model.probe = { x, y }; },

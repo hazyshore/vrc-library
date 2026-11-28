@@ -271,7 +271,7 @@
 </aside>
 <div class="wrap">
   <div class="bar">
-    <h1>AI 改模</h1><span class="muted">报错检查与修复</span><span class="sp"></span>
+    <h1>AI 改模</h1><span class="sp"></span>
     <button class="btn side-toggle" id="sessionsToggle" type="button" aria-expanded="false">会话</button>
     <button class="btn side-toggle" id="usageToggle" type="button" aria-expanded="false">用量</button>
     <select id="proj" aria-label="Unity 工程" hidden></select>
@@ -297,12 +297,15 @@
       <div id="skillList" class="skill-list"></div>
     </div>
   </div>
-  <div class="seg" role="tablist"><button type="button" id="tabChat" class="on">让 AI 动手</button><button type="button" id="tabCheck">报错检查</button></div>
+  <div class="seg" aria-label="AI 改模工具">
+    <button type="button" id="tabChat" class="on" aria-controls="chatPage" aria-pressed="true">让 AI 动手</button>
+    <button type="button" id="tabCheck" aria-controls="checkPage" aria-pressed="false">报错检查</button>
+  </div>
   <section id="chatPage">
     <div class="note warn row" id="toolNote" hidden><span id="toolText" style="flex:1"></span><button class="btn small primary" type="button" id="toolInstall">安装 AI 工具</button></div>
     <div class="note" id="libNote" hidden></div>
     <div class="chat-row"><div class="card">
-      <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「把这件衣服的材质都换成 lilToon」<br>附一张参考图，就能让 AI 照着图捏脸</div></div>
+      <div class="chat" id="chat"><div class="empty"><b>说说要做什么</b>比如「把报错修掉」「给当前模型装上刚导入的裙子和头发」<br>附一张参考图，就能让 AI 照着图捏脸</div></div>
       <div class="ask" id="ask" hidden><b>这一步要你确认</b><div id="askText" style="margin:4px 0"></div><details class="muted"><summary>完整参数</summary><pre id="askArgs"></pre></details>
         <div class="row" style="margin-top:8px"><button class="btn primary small" type="button" id="askYes">允许这一步</button><button class="btn small" type="button" id="askNo">不允许</button></div></div>
       <div class="attach" id="attach" hidden></div>
@@ -572,7 +575,7 @@ function resetChatView() {
   clearTimeout(chat.timer);
   chat.generation++;
   chat.seen = 0; chat.status = 'idle'; chat.changes = []; chat.loaded = false; chat.session = '';
-  $('chat').innerHTML = '<div class="empty"><b>说说要做什么</b>比如「把报错修掉」「给模型换件衣服」<br>附一张参考图，就能让 AI 照着图捏脸</div>';
+  $('chat').innerHTML = '<div class="empty"><b>说说要做什么</b>比如「把报错修掉」「给当前模型装上刚导入的裙子和头发」<br>附一张参考图，就能让 AI 照着图捏脸</div>';
   draftKey = ''; $('compose').inert = true;
   $('prompt').value = ''; attach.list = []; renderAttach();
   $('ask').hidden = true;
@@ -801,8 +804,11 @@ for (const side of ['sessions', 'usage']) $(side + 'Toggle').onclick = () => {
 $('sideBackdrop').onclick = closeSides;
 addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSides(); });
 function showPage(page) {
-  $('chatPage').hidden = page !== 'chat'; $('checkPage').hidden = page === 'chat';
-  $('tabChat').classList.toggle('on', page === 'chat'); $('tabCheck').classList.toggle('on', page !== 'chat');
+  for (const [key, panel, tab] of [['chat', 'chatPage', 'tabChat'], ['check', 'checkPage', 'tabCheck']]) {
+    $(panel).hidden = page !== key;
+    $(tab).classList.toggle('on', page === key);
+    $(tab).setAttribute('aria-pressed', String(page === key));
+  }
 }
 $('tabChat').onclick = () => showPage('chat');
 $('tabCheck').onclick = () => showPage('check');
@@ -815,7 +821,7 @@ async function loadTools() {
   $('libNote').textContent = t.library ? '已连接素材库：可以直接问 AI 库里有什么素材，它只能查，不能改。' : '没连上素材库，AI 查不了素材：请在桌面版里打开一次素材库（素材库要 0.145.0 以上）。';
   $('toolInstall').hidden = t.installed && !t.outdated;
   $('toolInstall').textContent = t.outdated ? '更新 AI 工具' : '安装 AI 工具';
-  $('toolText').textContent = t.outdated ? '这个工程的 AI 工具是旧版，更新后才能用 AI 捏脸、模型报告和改完自动检查。' : !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
+  $('toolText').textContent = t.outdated ? '这个工程的 AI 工具是旧版，更新后可在会话里装配衣服和配件。' : !t.installed ? '这个工程还没装 AI 工具（改过的 MCP for Unity，不需要 Python）。装好后 AI 才能操作 Unity。' : 'AI 工具已装好，但现在连不上 Unity：请打开工程，等编译结束。连不上时 AI 只能修编译错误。';
 }
 $('toolInstall').onclick = async () => {
   $('toolInstall').disabled = true;
@@ -1215,5 +1221,6 @@ loadProjects().then(async () => { loadHistory(); loadTools(); await loadSessions
 loadProviders().catch((error) => setHint(error.message));
 if ($('usageCurrency').value) applyDisplayCurrency();
 </script>
+<script src="/clipboard-prompt.js"></script>
 </body>
 </html>

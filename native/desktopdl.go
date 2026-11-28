@@ -208,12 +208,23 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "缺少 unitypackage 路径"})
 			return
 		}
-		file, _, ok := lib.resolveFileFor(r, id, name)
+		file, material, ok := lib.resolveFileFor(r, id, name)
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		info, err := os.Stat(file)
+		var handle *os.File
+		var info os.FileInfo
+		var err error
+		if entry == "" && isPreviewDocument(strings.ToLower(path.Ext(name))) {
+			handle, err = openPreviewDocument(lib.roots[material.Root], file)
+			if err == nil {
+				defer handle.Close()
+				info, err = handle.Stat()
+			}
+		} else {
+			info, err = os.Stat(file)
+		}
 		if err != nil || !info.Mode().IsRegular() {
 			http.Error(w, "文件无法读取，可能已被移动", 404)
 			return
@@ -242,12 +253,14 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(path.Base(name)))
 		w.Header().Set("Cache-Control", "no-store")
 		if rc == nil {
-			handle, err := os.Open(file)
-			if err != nil {
-				http.Error(w, "文件无法读取", 404)
-				return
+			if handle == nil {
+				handle, err = os.Open(file)
+				if err != nil {
+					http.Error(w, "文件无法读取", 404)
+					return
+				}
+				defer handle.Close()
 			}
-			defer handle.Close()
 			lib.downloadPriority.serve(w, r, info.ModTime(), handle) // 整个文件：支持断点续传
 			return
 		}

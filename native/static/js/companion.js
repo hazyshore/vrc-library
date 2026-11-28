@@ -1,6 +1,5 @@
 'use strict';
-// Fixed DeepSeek-chan companion. Preferences stay on this device; no camera,
-// microphone, model importer, or external asset requests.
+// The selected Cubism model and its preferences stay on this device.
 // 反应：页面脚本调 companionReact('事件名')，点击角色、闲置和睡着在这里处理。
 
 // 反应表：页面事件 → 表情（模型表情名，或 renderer.ts 的 FACES）、程序动作、手部动作、气泡。
@@ -21,21 +20,19 @@ const COMPANION_REACTIONS = {
   deleted: { note: '删除了素材', face: ['流冷汗', 'surprise'], gesture: 'shrink', say: ['真的删了呀，回收站里还有', '删掉了……'], level: 2, gap: 3 },
   boardDone: { note: '导出了搭配图', face: ['smile', '脸红'], gesture: 'hop', say: ['这身搭配真好看！', '搭配图做好了！'], level: 2, gap: 3 },
   searchEmpty: { note: '这次搜索没有结果', face: ['屑屑眼'], gesture: 'tilt', say: ['没找到呢，换个词试试？'], level: 1, gap: 20 },
-  notice: { face: ['surprise'], motions: [6, 0], say: ['有新公告！'], level: 2, gap: 30 },
+  notice: { face: ['surprise'], gesture: 'nod', say: ['有新公告！'], level: 2, gap: 30 },
   scanDone: { face: ['smile'], gesture: 'nod', say: ['扫描完成！'], level: 1, gap: 30 },
   wake: { face: ['surprise'], gesture: 'nod', say: ['啊，我没睡着！', '你回来啦'], level: 1, gap: 30 },
   idleTilt: { face: ['兔牙'], gesture: 'tilt', level: 0 },
   idleSway: { gesture: 'sway', level: 0 },
-  idleGrass: { face: ['smile'], motions: [2, 1], level: 0 },
-  idleFinger: { motions: [3, 4], say: ['要不要试试「上传新版本」？', '搭配图可以直接导出哦'], level: 0 },
+  idleTip: { gesture: 'nod', say: ['要不要试试「上传新版本」？', '搭配图可以直接导出哦'], level: 0 },
 };
-const COMPANION_IDLE = ['idleTilt', 'idleSway', 'idleGrass', 'idleFinger'];
+const COMPANION_IDLE = ['idleTilt', 'idleSway', 'idleTip'];
 const COMPANION_SLEEP_MS = 5 * 60 * 1000;
 // AI 聊天时选的表情动作（desktop/companion.go 的固定选项）→ 模型的表情和动作
 const COMPANION_MOODS = {
   faces: { 开心: ['smile'], 害羞: ['smile', '脸红'], 喜欢: ['smile', '爱心眼'], 惊讶: ['surprise'], 难过: ['流泪', 'sad'], 尴尬: ['流冷汗'], 头晕: ['圈圈眼'], 无语: ['屑屑眼'], 生气: ['黑脸', 'pout'], 闭眼笑: ['＞＜', 'smile'] },
   gestures: { 点头: 'nod', 摇头: 'shake', 歪头: 'tilt', 蹦跳: 'hop', 缩一下: 'shrink', 摇摆: 'sway' },
-  hands: { 举手: [6, 0], 竖手指: [3, 4], 狗尾草: [2, 1] },
 };
 const COMPANION_NOTES = 14; // 最近的操作最多记几条
 const COMPANION_SIZE = { min: 180, max: 800, step: 20 }; // 看板娘高度，Alt+滚轮和控件面板的滑块共用
@@ -54,7 +51,7 @@ function bindCompanion() {
   const version = new URL(entryScript.src).search;
   const base = new URL('live2d/', location.href);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let enabled = Boolean(store.get('companion.enabled', inDesktop && innerWidth > 700));
+  let enabled = false, selectedModel = null;
   let height = Math.min(COMPANION_SIZE.max, Math.max(COMPANION_SIZE.min, Number(store.get('companion.height', 320)) || 320));
   let follow = store.get('companion.follow', true) !== false;
   let position = store.get('companion.position', { right: 20, bottom: 20 });
@@ -69,21 +66,21 @@ function bindCompanion() {
   const root = document.createElement('aside');
   root.id = 'companion';
   root.className = 'companion';
-  root.setAttribute('aria-label', '大肥鱼 Live2D 看板娘');
+  root.setAttribute('aria-label', 'Live2D 看板娘');
   root.hidden = true;
   root.innerHTML = `
     <div class="companion-stage">
-      <canvas aria-label="DeepSeek-chan（大肥鱼）" role="img"></canvas>
+      <canvas aria-label="Live2D 模型" role="img"></canvas>
       <div class="companion-bubble" role="status" hidden></div>
       <div class="companion-status" role="status"><span></span><button type="button" hidden>重新加载</button></div>
     </div>
     <div class="companion-dock">
       <button type="button" class="companion-grip" aria-label="拖动看板娘" title="拖动调整位置；方向键也可移动">⠿</button>
-      <span>大肥鱼</span>
+      <span>看板娘</span>
       <button type="button" class="companion-talk-btn" aria-expanded="false" aria-controls="companionTalk">聊天</button>
       <button type="button" class="companion-menu-btn" aria-expanded="false" aria-controls="companionPanel">表情 / 动作</button>
       <button type="button" class="companion-close" aria-label="关闭看板娘" title="关闭，可在设置 → 常规重新开启">×</button>
-      <form class="companion-quick"><input type="text" maxlength="500" aria-label="和大肥鱼说话"></form>
+      <form class="companion-quick"><input type="text" maxlength="500" aria-label="和看板娘说话"></form>
     </div>
     <div class="companion-panel" id="companionPanel" hidden>
       <label>表情<select class="companion-expression"><option value="">默认表情</option></select></label>
@@ -92,13 +89,18 @@ function bindCompanion() {
       <label>大小<input class="companion-size" type="range" min="${COMPANION_SIZE.min}" max="${COMPANION_SIZE.max}" step="${COMPANION_SIZE.step}" aria-label="看板娘大小" title="也可以把鼠标放在她身上，按住 Alt 滚动滚轮"></label>
       <label class="companion-follow"><input type="checkbox">视线跟随鼠标</label>
       <label class="companion-reactive"><input type="checkbox">对操作做出反应</label>
-      <p class="companion-credit">DeepSeek-chan（大肥鱼）<br>原画及拆分：神宫凉子<br>Live2D 建模：霓虹猫_NeonNeko<br>来源：神宫凉子免费配布模型<br>动画技术：Live2D Cubism SDK</p>
+      <details class="companion-hotkeys" hidden>
+        <summary>模型热键</summary>
+        <p class="companion-hotkey-hint"></p>
+        <div class="companion-hotkey-list"></div>
+      </details>
+      <p class="companion-credit">动画技术：Live2D Cubism SDK</p>
     </div>
     <div class="companion-panel companion-talk" id="companionTalk" hidden>
-      <div class="companion-log" role="log" aria-label="和大肥鱼的对话"></div>
+      <div class="companion-log" role="log" aria-label="和看板娘的对话"></div>
       <p class="companion-doing" role="status" hidden></p>
       <form class="companion-form">
-        <textarea rows="2" maxlength="500" placeholder="和大肥鱼说点什么，比如：帮我找件水着" aria-label="说的话"></textarea>
+        <textarea rows="2" maxlength="500" placeholder="例如，帮我找一件泳装" aria-label="说的话"></textarea>
         <button type="submit" class="companion-send">发送</button>
       </form>
       <label class="companion-context"><input type="checkbox">让她知道我最近的操作</label>
@@ -127,6 +129,14 @@ function bindCompanion() {
   const talkContext = root.querySelector('.companion-context input');
   const grip = root.querySelector('.companion-grip');
   const stage = root.querySelector('.companion-stage');
+  const dock = root.querySelector('.companion-dock');
+  const hotkeys = bindCompanionHotkeys(root.querySelector('.companion-hotkeys'), {
+    getRuntime: () => runtime,
+    ready: () => enabled && runtime && root.dataset.state === 'ready',
+    reduced,
+    clearManual: () => { expressions.value = ''; },
+    redraw: () => { if (reduced.matches) resume(); },
+  });
   size.value = height;
   tracking.checked = follow;
   reacting.checked = reactive;
@@ -180,7 +190,6 @@ function bindCompanion() {
     bubble.hidden = !line;
     if (!reduced.matches) {
       if (reaction.gesture) runtime.gesture(reaction.gesture);
-      if (reaction.motions) runtime.sequence(reaction.motions);
       if (line) runtime.talk(Math.min(2, line.length * .14));
     }
     activeTimer = setTimeout(clearReaction, line ? 3200 : 2400);
@@ -245,7 +254,6 @@ function bindCompanion() {
     applyMood();
     if (!reduced.matches && runtime) {
       if (COMPANION_MOODS.gestures[move.gesture]) runtime.gesture(COMPANION_MOODS.gestures[move.gesture]);
-      if (COMPANION_MOODS.hands[move.hand]) runtime.sequence(COMPANION_MOODS.hands[move.hand]);
     }
     activeTimer = setTimeout(clearReaction, 6000);
   }
@@ -325,7 +333,7 @@ function bindCompanion() {
     talk.status = s;
     talk.via = via; // 查完才换：回答途中刷新状态时，不能把正在用的通道换掉
     talkInput.disabled = talkSend.disabled = quickInput.disabled = !s.ready;
-    quickInput.placeholder = s.ready ? '和大肥鱼说点什么…' : s.why || 'AI 还没有开启';
+    quickInput.placeholder = s.ready ? '和看板娘说点什么…' : s.why || 'AI 还没有开启';
     talkVia.textContent = !s.ready ? '' : talk.via === 'desk' ? '用的是你在桌面版设置的 Key。' : s.left >= 0 ? `用的是素材库的 Key，今天还能聊 ${s.left} 次。` : '用的是素材库的 Key。';
     if (quiet) return;
     if (!s.ready) talkLine('err', s.why || 'AI 还没有开启');
@@ -419,20 +427,20 @@ function bindCompanion() {
     root.style.right = right + 'px';
     root.style.bottom = bottom + 'px';
     for (const box of [panel, talkPanel]) {
-      box.style.maxHeight = Math.max(120, innerHeight - bottom - 64) + 'px';
       if (box.hidden) continue;
       const panelWidth = box.offsetWidth;
       const leftSpace = innerWidth - right - root.offsetWidth;
+      let offset = 0;
       if (leftSpace >= panelWidth + 20) {
         box.style.right = (root.offsetWidth + 12) + 'px';
-        box.style.bottom = '0px';
       } else if (right >= panelWidth + 20) {
         box.style.right = -(panelWidth + 12) + 'px';
-        box.style.bottom = '0px';
       } else {
         box.style.right = Math.min(0, innerWidth - right - panelWidth - 8) + 'px';
-        box.style.bottom = '46px';
+        offset = dock.offsetHeight + 8;
       }
+      box.style.bottom = offset + 'px';
+      box.style.maxHeight = Math.max(0, innerHeight - bottom - offset - 8) + 'px';
     }
     const ratio = Math.min(devicePixelRatio || 1, 1.5);
     const width = Math.max(1, Math.round(root.offsetWidth * ratio));
@@ -482,7 +490,7 @@ function bindCompanion() {
     runtime?.dispose();
     runtime = null;
     const message = error?.message || '';
-    if (enabled) setStatus('error', /[\u4e00-\u9fff]/.test(message) ? message : '看板娘加载失败，请检查连接后重新加载');
+    if (enabled) setStatus('error', /[\u4e00-\u9fff]/.test(message) ? message : '看板娘加载失败，请检查模型文件后重试');
   }
 
   function load() {
@@ -491,9 +499,9 @@ function bindCompanion() {
     stopFrames();
     runtime?.dispose();
     runtime = null;
-    if (!enabled) return;
+    if (!enabled || !selectedModel) return;
     pending = true;
-    setStatus('loading', '大肥鱼正在准备…');
+    setStatus('loading', '正在加载本机模型…');
     expressions.disabled = actions.disabled = true;
     queue = queue.catch(() => {}).then(async () => {
       if (current !== generation || !enabled) return;
@@ -510,13 +518,15 @@ function bindCompanion() {
         canvas = fresh;
         canvas.addEventListener('webglcontextlost', contextLost);
         place();
-        const instance = await createCompanion(canvas, new URL('deepseek-v1/model.model3.json' + version, base), controller.signal,
+        const instance = await createCompanion(canvas, selectedModel, controller.signal,
           message => { if (current === generation && enabled) setStatus('loading', message); });
         if (current !== generation || !enabled) { instance.dispose(); return; }
         runtime = instance;
+        hotkeys.refresh(false);
         expressions.replaceChildren(new Option('默认表情', ''), ...instance.expressions.map(name => new Option(name, name)));
         actions.replaceChildren(...instance.actions.map((name, i) => new Option(name, String(i))));
-        expressions.disabled = actions.disabled = false;
+        expressions.disabled = !instance.expressions.length;
+        actions.disabled = root.querySelector('.companion-play').disabled = !instance.actions.length;
         pending = false;
         resume();
         applyMood();
@@ -537,6 +547,7 @@ function bindCompanion() {
   }
 
   function setEnabled(value) {
+    value = Boolean(value && selectedModel);
     enabled = value;
     toggle.checked = value;
     store.set('companion.enabled', value, true);
@@ -549,6 +560,7 @@ function bindCompanion() {
     pending = false;
     if (value) { place(); load(); }
     else {
+      hotkeys.release();
       clearReaction();
       clearTimeout(idleTimer);
       wake();
@@ -626,6 +638,7 @@ function bindCompanion() {
   });
   root.querySelector('.companion-reset').addEventListener('click', () => {
     expressions.value = '';
+    hotkeys.clear();
     runtime?.expression('');
     resume();
   });
@@ -718,5 +731,13 @@ function bindCompanion() {
   canvas.addEventListener('webglcontextlost', contextLost);
   addEventListener('pagehide', () => { generation++; abort?.abort(); stopFrames(); runtime?.dispose(); runtime = null; pending = false; });
   addEventListener('pageshow', event => { if (event.persisted && enabled) { place(); load(); } });
-  if (enabled) { root.hidden = false; place(); load(); }
+  bindCompanionModels((model, activate) => {
+    selectedModel = model;
+    hotkeys.configure(model);
+    toggle.disabled = !model;
+    canvas.setAttribute('aria-label', model?.name || 'Live2D 模型');
+    greeted = false;
+    clearReaction();
+    setEnabled(Boolean(model) && (activate || Boolean(store.get('companion.enabled', false))));
+  }, new URL('model-zip-v1.js' + version, base).href);
 }

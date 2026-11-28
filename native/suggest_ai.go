@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,6 +104,9 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 	if in == nil {
 		return nil, errors.New("资源库还没扫描完")
 	}
+	if suggestionPathExcluded(dir, in.excluded) {
+		return nil, errors.New("这个文件夹已排除在整理建议之外")
+	}
 	node := findNode(in.tree, dir)
 	if node == nil {
 		return nil, errors.New("找不到这个分类")
@@ -145,8 +149,9 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 		targets = append(targets, t)
 	}
 	var cands []aiCandidate
+	dirs := lib.settings.NoSuggestDirs
 	for _, item := range in.byPath[dir] {
-		if len(lib.suggestions[item.ID]) > 0 || len(cands) >= aiSuggestMax {
+		if suggestionItemExcluded(item, dirs) || len(filterSuggestionPaths(lib.suggestions[item.ID], dirs)) > 0 || len(cands) >= aiSuggestMax {
 			continue
 		}
 		c := aiCandidate{item: item, info: lib.boothCache[item.Booth]}
@@ -196,7 +201,19 @@ func (lib *library) runAISuggest(job *aiSuggestJob, conf assistantConfig, target
 	defer cancel()
 	for from := 0; from < len(cands); from += aiSuggestBatch {
 		batch := cands[from:min(from+aiSuggestBatch, len(cands))]
-		got, err := aiClassify(ctx, conf, targets, batch)
+		total := len(batch)
+		options := targets
+		lib.mu.RLock()
+		if dirs := lib.settings.NoSuggestDirs; len(dirs) > 0 {
+			batch = slices.DeleteFunc(slices.Clone(batch), func(c aiCandidate) bool { return suggestionItemExcluded(c.item, dirs) })
+			options = slices.DeleteFunc(slices.Clone(targets), func(t aiTarget) bool { return suggestionPathExcluded(t.node.Path, dirs) })
+		}
+		lib.mu.RUnlock()
+		var got map[string]suggestion
+		var err error
+		if len(batch) > 0 && len(options) > 0 {
+			got, err = aiClassify(ctx, conf, options, batch)
+		}
 		aiSuggest.Lock()
 		if err != nil {
 			job.Error = err.Error()
@@ -209,7 +226,7 @@ func (lib *library) runAISuggest(job *aiSuggestJob, conf assistantConfig, target
 			aiSuggest.m[id] = aiSuggestion{dir: job.Dir, s: s}
 			job.Given++
 		}
-		job.Done += len(batch)
+		job.Done += total
 		aiSuggest.Unlock()
 	}
 	aiSuggest.Lock()

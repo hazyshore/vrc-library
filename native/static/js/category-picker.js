@@ -27,13 +27,15 @@ function mountCategoryPicker({list, tools, nodes, chosen, multiple, attr, showCo
         }
         const row = multiple
           ? `<label class="${inherited ? 'inherit' : ''}"><input type="checkbox" ${attr}="${p}"${selected ? ' checked' : ''}${inherited ? ' disabled' : ''}><span class="name">${name}</span>${count}</label>`
-          : `<button type="button" class="dirpick-choice${selected ? ' current' : ''}" ${attr}="${p}" aria-pressed="${selected}">${iconFor ? iconFor(node) : ICON.folder}<span class="name">${name}${rule ? `<small class="rule">放：${esc(rule)}</small>` : ''}</span>${count}</button>`;
+          : `<button type="button" class="dirpick-choice${selected ? ' current' : ''}" ${attr}="${p}" aria-pressed="${selected}"><span class="dirpick-mark" aria-hidden="true"></span>${iconFor ? iconFor(node) : ''}<span class="name">${name}${rule ? `<small class="rule">放：${esc(rule)}</small>` : ''}</span>${count}</button>`;
         rows.push(`<li style="--depth:${depth}">${toggle}${row}</li>`);
         if (node.children?.length && expanded.has(node.path)) walk(node.children, depth + 1, multiple && selected);
       }
     }
     walk(nodes, 0, false);
+    const scrollTop = list.scrollTop;
     list.innerHTML = rows.join('') || '<li class="move-empty">没有可选的分类</li>';
+    list.scrollTop = scrollTop;
     expandAll.disabled = !anyClosed;
     collapseAll.disabled = !anyOpen;
     if (focusSelector) list.querySelector(focusSelector)?.focus({preventScroll:true});
@@ -84,6 +86,7 @@ async function loadCategoryDestination({list, crumbs, confirm, attr, action, rul
   const request = list.pickerRequest = (list.pickerRequest || 0) + 1;
   const tools = list.previousElementSibling;
   confirm.disabled = true;
+  confirm.textContent = '请选择分类';
   select('');
   crumbs.replaceChildren();
   tools.hidden = true;
@@ -109,8 +112,7 @@ async function loadCategoryDestination({list, crumbs, confirm, attr, action, rul
     function choose(p) {
       select(p);
       confirm.disabled = !p;
-      const label = p && (single && p === root.path ? '资源库' : byPath.get(p).name);
-      confirm.textContent = p ? `${action}「${label}」` : '先选择一个分类';
+      confirm.textContent = p ? action : '请选择分类';
       const parts = p ? p.split('/') : [];
       const trail = parts.map((_, i) => {
         const key = parts.slice(0,i+1).join('/');

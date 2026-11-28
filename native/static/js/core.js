@@ -90,6 +90,13 @@ function formatDate(seconds) {
 function thumbURL(item, name, width) {
   return `thumb?id=${encodeURIComponent(item.id)}&n=${encodeURIComponent(name)}&w=${width}`;
 }
+function packagePreviewLabel(item) {
+  return item.archiveCover ? '压缩包展示图' : '预制件预览图';
+}
+function packagePreviewURL(item, width) {
+  const size = item.archiveCover && width ? `&w=${width}` : '';
+  return `thumb?id=${encodeURIComponent(item.id)}&preview=${encodeURIComponent(item.packagePreview)}${size}`;
+}
 function boothURL(id) {
   return `https://booth.pm/ja/items/${encodeURIComponent(id)}`;
 }

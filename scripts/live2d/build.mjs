@@ -12,3 +12,9 @@ await build({
   // Core is shipped unchanged, in the same module scope as its SDK consumers.
   banner: { js: readFileSync(resolve(vendor, 'Core/live2dcubismcore.min.js'), 'utf8') },
 });
+await build({
+  entryPoints: [resolve(root, 'scripts/live2d/model-zip.ts')],
+  outfile: resolve(root, 'native/static/live2d/model-zip-v1.js'),
+  bundle: true, format: 'esm', target: 'es2022', minify: true, legalComments: 'inline',
+  banner: { js: '/*!\n' + readFileSync(resolve(root, 'scripts/live2d/node_modules/@zip.js/zip.js/LICENSE'), 'utf8') + '\n*/' },
+});

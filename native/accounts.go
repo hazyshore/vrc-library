@@ -492,7 +492,7 @@ func requiredRole(method, path string) string {
 	case "/healthz", "/login", "/login-warp.js", "/icon.svg", "/api/login", "/api/logout", "/api/me":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
+		"/api/accounts", "/api/diag", "/api/about/support", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
 		return roleAdmin
 	case "/api/assistant-admin":
 		return roleAdmin // 里面有共用的 AI Key
@@ -515,7 +515,7 @@ func requiredRole(method, path string) string {
 			return roleMember
 		}
 		return roleAdmin
-	case "/api/move", "/api/undo", "/api/mkdir", "/api/rmdir", "/api/fix-names", "/api/strays":
+	case "/api/move", "/api/undo", "/api/mkdir", "/api/rmdir", "/api/fix-names", "/api/strays", "/api/item-name":
 		return "perm:" + permOrganize
 	case "/api/suggest-ai": // 整理建议的 AI 兜底：看进度谁都行，开始要「整理」权限（用的是管理员的 Key）
 		if method == http.MethodGet || method == http.MethodHead {
@@ -531,7 +531,7 @@ func requiredRole(method, path string) string {
 		return "perm:" + permOrganize
 	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search", "/api/sources", "/api/source-review", "/api/source-import", "/api/no-source", "/api/source-direct", "/api/source-preview", "/api/source-image":
 		return "perm:" + permBooth
-	case "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel", "/api/upload/status":
+	case "/api/netdisk", "/api/upload/start", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel", "/api/upload/status":
 		return "perm:" + permUpload
 	case "/api/shop", "/api/shop/image", "/api/rescan", "/api/check", "/api/favorite", "/api/contrib", "/api/adult", "/api/ping", "/api/spell", "/api/spell/cast": // contrib：调整只有管理员；adult：标记要「整理」权限、分类只有管理员（各自 handler 里检查）
 		return roleMember
@@ -921,7 +921,8 @@ func (lib *library) handleAccounts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("账号：%s 对 %q 执行了 %s", me.Name, body.Name, body.Action)
-		if body.Action == "blocked" || body.Action == "role" || body.Action == "perms" {
+		switch body.Action {
+		case "blocked", "role", "perms", "create", "disable", "enable", "delete":
 			lib.catalogRevision.Add(1)
 		}
 		if body.Action == "create" || body.Action == "role" {

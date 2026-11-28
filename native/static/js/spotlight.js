@@ -82,7 +82,7 @@ function renderSpot(q) {
       const res = await fetch('api/items?' + new URLSearchParams({ q, limit: 6, offset: 0 }), { signal: spot.controller.signal, credentials: 'same-origin' });
       const data = await res.json();
       if (seq !== spot.seq) return;
-      draw((data.items || []).map((item) => ({ kind: 'item', item, label: item.title, sub: pathLabel(item.path), run: () => openDetail(item) })), false);
+      draw((data.items || []).map((item) => ({ kind: 'item', item, label: item.customName || item.title, sub: pathLabel(item.path), run: () => openDetail(item) })), false);
     } catch (e) {
       if (e.name !== 'AbortError' && seq === spot.seq) draw([], false);
     }

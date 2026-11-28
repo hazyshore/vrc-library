@@ -57,6 +57,7 @@ type Item struct {
 	Files    []FileEntry      `json:"files"`
 	BoothImageIDs []string    `json:"boothImageIds,omitempty"` // BOOTH 原图的下载编号，供已购清单核对
 	Notes    []string         `json:"notes,omitempty"`
+	Documents []string       `json:"documents,omitempty"` // 可查看的附带文档，不参与商品说明识别或写回
 	Size     int64            `json:"size"`
 	MTime    int64            `json:"mtime"`
 	Added    int64            `json:"added,omitempty"` // 入库时间：应用第一次扫描到它的时间（Unix 秒），「最近入库」按它排序
@@ -250,6 +251,7 @@ type dirNode struct {
 	archives []dirFile
 	images   []dirFile
 	notes    []dirFile
+	pdfs     []dirFile
 	unity    []dirFile // .prefab .fbx .mat .meta 等 Unity / 3D 工程文件
 	// 子树汇总（含自己）
 	sig       bool // 子树里有 Unity 工程文件或 Texture、Prefab 这类内部文件夹：说明是解压开的商品
@@ -312,6 +314,8 @@ func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func
 			n.images = append(n.images, file)
 		case noteExts[ext]:
 			n.notes = append(n.notes, file)
+		case ext == ".pdf":
+			n.pdfs = append(n.pdfs, file)
 		case unityExts[ext]:
 			n.unity = append(n.unity, file)
 		}
@@ -557,18 +561,19 @@ func (s *scanner) classify(root int, n *dirNode) {
 		// 「单模型适配 Single」下一级是模型文件夹：没有子文件夹、直接放着压缩包和图的，是这个模型的本体，
 		// 整个文件夹算一个素材，但仍归在该模型分类下（Dir 取文件夹自己），模型名单与适配筛选不受影响。
 		if isAvatarFolder(n) {
-			s.addFolderItem(root, abs, n.rel, n.rel, n.archives, n.images, n.notes)
+			s.addFolderItem(root, abs, n.rel, n.rel, n.archives, n.images, n.notes, n.pdfs)
 			return
 		}
 		// 顶层分类（如 VRCA、VRCW）和模型下的资源种类（如 Airi/H）是分类，即使只放了一两个素材也不合成一张卡片。
 		if !fixedCategory(n) && !(pairs == 1 && looksLikeCategoryName(n.name)) &&
 			(hasTextNote(n) || !lonePairInCategory(n.name, n.archives, n.images, pairs)) {
-			s.addFolderItem(root, abs, n.rel, ownDir, n.archives, n.images, n.notes)
+			s.addFolderItem(root, abs, n.rel, ownDir, n.archives, n.images, n.notes, n.pdfs)
 			return
 		}
 	}
 	start := len(s.items)
-	s.addPairs(root, abs, n.rel, n.archives, n.images, n.notes)
+	loneProduct := mode != "category" && !fixedCategory(n) && len(n.children) == 0 && len(n.archives) > 0
+	s.addPairs(root, abs, n, loneProduct)
 	if len(n.archives) > 0 && len(n.images) > 0 {
 		local := s.pairNumberedCovers(s.items[start:], n.count == 2 && len(n.children) == 0)
 		s.items = s.items[:start+len(local)]
@@ -760,6 +765,16 @@ func (s *scanner) addProduct(root int, n *dirNode, dir, kind string) {
 				coverImages = append(coverImages, prefix(f))
 			}
 		}
+		for _, f := range c.pdfs {
+			item.Documents = append(item.Documents, prefix(f).name)
+		}
+		if sub != "" {
+			for _, f := range c.notes {
+				if f.ext == ".txt" {
+					item.Documents = append(item.Documents, prefix(f).name)
+				}
+			}
+		}
 		for _, child := range c.children {
 			childSub := child.name
 			if sub != "" {
@@ -770,6 +785,7 @@ func (s *scanner) addProduct(root int, n *dirNode, dir, kind string) {
 		}
 	}
 	collect(n, "", true)
+	sort.Strings(item.Documents)
 	sortFiles(archives)
 	sortFiles(unity)
 	sortFiles(allImages)
@@ -831,7 +847,7 @@ func sortByDepth(files []dirFile) {
 	})
 }
 
-func (s *scanner) addFolderItem(root int, abs, rel, dir string, archives, images, notes []dirFile) {
+func (s *scanner) addFolderItem(root int, abs, rel, dir string, archives, images, notes, pdfs []dirFile) {
 	title := path.Base(rel)
 	item := &Item{Kind: "folder", Root: root, Dir: dir, Base: rel, Title: title}
 	if item.Dir == "." {
@@ -854,6 +870,9 @@ func (s *scanner) addFolderItem(root int, abs, rel, dir string, archives, images
 	item.Images = coverFirst(item.Images, item.Cover)
 	for _, f := range notes {
 		item.Notes = append(item.Notes, f.name)
+	}
+	for _, f := range pdfs {
+		item.Documents = append(item.Documents, f.name)
 	}
 	item.Booth = s.findBooth(root, abs, title, notes)
 	// 文件夹名没有商品号时，再看里面的图片和压缩包名（如 Booth-7819894-01.png）。
@@ -903,9 +922,11 @@ func chooseCover(title string, archives, images []dirFile) string {
 	return images[0].name
 }
 
-func (s *scanner) addPairs(root int, abs, rel string, archives, images, notes []dirFile) {
+func (s *scanner) addPairs(root int, abs string, n *dirNode, loneProduct bool) {
+	rel, archives, images, notes := n.rel, n.archives, n.images, n.notes
 	type group struct {
 		archives, images, notes []dirFile
+		documents              []string
 	}
 	groups := map[string]*group{}
 	get := func(stem string) *group {
@@ -938,12 +959,25 @@ func (s *scanner) addPairs(root int, abs, rel string, archives, images, notes []
 			g.notes = append(g.notes, f)
 		}
 	}
+	for _, f := range n.pdfs {
+		stem := pairStem(f.name, f.ext)
+		if to, ok := redirect[stem]; ok {
+			stem = to
+		}
+		if g := groups[stem]; g != nil {
+			g.documents = append(g.documents, f.name)
+		} else if loneProduct && len(groups) == 1 {
+			for _, only := range groups {
+				only.documents = append(only.documents, f.name)
+			}
+		}
+	}
 	for stem, g := range groups {
 		kind := "pair"
 		if len(g.archives) == 0 {
 			kind = "image"
 		}
-		item := &Item{Kind: kind, Root: root, Dir: rel, Base: rel, Title: stem}
+		item := &Item{Kind: kind, Root: root, Dir: rel, Base: rel, Title: stem, Documents: g.documents}
 		item.ID = itemID(root, kind, path.Join(rel, stem))
 		sortFiles(g.archives)
 		sortFiles(g.images)

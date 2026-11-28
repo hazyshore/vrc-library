@@ -27,11 +27,16 @@ import (
 var version = "dev"
 var catalogEpoch = time.Now().UnixNano()
 
-//go:embed static
+// Embed the runtime and its licenses without bundling any model directories.
+//
+//go:embed static/index.html static/styles.css static/icon.svg static/js static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
 var staticFiles embed.FS
 
 type library struct {
+	netdisk *netdiskQueue
 	catalogRevision atomic.Uint64
+	packagePreviewWake chan struct{}
+	packagePreviews map[string]packagePreviewRef // 受 mu 保护，磁盘缓存不进素材索引
 	downloadPriority downloadPriority
 	sourceSearch sourceSearchJob
 	batch        batchFind           // 批量找 Booth 号（batchfind.go），有自己的锁
@@ -166,6 +171,7 @@ func main() {
 		log.Fatalf("无法创建数据目录：%v", err)
 	}
 	lib := &library{listen: *listen, dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
+	lib.packagePreviewWake = make(chan struct{}, 1)
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
 	lib.activity = loadActivity(lib.dataPath("activity.json"))
@@ -177,12 +183,16 @@ func main() {
 	lib.bootstrapAdmin(*adminFlag)
 	setPlanKeywords(lib.allPlans()) // 分类树还没读，内置方案在算整理建议时（suggestInputs）补上
 	setResourceTypes(lib.currentSubPlan())
-	setNoBoothDirs(lib.currentNoBoothDirs())
+	setNoBoothDirs(lib.currentNoBoothDirs(), lib.settings.NoBoothFolderPaths)
 	lib.loadIndex()
+	netdiskContext, stopNetdisk := context.WithCancel(context.Background())
+	defer stopNetdisk()
+	lib.startNetdiskQueue(netdiskContext)
 	lib.batch.alive = lib.batchAlive
 	lib.loadBatch()
 	lib.initSourceSearch()
 	go lib.analyzeLoop()
+	go lib.packagePreviewLoop()
 	go lib.watchLoop()
 	go lib.boothLoop()
 	go lib.autoBackupLoop()
@@ -200,6 +210,7 @@ func main() {
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 		<-stop
+		stopNetdisk()
 		lib.sourceSearch.mu.Lock()
 		if lib.sourceSearch.cancel != nil {
 			lib.sourceSearch.cancel()
@@ -301,6 +312,11 @@ func (lib *library) install(index *Index) {
 	lib.mu.Lock()
 	lib.applyBinds(index.Items)
 	lib.index, lib.byID, lib.tree = index, byID, tree
+	for id, ref := range lib.packagePreviews {
+		if !ref.job.matches(byID[id]) {
+			delete(lib.packagePreviews, id)
+		}
+	}
 	for from, to := range lib.idAlias { // 新索引里对不上的别名（猜错了、或素材已不在）丢掉；旧 ID 又被用上的也丢掉
 		if byID[to] == nil || byID[from] != nil {
 			delete(lib.idAlias, from)
@@ -494,8 +510,10 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/mkdir", lib.handleMkdir)
 	mux.HandleFunc("/api/rmdir", lib.handleRmdir)
 	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
+	mux.HandleFunc("/api/item-name", lib.handleItemName)
 	mux.HandleFunc("/thumb", lib.downloadPriority.interactive(lib.handleThumb))
 	mux.HandleFunc("/raw", lib.handleRaw)
+	mux.HandleFunc("/api/netdisk", lib.handleNetdisk)
 	mux.HandleFunc("/api/upload/start", lib.handleUploadStart)
 	mux.HandleFunc("/api/upload/chunk", lib.handleUploadChunk)
 	mux.HandleFunc("/api/upload/finish", lib.handleUploadFinish)
@@ -530,6 +548,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/login", lib.handleLoginPage)
 	mux.HandleFunc("/login-warp.js", handleLoginWarp)
 	mux.HandleFunc("/api/diag", handleDiag)
+	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
+	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
 	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
@@ -687,11 +707,14 @@ type itemView struct {
 	DeletableImages []string `json:"deletableImages,omitempty"`
 	ConfirmableCover string `json:"confirmableCover,omitempty"`
 	PreviewWriteDenied bool `json:"previewWriteDenied,omitempty"`
+	PackagePreview string `json:"packagePreview,omitempty"`
+	ArchiveCover   bool   `json:"archiveCover,omitempty"`
 	Path      string        `json:"path"`
 	Avatars   []AvatarRef   `json:"avatars,omitempty"`
 	Category  string        `json:"category,omitempty"` // 素材类型：单模型下取模型里的分类文件夹，其余取顶层分类
 	Model     string        `json:"model,omitempty"`    // 单模型适配的模型名
 	Display   string        `json:"display,omitempty"`  // 精简标题（与原名不同时才有）
+	CustomName string       `json:"customName,omitempty"`
 	Suggest   []suggestion  `json:"suggest,omitempty"`  // 整理建议
 	Dup       *dupView      `json:"dup,omitempty"`
 	Health    []healthIssue `json:"health,omitempty"`    // 压缩包问题
@@ -706,6 +729,7 @@ type itemView struct {
 	UnlockEnd int64         `json:"unlockEnd,omitempty"` // 解锁到期时间（卡片角标显示还剩几天）
 	Shop      string        `json:"shop,omitempty"`      // BOOTH 店铺名（搭配图的素材清单用）
 	BoothName string        `json:"boothName,omitempty"` // BOOTH 商品名
+	BoothPurchase string    `json:"boothPurchase,omitempty"` // self | member
 	SameBody  *sameBody     `json:"sameBody,omitempty"`  // 按共通素体找到的，不是正式适配（bodygroups.go）
 }
 
@@ -726,15 +750,15 @@ func (lib *library) view(item *Item) itemView {
 		out.Files = []FileEntry{}
 	}
 	view := itemView{Item: &out, Path: treePath(item.Root, item.Dir), Avatars: lib.avatarsByID[item.ID]}
+	preview := lib.packagePreviewFor(item)
+	view.PackagePreview, view.ArchiveCover = preview.key, preview.cover
 	view.PreviewWriteDenied = lib.boothWriteIssues[boothWriteKey(boothWriteCover, item)].imagePermission || lib.boothWriteIssues[boothWriteKey(boothWriteGallery, item)].imagePermission
 	view.Category, view.Model = lib.itemCategory(item)
+	view.CustomName = lib.settings.ItemNames[bindKey(item)]
 	if clean := cleanTitle(item.Title); clean != item.Title {
 		view.Display = clean
 	}
-	view.Suggest = lib.suggestions[item.ID]
-	if len(view.Suggest) == 0 {
-		view.Suggest = aiSuggestionFor(item) // 算法没给的，看 AI 兜底有没有给（suggest_ai.go）
-	}
+	view.Suggest = lib.suggestionsFor(item)
 	view.Dup = lib.dupView(item)
 	view.Health = lib.health[item.ID]
 	view.Update = lib.updates[item.ID]
@@ -789,6 +813,8 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		limit = 120
 	}
 
+	me := currentUser(r)
+	purchases := lib.boothPurchasesFor(me)
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	result := map[string]any{"total": 0, "items": []itemView{}, "subdirs": []*treeNode{}}
@@ -797,7 +823,6 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine, favs := lib.myAvatars(r), favSet(r) // 当前账号的「我的模型」和收藏
-	me := currentUser(r)
 	vis := lib.visibilityFor(r) // 访客：成人内容和屏蔽的分类不出现
 	var ctagSet map[string]bool
 	if len(ctags) > 0 {
@@ -821,7 +846,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		imageOnly := item.Kind == "image" || item.Kind == "pack"
-		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && item.Cover != "" || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge" || lib.keptDups[item.ID]) ||
+		if kind == "archive" && imageOnly || kind == "image" && !imageOnly || kind == "nocover" && (item.Cover != "" || lib.packagePreviewFor(item).key != "") || kind == "dup" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind == "merge" || lib.keptDups[item.ID]) ||
 			kind == "merge" && (lib.dups[item.ID] == nil || lib.dups[item.ID].Kind != "merge") ||
 			kind == "problem" && !lib.hasProblem(item.ID) || kind == "updated" && lib.updates[item.ID] == nil ||
 			kind == "gone" && !lib.gone[item.ID] || kind == "nobooth" && !needsBooth(item) || kind == "nosource" && item.NoSource == "" || kind == "rename" && len(item.Renames) == 0 ||
@@ -851,7 +876,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		if len(terms) > 0 {
 			// 素材名、所在文件夹、Booth 商品号，以及补到的 BOOTH 资料里的店铺名和商品名
 			// 还有标签：中文标签名（「猫耳」「双马尾」）和 BOOTH 原始标签
-			text := item.Title + " " + item.Dir + " " + item.Booth
+			text := item.Title + " " + item.Dir + " " + item.Booth + " " + lib.settings.ItemNames[bindKey(item)]
 			if source := lib.confirmedSource(item); source != nil {
 				text += " " + source.Name + " " + source.Shop + " " + source.Platform + " " + source.URL
 			}
@@ -891,7 +916,9 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	case "random":
 		shuffleBySeed(matched, query.Get("seed"))
 	case "name":
-		sort.SliceStable(matched, func(i, j int) bool { return naturalLess(matched[i].Title, matched[j].Title) })
+		sort.SliceStable(matched, func(i, j int) bool {
+			return naturalLess(lib.itemSortName(matched[i]), lib.itemSortName(matched[j]))
+		})
 	case "size":
 		sort.SliceStable(matched, func(i, j int) bool { return matched[i].Size > matched[j].Size })
 	case "old":
@@ -929,6 +956,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		filterStreamLinks(&v, vis)
 		v.Fav = favs[bindKey(matched[i])]
 		v.SameBody = sameBodies[matched[i].ID]
+		v.BoothPurchase = purchases.status(v.Booth)
 		if v.Unlocked = !me.can(permDownload) && me.unlocked(bindKey(matched[i])); v.Unlocked {
 			v.UnlockEnd = me.Unlocks[bindKey(matched[i])]
 		}
@@ -1039,6 +1067,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 			extras.Intros = append(extras.Intros, introBlock{Source: "booth", URL: "https://booth.pm/ja/items/" + item.Booth, Text: text})
 		}
 	}
+	purchases := lib.boothPurchasesFor(currentUser(r))
 	lib.mu.RLock()
 	if !vis.allows(lib, lib.item(item.ID)) {
 		lib.mu.RUnlock()
@@ -1051,6 +1080,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		view.DeletableImages = deletablePreviews(item)
 		view.ConfirmableCover = confirmablePreviewCover(item)
 	}
+	view.BoothPurchase = purchases.status(view.Booth)
 	view.Fav = favSet(r)[bindKey(item)]
 	if a := currentUser(r); a != nil && !a.can(permDownload) {
 		if view.Unlocked = a.unlocked(bindKey(item)); view.Unlocked {
@@ -1147,6 +1177,9 @@ func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 	for _, n := range item.Notes {
 		allowed = allowed || n == name
 	}
+	for _, n := range item.Documents {
+		allowed = allowed || n == name
+	}
 	if !allowed {
 		return "", nil, false
 	}
@@ -1156,6 +1189,17 @@ func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	name := query.Get("n")
+	ext := strings.ToLower(path.Ext(name))
+	view := query.Get("view") == "1" && query.Get("dl") != "1"
+	if view && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if view && !isPreviewDocument(ext) {
+		http.NotFound(w, r)
+		return
+	}
 	file, item, ok := lib.resolveFileFor(r, query.Get("id"), name)
 	if !ok {
 		http.NotFound(w, r)
@@ -1170,7 +1214,13 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	handle, err := os.Open(file)
+	var handle *os.File
+	var err error
+	if isPreviewDocument(ext) {
+		handle, err = openPreviewDocument(lib.roots[item.Root], file)
+	} else {
+		handle, err = os.Open(file)
+	}
 	if err != nil {
 		http.Error(w, "文件无法读取，可能已被移动", 404)
 		return
@@ -1181,9 +1231,12 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	ext := strings.ToLower(path.Ext(name))
+	if view {
+		servePreviewDocument(w, r, handle, info, ext)
+		return
+	}
 	disposition := "inline"
-	if query.Get("dl") == "1" || archiveExts[ext] || item.isDownloadImage(name) {
+	if query.Get("dl") == "1" || archiveExts[ext] || ext == ".pdf" || item.isDownloadImage(name) {
 		disposition = "attachment"
 		if a := currentUser(r); a != nil {
 			// 每日下载限量：只在开始一个新文件前检查，已经开始的（续传）照常下完

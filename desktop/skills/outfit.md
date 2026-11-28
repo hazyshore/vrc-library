@@ -1,24 +1,22 @@
 ---
 name: outfit
-title: 给模型穿衣服（从素材库挑 → 导入 → 穿上 → 拍照检查）
-when: 用户要穿衣服、换衣服、装衣服、找件衣服穿上、衣服穿不上、衣服跟着动不对
+title: 给模型装配衣服、头发和配件
+when: 用户要装配素材、穿衣服、换装、装头发、挂配件、找件衣服穿上、衣服穿不上或衣服跟着动不对
 ---
 ## 先查清楚
-1. vrc_avatar info：模型名、装了哪些插件（plugins 里要有 Modular Avatar）、下面已经有哪些衣服和头发（children）。场景里有多个模型时它会列出来，问用户是哪一个。
-2. 没装 Modular Avatar 就停下，请用户在桌面版「Unity 工程 → 管理」里装（VPM 包不要用 manage_packages 装）。
+1. vrc_assembly catalog：按用户说的名称或路径关键词查 Prefab，同时看场景中有哪些模型。用结果里的模型 id 指定目标。只有一个候选时可直接用，重名时用场景和层级区分，仍有歧义就问用户。
+2. 用户说「刚导入的」或「导入好了」时，先用 recent_imports 确认素材名和包名，再用 catalog 查 Prefab。导入记录没有明细或与工程资源对不上时，请用户说明名称，或者确认是否已在 Unity 导入窗口点 Import。
+3. 同一件素材可能有面向不同模型的 Prefab。优先找明确标注适配目标的变体。无法确认时列出候选让用户选。遇到需要 Modular Avatar 但没装的情况，请用户到桌面版「Unity 工程 → 管理」安装。
 
 ## 衣服还不在工程里：从素材库挑
 1. 用 search_assets 搜（关键词写用户说的样式，如「女仆」「泳装」，能按模型筛选时带上当前模型名）。
 2. 挑 3～5 件合适的列给用户：每件写成链接 [素材名](vrclib:item/素材编号)，有 BOOTH 号的写上「BOOTH 号」，说明为什么合适（适配这个模型、风格对得上）。没有适配当前模型的就直说，并提醒非对应衣服要用转换工具。
 3. 请用户点链接打开详情页，点「导入到当前工程」（缺的依赖它会一起装）。导入在 Unity 里完成后让用户回来说一声。
-4. 用户说好了：recent_imports 看导入的是哪个包，再用 manage_asset search 在 Assets 里按包名 / 素材名找 .prefab。
-   - 同一件衣服常有给不同模型的几个 prefab，选名字里带当前模型名的；拿不准就列出来问用户。
-   - 导入方式是「弹了导入窗口」时，用户可能还没点 Import，找不到就请用户确认。
 
-## 穿上
-1. vrc_avatar add_prefab：prefab 写找到的 Assets/… 路径，放到模型下面；记下返回的 path。
-2. 返回里 next 说「接着用 setup_outfit」时：vrc_avatar setup_outfit，outfit 写上一步的 path。它会自动加 MA Merge Armature 并对好骨骼（和右键 → Modular Avatar → Setup Outfit 一样）。prefab 里已经有 MA 组件的一般不用再做。
-3. setup_outfit 失败（找不到 Hips、不是人形）多半是衣服不是给这个模型 / 人形做的，告诉用户原因，不要硬穿。
+## 预检并装配
+1. vrc_assembly preview：每批 1～20 件，传 avatar、items、menu。每件填准确的 Assets/… 路径，靠人形骨架合并的衣服用 outfit，已有挂点的头发或手持物等用 accessory。用户指定挂点时，配件的 mount 用目录里该模型支持的骨骼（例如右手是 RightHand）。未指定时保留作者挂点或放在模型根物体。用户要求新开关时才设 menu=true，已有作者菜单会保留。
+2. 用户明确要求装配且有 ready 项就用 apply，原样传回同一份 avatar、items、menu 和预检的 stamp。blocked 或 skipped 会跳过，向用户说明原因。stamp 过期时重新查目录和预检。若执行后连接中断，先查层级确认哪些已装上，再决定是否重新预检。
+3. 衣服需要合并骨架时复用 Modular Avatar 的 Setup Outfit。失败项不要硬装。按 apply 的逐项结果说明装上了什么、挂在哪里、哪些跳过或失败，以及选定模型的检查结果。场景由用户保存，Unity 的 Ctrl+Z 可撤销这批成功项。
 
 ## 处理穿模
 - 衣服盖住的身体部位会从衣服里穿出来：先看身体网格（通常叫 Body）有没有收缩用的形态键（名字里带 shrink、縮小、隠し、hide 之类）。
@@ -27,9 +25,9 @@ when: 用户要穿衣服、换衣服、装衣服、找件衣服穿上、衣服�
 - 原来模型自带的衣服要脱掉时，用 vrc_avatar add_toggle 做成开关（默认关），或停用那件衣服的物体；不要删除。
 
 ## 拍照检查
-1. vrc_avatar capture 拍正面（front），再拍背面（back）；照片会作为下一条消息发来。
+1. 用户要看效果或排查穿模时，用 vrc_avatar capture 拍正面（front）和背面（back）；目标能按名称唯一选中才拍。照片会作为下一条消息发来。
 2. 看：衣服有没有穿上、有没有身体从衣服里穿出来、裙子有没有插进腿里、有没有多出来或漏掉的部件。编辑模式下骨骼还没合并，衣服和身体略有错位是正常的；明显穿模时按上面的办法处理后再拍一次。
-3. vrc_avatar check：有没有 MA Merge Armature 没设目标、丢骨骼、粉材质（程序做完也会自动检查一次）。
+3. apply 自带目标模型检查，例如 MA Merge Armature 没设目标、丢骨骼、粉材质。拍照后又改过模型时，用 vrc_avatar check 指定目标做复查。
 4. 告诉用户：进 Play 模式（装了 Gesture Manager 可以用它）看衣服有没有跟着动；MA 是在上传和进 Play 时才合并骨骼的。
 
 ## 不要做的

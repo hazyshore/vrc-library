@@ -193,6 +193,10 @@ func (lib *library) rescan() {
 	lib.lastScan = &summary
 	lib.mu.Unlock()
 	lib.requestAnalyze()
+	select {
+	case lib.packagePreviewWake <- struct{}{}:
+	default:
+	}
 	select { // 扫描完成后开始后台补充
 	case lib.boothWake <- struct{}{}:
 	default:

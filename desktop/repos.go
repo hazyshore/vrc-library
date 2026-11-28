@@ -25,8 +25,10 @@ type vpmRepo struct {
 }
 
 // mirrorRepos：Hazyshore 的镜像仓库，包也从镜像下载，给连不上 VRChat、GitHub 的人用。
+const officialMirrorRepo = "https://vpm.hazyshore.com/vpm/official/vpm.json"
+
 var mirrorRepos = []string{
-	"https://vpm.hazyshore.com/vpm/official/vpm.json",
+	officialMirrorRepo,
 	"https://vpm.hazyshore.com/vpm/curated/vpm.json",
 	"https://vpm.hazyshore.com/vpm/lilxyzw/vpm.json",
 	"https://vpm.hazyshore.com/vpm/nadena/vpm.json",

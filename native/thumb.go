@@ -35,6 +35,10 @@ var thumbWidths = map[int]int{360: 82, 720: 84, 1600: 88}
 
 func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
+	if key := query.Get("preview"); key != "" {
+		lib.servePackagePreview(w, r, key)
+		return
+	}
 	width, _ := strconv.Atoi(query.Get("w"))
 	quality, ok := thumbWidths[width]
 	if !ok {
@@ -52,14 +56,28 @@ func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d", thumbVersion, file, info.ModTime().UnixNano(), info.Size(), width)))
 	cache := filepath.Join(lib.dataDir, "thumbs", fmt.Sprintf("%x", sum[:1]), fmt.Sprintf("%x.jpg", sum))
+	if serveCachedThumb(w, r, file, cache, width, quality) || r.Context().Err() != nil {
+		return
+	}
+	// Go 解不开、浏览器却能显示的图（不太规范的 JPEG、AVIF、动态 WebP 等）：不太大就直接给原图，
+	// 免得卡片空着。原图要有看原图的权限（和 /raw 一样）。
+	if info.Size() <= thumbRawFallback && lib.serveRawImage(w, r, file) {
+		return
+	}
+	http.Error(w, "缩略图生成失败", http.StatusUnprocessableEntity)
+}
+
+func serveCachedThumb(w http.ResponseWriter, r *http.Request, file, cache string, width, quality int) bool {
 	serve := func() {
 		w.Header().Set("Content-Type", "image/jpeg")
-		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		if w.Header().Get("Cache-Control") == "" {
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		}
 		http.ServeFile(w, r, cache)
 	}
 	if _, err := os.Stat(cache); err == nil {
 		serve()
-		return
+		return true
 	}
 	generated := func() bool {
 		if _, failed := thumbFailed.Load(cache); failed {
@@ -85,18 +103,13 @@ func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 		return true
 	}()
 	if r.Context().Err() != nil {
-		return
+		return false
 	}
 	if generated {
 		serve()
-		return
+		return true
 	}
-	// Go 解不开、浏览器却能显示的图（不太规范的 JPEG、AVIF、动态 WebP 等）：不太大就直接给原图，
-	// 免得卡片空着。原图要有看原图的权限（和 /raw 一样）。
-	if info.Size() <= thumbRawFallback && lib.serveRawImage(w, r, file) {
-		return
-	}
-	http.Error(w, "缩略图生成失败", http.StatusUnprocessableEntity)
+	return false
 }
 
 const thumbRawFallback = 10 << 20

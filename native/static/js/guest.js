@@ -9,12 +9,16 @@ function isGuestUser() {
 /* ---------- 选分类 ---------- */
 
 // Settings select independent subtrees. A selected parent covers all its descendants.
-function pickDirs({title, help, selected, tree = state.tree, flat = false, showCounts = true}) {
+function pickDirs({title, help, selected, tree = state.tree, showCounts = false}) {
   return new Promise(resolve => {
+    const trigger = document.activeElement;
     const chosen = new Set(selected || []);
-    const root = !flat && tree?.children?.length === 1 && tree.children[0];
+    const root = tree?.children?.length === 1 && tree.children[0];
     const nodes = root && !chosen.has(root.path) ? root.children || [] : tree?.children || [];
-    const count = () => { $('dirPickCount').textContent = chosen.size ? `已选 ${chosen.size} 个分类` : '没有选'; };
+    const count = () => {
+      $('dirPickCount').textContent = chosen.size ? `已选 ${chosen.size} 个分类` : '未选择分类';
+      $('dirPickClear').disabled = !chosen.size;
+    };
     const render = mountCategoryPicker({list:$('dirPickList'), tools:$('dirPickFold'), nodes, chosen,
       multiple:true, attr:'data-dir-pick', showCounts, onChange:count});
     count();
@@ -22,15 +26,28 @@ function pickDirs({title, help, selected, tree = state.tree, flat = false, showC
     $('dirPickHelp').textContent = help;
     const dialog = $('dirPickDialog');
     dialog.hidden = false;
+    const close = save => {
+      dialog.hidden = true;
+      dialog.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey, true);
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+      resolve(save ? [...chosen] : null);
+    };
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close(false);
+    };
     const onClick = event => {
       if (event.target.closest('#dirPickClear')) { chosen.clear(); render(); count(); return; }
       const save = event.target.closest('#dirPickSave');
       if (!save && !event.target.closest('[data-close-dirpick]')) return;
-      dialog.hidden = true;
-      dialog.removeEventListener('click', onClick);
-      resolve(save ? [...chosen] : null);
+      close(Boolean(save));
     };
     dialog.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey, true);
+    dialog.querySelector('button[data-close-dirpick]').focus({ preventScroll: true });
   });
 }
 

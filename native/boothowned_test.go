@@ -127,11 +127,15 @@ func TestBoothOwnedFlow(t *testing.T) {
 	}
 
 	lib.setBoothAccount(u, func(a *boothAccount) { a.Cookie = cookie })
+	revision := lib.catalogRevision.Load()
 	lib.startBoothOwnedSync(u)
 	waitOwnedSync(t, u)
 	saved := lib.boothOwnedItems(u)
 	if len(saved.Items) != 3 || len(saved.Items[0].Files) != 2 || strings.Join(saved.Items[0].Kinds, ",") != "purchase,gift" || !lib.boothAccount(u).OK {
 		t.Fatalf("应读完两页、合并礼物、免费下载只读一次：%+v", saved)
+	}
+	if lib.catalogRevision.Load() <= revision {
+		t.Fatal("同步完成后应通知打开的素材列表刷新已购状态")
 	}
 
 	m := lib.queryMatcher()

@@ -262,9 +262,9 @@ async function bindBatch() {
   }
 }
 
-function renderSuggest(item) {
+function renderItemSuggestions(item) {
   const list = item.suggest || [];
-  $('suggestBlock').hidden = list.length === 0;
+  $('suggestBlock').hidden = me.streamer || list.length === 0;
   $('suggestOptions').innerHTML = list.map((s) => `<button class="suggest-option" type="button" data-suggest-path="${esc(s.path)}">
     <b>${esc(s.name)}</b><small>${s.why && s.why.length ? '依据：' + esc(s.why.join('、')) : ''}</small><span class="go">移过去</span></button>`).join('');
 }
@@ -381,7 +381,7 @@ async function applySuggestions() {
   closeSuggestDialog();
   document.querySelectorAll('.card[data-index]').forEach((card) => {
     const item = state.items[Number(card.dataset.index)];
-    if (item && [...byTarget.values()].some((ids) => ids.includes(item.id))) card.classList.add('moved');
+    if (!errors.length && item && [...byTarget.values()].some((ids) => ids.includes(item.id))) card.classList.add('moved');
   });
   const message = `已按建议移动 ${moved} 个素材到 ${byTarget.size} 个分类${errors.length ? `；${errors.length} 组没有移动：${errors[0]}` : ''}`;
   if (batches.length) {
@@ -513,7 +513,7 @@ function bindSuggest() {
   $('suggestApply').addEventListener('click', applySuggestions);
   $('suggestOptions').addEventListener('click', (event) => {
     const option = event.target.closest('[data-suggest-path]');
-    if (option && state.detail) moveItemsTo([state.detail.id], option.dataset.suggestPath).catch((error) => toast(error.message));
+    if (option && state.detail) moveItemsTo([state.detail.id], option.dataset.suggestPath, true);
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !$('suggestDialog').hidden) { event.stopImmediatePropagation(); closeSuggestDialog(); }
@@ -561,7 +561,7 @@ function markMoved(ids, moved) {
 }
 
 // 把素材移到目标文件夹（树路径）。不会抛出错误（失败时自己提示）；返回的 Promise 在服务器处理完后结束。
-function moveItemsTo(ids, path) {
+function moveItemsTo(ids, path, suggested = false) {
   ids = ids.filter((id) => !pendingMoves.has(id));
   if (!ids.length) return Promise.resolve(false);
   const target = findNode(path)?.name || path.split('/').pop() || '资源库';
@@ -585,7 +585,7 @@ function moveItemsTo(ids, path) {
   const send = async () => {
     let response, data;
     try {
-      response = await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, target: path }) });
+      response = await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, target: path, ...(suggested ? { suggested } : {}) }) });
       data = await response.json();
     } catch {
       data = { error: '网络中断，移动没有完成' };

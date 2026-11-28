@@ -5,7 +5,7 @@
 const me = { name: '', role: '', perms: {}, quota: { limit: 0, used: 0 } };
 // 成员可以逐项开关的权限（管理员始终全部拥有）；后端也按这个检查
 const PERMS = [
-  { key: 'organize', label: '整理', help: '移动、新建文件夹、撤销、合并补全、统一文件名' },
+  { key: 'organize', label: '整理', help: '移动、新建文件夹、撤销、合并补全、统一文件名、修改素材显示名称' },
   { key: 'booth', label: '商品来源与 BOOTH', help: '查看和核对来源候选、BOOTH 搜索和绑定；自动搜图任务由管理员启动' },
   { key: 'delete', label: '删除', help: '删除素材（进回收站）、合并时删文件；还要「设置 → 回收站」里的总开关打开' },
   { key: 'download', label: '下载原文件', help: '下载压缩包、查看原图；关掉后只能看缩略图和资料' },

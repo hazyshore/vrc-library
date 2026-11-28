@@ -177,6 +177,13 @@
       <button class="btn" id="dupReviewBtn" type="button" hidden>重复整理</button>
       <button class="suggest-all suggest-ai" id="suggestAiBtn" type="button" hidden title="算法拿不准的素材交给 AI 看（标题、BOOTH 资料、文件名，没有来源的还看封面），结果放进「按建议整理」由你确认"></button>
     </div>
+    <div class="notice netdisk-offer" id="netdiskOffer" hidden>
+      <span role="status">检测到百度网盘分享</span>
+      <div class="netdisk-actions">
+        <button class="btn primary" id="netdiskOfferOpen" type="button">导入</button>
+        <button class="btn" id="netdiskOfferDismiss" type="button">忽略</button>
+      </div>
+    </div>
     <div class="ctag-bar" id="ctagBar" hidden></div>
     <div class="subdirs" id="subdirs"></div>
     <div class="subdirs-bar" id="subdirsBar" hidden>
@@ -268,7 +275,10 @@
         </button>
       </div>
       <div class="shop-line" id="shopLine"></div>
-      <h2 id="detailTitle"></h2>
+      <div class="detail-title-row">
+        <h2 id="detailTitle"></h2>
+        <button class="text-btn" id="itemNameEdit" type="button" title="修改素材在库里的显示名称" hidden>改名</button>
+      </div>
       <p class="raw-title" id="detailRaw" hidden></p>
       <p class="booth-name" id="boothName" hidden></p>
       <div class="price-row" id="priceRow" hidden></div>
@@ -403,8 +413,22 @@
           <div class="set-block">
             <h3>外观</h3>
             <div class="set-line">
-              <div><span>Live2D 看板娘 · 大肥鱼</span><p class="set-help">在窗口内陪你浏览素材，可以拖动、调大小和切换表情。只在这台设备保存，关闭后释放图形资源。</p></div>
-              <label class="switch" for="companionToggle"><input id="companionToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示 Live2D 看板娘</span></label>
+              <div><span>Live2D 看板娘</span><p class="set-help">选择 VTube Studio 模型的 ZIP 或已解压的文件夹。模型保存在当前设备的浏览器里。</p></div>
+              <label class="switch" for="companionToggle"><input id="companionToggle" type="checkbox" disabled><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示 Live2D 看板娘</span></label>
+            </div>
+            <div class="set-line companion-model-row">
+              <span id="companionModelStatus" role="status">正在读取本机模型…</span>
+              <div class="companion-model-actions">
+                <button class="btn" id="companionPickZip" type="button">选择模型 ZIP…</button>
+                <button class="btn" id="companionPickFolder" type="button">选择文件夹…</button>
+                <button class="btn" id="companionRemove" type="button" hidden>移除模型</button>
+              </div>
+              <input type="file" id="companionZip" accept=".zip" hidden>
+              <input type="file" id="companionFolder" webkitdirectory multiple hidden>
+            </div>
+            <div class="set-line companion-model-actions" id="companionModelChoice" hidden>
+              <select id="companionModelList" aria-label="选择要使用的 Live2D 模型"></select>
+              <button class="btn" id="companionUseModel" type="button">使用模型</button>
             </div>
             <div class="set-line">
               <label for="themeSelect">主题</label>
@@ -423,7 +447,7 @@
             </div>
             <div class="set-line">
               <span id="streamDirsSummary">已选 0 个屏蔽分类</span>
-              <button class="btn" id="streamDirsBtn" type="button">选择屏蔽分类</button>
+              <button class="btn category-picker-trigger" id="streamDirsBtn" type="button">选择屏蔽分类</button>
             </div>
             <div class="set-line">
               <span>切换图片时左右滑动</span>
@@ -443,6 +467,14 @@
                 <p class="set-status" id="suggestStatsText"></p>
               </div>
               <label class="switch" for="showSuggestToggle"><input id="showSuggestToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示整理建议</span></label>
+            </div>
+            <div class="set-line admin-only">
+              <div>
+                <span>不参与整理建议的分类</span>
+                <p class="set-help">勾选的分类及其子分类会从整理建议和 AI 分类中排除。</p>
+                <p class="set-status" id="noSuggestDirsText"></p>
+              </div>
+              <button type="button" class="btn category-picker-trigger" id="noSuggestDirsPick" aria-label="编辑不参与整理建议的分类">编辑分类…</button>
             </div>
             <div class="set-line admin-only">
               <div>
@@ -556,8 +588,8 @@
           </div>
           <div class="set-block">
             <h3>不需要 Booth 号的分类</h3>
-            <p class="set-help">勾选的顶层分类里的素材（比如 VRCA、VRCW、别处来的模型）不算「没有 Booth 号」：不进这个筛选和计数，「批量在 BOOTH 上找」也跳过。文件全是 .vrca / .vrcw 的素材不管在哪都不算。真要绑定，详情里照样可以手动找。</p>
-            <div class="set-line"><span id="noBoothDirs"></span><button type="button" class="btn" id="noBoothPick">选择分类…</button></div>
+            <p class="set-help">勾选的分类及其子分类会跳过 BOOTH 号检查和批量查找。纯 .vrca / .vrcw 素材自动跳过检查。在素材详情里可以手动查找商品。</p>
+            <div class="set-line"><span class="no-booth-summary" id="noBoothDirs"></span><button type="button" class="btn category-picker-trigger" id="noBoothPick" aria-label="编辑不需要 Booth 号的分类">编辑分类…</button></div>
           </div>
         </section>
 
@@ -939,7 +971,7 @@
                 <span>成人内容的分类</span>
                 <p class="set-help" id="adultDirsText"></p>
               </div>
-              <button class="btn" id="adultDirsBtn" type="button">选择分类…</button>
+              <button class="btn category-picker-trigger" id="adultDirsBtn" type="button" aria-label="编辑成人内容的分类">编辑分类…</button>
             </div>
           </div>
           <div class="set-block" id="activityBlock">
@@ -1155,13 +1187,33 @@
             <div class="bot-records" id="botRejects"></div>
           </div>
         </section>
-        <section class="set-page" data-page="about" role="tabpanel" hidden>
+        <section class="set-page" id="aboutPage" data-page="about" role="tabpanel" hidden>
           <div class="set-block">
             <h3>VRC 素材库</h3>
+            <dl class="about-list" id="aboutVersions"></dl>
+            <details class="about-releases" id="aboutReleases">
+              <summary>查看更新日志</summary>
+              <div id="aboutReleaseList"></div>
+            </details>
+          </div>
+          <div class="set-block">
+            <h3>素材库状态</h3>
             <dl class="about-list" id="aboutInfo"></dl>
             <div class="member-only" id="aboutMember"></div>
-            <p class="set-help admin-only">写入只有：BOOTH 资料写回下载说明、补预览图和商品图、你发起的移动与新建文件夹、删除（移进回收站）。只有在回收站里确认「彻底删除」时才真正删除文件。</p>
-            <p class="set-help admin-only"><a href="diag">诊断信息</a>：看飞牛转发给素材库的请求里带了什么（值打码），用来判断能不能直接用 NAS 账号认人。</p>
+          </div>
+          <div class="set-block admin-only">
+            <h3>诊断与支持</h3>
+            <p class="set-help">复制脱敏报告可分享版本、运行环境、最近扫描和备份状态，以及错误摘要。</p>
+            <div class="set-actions start">
+              <button class="btn" type="button" id="aboutCopySupport" disabled>复制诊断信息</button>
+              <a class="btn" href="diag">查看请求转发诊断</a>
+            </div>
+            <p class="set-status" id="aboutSupportStatus" role="status"></p>
+            <textarea id="aboutSupportText" class="about-support-text" rows="8" aria-label="脱敏诊断信息" readonly hidden></textarea>
+            <details class="about-releases">
+              <summary>文件写入与回收站</summary>
+              <p class="set-help">上传、移动、新建文件夹、补预览图与写回 BOOTH 资料需要目录读写权限。删除素材会移进回收站，确认「彻底删除」后才释放文件占用的空间。</p>
+            </details>
           </div>
         </section>
       </div>
@@ -1222,7 +1274,7 @@
     </div>
     <footer class="move-foot">
       <span class="dirpick-count" id="dirPickCount"></span>
-      <button class="btn" id="dirPickClear" type="button">全部取消</button>
+      <button class="btn" id="dirPickClear" type="button">清空选择</button>
       <button class="btn" type="button" data-close-dirpick>取消</button>
       <button class="btn primary" id="dirPickSave" type="button">保存</button>
     </footer>
@@ -1304,29 +1356,82 @@
           <ul class="move-list" id="uploadDirList"></ul>
           <div class="upload-picker-actions">
             <button class="btn" id="uploadPickCancel" type="button">取消</button>
-            <button class="btn primary" id="uploadPickHere" type="button">传到这里</button>
+            <button class="btn primary" id="uploadPickHere" type="button">确认上传位置</button>
           </div>
         </div>
       </div>
-      <div class="upload-zone" id="uploadZone">
-        <p><span class="full">把文件或文件夹拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 添加文件</span></button> · <button class="text-btn" id="uploadPickFolder" type="button"><span class="full">选择文件夹</span><span class="short">＋ 添加文件夹</span></button><span class="short">（也可以拖到这里，传的时候也能接着加）</span></p>
-        <div class="upload-help">
-          <div><b>传一个素材</b>：「选择文件」选它的压缩包（.zip / .rar / .7z / .unitypackage 等），预览图和下载说明想带上就一起选。</div>
-          <div><b>一次传好几个素材</b>：「选择文件」时按住 Ctrl 多选，或框选一片。按<b>文件名</b>分：名字一样的压缩包、预览图、下载说明算同一个素材（如 <code>Hair.zip</code> + <code>Hair.png</code>），名字不一样的各算一个。</div>
-          <div><b>传一个文件夹</b>：「选择文件夹」，或把文件夹拖进来。<b>整个文件夹算一个素材</b>，文件夹名就是素材名，里面的子文件夹原样保留；解压开的商品、带 .prefab / .fbx 的就用这种。拖进来好几个文件夹就是好几个素材。</div>
-          <div class="upload-help-warn">注意：一个文件夹里放了好几个商品的压缩包时，别选这个文件夹（会变成一个大素材），点进去用「选择文件」把压缩包全选上。</div>
-          <div class="upload-help-foot">选好后下面会列出分成了几个素材，开始前可以检查、删掉不要的，也可以给每个填 BOOTH 链接。NAS 上同一位置已经有一模一样的文件会跳过。</div>
+      <div class="upload-file-pane" id="uploadFilePane">
+        <div class="upload-zone" id="uploadZone">
+          <p><span class="full">把文件或文件夹拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 添加文件</span></button> · <button class="text-btn" id="uploadPickFolder" type="button"><span class="full">选择文件夹</span><span class="short">＋ 添加文件夹</span></button><span class="short">（也可以拖到这里，传的时候也能接着加）</span></p>
+          <div class="upload-help">
+            <div><b>传一个素材</b>：「选择文件」选它的压缩包（.zip / .rar / .7z / .unitypackage 等），预览图和下载说明想带上就一起选。</div>
+            <div><b>一次传好几个素材</b>：「选择文件」时按住 Ctrl 多选，或框选一片。按<b>文件名</b>分：名字一样的压缩包、预览图、下载说明算同一个素材（如 <code>Hair.zip</code> + <code>Hair.png</code>），名字不一样的各算一个。</div>
+            <div><b>传一个文件夹</b>：「选择文件夹」，或把文件夹拖进来。<b>整个文件夹算一个素材</b>，文件夹名就是素材名，里面的子文件夹原样保留；解压开的商品、带 .prefab / .fbx 的就用这种。拖进来好几个文件夹就是好几个素材。</div>
+            <div class="upload-help-warn">注意：一个文件夹里放了好几个商品的压缩包时，别选这个文件夹（会变成一个大素材），点进去用「选择文件」把压缩包全选上。</div>
+            <div class="upload-help-foot">选好后下面会列出分成了几个素材，开始前可以检查、删掉不要的，也可以给每个填 BOOTH 链接。NAS 上同一位置已经有一模一样的文件会跳过。</div>
+          </div>
+          <input id="uploadInput" type="file" multiple hidden>
+          <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
+          <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
         </div>
-        <input id="uploadInput" type="file" multiple hidden>
-        <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
-        <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
+        <button class="btn upload-mode-btn" id="netdiskOpen" type="button">从百度网盘导入</button>
+        <ul class="upload-list" id="uploadList"></ul>
       </div>
-      <ul class="upload-list" id="uploadList"></ul>
+      <div class="netdisk-pane" id="netdiskPanel" hidden>
+        <form id="netdiskForm">
+          <label class="upload-field" for="netdiskText">
+            分享链接或分享文字
+            <textarea id="netdiskText" rows="3" maxlength="6000" required
+              placeholder="粘贴百度网盘分享链接，可带提取码"></textarea>
+          </label>
+          <div class="netdisk-fields">
+            <label class="upload-field" for="netdiskCode">
+              提取码
+              <input id="netdiskCode" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="选填">
+            </label>
+            <label class="upload-field" id="netdiskOptions" for="netdiskName" hidden>
+              入库文件夹名
+              <input id="netdiskName" type="text" maxlength="120" placeholder="选填，默认用素材名">
+            </label>
+          </div>
+        </form>
+        <div class="netdisk-actions">
+          <button class="text-btn" id="netdiskCheck" type="button" hidden>检查百度授权</button>
+          <button class="text-btn" id="netdiskRecognize" type="button">识别分享链接</button>
+          <a class="text-btn" id="netdiskOfficial" target="_blank" rel="noopener noreferrer" hidden>打开百度分享 ↗</a>
+        </div>
+        <p class="set-help" role="status" id="netdiskMessage"></p>
+        <form class="upload-picker" id="netdiskAuth" hidden>
+          <h3>百度网盘授权</h3>
+          <p class="set-help">请在百度官网登录并授权。转存会占用百度网盘空间，授权状态由这个素材库实例的下载工具保存。<a class="text-btn" href="https://github.com/baidu-netdisk/bdpan-storage#安全设计" target="_blank" rel="noopener noreferrer">百度工具说明 ↗</a></p>
+          <label class="rename-opt"><input id="netdiskAccept" type="checkbox"> 同意百度网盘命令行工具的使用声明</label>
+          <div class="netdisk-actions">
+            <button class="btn" id="netdiskAuthStart" type="button">生成授权链接</button>
+            <a class="btn" id="netdiskAuthLink" target="_blank" rel="noopener noreferrer" hidden>打开百度官方授权页 ↗</a>
+          </div>
+          <div id="netdiskExchange" hidden>
+            <label class="upload-field" for="netdiskAuthCode">
+              百度授权码
+              <input id="netdiskAuthCode" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="粘贴百度页面显示的授权码">
+            </label>
+            <div class="upload-picker-actions"><button class="btn primary" id="netdiskAuthFinish" type="submit">完成授权</button></div>
+          </div>
+        </form>
+        <section id="netdiskTasks" hidden aria-labelledby="netdiskTaskTitle">
+          <h3 id="netdiskTaskTitle">网盘导入任务</h3>
+          <ul class="upload-list" id="netdiskJobList"></ul>
+        </section>
+      </div>
     </div>
-    <footer class="move-foot">
+    <footer class="move-foot" id="uploadFileActions">
       <button class="btn" id="uploadCancel" type="button">全部取消</button>
       <button class="btn" type="button" data-close-upload>关闭</button>
       <button class="btn primary" id="uploadStart" type="button" disabled>开始上传</button>
+    </footer>
+    <footer class="move-foot" id="netdiskFooter" hidden>
+      <button class="btn" id="netdiskUpload" type="button">返回上传</button>
+      <button class="btn primary" id="netdiskSetup" type="button" hidden>启用自动导入</button>
+      <button class="btn primary" id="netdiskSubmit" type="submit" form="netdiskForm" hidden>下载并入库</button>
     </footer>
   </article>
 </div>
@@ -1520,12 +1625,66 @@
     </div>
     <footer class="move-foot">
       <button class="btn" type="button" data-close-move>取消</button>
-      <button class="btn primary" id="moveHere" type="button">移到这里</button>
+      <button class="btn primary" id="moveHere" type="button">移动到这里</button>
     </footer>
   </article>
 </div>
 
 <ul class="ctx-menu" id="ctxMenu" role="menu" aria-label="素材操作" hidden></ul>
+<dialog class="document-view" id="documentViewer" aria-labelledby="documentTitle">
+  <header class="settings-head">
+    <h2 id="documentTitle"></h2>
+    <div class="document-header-actions">
+      <a class="btn" id="documentDownload" download>下载原文件</a>
+      <button class="icon-btn" id="documentClose" type="button" aria-label="关闭文档" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="document-tools" id="documentTextTools" hidden>
+    <label>编码 <select id="documentEncoding">
+      <option value="auto">自动</option><option value="utf-8">UTF-8</option><option value="gb18030">GB18030</option>
+      <option value="shift_jis">Shift_JIS</option><option value="big5">Big5</option>
+      <option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option>
+    </select></label>
+  </div>
+  <div class="document-tools" id="documentPdfTools" hidden>
+    <button class="btn" id="documentPrev" type="button">上一页</button>
+    <label><span class="sr-only">页码</span><input id="documentPageNumber" type="number" min="1" step="1" inputmode="numeric"> <span id="documentPageTotal"></span></label>
+    <button class="btn" id="documentNext" type="button">下一页</button>
+    <label>缩放 <select id="documentZoom">
+      <option value="fit">适合宽度</option><option value="0.75">75%</option><option value="1">100%</option>
+      <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+    </select></label>
+  </div>
+  <div class="document-body" id="documentBody">
+    <p id="documentStatus" class="document-status" role="status"></p>
+    <form id="documentPassword" class="document-password" hidden>
+      <label>PDF 密码 <input id="documentPasswordInput" type="password" required autocomplete="off"></label>
+      <button class="btn primary" type="submit">打开</button>
+    </form>
+    <pre id="documentText" class="document-text" hidden></pre>
+    <div id="documentPdfPage" class="document-pdf-page" hidden></div>
+  </div>
+</dialog>
+<dialog class="move-panel item-name-dialog" id="itemNameDialog" aria-labelledby="itemNameTitle" aria-describedby="itemNameHelp">
+  <form id="itemNameForm">
+    <header class="settings-head"><h2 id="itemNameTitle">修改素材名称</h2></header>
+    <div class="move-body">
+      <label class="category-fields">
+        <span>显示名称</span>
+        <span class="new-folder"><input id="itemNameInput" type="text" autocomplete="off" autofocus required></span>
+      </label>
+      <p class="set-help" id="itemNameHelp">用于素材库的卡片、详情和搜索。NAS 文件名和 BOOTH 绑定保持原样。</p>
+      <p id="itemNameStatus" class="set-help" role="alert"></p>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" id="itemNameReset" type="button" hidden>恢复自动名称</button>
+      <button class="btn" id="itemNameCancel" type="button">取消</button>
+      <button class="btn primary" id="itemNameSave" type="submit">保存</button>
+    </footer>
+  </form>
+</dialog>
 <dialog class="move-panel model-category" id="modelCategoryDialog" aria-labelledby="modelCategoryTitle" aria-describedby="modelCategoryParent">
   <form method="dialog" id="modelCategoryForm">
     <header class="settings-head">
@@ -1730,7 +1889,7 @@
         <div class="move-crumbs" id="ownedCrumbs"></div>
         <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
           <ul class="move-list" id="ownedDirList"></ul>
-        <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">选这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
+        <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">下载到这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
       </div>
     </section>
     <div class="owned-body">
@@ -1872,6 +2031,7 @@
 <script src="js/core.js"></script>
 <script src="js/list.js"></script>
 <script src="js/detail.js"></script>
+<script src="js/document-view.js"></script>
 <script src="js/status.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/category-picker.js"></script>
@@ -1889,10 +2049,12 @@
 <script src="js/menu.js"></script>
 <script src="js/radial.js"></script>
 <script src="js/prefs.js"></script>
+<script src="js/about.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>
 <script src="js/upload.js"></script>
+<script src="js/netdisk.js"></script>
 <script src="js/tags.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/contrib.js"></script>
@@ -1957,6 +2119,8 @@
 <script src="js/spotlight.js"></script>
 <script src="js/desktop.js"></script>
 <script src="js/assistant-admin.js"></script>
+<script src="js/companion-model.js"></script>
+<script src="js/companion-hotkeys.js"></script>
 <script src="js/companion.js"></script>
 <script src="js/main.js"></script>
 </body>

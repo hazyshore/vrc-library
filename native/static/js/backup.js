@@ -44,6 +44,8 @@ async function checkRestoreOffer() {
 }
 
 function bindSettingsPages() {
+  $('aboutReleases').addEventListener('toggle', loadAboutReleases);
+  $('aboutCopySupport').addEventListener('click', copyAboutSupport);
   $('autoBackupToggle').addEventListener('change', (e) => saveSettings({ autoBackup: e.target.checked }, e.target.checked ? '已开启每天自动备份' : '已关闭自动备份'));
   $('backupNow').addEventListener('click', async () => {
     try { await api('api/backup?now=1', { method: 'POST' }); toast('已备份到资源库'); loadBackupInfo(); } catch (error) { toast(error.message); }
@@ -75,6 +77,14 @@ function bindSettingsPages() {
   $('showTagsToggle').addEventListener('change', (e) => setPref('showTags', e.target.checked));
   $('moveCatToggle').addEventListener('change', (e) => setPref('moveCategories', e.target.checked));
   $('showSuggestToggle').addEventListener('change', (e) => setPref('showSuggest', e.target.checked));
+  $('noSuggestDirsPick').addEventListener('click', async () => {
+    try {
+      const tree = await api('api/tree?destinations=1');
+      const dirs = await pickDirs({ tree, showCounts: false, title: '不参与整理建议的分类',
+        help: '勾选的分类及其子分类会从整理建议和 AI 分类中排除。', selected: settingsData.noSuggestDirs });
+      if (dirs) await saveSettings({ noSuggestDirs: dirs }, '已保存不参与整理建议的分类');
+    } catch (error) { toast(error.message); }
+  });
   $('suggestLevelSelect').addEventListener('change', async (e) => {
     const label = e.target.selectedOptions[0].textContent;
     await saveSettings({ suggestLevel: e.target.value }, `推荐力度改为「${label}」，正在重新计算建议，稍后刷新列表`);
@@ -86,14 +96,12 @@ function bindSettingsPages() {
   $('noteWriteToggle').addEventListener('change', (e) => saveSettings({ noteWrite: e.target.checked }, e.target.checked ? '已开启写回下载说明' : '已关闭写回下载说明，BOOTH 资料只存在应用里'));
   $('coverFillToggle').addEventListener('change', (e) => saveSettings({ coverFill: e.target.checked }, e.target.checked ? '已开启补预览图' : '已关闭补预览图'));
   $('noBoothPick').addEventListener('click', async () => {
-    const names = settingsData.topDirs || [];
-    const saved = settingsData.noBoothDirs || [];
-    const shown = new Set(names.map(name => name.toLowerCase()));
-    const skip = new Set(saved.map(name => name.toLowerCase()));
-    const dirs = await pickDirs({title:'不需要 Booth 号的分类', help:'勾选要跳过 BOOTH 号检查的顶层分类。',
-      tree:{children:names.map(name => ({name, path:name}))}, flat:true, showCounts:false,
-      selected:names.filter(name => skip.has(name.toLowerCase()))});
-    if (dirs) await saveSettings({noBoothDirs: saved.filter(name => !shown.has(name.toLowerCase())).concat(dirs)}, '已保存跳过 BOOTH 号检查的分类');
+    try {
+      const [tree, configured] = await Promise.all([api('api/tree?destinations=1'), api('api/settings')]);
+      const dirs = await pickDirs({ tree, showCounts: false, title: '不需要 Booth 号的分类',
+        help: '勾选的分类及其子分类会跳过 BOOTH 号检查。', selected: configured.noBoothFolderPaths });
+      if (dirs) await saveSettings({ noBoothFolderPaths: dirs }, '已保存跳过 BOOTH 号检查的分类');
+    } catch (error) { toast(error.message); }
   });
   $('recheckToggle').addEventListener('change', (e) => saveSettings({ recheck: e.target.checked }, e.target.checked ? '已开启定期检查商品更新与下架' : '已关闭定期检查'));
   $('galleryToggle').addEventListener('change', (e) => saveSettings({ boothGallery: e.target.checked }, e.target.checked ? '已开启下载全部商品图，后台开始下载' : '已关闭下载全部商品图'));

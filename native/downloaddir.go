@@ -81,7 +81,7 @@ type dirNeighbor struct {
 }
 
 // neighbors：和这个商品最像的已分类素材；within 不为空时只看这个分类下面的，skip 下面的不看。
-func (m *dirModel) neighbors(title string, tags []string, category, within, skip string) []dirNeighbor {
+func (m *dirModel) neighbors(title string, tags []string, category, within, skip string, include func(id, category string) bool) []dirNeighbor {
 	raw := rawVector(&Item{Title: title}, &boothInfo{Status: "ok", Name: title, Tags: tags, Category: category}, "", "", m.skip)
 	q := sparseVec{}
 	var norm float64
@@ -106,7 +106,7 @@ func (m *dirModel) neighbors(title string, tags []string, category, within, skip
 	var out []dirNeighbor
 	for id, s := range sims {
 		c := m.cat[id]
-		if s < dirMinSim || (within != "" && !underPath(c, within)) || (skip != "" && underPath(c, skip)) {
+		if s < dirMinSim || (within != "" && !underPath(c, within)) || (skip != "" && underPath(c, skip)) || !include(id, c) {
 			continue
 		}
 		out = append(out, dirNeighbor{id, s})
@@ -132,6 +132,7 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 	if lib.tree == nil {
 		return nil
 	}
+	excluded := lib.settings.NoSuggestDirs
 	feat := suggestFeatures(&Item{Title: title}, &boothInfo{Status: "ok", Tags: tags, Category: category}, "")
 	nameHits := func(name string) []string {
 		var words []string
@@ -149,7 +150,7 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 		score := 0
 		var why []string
 		for _, c := range node.Children {
-			if c.Path == skip || inboxDir.MatchString(c.Path) {
+			if c.Path == skip || suggestionPathExcluded(c.Path, excluded) || inboxDir.MatchString(c.Path) {
 				continue
 			}
 			if words := nameHits(c.Name); len(words) > 0 && (allowed == nil || allowed[c.Path]) {
@@ -173,7 +174,14 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 		if model == nil {
 			return nil
 		}
-		near := model.neighbors(title, tags, category, within, skip)
+		near := model.neighbors(title, tags, category, within, skip, func(id, cat string) bool {
+			if len(excluded) == 0 {
+				return true
+			}
+			item := lib.byID[id]
+			return (allowed == nil || allowed[cat]) && !suggestionPathExcluded(cat, excluded) &&
+				(item == nil || !suggestionItemExcluded(item, excluded)) && findNode(lib.tree, cat) != nil
+		})
 		votes := map[string]float64{}
 		example := map[string]string{}
 		count := map[string]int{}
@@ -247,7 +255,7 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 			for a := range found {
 				avatar = a
 			}
-			if node := findNode(lib.tree, singlePath+"/"+avatar); node != nil {
+			if node := findNode(lib.tree, singlePath+"/"+avatar); node != nil && !suggestionPathExcluded(node.Path, excluded) {
 				why := []string{"商品名里是 " + avatar + " 专用"}
 				// 未整理跨目录分类先看模型下的类型名，避免相似衣服样本压过明确的妆容关键词。
 				if allowed != nil {

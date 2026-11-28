@@ -218,6 +218,45 @@ func termHit(f itemFeatures, term string) int {
 	return 0
 }
 
+func suggestionPathExcluded(path string, dirs []string) bool {
+	for _, dir := range dirs {
+		if underPath(path, dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func suggestionItemExcluded(item *Item, dirs []string) bool {
+	return len(dirs) != 0 && (suggestionPathExcluded(treePath(item.Root, item.Dir), dirs) ||
+		suggestionPathExcluded(treePath(item.Root, item.Base), dirs))
+}
+
+func filterSuggestionPaths(options []suggestion, dirs []string) []suggestion {
+	if len(dirs) == 0 {
+		return options
+	}
+	var allowed []suggestion
+	for _, option := range options {
+		if !suggestionPathExcluded(option.Path, dirs) {
+			allowed = append(allowed, option)
+		}
+	}
+	return allowed
+}
+
+// Caller holds lib.mu. Filter cached suggestions immediately while a new model is building.
+func (lib *library) suggestionsFor(item *Item) []suggestion {
+	dirs := lib.settings.NoSuggestDirs
+	if suggestionItemExcluded(item, dirs) {
+		return nil
+	}
+	if suggestions := filterSuggestionPaths(lib.suggestions[item.ID], dirs); len(suggestions) > 0 {
+		return suggestions
+	}
+	return filterSuggestionPaths(aiSuggestionFor(item), dirs)
+}
+
 // handleSuggestions：某个文件夹下全部有建议的素材（「按建议整理」用）。
 func (lib *library) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	dir := strings.Trim(r.URL.Query().Get("dir"), "/")
@@ -235,15 +274,13 @@ func (lib *library) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	defer lib.mu.RUnlock()
 	rows := []row{}
 	pending := 0 // 这一层还没分、也没有建议的（AI 可以看）
+	vis := lib.visibilityFor(r)
 	if lib.index != nil {
 		for _, item := range lib.index.Items {
-			if dir != "" && treePath(item.Root, item.Dir) != dir {
+			if (dir != "" && treePath(item.Root, item.Dir) != dir) || suggestionItemExcluded(item, lib.settings.NoSuggestDirs) || !vis.allows(lib, item) {
 				continue
 			}
-			s := lib.suggestions[item.ID]
-			if len(s) == 0 {
-				s = aiSuggestionFor(item) // 算法没给的，看 AI 有没有给
-			}
+			s := lib.suggestionsFor(item)
 			if len(s) == 0 {
 				if dir != "" {
 					pending++
@@ -259,7 +296,7 @@ func (lib *library) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	// AI 兜底：这个文件夹下面有两个以上子分类、管理员填了 Key 时才能用
 	canAI := false
-	if node := findNode(lib.tree, dir); node != nil && dir != "" && (inboxDir.MatchString(dir) || len(node.Children) >= 2) && (lib.singleDir == "" || !strings.HasPrefix(dir+"/", treePath(lib.singleRoot, lib.singleDir)+"/")) {
+	if node := findNode(lib.tree, dir); node != nil && dir != "" && !suggestionPathExcluded(dir, lib.settings.NoSuggestDirs) && (inboxDir.MatchString(dir) || len(node.Children) >= 2) && (lib.singleDir == "" || !strings.HasPrefix(dir+"/", treePath(lib.singleRoot, lib.singleDir)+"/")) {
 		lib.assistant.Lock()
 		lib.assistantLoad()
 		canAI = lib.assistant.conf.Key != ""

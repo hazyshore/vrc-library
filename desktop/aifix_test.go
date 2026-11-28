@@ -332,7 +332,7 @@ func TestInstallMCP(t *testing.T) {
 var fakeUnityReply func(tool string) string
 
 // 假 Unity：和真的桥一样先发握手，再收发「8 字节长度 + JSON」。
-func fakeUnity(t *testing.T, project string) (*[]string, func()) {
+func fakeUnity(t *testing.T, project string, handlers ...func(string, json.RawMessage) string) (*[]string, func()) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
@@ -354,13 +354,18 @@ func fakeUnity(t *testing.T, project string) (*[]string, func()) {
 			_, _ = conn.Write([]byte(mcpHandshake + "\n"))
 			payload, err := readFrame(bufio.NewReader(conn))
 			if err == nil {
-				var c struct{ Type string }
+				var c struct {
+					Type   string
+					Params json.RawMessage
+				}
 				_ = json.Unmarshal(payload, &c)
 				mu.Lock()
 				*calls = append(*calls, c.Type)
 				mu.Unlock()
 				reply := `{"status":"success","result":{"ok":true}}`
-				if fakeUnityReply != nil {
+				if len(handlers) > 0 {
+					reply = handlers[0](c.Type, c.Params)
+				} else if fakeUnityReply != nil {
 					reply = fakeUnityReply(c.Type)
 				}
 				_ = writeFrame(conn, []byte(reply))

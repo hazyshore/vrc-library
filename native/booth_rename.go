@@ -260,6 +260,9 @@ func (lib *library) carryKeys(done []boothRenameDone, booth map[string]string) {
 		if mark := lib.settings.AdultMarks[d.oldKey]; mark != "" && d.newKey != "" {
 			lib.settings.AdultMarks[d.newKey] = mark // 手动标的成人素材换了名字也不能露给访客
 		}
+		if name := lib.settings.ItemNames[d.oldKey]; name != "" && d.newKey != "" {
+			lib.settings.ItemNames[d.newKey] = name
+		}
 		if id := booth[d.ID]; id != "" {
 			lib.settings.BoothBinds[d.oldKey] = id
 			if d.newKey != "" {

@@ -48,12 +48,12 @@ func TestSkills(t *testing.T) {
 		t.Fatalf("用户的同名覆盖、新的加进来、坏的不要：%+v", skills)
 	}
 	prompt := aiProviderRuntime{}.system()
-	if !strings.Contains(prompt, "- outfit：给模型穿衣服") || !strings.Contains(prompt, "- hair：我的头发做法（换头发）") || strings.Contains(prompt, "Setup Outfit") {
+	if !strings.Contains(prompt, "- outfit：给模型装配衣服、头发和配件") || !strings.Contains(prompt, "- hair：我的头发做法（换头发）") || strings.Contains(prompt, "Setup Outfit") {
 		t.Fatalf("系统提示只列目录：%s", prompt)
 	}
 	a := &desktopApp{dataDir: t.TempDir()}
 	body, err := a.execTool(t.TempDir(), "load_skill", map[string]any{"name": " Outfit "})
-	if err != nil || !strings.HasPrefix(body, "# 给模型穿衣服") || !strings.Contains(body, "Setup Outfit") {
+	if err != nil || !strings.HasPrefix(body, "# 给模型装配衣服、头发和配件") || !strings.Contains(body, "Setup Outfit") {
 		t.Fatalf("load_skill 读全文：%v %.80s", err, body)
 	}
 	if _, err := a.execTool("", "load_skill", map[string]any{"name": "nope"}); err == nil || !strings.Contains(err.Error(), "outfit") {

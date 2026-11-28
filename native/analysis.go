@@ -7,21 +7,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 )
 
 type settings struct {
-	KeptDuplicates map[string]bool `json:"keptDuplicates,omitempty"`
-	SourceReviews map[string]sourceReview `json:"sourceReviews,omitempty"`
-	BoothEnabled  bool                    `json:"boothEnabled"`
-	Aliases       string                  `json:"aliases"`               // 空表示使用内置别名
-	BodyGroups    string                  `json:"bodyGroups,omitempty"`  // 自己加的共通素体组（bodygroups.go）
-	BodyGroupOn   map[string]bool         `json:"bodyGroupOn,omitempty"` // 内置共通素体组的开关，没写的按默认
-	Ignored       []string                `json:"ignored,omitempty"`
-	MergeFolders  bool                    `json:"mergeFolders,omitempty"` // 启用「解压文件夹 / 图片素材包」整体识别
-	BoothGallery  bool                    `json:"boothGallery,omitempty"` // 下载 BOOTH 全部商品图
+	KeptDuplicates map[string]bool         `json:"keptDuplicates,omitempty"`
+	SourceReviews  map[string]sourceReview `json:"sourceReviews,omitempty"`
+	BoothEnabled   bool                    `json:"boothEnabled"`
+	Aliases        string                  `json:"aliases"`               // 空表示使用内置别名
+	BodyGroups     string                  `json:"bodyGroups,omitempty"`  // 自己加的共通素体组（bodygroups.go）
+	BodyGroupOn    map[string]bool         `json:"bodyGroupOn,omitempty"` // 内置共通素体组的开关，没写的按默认
+	Ignored        []string                `json:"ignored,omitempty"`
+	MergeFolders   bool                    `json:"mergeFolders,omitempty"` // 启用「解压文件夹 / 图片素材包」整体识别
+	BoothGallery   bool                    `json:"boothGallery,omitempty"` // 下载 BOOTH 全部商品图
 	// 以下默认开启，用「关闭」字段保存，旧设置文件不受影响
 	NoAutoSync     bool                     `json:"noAutoSync,omitempty"`   // 关闭：自动同步文件管理里的改动
 	NoCoverFill    bool                     `json:"noCoverFill,omitempty"`  // 关闭：没有预览图时从 BOOTH 补图
@@ -36,14 +37,18 @@ type settings struct {
 	Plans          map[string]*categoryPlan `json:"plans,omitempty"`          // 分类方案：父文件夹（树路径）→ 方案，每个文件夹各一份
 	PlanParent     string                   `json:"planParent,omitempty"`     // 分类方案页上次看的文件夹
 	SubPlan        *subPlan                 `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
-	PausedPreviewBooth map[string]string `json:"pausedPreviewBooth,omitempty"` // 素材位置 ID → 暂停自动补图的 BOOTH 商品号
 	AllowDelete    bool                     `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
 	BoothBinds     map[string]string        `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
 	NoSource       map[string]string        `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 商店已下架 / 来源未知）：bindKey → 原因 self | private | delisted | unknown
 	SuggestLevel   string                   `json:"suggestLevel,omitempty"`
-	AdultDirs      []string                 `json:"adultDirs,omitempty"`   // 整个标为成人内容的分类（树路径）
-	AdultMarks     map[string]string        `json:"adultMarks,omitempty"`  // 手动标记：bindKey → adult | safe
-	NoBoothDirs    *[]string                `json:"noBoothDirs,omitempty"` // 不需要 Booth 号的顶层分类；nil = 默认 VRCA、VRCW   // 推荐力度：空 = 保守（80%）、balanced（65%）、bold（50%）
+	NoSuggestDirs  []string                 `json:"noSuggestDirs,omitempty"` // 整理建议排除的分类树路径
+	AdultDirs      []string                 `json:"adultDirs,omitempty"`     // 整个标为成人内容的分类（树路径）
+	AdultMarks     map[string]string        `json:"adultMarks,omitempty"`    // 手动标记：bindKey → adult | safe
+	ItemNames      map[string]string        `json:"itemNames,omitempty"`     // bindKey → 素材库显示名称
+	PausedPreviewBooth map[string]string    `json:"pausedPreviewBooth,omitempty"` // 素材位置 ID → 暂停自动补图的 BOOTH 商品号
+
+	NoBoothDirs        *[]string `json:"noBoothDirs,omitempty"`        // 旧设置的顶层分类名；nil = 默认 VRCA、VRCW
+	NoBoothFolderPaths []string  `json:"noBoothFolderPaths,omitempty"` // 按分类树路径保存的 BOOTH 免检查目录
 }
 
 type coverageRow struct {
@@ -472,25 +477,46 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 				ID string `json:"id"`
 				On bool   `json:"on"`
 			} `json:"bodyGroupOn"`
-			MergeFolders *bool     `json:"mergeFolders"`
-			BoothGallery *bool     `json:"boothGallery"`
-			AutoSync     *bool     `json:"autoSync"`
-			CoverFill    *bool     `json:"coverFill"`
-			NoteWrite    *bool     `json:"noteWrite"`
-			MyAvatars    *[]string `json:"myAvatars"`
-			AutoBackup   *bool     `json:"autoBackup"`
-			Recheck      *bool     `json:"recheck"`
-			AllowDelete  *bool     `json:"allowDelete"`
-			SuggestLevel *string   `json:"suggestLevel"`
-			NoBoothDirs  *[]string `json:"noBoothDirs"`
-			IgnoreUpdate *struct {
+			MergeFolders  *bool     `json:"mergeFolders"`
+			BoothGallery  *bool     `json:"boothGallery"`
+			AutoSync      *bool     `json:"autoSync"`
+			CoverFill     *bool     `json:"coverFill"`
+			NoteWrite     *bool     `json:"noteWrite"`
+			MyAvatars     *[]string `json:"myAvatars"`
+			AutoBackup    *bool     `json:"autoBackup"`
+			Recheck       *bool     `json:"recheck"`
+			AllowDelete   *bool     `json:"allowDelete"`
+			SuggestLevel  *string   `json:"suggestLevel"`
+			NoBoothDirs   *[]string `json:"noBoothDirs"`
+			NoSuggestDirs *[]string `json:"noSuggestDirs"`
+			IgnoreUpdate  *struct {
 				Booth string `json:"booth"`
 				Sig   string `json:"sig"`
 			} `json:"ignoreUpdate"`
+
+			NoBoothFolderPaths *[]string `json:"noBoothFolderPaths"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "设置格式错误"})
 			return
+		}
+		var noSuggestDirs []string
+		if body.NoSuggestDirs != nil {
+			var err error
+			noSuggestDirs, err = lib.cleanTreePaths(*body.NoSuggestDirs)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+		}
+		var noBoothPaths []string
+		if body.NoBoothFolderPaths != nil {
+			var err error
+			noBoothPaths, err = lib.cleanTreePaths(*body.NoBoothFolderPaths)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
 		}
 		lib.mu.Lock()
 		if body.AutoBackup != nil {
@@ -530,10 +556,15 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if body.BoothGallery != nil {
 			lib.settings.BoothGallery = *body.BoothGallery
 		}
-		if body.NoBoothDirs != nil {
+		prevNoBoothDirs, prevNoBoothPaths := lib.settings.NoBoothDirs, lib.settings.NoBoothFolderPaths
+		if body.NoBoothFolderPaths != nil {
+			_, unmatched := lib.noBoothFolderSelections()
+			lib.settings.NoBoothDirs = &unmatched
+			lib.settings.NoBoothFolderPaths = noBoothPaths
+		} else if body.NoBoothDirs != nil {
 			dirs := append([]string{}, *body.NoBoothDirs...)
 			lib.settings.NoBoothDirs = &dirs
-			setNoBoothDirs(dirs)
+			lib.settings.NoBoothFolderPaths = nil
 		}
 		if body.AutoSync != nil {
 			lib.settings.NoAutoSync = !*body.AutoSync
@@ -577,11 +608,26 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		lib.mu.Unlock()
-		if err := lib.saveSettings(); err != nil {
+		prevSuggestDirs := lib.settings.NoSuggestDirs
+		dirsChanged := body.NoSuggestDirs != nil && !slices.Equal(prevSuggestDirs, noSuggestDirs)
+		if dirsChanged {
+			lib.settings.NoSuggestDirs = noSuggestDirs
+		}
+		if err := writeJSONAtomic(lib.dataPath("settings.json"), lib.settings); err != nil {
+			lib.settings.NoSuggestDirs = prevSuggestDirs
+			lib.settings.NoBoothDirs, lib.settings.NoBoothFolderPaths = prevNoBoothDirs, prevNoBoothPaths
+			lib.mu.Unlock()
 			writeJSON(w, 500, map[string]string{"error": "设置保存失败：" + err.Error()})
 			return
 		}
+		if body.NoBoothDirs != nil || body.NoBoothFolderPaths != nil {
+			setNoBoothDirs(lib.currentNoBoothDirs(), lib.settings.NoBoothFolderPaths)
+		}
+		if dirsChanged {
+			lib.suggestStats.At = 0
+		}
+		lib.catalogRevision.Add(1)
+		lib.mu.Unlock()
 		select {
 		case lib.boothWake <- struct{}{}:
 		default:
@@ -595,34 +641,38 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if aliasesChanged {
 			lib.rematch()
 		}
-		if levelChanged {
+		if levelChanged || dirsChanged {
 			go lib.buildSuggestions()
 		}
 	}
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	noBoothPaths, noBoothUnmatched := lib.noBoothFolderSelections()
 	out := map[string]any{
-		"boothEnabled": lib.settings.BoothEnabled,
-		"aliases":      lib.aliasText(),
-		"bodyGroups":   lib.bodyGroupText(),
-		"bodyTable":    lib.bodyTable(),
-		"isDefault":    strings.TrimSpace(lib.settings.Aliases) == "",
-		"singleDir":    lib.singleDir,
-		"avatarCount":  len(lib.avatarNames),
-		"dataDir":      lib.dataDir,
-		"mergeFolders": lib.settings.MergeFolders,
-		"boothGallery": lib.settings.BoothGallery,
-		"autoSync":     !lib.settings.NoAutoSync,
-		"coverFill":    !lib.settings.NoCoverFill,
-		"noteWrite":    !lib.settings.NoNoteWrite,
-		"recheck":      !lib.settings.NoRecheck,
-		"allowDelete":  lib.settings.AllowDelete,
-		"suggestLevel": lib.settings.SuggestLevel,
-		"noBoothDirs":  lib.currentNoBoothDirs(),
-		"topDirs":      lib.topDirs(),
-		"version":      version,
-		"roots":        lib.roots,
+		"boothEnabled":  lib.settings.BoothEnabled,
+		"aliases":       lib.aliasText(),
+		"bodyGroups":    lib.bodyGroupText(),
+		"bodyTable":     lib.bodyTable(),
+		"isDefault":     strings.TrimSpace(lib.settings.Aliases) == "",
+		"singleDir":     lib.singleDir,
+		"avatarCount":   len(lib.avatarNames),
+		"dataDir":       lib.dataDir,
+		"mergeFolders":  lib.settings.MergeFolders,
+		"boothGallery":  lib.settings.BoothGallery,
+		"autoSync":      !lib.settings.NoAutoSync,
+		"coverFill":     !lib.settings.NoCoverFill,
+		"noteWrite":     !lib.settings.NoNoteWrite,
+		"recheck":       !lib.settings.NoRecheck,
+		"allowDelete":   lib.settings.AllowDelete,
+		"suggestLevel":  lib.settings.SuggestLevel,
+		"noBoothDirs":   lib.currentNoBoothDirs(),
+		"noSuggestDirs": nonNil(lib.settings.NoSuggestDirs),
+		"topDirs":       lib.topDirs(),
+		"version":       version,
+		"roots":         lib.roots,
 	}
+	out["noBoothFolderPaths"] = noBoothPaths
+	out["noBoothUnmatched"] = noBoothUnmatched
 	if lib.accounts != nil && !isAdmin(r) {
 		// 成员用不到 NAS 上的内部路径和别名表（只在管理员的设置页里显示）
 		delete(out, "dataDir")
@@ -713,7 +763,7 @@ func (lib *library) analysisState() map[string]any {
 			"noteError": writeError, "noteWritten": lib.noteWritten, "notePending": lib.notePendingCount(),
 			"noteRetry": writeFailures[boothWriteNote], "coverRetry": writeFailures[boothWriteCover],
 			"previewWriteRevision": lib.previewWriteRevision,
-			"galleryRetry": writeFailures[boothWriteGallery], "imagePaused": time.Now().Before(lib.imagePausedUntil),
+			"galleryRetry":         writeFailures[boothWriteGallery], "imagePaused": time.Now().Before(lib.imagePausedUntil),
 			"coversAdded": lib.coversAdded, "coverPending": lib.coverPendingCount(),
 			"gallery": lib.settings.BoothGallery, "galleryAdded": lib.galleryAdded, "galleryPending": lib.galleryPendingCount(),
 		}

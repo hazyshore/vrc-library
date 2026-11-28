@@ -336,6 +336,7 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		group
 		Groups []group `json:"groups"` // 按建议整理：一次移到多个分类，全部完成后再扫描
+		Suggested bool `json:"suggested"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || (len(body.IDs) == 0 && len(body.Groups) == 0) {
 		writeJSON(w, 400, map[string]string{"error": "没有要移动的素材"})
@@ -345,7 +346,7 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 		var batches []*moveBatch
 		var errs []string
 		for _, g := range body.Groups {
-			batch, err := lib.moveItemsWith(g.IDs, g.Target, false)
+			batch, err := lib.moveItemsWith(g.IDs, g.Target, false, true)
 			if batch != nil && len(batch.Items) > 0 {
 				batches = append(batches, batch)
 			}
@@ -367,7 +368,7 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "batches": batches, "errors": errs})
 		return
 	}
-	batch, err := lib.moveItems(body.IDs, body.Target)
+	batch, err := lib.moveItemsWith(body.IDs, body.Target, true, body.Suggested)
 	if batch != nil && len(batch.Items) > 0 {
 		lib.tagMoves(r, batch.ID)
 		batch.User = currentUserName(r)
@@ -382,11 +383,11 @@ func (lib *library) handleMove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (lib *library) moveItems(ids []string, target string) (*moveBatch, error) {
-	return lib.moveItemsWith(ids, target, true)
+	return lib.moveItemsWith(ids, target, true, false)
 }
 
 // moveItemsWith：rescan 为 false 时不触发重新扫描（一次移动多组时由调用方最后统一扫描）。
-func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*moveBatch, error) {
+func (lib *library) moveItemsWith(ids []string, target string, rescan, suggested bool) (*moveBatch, error) {
 	fileOpsMu.Lock()
 	defer fileOpsMu.Unlock()
 
@@ -394,9 +395,18 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan bool) (*mo
 	// 扫描刚被要求、还没开始读的那一瞬间，也按当前索引移动，扫描排在后面。
 	lib.mu.RLock()
 	root, targetRel, err := lib.parseTreePath(target)
+	dirs := lib.settings.NoSuggestDirs
+	if err == nil && suggested && suggestionPathExcluded(treePath(root, targetRel), dirs) {
+		lib.mu.RUnlock()
+		return nil, errors.New("目标文件夹已排除在整理建议之外，请刷新整理建议")
+	}
 	var items []*Item
 	for _, id := range ids {
 		if item := lib.item(id); item != nil {
+			if suggested && suggestionItemExcluded(item, dirs) {
+				lib.mu.RUnlock()
+				return nil, fmt.Errorf("「%s」所在文件夹已排除在整理建议之外，请刷新整理建议", item.Title)
+			}
 			items = append(items, item)
 		}
 	}

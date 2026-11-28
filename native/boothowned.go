@@ -23,7 +23,7 @@ import (
 
 // BOOTH 已购：每个账号粘贴自己 BOOTH 的登录 Cookie，NAS 读「已购资料库」「礼物」「免费下载」三个列表，
 // 按下载文件名对上库里的压缩包（一键绑定 BOOTH 号），库里没有的可以直接下载到 NAS 入库。
-//   - 按素材库账号隔离：Cookie、清单、下载位置、下载记录各管各的，别的账号（包括管理员）看不到，也用不了。
+//   - 按素材库账号隔离：Cookie、清单、下载位置、下载记录各管各的。素材卡片仅显示汇总的成员已购状态。
 //     Cookie 存在数据目录 booth-accounts.json，不进备份、不回传页面。访客不能用。
 //   - 看自己的已购：管理员和成员都行；绑定 BOOTH 号要「BOOTH 绑定」权限，下载到 NAS 要「上传」权限。
 //   - 访问 accounts.booth.pm / booth.pm 都走「访问 BOOTH 的代理」（boothNet），和其他 BOOTH 请求共用每 3 秒一次的节奏。
@@ -117,7 +117,12 @@ func (lib *library) claimLegacyOwned(user string) {
 		}
 		if old := lib.dataPath("booth-owned.json"); fileExistsPath(old) {
 			os.MkdirAll(lib.dataPath("booth-owned"), 0o700)
-			os.Rename(old, lib.ownedPath(user))
+			boothOwnedState.Lock()
+			if os.Rename(old, lib.ownedPath(user)) == nil {
+				ownedState(user).loaded = false
+				lib.catalogRevision.Add(1)
+			}
+			boothOwnedState.Unlock()
 		}
 		log.Printf("BOOTH 已购：原来的登录和清单归到账号 %s", user)
 	}
@@ -270,13 +275,14 @@ type boothOwnedSaved struct {
 }
 
 type ownedUserState struct {
-	loaded  bool
-	saved   boothOwnedSaved
-	running bool
-	message string
-	cancel  context.CancelFunc
-	free    *boothFreeItem // 最近读的免费商品（boothfree.go）
-	freeAt  time.Time
+	loaded    bool
+	saved     boothOwnedSaved
+	purchases map[string]bool
+	running   bool
+	message   string
+	cancel    context.CancelFunc
+	free      *boothFreeItem // 最近读的免费商品（boothfree.go）
+	freeAt    time.Time
 }
 
 var boothOwnedState = struct {
@@ -297,14 +303,30 @@ func ownedState(user string) *ownedUserState {
 func (lib *library) boothOwnedItems(user string) boothOwnedSaved {
 	boothOwnedState.Lock()
 	defer boothOwnedState.Unlock()
+	return lib.loadOwnedStateLocked(user).saved
+}
+
+func (lib *library) loadOwnedStateLocked(user string) *ownedUserState {
 	st := ownedState(user)
 	if !st.loaded {
 		st.loaded = true
+		var saved boothOwnedSaved
 		if data, err := os.ReadFile(lib.ownedPath(user)); err == nil {
-			json.Unmarshal(data, &st.saved)
+			json.Unmarshal(data, &saved)
+		}
+		st.setSaved(saved)
+	}
+	return st
+}
+
+func (st *ownedUserState) setSaved(saved boothOwnedSaved) {
+	purchases := map[string]bool{}
+	for _, item := range saved.Items {
+		if item.ID != "" && (containsString(item.Kinds, "purchase") || containsString(item.Kinds, "gift")) {
+			purchases[item.ID] = true
 		}
 	}
-	return st.saved
+	st.saved, st.purchases = saved, purchases
 }
 
 var boothOwnedLists = []struct{ kind, url, path string }{
@@ -414,7 +436,8 @@ func (lib *library) runBoothOwnedSync(ctx context.Context, user string) {
 		st.message = "保存失败：" + err.Error()
 		return
 	}
-	st.saved = saved
+	st.setSaved(saved)
+	lib.catalogRevision.Add(1)
 	files := 0
 	for _, it := range saved.Items {
 		files += len(it.Files)
@@ -1053,6 +1076,7 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
 				return
 			}
+			lib.catalogRevision.Add(1)
 			if cookie == "" {
 				lib.stopOwned(user)
 				lib.note(r, "settings", "断开 BOOTH 账号")

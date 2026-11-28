@@ -123,6 +123,7 @@ type library struct {
 	health           map[string][]healthIssue // 压缩包健康检查：素材 ID → 问题
 	updates          map[string]*updateRef    // BOOTH 可能有新版本：素材 ID → 说明
 	appUpdates       appUpdateCache
+	dockerUpdate     dockerUpdateJob
 	backupError      string
 	freshInstall     bool
 	gone             map[string]bool            // BOOTH 已下架
@@ -159,9 +160,14 @@ func main() {
 	dataDir := flag.String("data", "", "应用数据目录")
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
+	printVersion := flag.Bool("print-version", false, "打印版本号并退出")
 	adminFlag := flag.String("admin", "", "管理员「用户名:密码」（本机预览和测试用；飞牛上在应用设置里填）")
 	flag.Parse()
 
+	if *printVersion {
+		fmt.Println(version)
+		return
+	}
 	if *healthcheck {
 		os.Exit(runHealthcheck(*listen))
 	}
@@ -207,9 +213,12 @@ func main() {
 	server := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	lib.https.start(handler) // 设置里打开了外网访问时，另开 HTTPS 端口
 	go lib.https.renewLoop()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(stop)
+	shutdownDone := make(chan struct{})
 	go func() {
-		stop := make(chan os.Signal, 1)
-		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+		defer close(shutdownDone)
 		<-stop
 		stopNetdisk()
 		lib.sourceSearch.mu.Lock()
@@ -222,7 +231,9 @@ func main() {
 		_ = server.Shutdown(ctx)
 	}()
 	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, *listen, strings.Join(lib.roots, "；"))
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := server.ListenAndServe(); err == http.ErrServerClosed {
+		<-shutdownDone
+	} else if err != nil {
 		log.Fatal(err)
 	}
 }
@@ -549,6 +560,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
 	mux.HandleFunc("/api/about/update", lib.handleAppUpdate)
+	mux.HandleFunc("/api/about/docker-update", lib.handleDockerUpdate)
 	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
 	mux.HandleFunc("/docs/qq-robot.md", helpDocHandler("qq-robot.md", "QQ 机器人接入"))
 	mux.HandleFunc("/docs/robot-integrations.md", helpDocHandler("robot-integrations.md", "机器人接入指南"))

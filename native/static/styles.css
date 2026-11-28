@@ -547,6 +547,8 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .app-update-dialog .move-body { display: grid; gap: 14px; }
 .app-update-release { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
 .app-update-release .set-help { margin: 2px 0 0; }
+.app-update-status { padding: 0 20px 12px; }
+.app-update-status:empty { display: none; }
 #appUpdateStatus:not(:empty) { margin-top: 8px; }
 #itemNameReset { margin-right: auto; }
 #itemNameStatus { color: var(--danger); }

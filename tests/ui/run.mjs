@@ -329,6 +329,41 @@ try {
     expect(Object.values(result).every(Boolean), JSON.stringify(result));
   });
 
+  await test('Docker 更新：有可安装的新版时弹窗可发起更新，并显示回退结果', async () => {
+    const result = await page.eval(`
+      const original = window.fetch, previous = store.get('seenAppUpdates', {});
+      const dialog = $('appUpdateDialog');
+      let started = '';
+      store.set('seenAppUpdates', {}, true);
+      window.fetch = (url, opts) => {
+        const method = opts?.method || 'GET';
+        if (String(url) === 'api/about/update') return Promise.resolve(new Response(JSON.stringify({configured:true,
+          channel:'docker', current:'0.160.0', dockerInstall:true, feed:{docker:{version:'0.160.1'}}})));
+        if (String(url) === 'api/about/docker-update' && method === 'POST') {
+          started = JSON.parse(opts.body).version;
+          return Promise.resolve(new Response('{}', {status:202}));
+        }
+        if (String(url) === 'api/about/docker-update') return Promise.resolve(new Response(JSON.stringify({current:'0.160.0',
+          version:'0.160.1', phase:'failed', message:'新版启动未通过检查，已切回上一版。'})));
+        return original(url, opts);
+      };
+      try {
+        await checkAppUpdate();
+        const action = $('appUpdateDockerInstall');
+        if (!dialog.open || !action || action.textContent !== '更新并重启') return false;
+        action.click();
+        await __t.until(() => $('appUpdateInstallStatus').textContent.includes('已切回上一版') && !action.disabled, 7000, 'Docker 更新结果');
+        return started === '0.160.1';
+      } finally {
+        window.fetch = original;
+        store.set('seenAppUpdates', previous, true);
+        if (dialog.open) dialog.close();
+        $('appUpdateInstallStatus').textContent = '';
+      }
+    `);
+    expect(result, 'Docker 更新按钮、请求或回退状态有误');
+  });
+
   await test('素材圆盘：卡片上按住右键拖动弹出圆盘，松开执行（收藏），之后不弹右键菜单；只是右键单击照旧弹菜单', async () => {
     const r = await page.eval(`
       const card = document.querySelector('.card[data-index]');

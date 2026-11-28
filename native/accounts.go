@@ -493,7 +493,7 @@ func requiredRole(method, path string) string {
 		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/api/about/support", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
+		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
 		return roleAdmin
 	case "/api/assistant-admin":
 		return roleAdmin // 里面有共用的 AI Key

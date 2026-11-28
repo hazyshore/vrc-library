@@ -16,8 +16,9 @@ import (
 )
 
 type appRelease struct {
-	Version string `json:"version"`
-	URL     string `json:"url,omitempty"`
+	Version  string                `json:"version"`
+	URL      string                `json:"url,omitempty"`
+	Artifact *dockerUpdateArtifact `json:"artifact,omitempty"`
 }
 
 type appUpdateFeed struct {
@@ -136,16 +137,26 @@ func (lib *library) handleAppUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	endpoint := lib.appUpdateEndpoint()
 	result := struct {
-		Configured bool          `json:"configured"`
-		Channel    string        `json:"channel"`
-		Current    string        `json:"current"`
-		Feed       appUpdateFeed `json:"feed"`
+		Configured    bool          `json:"configured"`
+		Channel       string        `json:"channel"`
+		Current       string        `json:"current"`
+		Feed          appUpdateFeed `json:"feed"`
+		DockerInstall bool          `json:"dockerInstall,omitempty"`
 	}{Configured: endpoint != "", Channel: appUpdateChannel(), Current: version}
 	if endpoint != "" {
 		feed, err := lib.appUpdates.load(endpoint)
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
+		}
+		result.DockerInstall = isAdmin(r) && verifyDockerUpdate(feed.Docker, dockerUpdateKey(), runtime.GOARCH)
+		// The browser receives only release information, including for a private feed.
+		for _, release := range []**appRelease{&feed.Desktop, &feed.FnOS, &feed.Docker} {
+			if *release != nil && (*release).Artifact != nil {
+				copy := **release
+				copy.Artifact = nil
+				*release = &copy
+			}
 		}
 		result.Feed = feed
 	}

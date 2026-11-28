@@ -115,7 +115,16 @@ function showAppUpdates(automatic) {
     versions.textContent = `${release.installed} → ${release.version}`;
     details.append(name, versions);
     row.append(details);
-    if (release.url?.startsWith('https://')) {
+    if (release.id === 'docker' && release.canInstall) {
+      const button = document.createElement('button');
+      button.id = 'appUpdateDockerInstall';
+      button.type = 'button';
+      button.className = 'btn primary';
+      button.textContent = '更新并重启';
+      button.disabled = Boolean(appUpdate.installing);
+      button.addEventListener('click', () => installDockerUpdate(release.version));
+      row.append(button);
+    } else if (release.url?.startsWith('https://')) {
       const link = document.createElement('a');
       link.className = 'btn primary';
       link.textContent = '获取新版';
@@ -132,7 +141,7 @@ function showAppUpdates(automatic) {
 }
 
 async function loadAppUpdate() {
-  const { configured, channel, current, feed } = await api('api/about/update');
+  const { configured, channel, current, feed, dockerInstall } = await api('api/about/update');
   if (!configured) return { message: '此安装尚未配置版本来源。', releases: [] };
   const desktop = inDesktop && feed.desktop ? await loadAboutDesktopVersion() : '';
   const installed = [
@@ -141,8 +150,43 @@ async function loadAppUpdate() {
   ].filter(item => item.release && stableAppVersion.test(item.current) && !(item.id === 'windowsServer' && current === desktop));
   if (!installed.length) return { message: '版本源没有可与此安装比较的版本。', releases: [] };
   const releases = installed.filter(item => isNewerAppVersion(item.release.version, item.current))
-    .map(({ id, current, release }) => ({ id, installed: current, ...release }));
+    .map(({ id, current, release }) => ({ id, installed: current, canInstall: id === 'docker' && dockerInstall, ...release }));
   return { message: releases.length ? '发现新版。' : '已检查的组件均为最新版本。', releases };
+}
+
+async function installDockerUpdate(version) {
+  if (appUpdate.installing) return;
+  const status = $('appUpdateInstallStatus');
+  const button = $('appUpdateDockerInstall');
+  button.disabled = true;
+  appUpdate.installing = true;
+  status.textContent = '正在下载并校验新版程序…';
+  try {
+    try {
+      await api('api/about/docker-update', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({version})});
+    } catch (error) {
+      if (error.status !== 409) throw error;
+    }
+    const deadline = Date.now() + 5 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 1800));
+      const state = await api('api/about/docker-update').catch(() => null);
+      if (state?.current === version && state.phase === 'idle') {
+        status.textContent = '更新完成，正在刷新…';
+        location.reload();
+        return;
+      }
+      if (state?.version === version && state.phase === 'failed') throw new Error(state.message || 'Docker 更新未完成');
+      if (!state || state.phase === 'restarting') status.textContent = '正在重启容器并检查新版…';
+    }
+    status.textContent = '暂时无法确认更新结果，可稍后在「关于」重新检查。';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    appUpdate.installing = false;
+    const current = $('appUpdateDockerInstall');
+    if (current) current.disabled = false;
+  }
 }
 
 async function checkAppUpdate(manual = false) {

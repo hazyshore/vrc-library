@@ -69,3 +69,5 @@
 ## 更多资料
 
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
+
+项目维护者 · [hazyshore](https://github.com/hazyshore)

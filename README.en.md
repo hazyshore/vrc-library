@@ -69,3 +69,5 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 ## More documentation (Chinese)
 
 [BOOTH browser](docs/store-browser.md) · [Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [Bot HTTP API](native/static/docs/bot-api.md) · [Changelog](CHANGELOG.md)
+
+Maintained by [hazyshore](https://github.com/hazyshore).

@@ -69,3 +69,5 @@ Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは
 ## 関連ドキュメント（中国語）
 
 [BOOTH 商品ブラウザー](docs/store-browser.md) · [百度網盤](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [ボット HTTP API](native/static/docs/bot-api.md) · [変更履歴](CHANGELOG.md)
+
+メンテナー · [hazyshore](https://github.com/hazyshore)

@@ -1,0 +1,80 @@
+name: Build and deploy VRC Library website
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the production COS bucket
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-website.yml"
+      - ".github/scripts/deploy_website.py"
+      - "website/**"
+      - "GUIDE.md"
+      - "CHANGELOG.md"
+      - "compose.yaml"
+      - "docs/**"
+      - "native/static/icon.svg"
+      - "native/static/docs/afdian-support.png"
+      - "native/static/docs/usage-notice.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vrclib-website-production
+  cancel-in-progress: false
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PUBLISH_WEBSITE: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.VRCLIB_COS_BUCKET != '') || (github.event_name == 'workflow_dispatch' && inputs.publish)) }}
+      VRC_LIBRARY_SITE_BASE: /
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build VitePress
+        working-directory: website
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check the static site
+        run: python .github/scripts/deploy_website.py check
+
+      - name: Record build-only run
+        if: env.PUBLISH_WEBSITE != 'true'
+        run: echo 'Static site built and checked. COS publishing was not requested or configured.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to COS
+        if: env.PUBLISH_WEBSITE == 'true'
+        env:
+          VRCLIB_COS_BUCKET: ${{ vars.VRCLIB_COS_BUCKET }}
+          VRCLIB_COS_REGION: ${{ vars.VRCLIB_COS_REGION }}
+          VRCLIB_TENCENT_SECRET_ID: ${{ secrets.VRCLIB_TENCENT_SECRET_ID }}
+          VRCLIB_TENCENT_SECRET_KEY: ${{ secrets.VRCLIB_TENCENT_SECRET_KEY }}
+        run: |
+          python -m pip install cos-python-sdk-v5==1.9.37
+          python .github/scripts/deploy_website.py publish
+
+      - name: Verify HTTPS, direct document URLs, and directory indexes through EdgeOne
+        if: env.PUBLISH_WEBSITE == 'true'
+        run: python .github/scripts/deploy_website.py verify

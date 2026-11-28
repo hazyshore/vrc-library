@@ -81,6 +81,7 @@ def main():
     with tarfile.open(fileobj=app_data, mode='w:gz') as tar:
         add(tar, 'vrc-library', binary.read_bytes(), 0o755)
         add(tar, 'README.md', (ROOT / 'README.md').read_bytes())
+        add(tar, 'GUIDE.md', (ROOT / 'GUIDE.md').read_bytes())
         add(tar, 'CHANGELOG.md', (ROOT / 'CHANGELOG.md').read_bytes())
         add(tar, 'ui/config', launcher)
         for size, data in icons.items():

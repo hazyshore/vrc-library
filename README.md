@@ -4,7 +4,10 @@
 
 <h1 align="center">VRC 素材库</h1>
 
-<p align="center">在电脑或 NAS 上用封面浏览 VRChat 素材，找到想用的文件后从 Windows 桌面版导入 Unity。</p>
+<p align="center">
+  在电脑或 NAS 上用封面浏览 VRChat 素材，找到想用的文件后从 Windows 桌面版导入 Unity。
+  <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
+</p>
 
 <p align="center">
   <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a>
@@ -24,12 +27,9 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/library-dark.webp">
-    <img src="docs/readme/library-light.webp" width="950" alt="VRC 素材库界面预览，左侧是分类，右侧按卡片展示八件演示素材">
-  </picture>
+  <img src="docs/readme/library-desktop.png" width="950" alt="VRC 素材库 Windows 桌面版实机截图，左侧是模型分类树，右侧是带商品封面的素材卡片">
   <br>
-  <sub>素材库实际界面，封面与文件均为演示数据。</sub>
+  <sub>Windows 桌面版实际界面。</sub>
 </p>
 
 ## 能做什么
@@ -69,5 +69,3 @@
 ## 更多资料
 
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
-
-项目维护者 · [hazyshore](https://github.com/hazyshore)

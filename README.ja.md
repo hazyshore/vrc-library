@@ -4,7 +4,10 @@
 
 <h1 align="center">VRC 素材ライブラリ</h1>
 
-<p align="center">PC や NAS にある VRChat 向け素材をサムネイルで探せるライブラリ。Windows 版から Unity プロジェクトにも取り込めます。</p>
+<p align="center">
+  PC や NAS にある VRChat 向け素材をサムネイルで探せるライブラリ。Windows 版から Unity プロジェクトにも取り込めます。
+  <br><sub>メンテナー · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
+</p>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong>
@@ -24,12 +27,9 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/library-dark.webp">
-    <img src="docs/readme/library-light.webp" width="950" alt="左側にカテゴリ、右側に 8 点のサンプル素材を表示した VRC 素材ライブラリの画面">
-  </picture>
+  <img src="docs/readme/library-desktop.png" width="950" alt="左側にアバターのカテゴリツリー、右側に素材のサムネイルを表示した Windows 版の画面">
   <br>
-  <sub>サンプル素材を表示した実際の画面です。スクリーンショットは簡体字中国語です。</sub>
+  <sub>Windows デスクトップ版の実際の画面です。表示は簡体字中国語です。</sub>
 </p>
 
 ## 主な機能
@@ -69,5 +69,3 @@ Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは
 ## 関連ドキュメント（中国語）
 
 [BOOTH 商品ブラウザー](docs/store-browser.md) · [百度網盤](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [ボット HTTP API](native/static/docs/bot-api.md) · [変更履歴](CHANGELOG.md)
-
-メンテナー · [hazyshore](https://github.com/hazyshore)

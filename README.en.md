@@ -4,7 +4,10 @@
 
 <h1 align="center">VRC Asset Library</h1>
 
-<p align="center">A visual library for VRChat assets on your computer or NAS, with a Windows workflow for bringing them into Unity.</p>
+<p align="center">
+  A visual library for VRChat assets on your computer or NAS, with a Windows workflow for bringing them into Unity.
+  <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
+</p>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a>
@@ -24,12 +27,9 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/library-dark.webp">
-    <img src="docs/readme/library-light.webp" width="950" alt="VRC Asset Library with a category sidebar and a grid of eight demo assets">
-  </picture>
+  <img src="docs/readme/library-desktop.png" width="950" alt="VRC Asset Library for Windows showing an avatar category tree and a grid of asset covers">
   <br>
-  <sub>Screenshot of the Simplified Chinese interface with sample assets.</sub>
+  <sub>Windows desktop app shown in Simplified Chinese.</sub>
 </p>
 
 ## What you can do
@@ -69,5 +69,3 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 ## More documentation (Chinese)
 
 [BOOTH browser](docs/store-browser.md) · [Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [Bot HTTP API](native/static/docs/bot-api.md) · [Changelog](CHANGELOG.md)
-
-Maintained by [hazyshore](https://github.com/hazyshore).

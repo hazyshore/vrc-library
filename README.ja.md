@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="#windows-x64"><kbd>Windows x64</kbd></a>&nbsp;
-  <a href="#fnos"><kbd>fnOS</kbd></a>&nbsp;
-  <a href="#docker"><kbd>Docker</kbd></a>
+  <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
+  <a href="#fnos"><img src="docs/readme/badge-fnos.png" alt="fnOS x86-64" width="91" height="20"></a>&nbsp;
+  <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>
 </p>
 
 <p align="center">

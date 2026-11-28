@@ -51,9 +51,10 @@ const homeURL = "http://wails.localhost/"
 
 // config：桌面版的设置（数据目录下的 desktop.json）。
 type config struct {
-	Mode   string `json:"mode"`   // server | local；空：还没选过
-	Server string `json:"server"` // 连接的素材库地址
-	Root   string `json:"root"`   // 本地素材库的文件夹
+	Mode        string `json:"mode"`                  // server | local；空：还没选过
+	Server      string `json:"server"`                // 连接的素材库地址
+	Root        string `json:"root"`                  // 本地素材库的文件夹
+	ExitOnClose bool   `json:"exitOnClose,omitempty"` // Windows 窗口关闭时退出，默认留在托盘
 	// 连过的服务器（servers.go），起始页列出来快速切换
 	Servers []savedServer `json:"servers,omitempty"`
 
@@ -79,6 +80,7 @@ type desktopApp struct {
 	chat             companionChat // 看板娘聊天（companion.go）
 	downloads        saveDownloads
 	netdiskClipboard netdiskClipboard
+	tray             desktopTray
 }
 
 func main() {
@@ -108,14 +110,22 @@ func main() {
 		MinHeight:        600,
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 0}, // 透明：露出 Mica
 		AssetServer:      &assetserver.Options{Handler: app},
-		OnStartup:        func(ctx context.Context) { app.ctx = ctx; app.startHotkeys(); go app.sourcesLoop(ctx) },
-		OnShutdown:       func(context.Context) { app.stopLocal() },
+		OnStartup: func(ctx context.Context) {
+			app.ctx = ctx
+			go app.runTray(ctx)
+			app.startHotkeys()
+			go app.sourcesLoop(ctx)
+		},
+		OnBeforeClose: app.closeToTray,
+		OnShutdown: func(context.Context) {
+			app.stopTray()
+			app.stopLocal()
+		},
 		// 再双击图标时不开第二个（两个进程会同时写本地素材库的数据），把已开的窗口提到前面
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: instanceID(dataDir),
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if app.ctx != nil {
-					runtime.WindowUnminimise(app.ctx)
 					runtime.WindowShow(app.ctx)
 				}
 			},

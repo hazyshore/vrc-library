@@ -1,0 +1,15 @@
+services:
+  vrc-library:
+    volumes:
+      - ./docker-app:/opt/vrc-app:ro
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        app=/opt/vrc-app/current/vrc-library
+        if [ -x "$$app" ]; then
+          exec "$$app" "$$@"
+        fi
+        exec /usr/local/bin/vrc-library "$$@"
+      - vrc-library
+    command: ["-listen", ":18891", "-data", "/data", "-roots", "/library"]

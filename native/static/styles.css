@@ -535,15 +535,19 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
   .dup-review-batch { width: 100%; }
   .dup-review-pages .btn, .dup-review-batch .btn, .dup-review-pages select, #dupReviewPageInput { height: 36px; }
 }
-.move-panel:is(.model-category, .item-name-dialog) { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
-:is(.model-category, .item-name-dialog):not([open]) { display: none; }
-:is(.model-category, .item-name-dialog)::backdrop { background: rgba(10, 16, 22, .48); }
-:is(.model-category, .item-name-dialog) form { display: flex; flex-direction: column; min-height: 0; }
+.move-panel:is(.model-category, .item-name-dialog, .app-update-dialog) { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
+:is(.model-category, .item-name-dialog, .app-update-dialog):not([open]) { display: none; }
+:is(.model-category, .item-name-dialog, .app-update-dialog)::backdrop { background: rgba(10, 16, 22, .48); }
+:is(.model-category, .item-name-dialog, .app-update-dialog) form { display: flex; flex-direction: column; min-height: 0; }
 :is(.model-category, .item-name-dialog) .move-body { gap: 14px; }
 :is(.model-category, .item-name-dialog) .set-help { margin: 0; overflow-wrap: anywhere; }
 :is(.model-category, .item-name-dialog) .set-help:empty, .model-category .move-recent:empty { display: none; }
 :is(.model-category, .item-name-dialog) .category-fields { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
 .item-name-dialog .move-foot { flex-wrap: wrap; }
+.app-update-dialog .move-body { display: grid; gap: 14px; }
+.app-update-release { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.app-update-release .set-help { margin: 2px 0 0; }
+#appUpdateStatus:not(:empty) { margin-top: 8px; }
 #itemNameReset { margin-right: auto; }
 #itemNameStatus { color: var(--danger); }
 .model-category .move-recent button { min-height: 36px; border-radius: 8px; }

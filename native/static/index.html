@@ -1205,8 +1205,10 @@
               <div id="aboutReleaseList"></div>
             </details>
             <div class="set-actions start">
+              <button class="btn" type="button" id="appUpdateCheck">检查更新</button>
               <a class="btn" href="docs/usage-notice.md" target="_blank" rel="noopener">使用边界与免责声明</a>
             </div>
+            <p class="set-status" id="appUpdateStatus" role="status"></p>
             <a class="about-sponsor" href="https://afdian.com/a/hazyshore" target="_blank" rel="noopener noreferrer">
               <img src="docs/afdian-support.png" width="184" height="64" loading="lazy" alt="在爱发电支持 hazyshore">
             </a>
@@ -1647,6 +1649,14 @@
 </div>
 
 <ul class="ctx-menu" id="ctxMenu" role="menu" aria-label="素材操作" hidden></ul>
+<dialog class="move-panel app-update-dialog" id="appUpdateDialog" aria-labelledby="appUpdateTitle">
+  <form method="dialog">
+    <header class="settings-head"><h2 id="appUpdateTitle">有新版本可用</h2></header>
+    <div class="move-body" id="appUpdateReleases"></div>
+    <footer class="move-foot"><button class="btn" autofocus>稍后再说</button></footer>
+  </form>
+</dialog>
+
 <dialog class="document-view" id="documentViewer" aria-labelledby="documentTitle">
   <header class="settings-head">
     <h2 id="documentTitle"></h2>

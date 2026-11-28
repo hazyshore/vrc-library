@@ -294,6 +294,41 @@ try {
     expect(checked, '关于页的字段、发布记录或可分享诊断有误');
   });
 
+  await test('应用更新：新版自动提示一次，关于页可以再次检查，版本号按数字比较', async () => {
+    const result = await page.eval(`
+      const original = window.fetch, previous = store.get('seenAppUpdates', {});
+      let version = '0.159.10';
+      const dialog = $('appUpdateDialog');
+      store.set('seenAppUpdates', {}, true);
+      window.fetch = (url, opts) => String(url) === 'api/about/update'
+        ? Promise.resolve(new Response(JSON.stringify({configured:true, channel:'fnos', current:'0.159.9',
+          feed:{fnos:{version, url:'https://example.com/releases'}}}))) : original(url, opts);
+      try {
+        await checkAppUpdate();
+        const first = dialog.open && dialog.textContent.includes('飞牛服务端') && dialog.textContent.includes('0.159.9 → 0.159.10') &&
+          dialog.querySelector('a')?.href === 'https://example.com/releases';
+        if (dialog.open) dialog.close();
+        await checkAppUpdate();
+        const once = !dialog.open;
+        await openSettings();
+        showSettingsTab('about');
+        $('appUpdateCheck').click();
+        await __t.until(() => dialog.open && !$('appUpdateCheck').disabled, 3000, '手动检查更新');
+        dialog.close();
+        version = '0.159.8';
+        await checkAppUpdate(true);
+        return {first, once, current: !dialog.open && $('appUpdateStatus').textContent.includes('均为最新版本')};
+      } finally {
+        window.fetch = original;
+        store.set('seenAppUpdates', previous, true);
+        if (dialog.open) dialog.close();
+        showSettingsTab('general');
+        closeSettings();
+      }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
   await test('素材圆盘：卡片上按住右键拖动弹出圆盘，松开执行（收藏），之后不弹右键菜单；只是右键单击照旧弹菜单', async () => {
     const r = await page.eval(`
       const card = document.querySelector('.card[data-index]');

@@ -1,6 +1,8 @@
 'use strict';
 
 const about = { desktopVersion: undefined, support: null, pending: null, releaseLoaded: false };
+const appUpdate = { checking: null, pending: [], timer: null };
+const updateChannelLabels = { desktop: 'Windows 桌面版', fnos: '飞牛服务端', docker: 'Docker 服务端', windowsServer: 'Windows 服务端' };
 
 function aboutDate(value) {
   if (!value) return '—';
@@ -64,12 +66,114 @@ function loadAboutSupport() {
 function loadAbout() {
   renderAboutInfo();
   loadAboutSupport();
-  if (inDesktop && about.desktopVersion === undefined) {
-    deskFetch('/api/mod/state').then(data => {
+  if (inDesktop) void loadAboutDesktopVersion();
+}
+
+function loadAboutDesktopVersion() {
+  if (about.desktopVersion && about.desktopVersion !== '无法读取') return Promise.resolve(about.desktopVersion);
+  if (!about.desktopRequest) {
+    about.desktopRequest = deskFetch('/api/mod/state').then(data => {
       about.desktopVersion = typeof data.version === 'string' && /^(?:\d+\.\d+\.\d+|dev)$/.test(data.version)
         ? data.version : '无法读取';
-    }, () => { about.desktopVersion = '无法读取'; }).finally(renderAboutInfo);
+      return about.desktopVersion;
+    }, () => (about.desktopVersion = '无法读取')).finally(() => {
+      about.desktopRequest = null;
+      renderAboutInfo();
+    });
   }
+  return about.desktopRequest;
+}
+
+const stableAppVersion = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+
+function isNewerAppVersion(latest, installed) {
+  if (!stableAppVersion.test(latest) || !stableAppVersion.test(installed)) return false;
+  const newer = latest.split('.').map(Number), older = installed.split('.').map(Number);
+  const different = newer.findIndex((part, index) => part !== older[index]);
+  return different >= 0 && newer[different] > older[different];
+}
+
+function showAppUpdates(automatic) {
+  clearTimeout(appUpdate.timer);
+  const dialog = $('appUpdateDialog');
+  if (dialog.open || !appUpdate.pending.length) return;
+  const seen = store.get('seenAppUpdates', {}) || {};
+  const releases = automatic ? appUpdate.pending.filter(({ id, version }) => seen[id] !== version) : appUpdate.pending;
+  if (!releases.length || automatic && (document.hidden || me.streamer)) return;
+  if (automatic && [...document.querySelectorAll('[role="dialog"]:not([hidden]), dialog[open]')].some(el => el.getClientRects().length)) {
+    appUpdate.timer = setTimeout(() => showAppUpdates(true), 8000);
+    return;
+  }
+  $('appUpdateReleases').replaceChildren(...releases.map(release => {
+    const row = document.createElement('div');
+    row.className = 'app-update-release';
+    const details = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = updateChannelLabels[release.id];
+    const versions = document.createElement('p');
+    versions.className = 'set-help';
+    versions.textContent = `${release.installed} → ${release.version}`;
+    details.append(name, versions);
+    row.append(details);
+    if (release.url?.startsWith('https://')) {
+      const link = document.createElement('a');
+      link.className = 'btn primary';
+      link.textContent = '获取新版';
+      link.setAttribute('aria-label', `获取 ${updateChannelLabels[release.id]} ${release.version}`);
+      link.href = release.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      row.append(link);
+    }
+    return row;
+  }));
+  dialog.showModal();
+  store.set('seenAppUpdates', { ...seen, ...Object.fromEntries(releases.map(({ id, version }) => [id, version])) }, true);
+}
+
+async function loadAppUpdate() {
+  const { configured, channel, current, feed } = await api('api/about/update');
+  if (!configured) return { message: '此安装尚未配置版本来源。', releases: [] };
+  const desktop = inDesktop && feed.desktop ? await loadAboutDesktopVersion() : '';
+  const installed = [
+    { id: channel === 'desktop' && inDesktop ? 'windowsServer' : channel, current, release: feed[channel] },
+    { id: 'desktop', current: desktop, release: feed.desktop },
+  ].filter(item => item.release && stableAppVersion.test(item.current) && !(item.id === 'windowsServer' && current === desktop));
+  if (!installed.length) return { message: '版本源没有可与此安装比较的版本。', releases: [] };
+  const releases = installed.filter(item => isNewerAppVersion(item.release.version, item.current))
+    .map(({ id, current, release }) => ({ id, installed: current, ...release }));
+  return { message: releases.length ? '发现新版。' : '已检查的组件均为最新版本。', releases };
+}
+
+async function checkAppUpdate(manual = false) {
+  if (isGuestUser() || !manual && (document.hidden || me.streamer)) return;
+  appUpdate.lastCheck = Date.now();
+  const button = $('appUpdateCheck'), status = $('appUpdateStatus');
+  if (manual) {
+    button.disabled = true;
+    status.textContent = '正在检查更新…';
+  }
+  appUpdate.checking ??= loadAppUpdate().finally(() => { appUpdate.checking = null; });
+  try {
+    const result = await appUpdate.checking;
+    appUpdate.pending = result.releases;
+    if (manual) status.textContent = result.message;
+    showAppUpdates(!manual);
+  } catch (error) {
+    if (manual) status.textContent = error.message;
+  } finally {
+    if (manual) button.disabled = false;
+  }
+}
+
+function startAppUpdateChecks() {
+  if (isGuestUser()) return;
+  const whenDue = () => { if (Date.now() - (appUpdate.lastCheck || 0) >= 60 * 60 * 1000) void checkAppUpdate(); };
+  setTimeout(whenDue, 1200);
+  setInterval(whenDue, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { showAppUpdates(true); whenDue(); }
+  });
 }
 
 async function loadAboutReleases() {

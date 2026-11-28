@@ -6,6 +6,11 @@ COPY native/ ./
 COPY VERSION /version
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(cat /version) -X main.deployment=docker" -o /vrc-library .
 
+# Export the application separately when the installed image stays in place.
+FROM scratch AS app-artifact
+COPY --from=build /vrc-library /vrc-library
+COPY CHANGELOG.md /CHANGELOG.md
+
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

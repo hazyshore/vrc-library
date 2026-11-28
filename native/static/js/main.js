@@ -161,7 +161,7 @@ function bind() {
   bindSpotlight();
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
-    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open) return;
+    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open || $('appUpdateDialog').open) return;
     if (!$('uploadDialog').hidden && !$('netdiskPanel').hidden) {
       netdiskKey(event);
       return;
@@ -393,6 +393,7 @@ async function init() {
   // 桌面版 AI 改模页的「照图找件」
   if (!me.streamer && new URLSearchParams(location.search).get('partfind') === '1') openPartFind();
   bindNetdiskClipboard();
+  startAppUpdateChecks();
 }
 
 init();

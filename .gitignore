@@ -16,3 +16,4 @@ scripts/live2d/node_modules/
 
 /docker-data/
 /docker-library/
+/docker-app/

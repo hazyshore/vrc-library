@@ -122,6 +122,7 @@ type library struct {
 	keptDups         map[string]bool          // 已确认保留的副本，仍可在重复整理中重新核对
 	health           map[string][]healthIssue // 压缩包健康检查：素材 ID → 问题
 	updates          map[string]*updateRef    // BOOTH 可能有新版本：素材 ID → 说明
+	appUpdates       appUpdateCache
 	backupError      string
 	freshInstall     bool
 	gone             map[string]bool            // BOOTH 已下架
@@ -547,6 +548,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/login-warp.js", handleLoginWarp)
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
+	mux.HandleFunc("/api/about/update", lib.handleAppUpdate)
 	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
 	mux.HandleFunc("/docs/qq-robot.md", helpDocHandler("qq-robot.md", "QQ 机器人接入"))
 	mux.HandleFunc("/docs/robot-integrations.md", helpDocHandler("robot-integrations.md", "机器人接入指南"))

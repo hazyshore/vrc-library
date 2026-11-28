@@ -1,0 +1,71 @@
+<p align="center">
+  <img src="native/static/icon.svg" width="68" height="68" alt="">
+</p>
+
+<h1 align="center">VRC 素材ライブラリ</h1>
+
+<p align="center">PC や NAS にある VRChat 向け素材をサムネイルで探せるライブラリ。Windows 版から Unity プロジェクトにも取り込めます。</p>
+
+<p align="center">
+  <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong>
+</p>
+
+<p align="center">
+  <a href="#クイックスタート"><strong>クイックスタート</strong></a> ·
+  <a href="GUIDE.md">使い方（中国語）</a> ·
+  <a href="native/static/docs/robot-integrations.md">ボット連携（中国語）</a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases">リリース</a>
+</p>
+
+<p align="center">
+  <a href="#windows-x64"><kbd>Windows x64</kbd></a>&nbsp;
+  <a href="#fnos"><kbd>fnOS</kbd></a>&nbsp;
+  <a href="#docker"><kbd>Docker</kbd></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/library-dark.webp">
+    <img src="docs/readme/library-light.webp" width="950" alt="左側にカテゴリ、右側に 8 点のサンプル素材を表示した VRC 素材ライブラリの画面">
+  </picture>
+  <br>
+  <sub>サンプル素材を表示した実際の画面です。スクリーンショットは簡体字中国語です。</sub>
+</p>
+
+## 主な機能
+
+- **アバター、衣装、テクスチャを整理。** 対応アバター、カテゴリ、タグ、ショップで絞り込めます。画像やアーカイブ内のサンプル画像、TXT、PDF をプレビューでき、表示名の変更や素材の移動、ごみ箱からの復元にも対応しています。
+- **BOOTH の商品情報と照合。** 商品番号を関連付けて、商品画像や説明を表示します。自分の BOOTH アカウントを連携すると、購入済みの商品や受け取ったギフトを確認できます。
+- **Unity プロジェクトで活用。** Windows 版では VCC / ALCOM のプロジェクトを一覧で確認し、VPM パッケージの管理、バックアップ、素材のインポートができます。AI 改変ツールも必要に応じて利用できます。
+- **普段の運用と連携。** VTube Studio のモデルや百度網盤の素材を取り込めます。QQ、Discord、Telegram などのボットから利用できる HTTP API も用意しています。
+
+## クイックスタート
+
+配布パッケージは公開後に [GitHub Releases](https://github.com/hazyshore/vrc-library/releases) から入手できます。[ソースからのビルド](#ソースからビルド)も可能です。
+
+### Windows x64
+
+デスクトップ版の ZIP をすべて展開して `vrc-library-desktop.exe` を起動します。PC 内の素材フォルダを選ぶか、稼働中の素材ライブラリサーバーに接続します。
+
+### fnOS
+
+fnOS の App Center から x86-64 版 FPK を手動でインストールします。素材フォルダへのアクセスを許可してからアプリを開きます。[fnOS インストール手順（中国語）](GUIDE.md#安装)
+
+### Docker
+
+Linux x86-64 ホストで [`compose.yaml`](compose.yaml) のデータ領域と素材フォルダのマウントを設定し、`docker compose up -d` を実行します。既定のポートは `18891` です。
+
+## ソースからビルド
+
+Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは、既定で Node.js と Edge または Chrome を使ってフロントエンドのテストを実行します。PowerShell で `-GoRoot` に実際の Go のインストール先を指定してください。
+
+```powershell
+.\build-desktop.ps1 -GoRoot 'C:\Program Files\Go'
+.\build.ps1 -GoRoot 'C:\Program Files\Go'
+```
+
+デスクトップ版は `build/desktop/`、FPK は `dist/` に出力されます。[ビルドの詳細（中国語）](GUIDE.md#构建)
+
+## 関連ドキュメント（中国語）
+
+[BOOTH 商品ブラウザー](docs/store-browser.md) · [百度網盤](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [ボット HTTP API](native/static/docs/bot-api.md) · [変更履歴](CHANGELOG.md)

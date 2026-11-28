@@ -69,3 +69,7 @@
 ## 更多资料
 
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
+
+## 许可
+
+自有代码采用 [MIT 许可](LICENSE)。第三方组件的许可和署名见[第三方许可说明](THIRD-PARTY-NOTICES.md)。

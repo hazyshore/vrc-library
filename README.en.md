@@ -69,3 +69,7 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 ## More documentation (Chinese)
 
 [BOOTH browser](docs/store-browser.md) · [Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [Bot HTTP API](native/static/docs/bot-api.md) · [Changelog](CHANGELOG.md)
+
+## License
+
+Project-owned code is under the [MIT License](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for the licenses and attributions of bundled components.

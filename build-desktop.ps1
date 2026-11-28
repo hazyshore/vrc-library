@@ -12,6 +12,11 @@ $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
 $out = if ($OutputDir) { [IO.Path]::GetFullPath($OutputDir) } else { Join-Path $root 'build\desktop' }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'CHANGELOG.md') -Destination (Join-Path $out 'CHANGELOG.md') -Force
+foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'third_party/go/NOTICES.txt')) {
+    $destination = Join-Path $out $name
+    New-Item -ItemType Directory -Force (Split-Path $destination) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root $name) -Destination $destination -Force
+}
 $saved = @{}
 foreach ($name in @('CGO_ENABLED', 'GOTOOLCHAIN', 'GOOS', 'GOARCH')) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {

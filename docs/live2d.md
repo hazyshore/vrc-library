@@ -19,7 +19,7 @@ ZIP 用 zip.js 按文件读取，只保存选中模型使用的资源到 Indexed
 - `native/static/js/companion-model.js` 负责选择模型、匹配文件和本地存储。
 - `native/static/js/companion.js` 负责显示、动画生命周期、操作反应及聊天。
 - `scripts/live2d/model-zip.ts` 和 `renderer.ts` 构建为 `native/static/live2d/` 下的浏览器模块。Go 构建直接使用已生成的模块。
-- `third_party/live2d/` 保存 Cubism SDK 源码、Core 及其许可。旧开发模型资料保留在源码目录，静态嵌入只收录运行库及许可文件。
+- `third_party/live2d/` 保存 Cubism SDK 源码、Core 及其许可。当前源码和构建产物只提供运行库及许可文件，模型由用户自行导入。
 
 ```powershell
 npm ci --prefix scripts/live2d --ignore-scripts
@@ -34,6 +34,8 @@ npm run build --prefix scripts/live2d
 ## 许可
 
 导入模型的使用和署名按模型作者的条款执行。Core 适用 Live2D Proprietary Software License，Framework 和 Shader 适用 Live2D Open Software License。zip.js 适用 BSD 3-Clause License。公开发布支持导入模型的版本前，应向 Live2D 确认适用的[可扩展应用发行条款](https://www.live2d.com/en/sdk/license/expandable/)。
+
+私有仓库的旧提交仍含开发时用过的模型。准备公开源码时，用已清理的提交导出源码快照，再从快照初始化公开仓库。使用 `git archive --format=zip --output=vrc-library-source.zip HEAD` 可导出当前提交的文件。第三方组件的许可见[第三方许可说明](../THIRD-PARTY-NOTICES.md)。
 
 ## 验证
 

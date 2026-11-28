@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && install -d -o 10001 -g 10001 /data /library
 COPY --from=build /vrc-library /usr/local/bin/vrc-library
 COPY CHANGELOG.md /usr/local/bin/CHANGELOG.md
+COPY LICENSE THIRD-PARTY-NOTICES.md /usr/local/share/doc/vrc-library/
+COPY third_party/go/NOTICES.txt /usr/local/share/doc/vrc-library/third_party/go/NOTICES.txt
 USER 10001:10001
 VOLUME ["/data", "/library"]
 EXPOSE 18891

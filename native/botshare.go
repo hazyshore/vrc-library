@@ -15,10 +15,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
-// 机器人发 QQ 文件（POST shares）和魔法咒语（POST spells）：
+// 机器人文件票据（POST shares）和魔法咒语（POST spells）：
 //   - 全部分类都可以（0.83.1 起去掉了「允许机器人提供的分类」）；仍要在 Token 绑定账号的可见范围内（访客屏蔽的分类、
 //     成人内容默认不出现），Token 要有对应 scope。
 //   - Token 绑定的账号要是非访客、有「下载原文件」权限；素材要在它的可见范围内。
@@ -33,6 +34,7 @@ const (
 	botShareMaxUses  = 6
 	botHashWait      = 7 * time.Second
 	botFileNameLimit = 180
+	botAudienceError = "audience 无效：channel 需要以小写字母开头，最多 32 位，只能含小写字母、数字、下划线或连字符。其他字段最多 128 字且不能含控制字符。"
 )
 
 type botShare struct {
@@ -107,28 +109,42 @@ var botTickets = struct {
 	plain map[string]string // share ID → 票据明文
 }{plain: map[string]string{}}
 
-var idemKeyRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var (
+	idemKeyRe         = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	botChannelPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+)
 
-// cleanAudience：只留认识的字段，每个 ≤128 字；channel 只能是 qq。
+// audience 记录调用方声明的平台与会话，不参与素材权限校验。
 func cleanAudience(in map[string]string) (map[string]string, bool) {
 	out := map[string]string{}
 	for _, k := range []string{"channel", "conversation", "userId", "messageId"} {
 		v := strings.TrimSpace(in[k])
-		if utf8.RuneCountInString(v) > 128 {
+		if utf8.RuneCountInString(v) > 128 || strings.ContainsFunc(v, unicode.IsControl) {
 			return nil, false
 		}
 		if v != "" {
 			out[k] = v
 		}
 	}
-	return out, out["channel"] == "qq"
+	return out, botChannelPattern.MatchString(out["channel"])
 }
 
 func audienceText(a map[string]string) string {
-	if a["conversation"] != "" {
-		return "QQ " + a["conversation"]
+	platform := a["channel"]
+	switch platform {
+	case "qq":
+		platform = "QQ"
+	case "discord":
+		platform = "Discord"
+	case "telegram":
+		platform = "Telegram"
+	case "":
+		platform = "未知平台"
 	}
-	return "QQ"
+	if a["conversation"] != "" {
+		return platform + " " + a["conversation"]
+	}
+	return platform
 }
 
 // botIdemCheck：同一个 Token + 幂等键已经处理过：内容一样返回原结果（written = true），内容不同 409。
@@ -294,7 +310,7 @@ func (lib *library) botCreateShare(w http.ResponseWriter, r *http.Request, c *bo
 		botErr(w, 400, "bad_request", "idempotencyKey 需要是 64 位小写十六进制")
 		return
 	case !okAud:
-		botErr(w, 400, "bad_request", "audience 无效（channel 需要是 qq，各字段 ≤128 字）")
+		botErr(w, 400, "bad_request", botAudienceError)
 		return
 	}
 	canon, _ := json.Marshal([]any{body.ItemID, body.Mode, body.ExpiresInSeconds, body.MaxBytes, aud})
@@ -591,7 +607,7 @@ func (lib *library) botCreateSpell(w http.ResponseWriter, r *http.Request, c *bo
 		botErr(w, 400, "bad_request", "idempotencyKey 需要是 64 位小写十六进制")
 		return
 	case !okAud:
-		botErr(w, 400, "bad_request", "audience 无效（channel 需要是 qq，各字段 ≤128 字）")
+		botErr(w, 400, "bad_request", botAudienceError)
 		return
 	}
 	canon, _ := json.Marshal([]any{body.ItemID, aud})
@@ -657,4 +673,3 @@ func (lib *library) botCreateSpell(w http.ResponseWriter, r *http.Request, c *bo
 	lib.activity.add(c.acct.Name, "bot", fmt.Sprintf("机器人「%s」为 %s 生成了「%s」的魔法咒语（%s）", c.tok.Name, audienceText(aud), title, rec.ID))
 	writeJSON(w, 200, res)
 }
-

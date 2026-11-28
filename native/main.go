@@ -43,7 +43,7 @@ type library struct {
 	accounts     *accountStore       // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
 	activity     *activityLog        // 操作记录（activity.go），有自己的锁
 	contribs     *contribStore       // 贡献值（contrib.go），有自己的锁
-	bot          *botStore           // QQ 机器人接口：Token、文件票据、幂等记录（botapi.go），有自己的锁
+	bot          *botStore           // 机器人接口：Token、文件票据、幂等记录（botapi.go），有自己的锁
 	listen       string              // HTTP 监听地址（-listen）：机器人接入信息用它拼内网地址
 	matchTimes   map[string]int64    // 「最近匹配」排序：bindKey → 匹配到来源的时间（matchtime.go），受 mu 保护
 	matchSeed    bool                // 还没有记录文件：第一次按入库时间补
@@ -443,6 +443,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/extension/", lib.handleExtension)
 	mux.HandleFunc("/api/extension-settings", lib.handleExtensionSettings)
 	mux.HandleFunc(botPrefix, lib.handleBot)
+	mux.HandleFunc(legacyBotPrefix, lib.handleBot)
 	mux.HandleFunc(botDownloadPath, lib.handleBotDownload)
 	mux.HandleFunc(mcpPath, lib.handleMCP)
 	mux.HandleFunc("/api/assistant/", lib.handleAssistant)
@@ -551,6 +552,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
 	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
 	mux.HandleFunc("/docs/qq-robot.md", botDocHandler("qq-robot.md", "QQ 机器人接入"))
+	mux.HandleFunc("/docs/robot-integrations.md", botDocHandler("robot-integrations.md", "机器人接入指南"))
 	mux.HandleFunc("/docs/bot-api.md", botDocHandler("bot-api.md", "机器人 HTTP API"))
 	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

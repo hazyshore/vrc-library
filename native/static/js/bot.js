@@ -1,23 +1,30 @@
 'use strict';
 
-// 设置 → QQ 机器人：专用 Token、接入信息、最近的文件票据、咒语和免费鸡蛋下载、被拒绝的请求（botapi.go / botshare.go / botfreedl.go）。
+// 设置 → 机器人接入：专用 Token、接入信息、操作记录和拒绝的请求。
 
 const BOT_SCOPE = {
   'catalog:read': '查素材（搜索、详情、分类和模型）',
   'stats:read': '查数量和容量',
   'freebies:read': '查免费鸡蛋',
   'freebies:download': '下载免费鸡蛋到 NAS',
-  'share:create': '发 QQ 文件',
+  'share:create': '分享文件（生成票据）',
   'share:revoke': '撤销文件票据',
   'spell:create': '生成魔法咒语',
 };
 const BOT_STATUS = { active: '可用', expired: '已过期', revoked: '已撤销' };
 const BOT_SHARE_STATUS = { waiting: '等待下载', downloading: '下载中', done: '已下载', expired: '没来取，已过期', revoked: '已撤销' };
+const BOT_PLATFORM = new Map([['qq', 'QQ'], ['discord', 'Discord'], ['telegram', 'Telegram']]);
 const bot = { data: null };
 
 const botPost = (body) => api('api/bot-admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 function botDate(sec) { return sec ? new Date(sec * 1000).toLocaleString() : '—'; }
+
+function botAudienceLabel(audience) {
+  const channel = audience?.channel;
+  const platform = BOT_PLATFORM.get(channel) ?? channel ?? '未知平台';
+  return audience?.conversation ? `${platform} · ${audience.conversation}` : platform;
+}
 
 function renderBotAdmin(d) {
   bot.data = d;
@@ -40,9 +47,9 @@ function renderBotAdmin(d) {
   $('mcpUrl').value = new URL('mcp', location.href).href.split('?')[0];
   $('botBase').placeholder = lan.length ? '' : '请手动填 http://NAS内网IP:端口/';
   $('botLanMore').textContent = d.lanNote || (lan.length > 1 ? `这台 NAS 还有这些内网地址，填哪个都行（选机器人容器能访问到的）：${lan.slice(1).join('、')}` : '');
-  $('botInfo').textContent = `HTTP API v1 · 素材库 ${d.version} · api/coopanion/v1/`;
-  const shares = d.shares.map((s) => `<li><span class="bot-rec-kind">文件</span><span class="bot-rec-main"><span class="bot-rec-line"><b>${esc(s.title)}</b> · ${esc(s.name)} · ${formatSize(s.size)}</span><small>${esc(s.tokenName)} → ${esc((s.audience && s.audience.conversation) || 'QQ')} · ${botDate(s.created)} · ${BOT_SHARE_STATUS[s.status] || s.status}${s.uses ? ` · 请求 ${s.uses} 次` : ''} · ${esc(s.id)}</small></span>${s.status === 'waiting' || s.status === 'downloading' ? `<button class="text-btn danger" type="button" data-bot-share-revoke="${esc(s.id)}">撤销</button>` : ''}</li>`);
-  const spells = d.spells.map((s) => `<li><span class="bot-rec-kind spell">咒语</span><span class="bot-rec-main"><b>${esc(s.title)}</b><small>${esc(s.tokenName)} → ${esc((s.audience && s.audience.conversation) || 'QQ')} · ${botDate(s.created)} · 到 ${botDate(s.expires)} 失效 · ${esc(s.id)}</small></span></li>`);
+  $('botInfo').textContent = `HTTP API v1 · 素材库 ${d.version} · api/bot/v1/`;
+  const shares = d.shares.map((s) => `<li><span class="bot-rec-kind">文件</span><span class="bot-rec-main"><span class="bot-rec-line"><b>${esc(s.title)}</b> · ${esc(s.name)} · ${formatSize(s.size)}</span><small>${esc(s.tokenName)} → ${esc(botAudienceLabel(s.audience))} · ${botDate(s.created)} · ${BOT_SHARE_STATUS[s.status] || s.status}${s.uses ? ` · 请求 ${s.uses} 次` : ''} · ${esc(s.id)}</small></span>${s.status === 'waiting' || s.status === 'downloading' ? `<button class="text-btn danger" type="button" data-bot-share-revoke="${esc(s.id)}">撤销</button>` : ''}</li>`);
+  const spells = d.spells.map((s) => `<li><span class="bot-rec-kind spell">咒语</span><span class="bot-rec-main"><b>${esc(s.title)}</b><small>${esc(s.tokenName)} → ${esc(botAudienceLabel(s.audience))} · ${botDate(s.created)} · 到 ${botDate(s.expires)} 失效 · ${esc(s.id)}</small></span></li>`);
   const BOT_API = { info: '能力', search: '搜索', items: '详情', facets: '分类 / 模型', stats: '统计', freebies: '免费鸡蛋', shares: '发文件', spells: '咒语' };
   const rejects = d.rejects || [];
   $('botRejects').innerHTML = rejects.length
@@ -51,7 +58,7 @@ function renderBotAdmin(d) {
       return `<li><span class="bot-rec-kind bad">${x.status}</span><span class="bot-rec-main"><b>${esc(api)}：${esc(x.error || x.code || '')}</b><small>${esc(x.token || '凭据不对')} · ${esc(x.method)} ${esc(x.path)} · ${botDate(x.time)}${x.code ? ' · ' + esc(x.code) : ''}</small></span></li>`;
     }).join('')}</ul>`
     : '<p class="set-help">最近没有被拒绝的请求。</p>';
-  const jobs = (d.jobs || []).map((j) => `<li><span class="bot-rec-kind freebie">免费鸡蛋</span><span class="bot-rec-main"><span class="bot-rec-line"><b>${esc(j.title)}</b> · ${j.files} 个文件 · ${j.ready ? '已入库' : '下载中或未完成'}</span><small>${esc(j.tokenName)} → ${esc((j.audience && j.audience.conversation) || 'QQ')} · ${botDate(j.created)} · BOOTH ${esc(j.booth)} · ${esc(j.id)}</small></span></li>`);
+  const jobs = (d.jobs || []).map((j) => `<li><span class="bot-rec-kind freebie">免费鸡蛋</span><span class="bot-rec-main"><span class="bot-rec-line"><b>${esc(j.title)}</b> · ${j.files} 个文件 · ${j.ready ? '已入库' : '下载中或未完成'}</span><small>${esc(j.tokenName)} → ${esc(botAudienceLabel(j.audience))} · ${botDate(j.created)} · BOOTH ${esc(j.booth)} · ${esc(j.id)}</small></span></li>`);
   $('botRecords').innerHTML = shares.length || spells.length || jobs.length ? `<ul class="bot-rec-list">${[...jobs, ...shares, ...spells].join('')}</ul>` : '<p class="set-help">还没有发过。</p>';
 }
 

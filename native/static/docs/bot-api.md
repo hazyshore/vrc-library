@@ -1,16 +1,16 @@
 # 机器人 HTTP API
 
-本接口可由 Coopanion、独立机器人或其他服务端程序调用。当前协议版本为 `1`。安装插件和创建凭据见 [QQ 机器人接入](qq-robot.md)。
+QQ、Discord、Telegram 及其他服务端程序均可使用此接口。当前协议版本为 `1`。创建凭据和选择平台见 [机器人接入指南](robot-integrations.md)。
 
 ## 认证与请求示例
 
-接口前缀为 `api/coopanion/v1/`，接在素材库服务地址之后。例如服务地址是 `https://library.example.com/vrc/`，能力查询的路径就是 `/vrc/api/coopanion/v1/info`。请求头为 `Authorization: Bearer <专用 Token>`，JSON 请求另外带 `Content-Type: application/json`。
+接口前缀为 `api/bot/v1/`，接在素材库服务地址之后。例如服务地址是 `https://library.example.com/vrc/`，能力查询的路径就是 `/vrc/api/bot/v1/info`。请求头为 `Authorization: Bearer <专用 Token>`，JSON 请求另外带 `Content-Type: application/json`。现有 Coopanion 插件可继续使用 `api/coopanion/v1/`。两个入口共享权限、限流和幂等记录。
 
 以下 PowerShell 示例读取已经存入进程环境变量的 Token。请把示例域名换成自己的服务地址。
 
 ```powershell
 $base = 'https://library.example.com/vrc/'
-$api = [Uri]::new([Uri]$base, 'api/coopanion/v1/').AbsoluteUri
+$api = [Uri]::new([Uri]$base, 'api/bot/v1/').AbsoluteUri
 $headers = @{ Authorization = "Bearer $env:VRC_LIBRARY_API_TOKEN" }
 
 $info = Invoke-RestMethod -Uri "${api}info" -Headers $headers -MaximumRedirection 0
@@ -24,13 +24,13 @@ if ($page.items.Count -gt 0) {
 }
 ```
 
-在 Linux 或容器中也可用 `curl --fail-with-body -H "Authorization: Bearer $VRC_LIBRARY_API_TOKEN" 'https://library.example.com/vrc/api/coopanion/v1/info'` 验证连接。
+在 Linux 或容器中也可用 `curl --fail-with-body -H "Authorization: Bearer $VRC_LIBRARY_API_TOKEN" 'https://library.example.com/vrc/api/bot/v1/info'` 验证连接。
 
-`info` 返回 `protocolVersion`、`libraryVersion`、`authentication`、`serverTime` 和 `capabilities`。例如具有「查素材」权限的 Token 会看到 `search`、`detail` 和 `facets`。
+`info` 返回 `protocolVersion`、`libraryVersion`、`authentication`、`serverTime`、`capabilities` 和 `audienceChannelPattern`。例如具有「查素材」权限的 Token 会看到 `search`、`detail` 和 `facets`。`audienceChannelPattern` 表示当前服务端接受的发送平台标识格式。
 
 ## 接口与权限
 
-下表路径均相对于 `api/coopanion/v1/`。
+下表路径均相对于 `api/bot/v1/`。
 
 | 方法与路径 | 所需 scope | 用途 |
 | --- | --- | --- |
@@ -54,7 +54,9 @@ if ($page.items.Count -gt 0) {
 
 ## 写入请求
 
-下例是 `POST shares` 的请求体。内部素材 ID、请求标识和接收信息需取实际值。每次新的明确请求使用不同幂等键，格式是 **64 位小写十六进制**。结果未知时应查询业务状态或使用原来的幂等键核对同一请求。
+写入接口使用 `audience` 记录平台和会话来源。`channel` 为必填项，接受 `qq`、`discord`、`telegram`、`matrix` 等符合 `^[a-z][a-z0-9_-]{0,31}$` 的标识。`conversation`、`userId` 和 `messageId` 传平台事件中的字符串标识，分别最多 128 字。数字 ID 也应以字符串传入，例如 Telegram 的 `"-1001234567890"`。机器人负责确认这些标识来自当前授权会话。
+
+下例是 Discord 机器人调用 `POST shares` 的请求体。内部素材 ID、幂等键和接收信息需取实际值。每次新的明确请求使用不同幂等键，格式是 **64 位小写十六进制**。生成键时可纳入平台、会话、消息标识和操作类型。结果未知时应查询业务状态或使用原来的幂等键核对同一请求。
 
 ```json
 {
@@ -64,15 +66,15 @@ if ($page.items.Count -gt 0) {
   "maxBytes": 104857600,
   "idempotencyKey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "audience": {
-    "channel": "qq",
-    "conversation": "group:10001",
-    "userId": "900000001",
-    "messageId": "fixture-message-id"
+    "channel": "discord",
+    "conversation": "123456789012345678",
+    "userId": "123456789012345679",
+    "messageId": "123456789012345680"
   }
 }
 ```
 
-- **文件**返回 `id`、`deliveryUrl`、`fileName`、`sizeBytes`、`sha256`、`expiresAt` 等字段。由机器人或 NapCat 取回 `deliveryUrl` 的文件，再走 QQ 发文件流程。该同源地址用的是短期票据，支持 HEAD / Range，无需附带机器人 Token。票据最长 120 秒内开始下载，开始后允许短时续传。请把票据当作秘密处理。
+- **文件**返回 `id`、`deliveryUrl`、`fileName`、`sizeBytes`、`sha256`、`expiresAt` 等字段。机器人取回 `deliveryUrl` 的文件后，用目标平台的附件接口发送。该同源地址使用短期票据，沿用 `coopanion-download/` 路径，支持 HEAD / Range，无需附带机器人 Token。票据最长 120 秒内开始下载，开始后允许短时续传。请把票据当作秘密处理。
 - **咒语**的 JSON 请求体为 `{itemId, idempotencyKey, audience}`。成功时返回 `spell`、`expiresAt`、`unlockSeconds` 等字段。访客登录素材库后兑换，仍受分类和内容可见性限制。
 - **免费文件入库**的 JSON 请求体为 `{boothId, fileIds, idempotencyKey, audience}`，其中 `fileIds` 从预览接口取得，一次可选 1–20 个。返回任务 `id` 后，用 GET 查询状态。只有 `ready` 表示文件已入库。
 

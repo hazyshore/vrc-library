@@ -490,7 +490,7 @@ func requiredRole(method, path string) string {
 		}
 		return roleAdmin
 	case "/healthz", "/login", "/login-warp.js", "/icon.svg", "/api/login", "/api/logout", "/api/me",
-		"/docs/qq-robot.md", "/docs/bot-api.md":
+		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/api/about/support", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
@@ -561,9 +561,10 @@ func secureRequest(r *http.Request) bool {
 // authMiddleware：认证、防跨站伪造、按角色放行。
 func (lib *library) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// QQ 机器人接口：只认 Bearer Token（botapi.go 里逐个请求检查），不看 Cookie、不要 CSRF 头；
+		// 机器人接口与旧入口共用 Bearer Token 校验，不看网页 Cookie。
 		// 这里不放行别的东西——handler 自己验证，没有凭据一律 401
-		if strings.HasPrefix(r.URL.Path, botPrefix) || strings.HasPrefix(r.URL.Path, botDownloadPath) || r.URL.Path == mcpPath {
+		if strings.HasPrefix(r.URL.Path, botPrefix) || strings.HasPrefix(r.URL.Path, legacyBotPrefix) ||
+			strings.HasPrefix(r.URL.Path, botDownloadPath) || r.URL.Path == mcpPath {
 			if lib.bot == nil {
 				botErr(w, 404, "not_found", "机器人接口没有启用")
 				return

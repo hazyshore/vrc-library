@@ -10,7 +10,7 @@
 
 ## 素材库 MCP（0.145.0）
 
-Claude Code 这类支持 MCP 的 AI 客户端可以查询素材库：搜索素材、看详情、列分类、适配模型和店铺，看统计。只读，不能下载文件，也不能改东西。在「设置 → QQ 机器人」新建 Token，勾「查素材」，同一页复制 MCP 地址配到客户端。能看到的范围和 Token 绑定的账号一样，成人内容默认不出现。桌面版「AI 改模」已经内置接好，不用配置，可以直接问 AI 库里有什么素材。步骤见 [docs/mcp.md](docs/mcp.md)。
+Claude Code 这类支持 MCP 的 AI 客户端可以查询素材库：搜索素材、看详情、列分类、适配模型和店铺，看统计。只读，不能下载文件，也不能改东西。在「设置 → 机器人接入」新建 Token，勾「查素材」，同一页复制 MCP 地址配到客户端。能看到的范围和 Token 绑定的账号一样，成人内容默认不出现。桌面版「AI 改模」已经内置接好，不用配置，可以直接问 AI 库里有什么素材。步骤见 [docs/mcp.md](docs/mcp.md)。
 
 ## Live2D 看板娘（0.150.0）
 
@@ -245,9 +245,9 @@ Resources、Editor、Gizmos、StreamingAssets、工具保护目录和 PSD/PSB/Bl
 - 只有一个 unitypackage 装了所有模型时，文件名里看不出适配，需要 BOOTH 补充。标题写「20アバター対応」而识别不足时，详情页会提示可能不全。
 - BOOTH 补充默认关闭。打开后 NAS 每 3 秒最多请求 1 次（每个商品读 JSON 和商品页两次；商品页请求带年龄确认 Cookie），多模型分类优先，结果永久缓存；商品已删除记为不可用；被 BOOTH 拒绝（403 / 429）时暂停 30 分钟。
 
-## QQ 机器人接入
+## 机器人接入
 
-在「设置 → QQ 机器人」创建专用 Token，并选择绑定账号与所需权限。可安装或修改 [Coopanion 插件](extensions/cortico-world-vrc-library)，也可让自己的机器人直接调用 HTTP API。设置页可打开 [接入指南](native/static/docs/qq-robot.md) 和 [HTTP API 文档](native/static/docs/bot-api.md)。
+在「设置 → 机器人接入」创建专用 Token，并选择绑定账号与所需权限。QQ 用户可安装 [Coopanion 插件](extensions/cortico-world-vrc-library)。Discord、Telegram 及自定义机器人可调用同一套 API。设置页可打开 [接入指南](native/static/docs/robot-integrations.md) 和 [HTTP API 文档](native/static/docs/bot-api.md)。
 
 ## 商品介绍
 

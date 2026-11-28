@@ -1,14 +1,14 @@
 # 机器人 HTTP API · 服务端实现说明
 
-插件安装与 Token 设置见 [QQ 机器人接入](../native/static/docs/qq-robot.md)，自制机器人调用示例见 [HTTP API 文档](../native/static/docs/bot-api.md)。本文记录服务端实现。代码在 `native/botapi.go`（认证、Token、info / search / items / facets / stats、管理）、`native/botshare.go`（shares、下载路由、spells）和 `native/botfree.go`（freebies）。
+平台接入与 Token 设置见 [机器人接入指南](../native/static/docs/robot-integrations.md)，自制机器人调用示例见 [HTTP API 文档](../native/static/docs/bot-api.md)。本文记录服务端实现。代码在 `native/botapi.go`（认证、Token、info / search / items / facets / stats、管理）、`native/botshare.go`（shares、下载路由、spells）和 `native/botfree.go`（freebies）。
 
 ## 路径与认证
 
 - 接入地址需要从机器人所在网络可达。同一可信局域网可用内网 HTTP，跨网络时使用 HTTPS。`deliveryUrl` 跟随请求地址，NapCat 取文件时也需要能访问它。
 
-- 接口：`<服务地址>/api/coopanion/v1/…`；NapCat 取文件：`<服务地址>/coopanion-download/<票据>`。
-- `api/coopanion/v1/` 使用 `Authorization: Bearer <Token>`，`coopanion-download/` 使用路径中的短期票据。两组路由由各自的 handler 验证，机器接口无需网页 Cookie 或 `X-VRC-Request`。
-- Token 在「设置 → QQ 机器人」由管理员创建（`/api/bot-admin`，要管理员登录和 CSRF 头）：`vrcb_` + 256 bit 随机（base64url），只存 SHA-256，明文只在创建时返回一次。可设名称、绑定账号、scope、有效期、是否允许成人内容；可撤销。存在应用数据目录 `bot.json`（不进资源库备份）。
+- 通用入口为 `<服务地址>/api/bot/v1/…`，旧 `api/coopanion/v1/` 为同一实现的兼容入口。两者都使用 `Authorization: Bearer <Token>`，共享限流和幂等记录。
+- `coopanion-download/` 使用路径中的短期票据。各组机器路由由对应 handler 验证，无需网页 Cookie 或 `X-VRC-Request`。
+- Token 在「设置 → 机器人接入」由管理员创建（`/api/bot-admin`，要管理员登录和 CSRF 头）：`vrcb_` + 256 bit 随机（base64url），只存 SHA-256，明文只在创建时返回一次。可设名称、绑定账号、scope、有效期、是否允许成人内容；可撤销。存在应用数据目录 `bot.json`（不进资源库备份）。
 - 每次请求都检查：Token 没撤销没过期、绑定账号存在且没停用、scope 够。限流：每个 Token 每分钟 120 次，超了 429（`Retry-After: 30`）。
 - 可见范围：沿用绑定账号——访客的屏蔽分类照样屏蔽；**成人内容默认不出现**（创建 Token 时勾「也能看到成人内容」才出现，对成员 / 管理员账号也一样）。
 
@@ -52,6 +52,6 @@
 
 - 「最近被拒绝的请求」：接口返回 4xx / 5xx 时记下时间、Token 名称、方法、路径（取文件的票据不记）、状态、错误码和说明，内存里最近 50 条，同时写日志。
 
-- 「设置 → QQ 机器人」：Token 列表（最近使用、到期、撤销）、新建、接入地址、最近 100 条文件票据和咒语（可撤销票据）、按幂等键查处理记录（机器人显示「结果未知」时用；不显示咒语原文）。
+- 「设置 → 机器人接入」：Token 列表（最近使用、到期、撤销）、新建、接入地址、最近 100 条文件票据和咒语（可撤销票据）、按幂等键查处理记录（机器人显示「结果未知」时用；不显示咒语原文）。
 - 操作记录（设置 → 账号 → 操作记录）里，绑定账号名下会记「机器人「名称」为 QQ group:… 准备发送 / 生成咒语」，下载开始时记一条下载。
 - `bot.json` 里的票据、咒语记录和幂等记录保留 14 天。

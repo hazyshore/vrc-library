@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// GET /api/coopanion/v1/freebies：BOOTH 上 VRChat 标签、价格为 0 的商品（复用「浏览免费鸡蛋」的列表和缓存）。
+// GET /api/bot/v1/freebies：BOOTH 上 VRChat 标签、价格为 0 的商品（复用「浏览免费鸡蛋」的列表和缓存）。
 //   - 「今天」按日本时间（BOOTH 的限时免费都按日本时间写）；today 的意思是「今天检查时还免费」（available_checked_on_date），
 //     不是今天新上架——列表里没有可靠的上架时间，publishedAt / endsAt 都给 null。
 //   - latest 是最新列表，不代表今天；缓存跨了日本时间零点时 today 会重新读，不会拿昨天的结果冒充今天。

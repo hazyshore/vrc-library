@@ -16,7 +16,7 @@ import (
 //   GET  freebies/downloads/<任务>  查进度：queued → downloading → indexing → ready（带真实素材编号）/ failed（带错误码）
 // 下载用素材库账号自己的 BOOTH 登录（网页里连的 Cookie），Cookie 和 NAS 路径都不出现在结果里。
 // 下载位置由服务器定：已绑定这个商品的唯一素材文件夹 → 预选分类（downloaddir.go）→ 账号的默认下载位置。
-// 下完只是入库；要发 QQ 照旧走 shares，「允许机器人提供的分类」等许可不会因为是机器人下载的就放宽。
+// 下载完成只表示入库。发送文件仍需调用 shares，并通过原有的可见性和下载权限检查。
 
 const (
 	botFreeMaxFiles = 20
@@ -180,7 +180,7 @@ func (lib *library) botFreeDownload(w http.ResponseWriter, r *http.Request, c *b
 		botErr(w, 400, "bad_request", "idempotencyKey 需要是 64 位小写十六进制")
 		return
 	case !okAud:
-		botErr(w, 400, "bad_request", "audience 无效（channel 需要是 qq，各字段 ≤128 字）")
+		botErr(w, 400, "bad_request", botAudienceError)
 		return
 	}
 	seen := map[string]bool{}

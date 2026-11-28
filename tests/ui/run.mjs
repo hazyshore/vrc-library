@@ -625,7 +625,7 @@ try {
     expect(Math.abs(r.empty - r.full) <= 2 && r.dashed.includes('dashed'), JSON.stringify(r));
   });
 
-  await test('设置 → QQ 机器人：创建 Token 只显示一次，机器人能用它查询，撤销后立即失效', async () => {
+  await test('设置 → 机器人接入：创建 Token 只显示一次，机器人能用它查询，撤销后立即失效', async () => {
     const r = await page.eval(`
       openSettings(); showSettingsTab('bot');
       await __t.until(() => $('botUser').options.length > 0 && $('botScopes').querySelector('input'), 5000, '机器人设置');

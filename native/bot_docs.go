@@ -35,7 +35,8 @@ var botDocLayout = template.Must(template.New("robot-doc").Parse(`<!doctype html
 </style>
 <nav aria-label="机器人文档">
   <a href="../">素材库</a>
-  <a href="qq-robot.md">QQ 机器人接入</a>
+  <a href="robot-integrations.md">机器人接入</a>
+  <a href="qq-robot.md">Coopanion / QQ</a>
   <a href="bot-api.md">HTTP API</a>
 </nav>
 <main>{{.Body}}</main>

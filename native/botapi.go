@@ -21,7 +21,7 @@ import (
 	"unicode/utf8"
 )
 
-// Coopanion 插件及其他机器人共用 /api/coopanion/v1/，契约见 static/docs/bot-api.md。
+// 机器人共用 /api/bot/v1/，契约见 static/docs/bot-api.md。
 //   - 只认 Authorization: Bearer <专用 Token>，不看 Cookie、不要 CSRF 头；管理 Token 的网页（/api/bot-admin）照旧要管理员登录。
 //   - Token 由管理员创建，绑定一个素材库账号和一组 scope；只存 SHA-256 摘要，明文只在创建时显示一次。
 //   - 每次请求都重新检查：Token 没撤销没过期、账号还在没停用、scope 够；可见范围沿用账号（访客的屏蔽分类），
@@ -30,7 +30,8 @@ import (
 //   - 文件票据和咒语在 botshare.go，免费鸡蛋在 botfree.go。
 
 const (
-	botPrefix       = "/api/coopanion/v1/"
+	botPrefix       = "/api/bot/v1/"
+	legacyBotPrefix = "/api/coopanion/v1/"
 	botDownloadPath = "/coopanion-download/"
 	botRatePerMin   = 120
 	botMaxLimit     = 10
@@ -282,10 +283,13 @@ func (lib *library) botVisible(c *botCaller, item *Item) bool {
 
 /* ---------- 路由 ---------- */
 
-// handleBot：/api/coopanion/v1/ 下的全部接口。authMiddleware 对这个前缀不看 Cookie、不要 CSRF 头，直接交到这里。
+// 两条入口共用认证、限流和幂等记录，已有 Coopanion 客户端可继续使用原地址。
 func (lib *library) handleBot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	rest := strings.TrimPrefix(r.URL.Path, botPrefix)
+	rest, current := strings.CutPrefix(r.URL.Path, botPrefix)
+	if !current {
+		rest = strings.TrimPrefix(r.URL.Path, legacyBotPrefix)
+	}
 	rec := &botRecorder{ResponseWriter: w}
 	w = rec
 	c := lib.botAuth(w, r)
@@ -420,7 +424,7 @@ func (lib *library) botInfo(w http.ResponseWriter, c *botCaller) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"protocolVersion": 1, "libraryVersion": version, "authentication": "bearer",
-		"serverTime": botTime(time.Now()), "capabilities": caps,
+		"serverTime": botTime(time.Now()), "capabilities": caps, "audienceChannelPattern": botChannelPattern.String(),
 	})
 }
 

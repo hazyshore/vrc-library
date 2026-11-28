@@ -73,7 +73,8 @@ func TestBotFreeDownload(t *testing.T) {
 	if w, out := b.do("POST", "/api/coopanion/v1/freebies/downloads", tok, req(`"9999"`, "d")); w.Code != 409 || out["code"] != "no_longer_free" {
 		t.Fatalf("不是免费的文件应 409：%d %v", w.Code, out)
 	}
-	w, job := b.do("POST", "/api/coopanion/v1/freebies/downloads", tok, req(`"8001"`, "e"))
+	telegramReq := strings.Replace(req(`"8001"`, "e"), `"channel":"qq"`, `"channel":"telegram"`, 1)
+	w, job := b.do("POST", botPrefix+"freebies/downloads", tok, telegramReq)
 	if w.Code != 200 || job["jobId"] == nil || job["category"] != "未整理" {
 		t.Fatalf("应建好任务：%d %v", w.Code, job)
 	}
@@ -91,7 +92,7 @@ func TestBotFreeDownload(t *testing.T) {
 		t.Fatalf("入库后应 ready 并给出素材编号 %s：%v", item.ID, st)
 	}
 	// 重放：同一个任务，不重新下载
-	_, again := b.do("POST", "/api/coopanion/v1/freebies/downloads", tok, req(`"8001"`, "e"))
+	_, again := b.do("POST", legacyBotPrefix+"freebies/downloads", tok, telegramReq)
 	waitOwnedDownloads(t)
 	if again["jobId"] != jobID || again["status"] != "ready" || downloads != 1 {
 		t.Fatalf("重放应返回同一个任务、不重新下载：%v（下载 %d 次）", again, downloads)

@@ -402,7 +402,7 @@
         <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
         <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
         <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
-        <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">QQ 机器人</button>
+        <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">机器人接入</button>
         <button class="admin-only" type="button" role="tab" data-tab="assistant" aria-selected="false">AI 助手</button>
         <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
@@ -1148,7 +1148,7 @@
         <section class="set-page" data-page="bot" role="tabpanel" hidden>
           <div class="set-block">
             <h3>机器人 Token</h3>
-            <p class="set-help">Coopanion 插件和自制机器人都可以用专用 Token 接入。可用功能取决于勾选的权限，素材可见范围沿用绑定账号，成人内容默认排除。Token 只在创建时显示一次，撤销或账号停用后立即失效。</p>
+            <p class="set-help">QQ、Discord、Telegram 等机器人都可以使用专用 Token 接入。可用功能取决于勾选的权限，素材可见范围沿用绑定账号，成人内容默认排除。Token 只在创建时显示一次，撤销或账号停用后立即失效。</p>
             <div class="bot-tokens" id="botTokens"></div>
             <form class="bot-create" id="botCreate" autocomplete="off">
               <label>名称<input id="botName" maxlength="40" required placeholder="如 肥鱼"></label>
@@ -1167,7 +1167,7 @@
             <h3>接入信息</h3>
             <p class="set-help">在机器人的连接页填写它能访问的素材库服务地址。下方提供本机内网地址，同一可信局域网可按需允许 HTTP。跨网络接入请使用 HTTPS。</p>
             <div class="set-actions start">
-              <a class="btn" href="docs/qq-robot.md" target="_blank" rel="noopener">QQ 机器人接入指南</a>
+              <a class="btn" href="docs/robot-integrations.md" target="_blank" rel="noopener">机器人接入指南</a>
               <a class="btn" href="docs/bot-api.md" target="_blank" rel="noopener">HTTP API 文档</a>
             </div>
             <div class="net-proxy-row"><input id="botBase" readonly aria-label="内网服务地址"><button class="btn" id="botBaseCopy" type="button">复制</button></div>
@@ -1180,7 +1180,7 @@
           </div>
           <div class="set-block">
             <h3>最近发出的文件、咒语和免费鸡蛋下载</h3>
-            <p class="set-help">文件票据 2 分钟内要开始下载；撤销只能让还没下完的停下，已经发到 QQ 的收不回来。咒语只记编号，不记原文。机器人那边显示「结果未知」时，可以按幂等键查这里的记录。</p>
+            <p class="set-help">文件票据须在 2 分钟内开始下载。撤销票据会停止素材库继续提供文件，已发出的平台附件由该平台管理。这里显示咒语编号。机器人那边显示「结果未知」时，可以按幂等键查记录。</p>
             <div class="net-proxy-row"><input id="botIdem" placeholder="幂等键（可以只填开头几位）" aria-label="按幂等键查"><button class="btn" id="botIdemGo" type="button">查</button></div>
             <div id="botIdemResult"></div>
             <div class="bot-records" id="botRecords"></div>

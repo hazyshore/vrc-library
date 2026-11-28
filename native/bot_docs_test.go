@@ -12,6 +12,7 @@ func TestBotDocsAreAvailableBeforeCreatingAToken(t *testing.T) {
 	for _, doc := range []struct{ path, heading, crossLink string }{
 		{"/docs/qq-robot.md", "QQ 机器人接入", "bot-api.md"},
 		{"/docs/bot-api.md", "机器人 HTTP API", "qq-robot.md"},
+		{"/docs/robot-integrations.md", "机器人接入指南", "bot-api.md"},
 	} {
 		t.Run(doc.path, func(t *testing.T) {
 			w := httptest.NewRecorder()

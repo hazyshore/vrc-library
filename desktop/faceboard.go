@@ -71,41 +71,27 @@ type faceShape struct {
 	Weight float64 `json:"weight"`
 }
 
-func parseFaceList(result string) (string, string, []faceShape, bool) {
-	var out struct {
-		Avatar string      `json:"avatar"`
-		Mesh   string      `json:"mesh"`
-		Shapes []faceShape `json:"blendShapes"`
-	}
-	if !faceData(result, &out) || out.Avatar == "" {
-		return "", "", nil, false
-	}
-	return out.Avatar, out.Mesh, out.Shapes, true
-}
-
-// note：vrc_face 的结果。第一次读到这个模型时记下原值；set 调到了就算捏过
-func (s *faceSession) note(args map[string]any, result string, failed bool) {
-	if failed {
-		return
-	}
-	action, _ := args["action"].(string)
+func (s *faceSession) rememberWeights(avatar string, shapes []faceShape) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	switch action {
-	case "list":
-		avatar, _, shapes, ok := parseFaceList(result)
-		if !ok || avatar == s.avatar && s.before != nil {
-			return
-		}
-		s.avatar, s.before, s.touched, s.rounds = avatar, map[string]float64{}, false, nil
-		for _, sh := range shapes {
-			s.before[sh.Name] = sh.Weight
-		}
-	case "set":
-		if s.before != nil && !strings.Contains(result, `"applied":0`) {
-			s.touched = true
-		}
+	if avatar == s.avatar && s.before != nil {
+		return
 	}
+	s.avatar, s.before, s.touched, s.rounds = avatar, map[string]float64{}, false, nil
+	for _, sh := range shapes {
+		s.before[sh.Name] = sh.Weight
+	}
+}
+
+func (s *faceSession) noteSet(result string) bool {
+	var out struct{ Applied int }
+	if !faceData(result, &out) || out.Applied == 0 {
+		return false
+	}
+	s.mu.Lock()
+	s.touched = s.before != nil
+	s.mu.Unlock()
+	return true
 }
 
 func (s *faceSession) changed() bool {
@@ -116,7 +102,7 @@ func (s *faceSession) changed() bool {
 
 // faceList：读一次形态键，顺便记下原值
 func faceList(project, avatar string) (string, string, []faceShape, error) {
-	args := map[string]any{"action": "list"}
+	args := map[string]any{"action": "list", "all_weights": true}
 	if avatar != "" {
 		args["target"] = avatar
 	}
@@ -124,12 +110,20 @@ func faceList(project, avatar string) (string, string, []faceShape, error) {
 	if err != nil {
 		return "", "", nil, err
 	}
-	name, mesh, shapes, ok := parseFaceList(out)
-	if !ok {
+	var snapshot struct {
+		Avatar, Mesh string
+		Adjustable   *int
+		HasMore      bool
+		Shapes       []faceShape `json:"blendShapes"`
+	}
+	if !faceData(out, &snapshot) || snapshot.Avatar == "" {
 		return "", "", nil, faceError(out)
 	}
-	faceSessionFor(project).note(args, out, false)
-	return name, mesh, shapes, nil
+	if snapshot.Adjustable == nil || snapshot.HasMore || len(snapshot.Shapes) != *snapshot.Adjustable {
+		return "", "", nil, errors.New(faceUpdateMessage)
+	}
+	faceSessionFor(project).rememberWeights(snapshot.Avatar, snapshot.Shapes)
+	return snapshot.Avatar, snapshot.Mesh, snapshot.Shapes, nil
 }
 
 // faceError：Unity 回的错误里的那句话
@@ -340,7 +334,7 @@ func (a *desktopApp) handleFaceAPI(w http.ResponseWriter, r *http.Request) bool 
 		if err != nil {
 			return fail(502, err)
 		}
-		s.note(map[string]any{"action": "set"}, out, false)
+		s.noteSet(out)
 		writeJSON(w, 200, map[string]any{"ok": true})
 	case "POST capture":
 		if err := a.faceBusy(project); err != nil {
@@ -388,7 +382,7 @@ func (a *desktopApp) handleFaceAPI(w http.ResponseWriter, r *http.Request) bool 
 		if err != nil {
 			return fail(502, err)
 		}
-		s.note(map[string]any{"action": "set"}, out, false)
+		s.noteSet(out)
 		writeJSON(w, 200, map[string]any{"ok": true})
 	case "POST reset":
 		if err := a.restoreFace(project); err != nil {

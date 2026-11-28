@@ -4,7 +4,7 @@ namespace MCPForUnity.Editor.Services.Transport
 {
     // VRC 素材库加的白名单：和 desktop/aifix_tools.go 开放给 AI 的工具保持一致。
     // 桌面版负责分级确认，这里保证 execute_code 这类工具无论谁连上来都不执行。
-    // 工具版本 0.148.26（vrc_avatar 加 add_prefab / setup_outfit / capture 全身照）：改了这一行，桌面版就会提示工程里的 AI 工具要更新。
+    // 工具版本 0.153.1：vrc_face 支持完整计数、分页、名称搜索和权重快照。
     internal static class VrcLibraryToolAllowlist
     {
         static readonly HashSet<string> Tools = new HashSet<string>

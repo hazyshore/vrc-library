@@ -20,6 +20,10 @@ const testShot = "data:image/jpeg;base64,/9j/AAAA"
 
 // 假 Unity 的 vrc_face：list 返回两个形态键，set 记下数值，capture 返回一张图
 func fakeFaceUnity(t *testing.T, project string) (*[]map[string]any, func()) {
+	return fakeFaceUnityWithList(t, project, `{"status":"success","result":{"success":true,"data":{"avatar":"Manuka","mesh":"Manuka/Body","total":2,"adjustable":2,"matched":2,"returned":2,"hasMore":false,"blendShapes":[{"name":"eye_big","weight":0},{"name":"chin","weight":20}]}}}`)
+}
+
+func fakeFaceUnityWithList(t *testing.T, project, list string) (*[]map[string]any, func()) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
@@ -52,7 +56,7 @@ func fakeFaceUnity(t *testing.T, project string) (*[]map[string]any, func()) {
 				reply := `{"status":"success","result":{"success":true}}`
 				switch c.Params["action"] {
 				case "list":
-					reply = `{"status":"success","result":{"success":true,"data":{"avatar":"Manuka","mesh":"Manuka/Body","blendShapes":[{"name":"eye_big","weight":0},{"name":"chin","weight":20}]}}}`
+					reply = list
 				case "set":
 					reply = `{"status":"success","result":{"success":true,"data":{"applied":1,"unknown":[]}}}`
 				case "capture":
@@ -64,6 +68,29 @@ func fakeFaceUnity(t *testing.T, project string) (*[]map[string]any, func()) {
 		}
 	}()
 	return calls, func() { listener.Close() }
+}
+
+func TestFaceListCompleteness(t *testing.T) {
+	for _, tc := range []struct{ name, list, want string }{
+		{"legacy", `{"data":{"avatar":"Fixture","blendShapes":[]}}`, faceUpdateMessage},
+		{"oversize", `{"data":{"hasMore":true,"blendShapes":["` + strings.Repeat("x", aiFaceResult) + `"]}}`, "更小的 limit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			calls, stop := fakeFaceUnityWithList(t, project, tc.list)
+			defer stop()
+			result, err := execFaceTool(project, map[string]any{"action": "list", "offset": 500})
+			if result != "" || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("不完整清单应说明如何补查：%v %s", err, result)
+			}
+			if tc.name == "legacy" {
+				_, err = execFaceTool(project, map[string]any{"action": "set", "weights": map[string]int{"chin": 0}})
+				if err == nil || len(*calls) != 2 || (*calls)[1]["action"] != "list" || (*calls)[1]["all_weights"] != true {
+					t.Fatal("不能用旧工具的不完整清单做撤销快照或写入模型")
+				}
+			}
+		})
+	}
 }
 
 // 一轮捏脸：参考图跟着用户消息发、自动换成能看图的模型；拍的截图从工具结果里拿出来作为下一条用户消息；

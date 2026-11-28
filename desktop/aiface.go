@@ -12,11 +12,12 @@ import (
 )
 
 const (
-	aiDeepSeekVision = "deepseek-flash" // 能看图的 DeepSeek 模型：对话里有图时换成它
-	aiKeepShots      = 2                // 发给 AI 时保留最近几张截图，更早的换成一句话，省 token
-	aiMaxImages      = 2                // 一条消息最多附几张图
-	aiMaxImageBytes  = 6 << 20          // 每张图 data URL 的长度上限
-	aiFaceResult     = 64 << 10         // vrc_face list 的结果可能很长（几百个形态键），给它更大的截断上限
+	faceUpdateMessage = "无法确认形态键清单完整。请在 AI 改模页更新该工程的 AI 工具，等 Unity 编译完再查；不能据此判断缺少某组键。"
+	aiDeepSeekVision  = "deepseek-flash" // 能看图的 DeepSeek 模型：对话里有图时换成它
+	aiKeepShots       = 2                // 发给 AI 时保留最近几张截图，更早的换成一句话，省 token
+	aiMaxImages       = 2                // 一条消息最多附几张图
+	aiMaxImageBytes   = 6 << 20          // 每张图 data URL 的长度上限
+	aiFaceResult      = 64 << 10         // 超出模型单页预算时让调用方重读，不能截断列表 JSON
 )
 
 var aiImageURL = regexp.MustCompile(`^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$`)
@@ -50,6 +51,38 @@ func faceData(result string, into any) bool {
 		data = wrap.Data
 	}
 	return len(data) > 0 && json.Unmarshal(data, into) == nil
+}
+
+// AI 只读翻页不会改变工作台的撤销目标；只有实际请求写入时才读取完整权重快照。
+func execFaceTool(project string, args map[string]any) (string, error) {
+	delete(args, "all_weights")
+	delete(args, "allWeights")
+	action, _ := args["action"].(string)
+	if action == "set" {
+		target, _ := args["target"].(string)
+		avatar, _, _, err := faceList(project, target)
+		if err != nil {
+			return "", err
+		}
+		if target == "" {
+			args["target"] = avatar
+		}
+	}
+	out, err := callUnity(project, "vrc_face", args)
+	if err != nil || action != "list" && action != "" {
+		return out, err
+	}
+	var page struct{ HasMore *bool }
+	if !faceData(out, &page) {
+		return "", faceError(out)
+	}
+	if page.HasMore == nil {
+		return "", errors.New(faceUpdateMessage)
+	}
+	if len(out) > aiFaceResult {
+		return "", errors.New("本页超过长度上限，尚未交付。使用相同 offset、更小的 limit 或 names_only=true 重读，不可据此判断形态键缺失")
+	}
+	return out, nil
 }
 
 // faceShot：vrc_face capture 的结果里取出截图，结果换成一句话（截图另外发）

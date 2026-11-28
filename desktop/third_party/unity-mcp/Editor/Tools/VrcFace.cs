@@ -10,7 +10,7 @@ using UnityEngine;
 namespace MCPForUnity.Editor.Tools
 {
     // VRC 素材库加的「AI 捏脸」工具：找场景里模型的脸部网格，读写捏脸用的形态键，从正面拍一张脸。
-    //   list    {target?}                 模型、脸部网格和形态键（vrc.* 和口型用的不列）；每个键带 hint：按网格算出的部位、哪侧、怎么动、幅度
+    //   list    {target?, query?, offset?, limit?, names_only?}  全网格计数，按可调键名搜索 / 分页；详情含权重和形变提示
     //   set     {target?, weights}        weights = {形态键名: 0～100}，记 Undo，Ctrl+Z 能撤销
     //   capture {target?, angle?, size?}  angle = front | three_quarter | side；返回 JPEG 的 data URL，和眼睛在图里的高度 eyeY（从上往下 0～1）
     // 不依赖 VRChat SDK：Avatar Descriptor 用反射读，没有 SDK 时按 Humanoid Animator 找模型。
@@ -32,7 +32,7 @@ namespace MCPForUnity.Editor.Tools
                     return new ErrorResponse($"在「{avatar.name}」上没找到带形态键的脸部网格");
                 switch (action)
                 {
-                    case "list": return List(avatar, face);
+                    case "list": return List(avatar, face, p);
                     case "set": return Set(avatar, face, @params?["weights"] as JObject);
                     case "capture": return Capture(avatar, p.Get("angle", "front"), p.GetInt("size", 768) ?? 768);
                     default: return new ErrorResponse("action 只能是 list、set 或 capture");
@@ -114,22 +114,44 @@ namespace MCPForUnity.Editor.Tools
 
         // ---------- 读 / 写 ----------
 
-        static object List(GameObject avatar, SkinnedMeshRenderer face)
+        static object List(GameObject avatar, SkinnedMeshRenderer face, ToolParams p)
         {
             var driven = Driven(avatar);
             var mesh = face.sharedMesh;
-            var shapes = new List<object>();
-            var hints = ShapeHints(avatar, face, driven);
-            for (int i = 0; i < mesh.blendShapeCount && shapes.Count < 500; i++)
+            // 工作台和撤销快照只需要完整的原始权重；AI 查询按匹配顺序分页。
+            bool snapshot = p.GetBool("all_weights");
+            bool namesOnly = !snapshot && p.GetBool("names_only");
+            string query = snapshot ? "" : p.Get("query", "") ?? "";
+            int offset = snapshot ? 0 : Math.Max(0, p.GetInt("offset", 0) ?? 0);
+            int limit = snapshot ? mesh.blendShapeCount : Mathf.Clamp(p.GetInt("limit", 100) ?? 100, 1, 200);
+            int adjustable = 0, matched = 0;
+            var page = new List<int>();
+            for (int i = 0; i < mesh.blendShapeCount; i++)
             {
                 string name = mesh.GetBlendShapeName(i);
-                if (Allowed(name, driven))
-                    shapes.Add(new { name, weight = Mathf.Round(face.GetBlendShapeWeight(i) * 10) / 10, hint = hints.TryGetValue(i, out var h) ? h : "" });
+                if (!Allowed(name, driven)) continue;
+                adjustable++;
+                if (name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (matched++ >= offset && page.Count < limit) page.Add(i);
             }
-            return new SuccessResponse($"「{avatar.name}」的脸部网格 {face.name} 有 {shapes.Count} 个可调的形态键", new
+            var hints = !snapshot && !namesOnly && page.Count > 0 ? ShapeHints(avatar, face, driven) : null;
+            var shapes = new List<object>();
+            foreach (int i in page)
+            {
+                string name = mesh.GetBlendShapeName(i);
+                if (namesOnly) shapes.Add(name);
+                else if (snapshot) shapes.Add(new { name, weight = face.GetBlendShapeWeight(i) });
+                else shapes.Add(new { name, weight = face.GetBlendShapeWeight(i), hint = hints.TryGetValue(i, out var h) ? h : "" });
+            }
+            bool hasMore = offset < matched - page.Count;
+            return new SuccessResponse($"网格共 {mesh.blendShapeCount} 个形态键，其中可调 {adjustable} 个；名称匹配 {matched} 个，本页 {page.Count} 个。" +
+                (hasMore ? "还有下一页，继续用 nextOffset 读取。" : ""), new
             {
                 avatar = avatar.name,
                 mesh = PathOf(face.transform),
+                total = mesh.blendShapeCount, adjustable, excluded = mesh.blendShapeCount - adjustable,
+                filter = "可调列表排除 vrc.* 和 Descriptor 指定的 Viseme；名称搜索只匹配键名。",
+                query, matched, offset, returned = page.Count, hasMore, nextOffset = hasMore ? (int?)(offset + page.Count) : null,
                 blendShapes = shapes,
             });
         }
@@ -173,7 +195,7 @@ namespace MCPForUnity.Editor.Tools
             }
 
             var stats = new Dictionary<int, ShapeStat>();
-            for (int i = 0; i < mesh.blendShapeCount && stats.Count < 500; i++)
+            for (int i = 0; i < mesh.blendShapeCount; i++)
             {
                 if (!Allowed(mesh.GetBlendShapeName(i), driven)) continue;
                 int frames = mesh.GetBlendShapeFrameCount(i);
@@ -289,7 +311,6 @@ namespace MCPForUnity.Editor.Tools
             if (weights == null || !weights.HasValues) return new ErrorResponse("weights 要写成 {形态键名: 0～100}");
             var driven = Driven(avatar);
             var mesh = face.sharedMesh;
-            Undo.RecordObject(face, "AI 捏脸");
             int applied = 0;
             var unknown = new List<string>();
             foreach (var pair in weights)
@@ -300,7 +321,10 @@ namespace MCPForUnity.Editor.Tools
                     unknown.Add(pair.Key);
                     continue;
                 }
-                face.SetBlendShapeWeight(index, Mathf.Clamp(pair.Value.Value<float>(), 0f, 100f));
+                float weight = Mathf.Clamp(pair.Value.Value<float>(), 0f, 100f);
+                if (face.GetBlendShapeWeight(index) == weight) continue;
+                if (applied == 0) Undo.RecordObject(face, "AI 捏脸");
+                face.SetBlendShapeWeight(index, weight);
                 applied++;
             }
             if (applied > 0)

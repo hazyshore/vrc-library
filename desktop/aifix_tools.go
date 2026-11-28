@@ -175,7 +175,17 @@ var aiTools = []aiTool{
 			"angle": "capture 用：front（默认）、back、side、three_quarter", "prefab": "add_prefab 用：Assets/ 开头的 .prefab 路径", "outfit": "setup_outfit 用：衣服在模型下面的路径（add_prefab 返回的 path）"}},
 	{Name: "vrc_face", Label: "AI 捏脸", Actions: []string{"list", "set", "capture"}, Auto: set("list", "set", "capture"),
 		Description: "捏脸：list 列出场景里模型脸部网格的形态键和当前数值（口型、vrc.* 不列），每个键带 hint：程序按网格算出的「部位 · 哪侧 · 怎么动 · 幅度」（如「眼 · 两侧 · 变大 · 中」「身体（不是脸）」），按 hint 挑键，不要只看名字猜；set 设置形态键，weights 写 {形态键名: 0～100}，可以用 Ctrl+Z 撤销；capture 从正面拍一张脸部截图，有参考图时程序会把参考图和截图拼成一张带刻度线的对比图，作为下一条用户消息发来。场景里有多个模型时用 target 指定。",
-		Props:       map[string]string{"target": "模型名，场景里只有一个模型时可以不填", "weights": "set 用：对象，{形态键名: 0～100}", "angle": "capture 用：front（默认）、three_quarter 或 side", "ref_box": "capture 用，第一次拍时给：参考图里角色脸的位置 [x, y, w, h]（占整张图的比例 0～1，从左上角算，框住额头到下巴、左右耳之间），对比图就只取这块；之后不用再给"}},
+		Schema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{
+			"action":     map[string]any{"type": "string", "enum": []string{"list", "set", "capture"}},
+			"target":     map[string]any{"type": "string", "description": "场景中的模型名，只有一个时可省略"},
+			"query":      map[string]any{"type": "string", "description": "list：在全部可调键中按名称子串搜索，忽略大小写；查完整目录时留空"},
+			"offset":     map[string]any{"type": "integer", "minimum": 0, "description": "list：从 0 开始；hasMore=true 时保持相同 target、query，用 nextOffset 继续"},
+			"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "list：每页条数，默认 100"},
+			"names_only": map[string]any{"type": "boolean", "description": "list：比较模型时设 true，只读键名，快速翻完全部页。需要数值和形变提示时设 false"},
+			"weights":    map[string]any{"type": "object", "description": "set：用户要求实际调整时才使用", "additionalProperties": map[string]any{"type": "number", "minimum": 0, "maximum": 100}},
+			"angle":      map[string]any{"type": "string", "enum": []string{"front", "three_quarter", "side"}},
+			"ref_box":    map[string]any{"type": "array", "minItems": 4, "maxItems": 4, "items": map[string]any{"type": "number"}, "description": "capture：首次拍照可给参考图的脸框 [x,y,w,h]，从左上角算，占整图比例 0～1"},
+		}}},
 }
 
 func findTool(name string) *aiTool {

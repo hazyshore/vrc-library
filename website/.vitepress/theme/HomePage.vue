@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import afdianImage from '../../../native/static/docs/afdian-support.png'
-import desktopImage from '../../../docs/readme/library-desktop.png'
+import desktopImage from './assets/library-desktop.webp'
 import webLightImage from '../../../docs/readme/library-light.webp'
 import webDarkImage from '../../../docs/readme/library-dark.webp'
 

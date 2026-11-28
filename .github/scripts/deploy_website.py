@@ -1,8 +1,10 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import mimetypes
 import os
 from pathlib import Path
 import re
+from threading import local
 import time
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -46,12 +48,6 @@ def content_type(path):
     return mime
 
 
-def upload_order(key):
-    if key == "index.html":
-        return 2
-    return int(key.endswith(".html"))
-
-
 def publish(files):
     from qcloud_cos import CosConfig, CosS3Client
 
@@ -60,13 +56,15 @@ def publish(files):
     if missing:
         raise SystemExit("Missing GitHub Actions variables or secrets: " + ", ".join(missing))
 
-    client = CosS3Client(CosConfig(
+    config = CosConfig(
         Region=os.environ["VRCLIB_COS_REGION"],
         SecretId=os.environ["VRCLIB_TENCENT_SECRET_ID"],
         SecretKey=os.environ["VRCLIB_TENCENT_SECRET_KEY"],
         Scheme="https",
-    ))
+        Timeout=180,
+    )
     bucket = os.environ["VRCLIB_COS_BUCKET"]
+    clients = local()
 
     # COS API origins need an explicit object for a directory URL without a slash.
     # EdgeOne rewrites URLs ending with a slash to the corresponding index.html.
@@ -79,25 +77,33 @@ def publish(files):
     if collisions:
         raise SystemExit("Directory aliases conflict with build output: " + ", ".join(sorted(collisions)))
 
-    # Publish assets and the route map before any page can reference them.
-    for key in sorted(files, key=upload_order):
-        path = files[key]
+    def upload(item):
+        key, path = item
+        if not hasattr(clients, "cos"):
+            clients.cos = CosS3Client(config)
+
         is_hashed = key.startswith("assets/") and HASHED_ASSET.search(path.name)
-        client.put_object(
+        clients.cos.put_object(
             Bucket=bucket,
             Key=key,
             Body=path.read_bytes(),
             ContentType=content_type(path),
             CacheControl="public, max-age=31536000, immutable" if is_hashed else "no-cache",
         )
-        print(f"Published /{key}")
+        print(f"Published /{key}", flush=True)
 
-    for key, path in aliases.items():
-        client.put_object(
-            Bucket=bucket, Key=key, Body=path.read_bytes(),
-            ContentType=content_type(path), CacheControl="no-cache",
-        )
-        print(f"Published directory alias /{key}")
+    assets = [
+        (key, path) for key, path in files.items()
+        if not key.endswith(".html") and key != "hashmap.json"
+    ]
+    pages = [(key, path) for key, path in files.items() if key.endswith(".html") and key != "index.html"]
+
+    # Keep each group complete before publishing pages that refer to its files.
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="cos") as pool:
+        list(pool.map(upload, assets))
+        upload(("hashmap.json", files["hashmap.json"]))
+        list(pool.map(upload, pages + list(aliases.items())))
+    upload(("index.html", files["index.html"]))
 
 
 def verify(files):

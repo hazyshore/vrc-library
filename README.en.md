@@ -75,6 +75,8 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 
 Share only what the creator's terms permit, and only with people authorized to receive it. This applies to member downloads, download codes, bot attachments and previews, including in private groups. For browsing, disable original-file downloads. For bot lookups, prefer the creator's official product page.
 
+To the extent permitted by applicable law, the project's authors, maintainers and contributors are not liable merely for providing the software when third parties independently upload or share assets. Self-hosted instances and bots are managed by their operators.
+
 [Full notice and rights-reporting guidance (Chinese)](native/static/docs/usage-notice.md)
 
 ## License

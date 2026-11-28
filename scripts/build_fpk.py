@@ -65,13 +65,7 @@ def main():
         raise SystemExit('请先运行 build.ps1 编译 Linux 程序')
     dist = ROOT / 'dist'
     dist.mkdir(exist_ok=True)
-    worker_files = ['worker.py', 'requirements.txt', 'Dockerfile', 'compose.yaml', 'seccomp_profile.json', 'setup.py', 'README.md', 'LICENSE-Playwright', '.dockerignore', 'test_worker.py']
-    browser_files = ['worker.py', 'browser_worker.py', 'requirements.txt', 'Dockerfile.browser.patch', 'compose.browser.yaml', 'seccomp_profile.json', 'setup_browser.py', 'README-browser.md', 'LICENSE-Playwright', '.dockerignore', 'test_browser_worker.py']
-    worker_files += [name for name in browser_files if name not in worker_files]
-    with zipfile.ZipFile(dist / f'vrc-source-worker_{version}.zip', 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
-        bundle.write(ROOT / 'LICENSE', 'source-worker/LICENSE')
-        for name in worker_files:
-            bundle.writestr('source-worker/' + name, (ROOT / 'source-worker' / name).read_bytes().replace(b'\r\n', b'\n'))
+    browser_files = ['browser_worker.py', 'requirements.txt', 'Dockerfile.browser.patch', 'compose.browser.yaml', 'seccomp_profile.json', 'setup_browser.py', 'README-browser.md', 'LICENSE-Playwright', '.dockerignore', 'test_browser_worker.py']
     with zipfile.ZipFile(dist / f'vrc-store-browser_{version}.zip', 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
         bundle.write(ROOT / 'LICENSE', 'source-worker/LICENSE')
         for name in browser_files:
@@ -82,7 +76,7 @@ def main():
     app_data = io.BytesIO()
     with tarfile.open(fileobj=app_data, mode='w:gz') as tar:
         add(tar, 'vrc-library', binary.read_bytes(), 0o755)
-        for name in ('README.md', 'GUIDE.md', 'CHANGELOG.md', 'LICENSE',
+        for name in ('README.md', 'native/static/docs/afdian-support.png', 'GUIDE.md', 'CHANGELOG.md', 'LICENSE',
                      'THIRD-PARTY-NOTICES.md', 'third_party/go/NOTICES.txt'):
             add(tar, name, (ROOT / name).read_bytes())
         add(tar, 'ui/config', launcher)

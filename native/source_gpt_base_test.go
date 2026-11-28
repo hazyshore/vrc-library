@@ -27,9 +27,6 @@ func TestSourceGPTBaseURL(t *testing.T) {
 			t.Fatal("不该接受", bad)
 		}
 	}
-	if c := (sourceGPTConfig{}); c.base() != sourceGPTBase || c.provider() != "HeyRoute" || c.tool() != "web_search" {
-		t.Fatalf("默认 HeyRoute：%s %s %s", c.base(), c.provider(), c.tool())
-	}
 	if c := (sourceGPTConfig{Base: "https://openrouter.ai/api/v1"}); c.provider() != "openrouter.ai" || c.tool() != "openrouter:web_search" {
 		t.Fatalf("OpenRouter 自动换工具名：%s %s", c.provider(), c.tool())
 	}
@@ -39,10 +36,22 @@ func TestSourceGPTBaseURL(t *testing.T) {
 
 	lib := extensionFixture(t)
 	const key = "sk-private-test-key-do-not-return"
-	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"key":"`+key+`"}`); w.Code != 200 {
-		t.Fatal(w.Body.String())
+	fresh := extensionCall(t, lib, "boss", "/api/source-gpt").Body.String()
+	if !strings.Contains(fresh, `"baseURL":""`) || !strings.Contains(fresh, `"model":""`) || !strings.Contains(fresh, `"ready":false`) {
+		t.Fatalf("新配置不应预填服务商或模型：%s", fresh)
 	}
-	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":"https://api.openai.com/v1"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "API Key") || lib.loadSourceGPT().Base != "" {
+	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"key":"`+key+`","model":"vision-model"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "Base URL") {
+		t.Fatalf("没有地址时不能保存：%d %s", w.Code, w.Body.String())
+	}
+	// 老版本空地址代表隐式供应商，升级后不再用其密钥请求，换地址须重新填写。
+	if err := writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Key: key, Model: "vision-model"}); err != nil {
+		t.Fatal(err)
+	}
+	legacy := extensionCall(t, lib, "boss", "/api/source-gpt").Body.String()
+	if strings.Contains(legacy, key) || !strings.Contains(legacy, `"ready":false`) || !strings.Contains(legacy, `"baseURL":""`) {
+		t.Fatalf("旧默认配置应等待用户填写：%s", legacy)
+	}
+	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":"https://api.example.com/v1"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "API Key") || lib.loadSourceGPT().Base != "" {
 		t.Fatalf("换服务商不填新密钥要拒绝：%d %s", w.Code, w.Body.String())
 	}
 	w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":"https://openrouter.ai/api/v1/","key":"sk-or-another-key-1234567890","proxy":true}`)
@@ -55,8 +64,11 @@ func TestSourceGPTBaseURL(t *testing.T) {
 	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"tool":"bogus"}`); w.Code != 400 {
 		t.Fatal("不认识的工具名要拒绝")
 	}
-	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":"https://heyroute.ai/v1","key":"sk-heyroute-key-123456789"}`); w.Code != 200 || lib.loadSourceGPT().Base != "" {
-		t.Fatal("填回默认地址就存成空（跟着默认走）")
+	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":""}`); w.Code != 400 || lib.loadSourceGPT().Base != "https://openrouter.ai/api/v1" {
+		t.Fatal("清空地址后保存应提示填写，已保存配置应保留")
+	}
+	if w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":"https://other.example.com/v1","key":"sk-another-key-1234567890"}`); w.Code != 200 || lib.loadSourceGPT().Base != "https://other.example.com/v1" {
+		t.Fatal("填写新地址及密钥后应保存")
 	}
 }
 

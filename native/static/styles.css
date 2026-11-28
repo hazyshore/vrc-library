@@ -163,8 +163,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 #sourceJobStatus { color: var(--muted); font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 .source-auto .set-help { margin: 8px 0; overflow-wrap: anywhere; }
 .source-auto .source-reviewed { font-size: 12px; align-items: start; }
-.source-auto .source-actions input { min-width: 170px; }
-#sourceWorkerSetup { padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; }
+.source-auto .source-actions input:not([type="checkbox"]) { min-width: min(170px, 100%); }
+#sourceGPTProxy { flex: none; }
 .source-workspace { display: grid; grid-template-columns: 250px minmax(0,1fr); flex: 1; min-height: 0; border-top: 1px solid var(--line); }
 .source-queue { overflow: auto; padding: 12px; border-right: 1px solid var(--line); }
 .source-row { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px; border: 1px solid transparent; border-radius: 9px; background: none; margin-bottom: 5px; cursor: pointer; }
@@ -209,6 +209,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .move-panel.source-panel { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
   .source-tools { padding: 10px; }
   .source-auto { margin: 0 10px 8px; max-height: 30dvh; font-size: 12px; }
+  .source-auto:has(#sourceGPTSetup[open]:not([hidden])) { max-height: 42dvh; }
   #sourceStatus { margin: 8px 10px; font-size: 12px; }
   .source-workspace { display: flex; flex-direction: column; overflow: auto; }
   .source-queue { flex: none; max-height: 190px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -1296,6 +1297,9 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .about-list { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 8px 12px; margin: 4px 0 12px; font-size: 13px; }
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-family: var(--font-data); font-size: 12.5px; }
+.about-list a { color: color-mix(in srgb, var(--accent) 80%, var(--ink)); font-family: var(--font-ui); text-underline-offset: .15em; }
+.about-sponsor { display: block; width: fit-content; max-width: 100%; margin-top: 12px; }
+.about-sponsor img { display: block; max-width: 100%; height: auto; }
 .about-releases { margin-top: 10px; font-size: 13px; }
 .about-releases summary { color: var(--accent); font-weight: 600; cursor: pointer; }
 .about-release-entry { margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); }

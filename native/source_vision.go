@@ -64,9 +64,6 @@ type visionWeb struct {
 	Full    []visionImage `json:"fullMatchingImages"`
 	Partial []visionImage `json:"partialMatchingImages"`
 	Similar []visionImage `json:"visuallySimilarImages"`
-	Best    []struct {
-		Label string `json:"label"`
-	} `json:"bestGuessLabels"`
 }
 
 // callVision：把封面（JPEG）发给 Vision API，返回网页检测结果。
@@ -245,9 +242,6 @@ func searchVision(ctx context.Context, key string, jpeg []byte) (sourceSearchRes
 		return sourceSearchResult{}, err
 	}
 	result := sourceSearchResult{Complete: true, Candidates: visionCandidates(web)}
-	if len(web.Best) > 0 {
-		result.Query = web.Best[0].Label
-	}
 	if len(result.Candidates) > 6 {
 		result.Candidates = result.Candidates[:6]
 	}

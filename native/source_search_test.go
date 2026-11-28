@@ -21,10 +21,10 @@ import (
 func setSourceTestQueue(lib *library, item *Item, n int) {
 	lib.initSourceSearch()
 	j := &lib.sourceSearch
-	j.data.Engine = "lens"
+	j.data.Engine = "vision"
 	j.data.Queue = nil
 	for i := 0; i < n; i++ {
-		key := sourceAttemptKey("lens", bindKey(item)) + strings.Repeat("x", i)
+		key := sourceAttemptKey("vision", bindKey(item)) + strings.Repeat("x", i)
 		j.data.Queue = append(j.data.Queue, key)
 		j.data.Attempts[key] = sourceAttempt{Key: bindKey(item), ID: item.ID, Title: item.Title, Status: "pending"}
 	}
@@ -50,7 +50,7 @@ func TestAutoSourceCandidatesPersistWithoutBinding(t *testing.T) {
 		{sourceCandidate: sourceCandidate{URL: "https://artist.gumroad.com/l/hair?utm_source=test"}},
 		{sourceCandidate: sourceCandidate{URL: "https://evil.example/products/fake"}},
 	}}
-	lib.runSourceSearch(context.Background(), sourceWorkerConfig{}, func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error) {
+	lib.runSourceSearch(context.Background(), func(context.Context, string, sourceAttempt) (sourceSearchResult, error) {
 		return result, nil
 	}, 0)
 	rev := lib.settings.SourceReviews[bindKey(item)]
@@ -81,7 +81,7 @@ func TestAutoSourcePauseRestartAndBlock(t *testing.T) {
 	setSourceTestQueue(lib, item, 2)
 	ctx, cancel := context.WithCancel(context.Background())
 	calls := 0
-	lib.runSourceSearch(ctx, sourceWorkerConfig{}, func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error) {
+	lib.runSourceSearch(ctx, func(context.Context, string, sourceAttempt) (sourceSearchResult, error) {
 		calls++
 		cancel()
 		return sourceSearchResult{}, ctx.Err()
@@ -103,7 +103,7 @@ func TestAutoSourcePauseRestartAndBlock(t *testing.T) {
 	}
 	setSourceTestQueue(lib, item, 2)
 	calls = 0
-	lib.runSourceSearch(context.Background(), sourceWorkerConfig{}, func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error) {
+	lib.runSourceSearch(context.Background(), func(context.Context, string, sourceAttempt) (sourceSearchResult, error) {
 		calls++
 		return sourceSearchResult{Blocked: true, Error: "需要人工验证"}, nil
 	}, 0)
@@ -115,7 +115,7 @@ func TestAutoSourceThreeFailuresAndSaveFailure(t *testing.T) {
 	lib, item := sourceFixture(t)
 	setSourceTestQueue(lib, item, 4)
 	calls := 0
-	lib.runSourceSearch(context.Background(), sourceWorkerConfig{}, func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error) {
+	lib.runSourceSearch(context.Background(), func(context.Context, string, sourceAttempt) (sourceSearchResult, error) {
 		calls++
 		return sourceSearchResult{}, errors.New("网络失败")
 	}, 0)
@@ -126,80 +126,32 @@ func TestAutoSourceThreeFailuresAndSaveFailure(t *testing.T) {
 	if err := os.Mkdir(lib.dataPath("settings.json"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	lib.runSourceSearch(context.Background(), sourceWorkerConfig{}, func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error) {
+	lib.runSourceSearch(context.Background(), func(context.Context, string, sourceAttempt) (sourceSearchResult, error) {
 		return sourceSearchResult{Complete: true, Candidates: []sourceSearchCandidate{{sourceCandidate: sourceCandidate{URL: "https://booth.pm/ja/items/5070785"}}}}, nil
 	}, 0)
 	if len(lib.settings.SourceReviews) != 0 || lib.sourceSearch.data.Attempts[lib.sourceSearch.data.Queue[0]].Status != "failed" {
 		t.Fatal("候选写盘失败不能声称成功")
 	}
 }
-func TestAutoSourceWorkerAuthAndRedirect(t *testing.T) {
-	lib, _ := sourceFixture(t)
-	token := strings.Repeat("s", 40)
-	leaked := false
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { leaked = true }))
-	defer other.Close()
-	redirect := false
-	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+token {
-			t.Error("缺少组件鉴权")
-		}
-		if redirect {
-			http.Redirect(w, r, other.URL, 302)
-			return
-		}
-		writeJSON(w, 200, map[string]any{"service": "vrc-source-worker", "version": 1})
-	}))
-	defer worker.Close()
-	w := sourceRequest(t, lib.handleSourceWorker, sourceWorkerConfig{URL: worker.URL, Token: token})
-	if w.Code != 200 {
-		t.Fatal(w.Body.String())
-	}
-	w = httptest.NewRecorder()
-	lib.handleSourceWorker(w, httptest.NewRequest("GET", "/api/source-worker", nil))
-	if strings.Contains(w.Body.String(), token) {
-		t.Fatal("GET 不能返回组件密钥")
-	}
-	backup, err := lib.makeBackup()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := parseBackup(backup)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := json.Marshal(b)
-	if bytes.Contains(raw, []byte(token)) {
-		t.Fatal("密钥不能进普通备份")
-	}
-	redirect = true
-	var out map[string]any
-	if callSourceWorker(context.Background(), sourceWorkerConfig{URL: worker.URL, Token: token}, "/health", nil, &out) == nil || leaked {
-		t.Fatal("不能向重定向地址发送密钥")
-	}
-	for _, ref := range []string{"http://192.168.1.2:18892", "http://example.com", "https://user:pass@example.com", "https://example.com/path", "https://example.com?token=x"} {
-		if validWorkerConfig(sourceWorkerConfig{URL: ref, Token: token}) == nil {
-			t.Fatal("不应接受配置", ref)
-		}
-	}
-	if requiredRole("POST", "/api/source-search") != roleAdmin || requiredRole("GET", "/api/source-worker") != roleAdmin {
-		t.Fatal("批量搜图和密钥配置仅管理员")
-	}
-}
 func TestAutoSourceScopeAndNoOverwrite(t *testing.T) {
 	lib, item := sourceFixture(t)
 	lib.initSourceSearch()
-	lib.sourceSearch.config = sourceWorkerConfig{URL: "http://127.0.0.1:18892", Token: strings.Repeat("t", 40)}
+	writeJSONAtomic(lib.dataPath("source-vision.json"), map[string]string{"key": "test-key"})
+	t.Cleanup(func() {
+		visionMu.Lock()
+		visionKey = ""
+		visionMu.Unlock()
+	})
 	setSourceTestQueue(lib, item, 1)
 	lib.sourceSearch.running = false
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "bing", "consent": true}); w.Code != 400 {
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "vision"}); w.Code != 400 || !strings.Contains(w.Body.String(), "断点队列") {
 		t.Fatal("新任务不能覆盖未完成断点")
 	}
 	lib.sourceSearch.data.Queue = nil
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "lens", "consent": true, "dir": "not-present"}); w.Code != 400 {
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "vision", "dir": "not-present"}); w.Code != 400 || !strings.Contains(w.Body.String(), "没有待搜索项") {
 		t.Fatal("不能超范围搜索")
 	}
-	lib.sourceSearch.data.Attempts[sourceAttemptKey("lens", bindKey(item))] = sourceAttempt{Key: bindKey(item), Status: "failed", Updated: time.Now().UnixMilli()}
+	lib.sourceSearch.data.Attempts[sourceAttemptKey("vision", bindKey(item))] = sourceAttempt{Key: bindKey(item), Status: "failed", Updated: time.Now().UnixMilli()}
 	if sourceQueueCount(t, lib, "failed") != 1 {
 		t.Fatal("失败筛选不正确")
 	}
@@ -224,32 +176,42 @@ func TestAutoBoothImageHostBoundary(t *testing.T) {
 	}
 }
 
-// 用截图搜：粘贴的图代替封面发给搜图组件，只用一次，搜完删掉；没选素材时不能用，不是图片的拒绝
+// 用截图搜：粘贴的图代替封面发给识图 API，搜完删除。
 func TestAutoSourcePastedImage(t *testing.T) {
 	lib, item := sourceFixture(t)
 	var got []byte
-	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Image string }
-		json.NewDecoder(r.Body).Decode(&body)
-		got, _ = base64.StdEncoding.DecodeString(body.Image)
-		writeJSON(w, 200, sourceSearchResult{Complete: true})
+	vision := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Requests []struct {
+				Image struct{ Content string }
+			}
+		}
+		if json.NewDecoder(r.Body).Decode(&body) == nil && len(body.Requests) == 1 {
+			got, _ = base64.StdEncoding.DecodeString(body.Requests[0].Image.Content)
+		}
+		w.Write([]byte(`{"responses":[{"webDetection":{}}]}`))
 	}))
-	defer worker.Close()
+	defer vision.Close()
+	oldURL := visionURL
+	visionURL = vision.URL
+	writeJSONAtomic(lib.dataPath("source-vision.json"), map[string]string{"key": "test-key"})
+	t.Cleanup(func() {
+		visionMu.Lock()
+		visionURL, visionKey = oldURL, ""
+		visionMu.Unlock()
+	})
 	lib.initSourceSearch()
-	lib.sourceSearch.mu.Lock()
-	lib.sourceSearch.config = sourceWorkerConfig{URL: worker.URL, Token: strings.Repeat("s", 40)}
-	lib.sourceSearch.mu.Unlock()
 
 	var pasted bytes.Buffer
 	png.Encode(&pasted, image.NewRGBA(image.Rect(0, 0, 30, 20)))
 	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pasted.Bytes())
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens", "image": dataURL}); w.Code != 400 || !strings.Contains(w.Body.String(), "选中") {
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "vision", "image": dataURL}); w.Code != 400 || !strings.Contains(w.Body.String(), "选中") {
 		t.Fatalf("没选素材时不能用截图搜：%d %s", w.Code, w.Body)
 	}
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens", "id": item.ID, "image": "data:image/png;base64,bm90IGFuIGltYWdl"}); w.Code != 400 {
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "vision", "id": item.ID, "image": "data:image/png;base64,bm90IGFuIGltYWdl"}); w.Code != 400 {
 		t.Fatalf("不是图片要拒绝：%d", w.Code)
 	}
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens", "id": item.ID, "image": dataURL}); w.Code != 200 {
+	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "vision", "id": item.ID, "image": dataURL}); w.Code != 200 {
 		t.Fatalf("开始：%d %s", w.Code, w.Body)
 	}
 	for i := 0; i < 500; i++ {
@@ -263,16 +225,16 @@ func TestAutoSourcePastedImage(t *testing.T) {
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(got))
 	if err != nil || cfg.Width != 30 || cfg.Height != 20 {
-		t.Fatalf("搜图组件收到的应该是粘贴的图（30×20），不是封面：%v %+v", err, cfg)
+		t.Fatalf("识图 API 收到的应该是粘贴的图（30×20），不是封面：%v %+v", err, cfg)
 	}
 	if left, _ := os.ReadDir(lib.dataPath("source-upload")); len(left) != 0 {
 		t.Fatalf("粘贴的图搜完要删掉：%d 个", len(left))
 	}
 }
 
-// 批量：只给识图 API / GPT 搜源；没有封面的不排进队列，状态里写跳过了几个
+// 批量跳过没有封面的素材，并显示跳过数量。
 func TestAutoSourceBatchVisionSkipsNoCover(t *testing.T) {
-	lib, item := sourceFixture(t) // Unknown 有封面，Other 没有
+	lib, item := sourceFixture(t)                                                               // Unknown 有封面，Other 没有
 	os.WriteFile(filepath.Join(lib.roots[0], "Assets", "Unknown.png"), tinySourcePNG(t), 0o644) // 能解码的封面
 	var calls int
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -287,9 +249,6 @@ func TestAutoSourceBatchVisionSkipsNoCover(t *testing.T) {
 	visionMu.Unlock()
 	defer func() { visionURL = oldURL; visionMu.Lock(); visionKey = oldKey; visionMu.Unlock() }()
 
-	if w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "lens"}); w.Code != 400 || !strings.Contains(w.Body.String(), "逐个") {
-		t.Fatalf("Lens 不能批量：%d %s", w.Code, w.Body)
-	}
 	w := sourceRequest(t, lib.handleSourceSearch, map[string]string{"action": "start", "engine": "vision"})
 	if w.Code != 200 {
 		t.Fatalf("识图 API 批量：%d %s", w.Code, w.Body)
@@ -311,5 +270,35 @@ func TestAutoSourceBatchVisionSkipsNoCover(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("只调了有封面的那一个：%d 次", calls)
+	}
+}
+
+func TestAutoSourceRetiredEngines(t *testing.T) {
+	for _, engine := range []string{"lens", "bing"} {
+		t.Run(engine, func(t *testing.T) {
+			lib, item := sourceFixture(t)
+			key := sourceAttemptKey(engine, bindKey(item))
+			completed := sourceAttemptKey(engine, "completed")
+			old := sourceJobData{Engine: engine, Queue: []string{key, completed}, Attempts: map[string]sourceAttempt{
+				key: {Status: "running"}, completed: {Status: "candidates"},
+			}}
+			if err := writeJSONAtomic(lib.dataPath("source-search.json"), old); err != nil {
+				t.Fatal(err)
+			}
+			lib.initSourceSearch()
+			if job := lib.sourceSearch.data; job.Engine != "" || len(job.Queue) != 0 || len(job.Attempts) != 1 || job.Attempts[completed].Status != "candidates" {
+				t.Fatalf("清除已移除的任务队列，保留完成记录：%+v", job)
+			}
+			for _, body := range []map[string]string{
+				{"action": "start", "engine": engine, "id": item.ID},
+				{"action": "resume"},
+				{"action": "retry"},
+			} {
+				w := sourceRequest(t, lib.handleSourceSearch, body)
+				if w.Code != 400 || !strings.Contains(w.Body.String(), "AI 搜源或 Google 识图 API") {
+					t.Fatalf("已移除的引擎不能再启动：%d %s", w.Code, w.Body)
+				}
+			}
+		})
 	}
 }

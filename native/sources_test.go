@@ -235,7 +235,7 @@ func TestSourceMetadataAndPermissions(t *testing.T) {
 	lib.accounts.adminAction("admin", "create", "reader", "test-password", "member")
 	lib.accounts.update("reader", func(a *account) error { a.Perms = map[string]bool{permBooth: false}; return nil })
 	token, _, _ := lib.accounts.login("reader", "test-password", "1.1.1.1")
-	for _, path := range []string{"/api/sources", "/api/source-review", "/api/source-import", "/api/source-preview", "/api/source-image", "/api/source-worker", "/api/source-search"} {
+	for _, path := range []string{"/api/sources", "/api/source-review", "/api/source-import", "/api/source-preview", "/api/source-image", "/api/source-search"} {
 		r := httptest.NewRequest("POST", path, strings.NewReader(`{}`))
 		r.Header.Set(csrfHeader, "1")
 		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})

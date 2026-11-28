@@ -1,22 +1,21 @@
 # 完整商店浏览器组件 · 0.89.0
 
-在素材库窗口操作 NAS 上的真实 Chromium，浏览 BOOTH 原站（0.94.0 起删除 RipperStore、闲鱼，只放行 BOOTH 及其登录 / 付款站点）。它与 Google Lens 搜图组件分别运行、分别保存登录资料；FPK 本身不包含 Chromium。
+在素材库窗口操作 NAS 上的真实 Chromium，浏览 BOOTH 原站（0.94.0 起删除 RipperStore、闲鱼，只放行 BOOTH 及其登录 / 付款站点）。Chromium 由这个独立组件提供。
 
-## 在已有搜图项目上增加服务
+## 安装
 
-下面操作在 NAS 的**原 Compose 项目目录**执行。先解压补丁，合并其中 `source-worker/` 的文件到该目录。已有的 `compose.yaml`、`.env`、Mihomo 配置和数据卷保留。
+解压 `vrc-store-browser` 配套 ZIP，在 `source-worker/` 目录操作。
 
-1. 确认本地已有的搜图镜像名，例如 `vrc-source-worker:0.63.1`。默认复用该镜像里的 Playwright 1.63 / Chromium，不重新下载大型浏览器镜像。镜像名称不同时，设置 `BROWSER_BASE_IMAGE` 为本机实际标签。补丁需要基镜像已有 `pwuser`、Python 与 Playwright 1.63；不能用任意 Chromium 镜像代替。
-2. 运行 `python3 setup_browser.py`，生成新的私有 `.browser.env`。脚本不会输出密钥，重复运行不会覆盖。打开文件查看 `STORE_BROWSER_TOKEN`，只在素材库连接设置里填写。
-3. `.browser.env` 默认 `STORE_BROWSER_PROXY=http://mihomo:7890`。必须与正在运行的 Mihomo 在同一 Compose 网络。若原代理服务名/端口不同，改成实际地址；无需代理时把这一项留空。代理仅用于这个浏览器容器。
-4. 在原项目中执行：
+1. 运行 `python3 setup_browser.py`，生成私有的 `.browser.env`。已有文件会保留。
+2. 默认代理为 `http://mihomo:7890`。单独运行时，请改为组件能访问的实际代理地址，或将 `STORE_BROWSER_PROXY` 留空。已有 Mihomo Compose 项目可以把 `compose.browser.yaml` 作为覆盖文件，沿用原项目网络。
+3. 新装组件时执行以下命令。若 NAS 已有兼容的本地 Playwright 1.63 镜像，可通过 `BROWSER_BASE_IMAGE` 指定该镜像。
 
    ```sh
-   docker compose -f compose.yaml -f compose.browser.yaml up -d --build --no-deps store-browser
+   docker compose -f compose.browser.yaml up -d --build store-browser
    ```
 
-   沿用原项目名；飞牛界面导入时也应编辑原项目并加入覆盖文件。**不要创建同名但独立网络的新项目**，否则默认 `mihomo` 地址不可达。`--no-deps` 只启动新增服务。
-5. 升级素材库到 0.89.0，侧栏点「商店浏览器」，管理员展开「连接完整浏览器组件」，地址填 `http://127.0.0.1:18894`，密钥填 `.browser.env` 的 `STORE_BROWSER_TOKEN`，连接保存。这里的回环地址是**素材库后端所在的 NAS**，不是你电脑。不要填 Lens 的 18892 / 18893。
+   已有 Mihomo 项目可用 `docker compose -f compose.yaml -f compose.browser.yaml up -d --build --no-deps store-browser`。
+4. 在素材库侧栏打开「商店浏览器」，管理员展开「连接完整浏览器组件」。填入后端所在 NAS 的 `http://127.0.0.1:18894`，密钥填 `.browser.env` 里的 `STORE_BROWSER_TOKEN`。
 
 端口默认只绑定 NAS 回环地址，不需要增加公网端口。素材库与组件不在同一台机器时，需自行提供受保护的 HTTPS 通道；不要直接把组件端口暴露公网。密钥不应发到聊天、截图、Git 或普通分享备份。
 

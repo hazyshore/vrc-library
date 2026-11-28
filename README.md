@@ -71,6 +71,12 @@
 
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
 
+## 爱发电
+
+<a href="https://afdian.com/a/hazyshore"><img src="native/static/docs/afdian-support.png" width="276" height="96" alt="在爱发电支持 hazyshore"></a>
+
+如果 VRC 素材库帮到了你，欢迎通过爱发电支持项目的开发和维护。
+
 ## 使用边界与免责声明
 
 **请尊重创作者的素材授权。** 购买、收礼、免费下载或给朋友开账号，都不会自动扩大素材许可。开通成员下载、转发咒语或让机器人向群聊发图、发文件前，请确认作者允许该内容以这种方式提供给这些接收者。仅供浏览时请关闭原件下载，只做机器人查询时优先回复官方商品页。

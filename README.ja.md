@@ -71,6 +71,12 @@ Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは
 
 [BOOTH 商品ブラウザー](docs/store-browser.md) · [百度網盤](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [ボット HTTP API](native/static/docs/bot-api.md) · [変更履歴](CHANGELOG.md)
 
+## 愛発電で支援
+
+<a href="https://afdian.com/a/hazyshore"><img src="native/static/docs/afdian-support.png" width="276" height="96" alt="愛発電で hazyshore を支援する"></a>
+
+VRC 素材ライブラリがお役に立ちましたら、愛発電から開発とメンテナンスを支援できます。
+
 ## 利用上の注意と免責事項
 
 素材を共有する前に、作者の利用規約で共有方法と共有相手の両方が許可されていることを確認してください。メンバーによるダウンロード、ダウンロード用の合言葉、ボットの添付ファイルやプレビューには、非公開グループでも同じ確認が必要です。閲覧のみの場合は元ファイルのダウンロードを無効にし、ボットで商品を案内するときは公式商品ページを優先してください。

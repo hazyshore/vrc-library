@@ -19,7 +19,8 @@ import (
 )
 
 type storeBrowserSettings struct {
-	sourceWorkerConfig
+	URL     string `json:"url"`
+	Token   string `json:"token"`
 	Mode    string `json:"mode,omitempty"`
 	CDPURL  string `json:"cdpURL,omitempty"`
 	ViewURL string `json:"viewURL,omitempty"`

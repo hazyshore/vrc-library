@@ -14,6 +14,7 @@ Third-party components retain their original licenses and copyright notices. Tra
 | RATS 1.3.2 | MIT。Animator 信息显示代码已改编，改动和原署名见插件文档。[许可](desktop/unity-plugin/com.hazyshore.vrclib/ThirdParty-RATS-LICENSE.txt) · [改动说明](docs/animator-info.md) |
 | Microsoft Playwright 1.63.0 | Apache-2.0。独立的源站助手通过依赖安装 Playwright，所附 seccomp 配置基于 Playwright 的版本并增加了兼容规则。[上游](https://github.com/microsoft/playwright) · [许可](source-worker/LICENSE-Playwright) |
 | Go 标准库及 Go 模块（含 Wails） | 使用各自的上游条款。[版权与许可全文](third_party/go/NOTICES.txt) · [服务端版本](native/go.mod) · [桌面端版本](desktop/go.mod) |
+| 爱发电 / Afdian | README 和关于页的赞助按钮来自[爱发电品牌素材](https://ifdian.net/p/010ff078177211eca44f52540025c377)。 |
 
 服务端二进制含以下未修改的 MPL-2.0 组件。对应源码可从上游获取。
 

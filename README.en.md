@@ -71,6 +71,12 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 
 [BOOTH browser](docs/store-browser.md) · [Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [Bot HTTP API](native/static/docs/bot-api.md) · [Changelog](CHANGELOG.md)
 
+## Support on Afdian
+
+<a href="https://afdian.com/a/hazyshore"><img src="native/static/docs/afdian-support.png" width="276" height="96" alt="Support hazyshore on Afdian"></a>
+
+If VRC Library has been useful to you, you can support its development and maintenance on Afdian.
+
 ## Responsible use and disclaimer
 
 Share only what the creator's terms permit, and only with people authorized to receive it. This applies to member downloads, download codes, bot attachments and previews, including in private groups. For browsing, disable original-file downloads. For bot lookups, prefer the creator's official product page.

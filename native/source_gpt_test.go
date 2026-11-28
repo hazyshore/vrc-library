@@ -51,7 +51,7 @@ func TestSourceGPTSafeDiagnostics(t *testing.T) {
 				}
 				fmt.Fprint(w, tc.response)
 			})
-			_, err := callSourceGPT(context.Background(), sourceGPTConfig{Key: "sk-private-key", Model: "gpt-6.1-sol"}, nil, nil, true)
+			_, err := callSourceGPT(context.Background(), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "sk-private-key", Model: "gpt-6.1-sol"}, nil, nil, true)
 			if err == nil || !strings.Contains(err.Error(), tc.want) || (!tc.stream && !strings.Contains(err.Error(), "HTTP 400")) {
 				t.Fatalf("诊断未保留安全分类：%v", err)
 			}
@@ -67,7 +67,7 @@ func TestSourceGPTSafeDiagnostics(t *testing.T) {
 	}
 	// 包装阶段说明后仍可识别 API 错误，暂停信息不丢失阶段。
 	lib, _ := sourceFixture(t)
-	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Key: "sk-private-key", Model: "gpt-6.1-sol"})
+	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "sk-private-key", Model: "gpt-6.1-sol"})
 	gptFixtureServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		fmt.Fprint(w, `{"error":{"code":"unsupported_parameter","param":"max_output_tokens"}}`)
@@ -119,7 +119,7 @@ func TestSourceGPTConfigAndPermissions(t *testing.T) {
 			t.Fatal("非管理员不能读配置", w.Code)
 		}
 	}
-	w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"key":"`+key+`","model":"gpt-6.1-sol"}`)
+	w := extensionPost(t, lib, "boss", "/api/source-gpt", `{"base":"https://api.example.com/v1","key":"`+key+`","model":"gpt-6.1-sol"}`)
 	if w.Code != 200 || strings.Contains(w.Body.String(), key) || !strings.Contains(w.Body.String(), `"hasKey":true`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -179,7 +179,7 @@ func TestSourceGPTCodexCompatibilityWire(t *testing.T) {
 				}
 				json.NewEncoder(w).Encode(gptTestOutput(`{"clues":"","candidates":[]}`, "https://booth.pm/ja/items/1234567"))
 			})
-			_, err := callSourceGPT(context.Background(), sourceGPTConfig{Key: "local-test", Model: "gpt-6.1-sol", Mode: mode}, sourceGPTInput("test", "jpeg"), sourceGPTSchema(map[string]any{}), true)
+			_, err := callSourceGPT(context.Background(), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "local-test", Model: "gpt-6.1-sol", Mode: mode}, sourceGPTInput("test", "jpeg"), sourceGPTSchema(map[string]any{}), true)
 			if err != nil || calls.Load() != 1 {
 				t.Fatal("每次只发一个请求，不自动回退重试", err, calls.Load())
 			}
@@ -216,7 +216,7 @@ func TestSourceGPTStreamedCompletedItems(t *testing.T) {
 				data, _ := json.Marshal(map[string]any{"type": "response.completed", "response": final})
 				fmt.Fprintf(w, "data: %s\n\n", data)
 			})
-			out, err := callSourceGPT(context.Background(), sourceGPTConfig{Key: "local-test", Model: "gpt-6.1-sol"}, nil, nil, true)
+			out, err := callSourceGPT(context.Background(), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "local-test", Model: "gpt-6.1-sol"}, nil, nil, true)
 			if mode == "cut-after-item" || mode == "failed-after-item" || mode == "refusal-item" {
 				if err == nil {
 					t.Fatal("只有 done 项不能绕过完整结束/拒答/失败判定")
@@ -234,7 +234,7 @@ func TestSourceGPTStreamedCompletedItems(t *testing.T) {
 func TestSourceGPTPipelineEvidenceAndComparison(t *testing.T) {
 	lib, item := sourceFixture(t)
 	key := "sk-local-only-test-key"
-	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Key: key, Model: "gpt-6.1-sol"})
+	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Base: "https://api.example.com/v1", Key: key, Model: "gpt-6.1-sol"})
 	links := []string{"https://booth.pm/ja/items/1234567", "https://artist.gumroad.com/l/hair", "https://payhip.com/b/abc"}
 	var calls atomic.Int32
 	gptFixtureServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -344,7 +344,7 @@ func TestSourceGPTFailureAndStreamHandling(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, 30*time.Millisecond)
 				defer cancel()
 			}
-			_, err := callSourceGPT(ctx, sourceGPTConfig{Key: "private-key", Model: "gpt-6.1-sol"}, nil, nil, true)
+			_, err := callSourceGPT(ctx, sourceGPTConfig{Base: "https://api.example.com/v1", Key: "private-key", Model: "gpt-6.1-sol"}, nil, nil, true)
 			if err == nil || strings.Contains(err.Error(), "sk-private-key") || strings.Contains(err.Error(), "other.example") {
 				t.Fatal("失败不得伪装完成或回显敏感原始响应", err)
 			}
@@ -400,7 +400,7 @@ func TestSourceGPTStartsWithoutBrowserAndKeepsReviewState(t *testing.T) {
 	if w := sourceRequest(t, lib.handleSourceSearch, map[string]any{"action": "start", "engine": "gpt", "id": item.ID}); w.Code != 400 {
 		t.Fatal("未配置不能启动")
 	}
-	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Key: "local-test-key", Model: "gpt-6.1-sol"})
+	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "local-test-key", Model: "gpt-6.1-sol"})
 	gptFixtureServer(t, func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(gptTestOutput(`{"clues":"nothing","candidates":[]}`, []string{}...))
 	})
@@ -445,7 +445,7 @@ func TestSourceGPTProgressAndNoFinalDelay(t *testing.T) {
 	setSourceTestQueue(lib, item, 1)
 	lib.sourceSearch.data.Engine = "gpt"
 	lib.sourceSearch.started = time.Now()
-	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Key: "local-only-test-key", Model: "gpt-6.1-sol"})
+	writeJSONAtomic(lib.dataPath("source-gpt.json"), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "local-only-test-key", Model: "gpt-6.1-sol"})
 	observed := make(chan map[string]any, 1)
 	gptFixtureServer(t, func(w http.ResponseWriter, r *http.Request) {
 		observed <- lib.sourceJobSnapshot()
@@ -455,7 +455,7 @@ func TestSourceGPTProgressAndNoFinalDelay(t *testing.T) {
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		lib.runSourceSearch(ctx, sourceWorkerConfig{}, func(ctx context.Context, _ sourceWorkerConfig, _ string, _ sourceAttempt) (sourceSearchResult, error) {
+		lib.runSourceSearch(ctx, func(ctx context.Context, _ string, _ sourceAttempt) (sourceSearchResult, error) {
 			return lib.searchSourceGPT(ctx, "test", nil)
 		}, time.Hour)
 		close(done)
@@ -487,7 +487,7 @@ func TestSourceGPTNoImageDoesNotPretendCompared(t *testing.T) {
 	sourceGPTReadProduct = func(_ context.Context, p sourceGPTPick) (sourceSearchCandidate, error) {
 		return sourceSearchCandidate{sourceCandidate: sourceCandidate{URL: p.URL, Evidence: "GPT 联网找到商品页；尚未完成图片核对"}}, nil
 	}
-	res, err := searchSourceGPT(context.Background(), sourceGPTConfig{Key: "test", Model: "gpt-6.1-sol"}, "hint", nil)
+	res, err := searchSourceGPT(context.Background(), sourceGPTConfig{Base: "https://api.example.com/v1", Key: "test", Model: "gpt-6.1-sol"}, "hint", nil)
 	if err != nil || len(res.Candidates) != 1 || calls.Load() != 1 || !strings.Contains(res.Candidates[0].Evidence, "尚未完成") {
 		t.Fatal("无图时只保留弱证据，不发第二次付费请求", res, err)
 	}

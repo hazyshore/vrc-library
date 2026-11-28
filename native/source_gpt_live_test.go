@@ -28,7 +28,11 @@ func TestSourceGPTLive(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	result, err := searchSourceGPT(ctx, sourceGPTConfig{Key: strings.TrimSpace(key), Model: "gpt-6.1-sol", Mode: "standard"}, "Kikyo VRChat", jpeg)
+	base, err := cleanSourceGPTBase(os.Getenv("VRC_SOURCE_GPT_LIVE_BASE"))
+	if err != nil {
+		t.Skip("VRC_SOURCE_GPT_LIVE_BASE must be set to an explicit Responses Base URL")
+	}
+	result, err := searchSourceGPT(ctx, sourceGPTConfig{Base: base, Key: strings.TrimSpace(key), Model: "gpt-6.1-sol", Mode: "standard"}, "Kikyo VRChat", jpeg)
 	if err != nil {
 		t.Fatal(err)
 	}

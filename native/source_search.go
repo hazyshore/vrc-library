@@ -1,6 +1,6 @@
 package main
 
-// 自动图搜只收集候选，不调用确认/绑定接口。浏览器组件独立部署。
+// 自动图搜只收集候选，不调用确认或绑定接口。
 import (
 	"bytes"
 	"context"
@@ -10,10 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,12 +19,7 @@ import (
 	"time"
 )
 
-type sourceWorkerConfig struct {
-	URL   string `json:"url"`
-	Token string `json:"token"`
-}
 type sourceAttempt struct {
-	Refresh bool   `json:"refresh,omitempty"`
 	Key     string `json:"key"`
 	ID      string `json:"id"`
 	Title   string `json:"title"`
@@ -48,7 +40,6 @@ type sourceSearchJob struct {
 	mu      sync.Mutex
 	once    sync.Once
 	data    sourceJobData
-	config  sourceWorkerConfig
 	running bool
 	cancel  context.CancelFunc
 	loadErr error
@@ -57,7 +48,6 @@ type sourceSearchJob struct {
 	elapsed int64
 }
 type sourceSearchResult struct {
-	Query      string                  `json:"query,omitempty"`
 	Candidates []sourceSearchCandidate `json:"candidates"`
 	Error      string                  `json:"error,omitempty"`
 	Blocked    bool                    `json:"blocked,omitempty"`
@@ -67,7 +57,7 @@ type sourceSearchResult struct {
 type sourceSearchCandidate struct {
 	sourceCandidate
 	Image string `json:"image,omitempty"`
-	AI    bool   `json:"-"` // 只由本机 GPT 流程设置；不接受浏览器组件伪造此标记
+	AI    bool   `json:"-"` // 只由本机 AI 搜源流程设置
 }
 
 var errSourceSkip = errors.New("素材已不存在或已有来源，已跳过")
@@ -84,15 +74,21 @@ func (lib *library) initSourceSearch() {
 		if j.data.Attempts == nil {
 			j.data.Attempts = map[string]sourceAttempt{}
 		}
+		if j.data.Engine == "lens" || j.data.Engine == "bing" {
+			for _, key := range j.data.Queue {
+				if a := j.data.Attempts[key]; a.Status == "pending" || a.Status == "running" {
+					delete(j.data.Attempts, key)
+				}
+			}
+			j.data.Engine, j.data.Queue = "", nil
+			j.data.Message = "浏览器搜图已移除，请选择可用的引擎开始新任务"
+		}
 		for k, a := range j.data.Attempts {
 			if a.Status == "running" {
 				a.Status = "pending"
 				j.data.Attempts[k] = a
 				j.data.Message = "上次任务被中断，点击继续搜索"
 			}
-		}
-		if b, err := os.ReadFile(lib.dataPath("source-worker.json")); err == nil {
-			_ = json.Unmarshal(b, &j.config)
 		}
 	})
 }
@@ -127,120 +123,8 @@ func (lib *library) sourceJobSnapshot() map[string]any {
 	if j.loadErr != nil {
 		message = "任务记录读取失败，请检查应用数据目录"
 	}
-	return map[string]any{"running": j.running, "configured": j.config.URL != "" && j.config.Token != "", "visionKey": lib.loadVisionKey() != "", "gptKey": lib.loadSourceGPT().Key != "", "engine": j.data.Engine, "total": len(j.data.Queue), "counts": counts, "current": current, "stage": j.stage, "elapsedMs": elapsed, "message": message, "failures": failures, "updated": j.data.Updated}
+	return map[string]any{"running": j.running, "visionKey": lib.loadVisionKey() != "", "gptReady": lib.loadSourceGPT().configError() == "", "engine": j.data.Engine, "total": len(j.data.Queue), "counts": counts, "current": current, "stage": j.stage, "elapsedMs": elapsed, "message": message, "failures": failures, "updated": j.data.Updated}
 }
-func validWorkerConfig(c sourceWorkerConfig) error {
-	u, err := url.Parse(c.URL)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return errors.New("请填写浏览器组件的完整服务地址，不带路径或账号")
-	}
-	loopback := u.Hostname() == "localhost"
-	if ip := net.ParseIP(u.Hostname()); ip != nil {
-		loopback = ip.IsLoopback()
-	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback) {
-		return errors.New("远程组件必须使用 HTTPS；同一台 NAS 可用 http://127.0.0.1:18892")
-	}
-	if len(c.Token) < 32 || len(c.Token) > 256 || strings.ContainsAny(c.Token, "\r\n") {
-		return errors.New("组件密钥需要 32–256 个字符")
-	}
-	return nil
-}
-
-// 服务地址只由管理员配置。禁止跳转，避免把组件密钥传给其他站点；不使用系统代理访问回环服务。
-var sourceWorkerHTTP = &http.Client{Timeout: 150 * time.Second, Transport: &http.Transport{TLSHandshakeTimeout: 10 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-
-func callSourceWorker(ctx context.Context, c sourceWorkerConfig, path string, body any, out any) error {
-	if err := validWorkerConfig(c); err != nil {
-		return err
-	}
-	var data []byte
-	method := http.MethodGet
-	if body != nil {
-		method = http.MethodPost
-		data, _ = json.Marshal(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.URL, "/")+path, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := sourceWorkerHTTP.Do(req)
-	if err != nil {
-		return errors.New("浏览器组件无法连接或响应超时，请检查组件是否运行")
-	}
-	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil {
-		return errors.New("读取浏览器组件响应失败")
-	}
-	if res.StatusCode != 200 {
-		if res.StatusCode == 401 {
-			return errors.New("浏览器组件密钥不正确")
-		}
-		return fmt.Errorf("浏览器组件返回 HTTP %d", res.StatusCode)
-	}
-	if json.Unmarshal(b, out) != nil {
-		return errors.New("浏览器组件返回格式错误")
-	}
-	return nil
-}
-func (lib *library) handleSourceWorker(w http.ResponseWriter, r *http.Request) {
-	lib.initSourceSearch()
-	j := &lib.sourceSearch
-	if r.Method == http.MethodGet {
-		j.mu.Lock()
-		c := j.config
-		j.mu.Unlock()
-		writeJSON(w, 200, map[string]any{"url": c.URL, "hasToken": c.Token != ""})
-		return
-	}
-	if r.Method != http.MethodPost {
-		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
-		return
-	}
-	var c sourceWorkerConfig
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&c) != nil {
-		writeJSON(w, 400, map[string]string{"error": "配置格式错误"})
-		return
-	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.running {
-		writeJSON(w, 409, map[string]string{"error": "请先暂停自动搜索"})
-		return
-	}
-	c.URL = strings.TrimRight(strings.TrimSpace(c.URL), "/")
-	if c.Token == "" && c.URL == j.config.URL {
-		c.Token = j.config.Token
-	}
-	if err := validWorkerConfig(c); err != nil {
-		writeJSON(w, 400, map[string]string{"error": err.Error()})
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
-	var health struct {
-		Service string `json:"service"`
-		Version int    `json:"version"`
-	}
-	if err := callSourceWorker(ctx, c, "/health", nil, &health); err != nil {
-		writeJSON(w, 502, map[string]string{"error": err.Error()})
-		return
-	}
-	if health.Service != "vrc-source-worker" || health.Version != 1 {
-		writeJSON(w, 502, map[string]string{"error": "不是兼容的搜图组件"})
-		return
-	}
-	if err := writeJSONAtomic(lib.dataPath("source-worker.json"), c); err != nil {
-		writeJSON(w, 500, map[string]string{"error": "配置保存失败"})
-		return
-	}
-	j.config = c
-	writeJSON(w, 200, map[string]bool{"ok": true})
-}
-
 func sourceAttemptKey(engine, key string) string { return engine + "\x00" + key }
 func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	lib.initSourceSearch()
@@ -295,20 +179,17 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		if b.Action == "start" {
 			engine = b.Engine
 		}
-		// 批量只给官方接口（识图 API、GPT 搜源）：Lens / Bing 走浏览器，批量容易被风控
-		if b.Action == "start" && b.ID == "" && (engine == "lens" || engine == "bing") {
-			return errors.New("Google Lens / Bing 只能逐个搜（批量容易被风控）；批量请用 Google 识图 API 或 GPT 搜源")
-		}
-		if engine == "gpt" {
-			if lib.loadSourceGPT().Key == "" {
-				return errors.New("请先填写 GPT 搜源的 API Key")
+		switch engine {
+		case "gpt":
+			if msg := lib.loadSourceGPT().configError(); msg != "" {
+				return errors.New(msg)
 			}
-		} else if engine == "vision" {
+		case "vision":
 			if lib.loadVisionKey() == "" {
 				return errors.New("请先填写 Google 识图 API 密钥")
 			}
-		} else if err := validWorkerConfig(j.config); err != nil {
-			return errors.New("请先连接浏览器搜图组件")
+		default:
+			return errors.New("请选择 AI 搜源或 Google 识图 API")
 		}
 		previous := j.data
 		next := j.data
@@ -323,9 +204,6 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 				if next.Attempts[k].Status == "pending" {
 					return errors.New("当前任务还有未完成项，请先点击继续；不能覆盖断点队列")
 				}
-			}
-			if b.Engine != "lens" && b.Engine != "bing" && b.Engine != "vision" && b.Engine != "gpt" {
-				return errors.New("请选择 GPT 搜源、Google 识图 API、Google Lens 或 Bing")
 			}
 			next.Engine = b.Engine
 			next.Queue = nil
@@ -362,7 +240,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				next.Queue = append(next.Queue, key)
-				next.Attempts[key] = sourceAttempt{Key: bindKey(item), ID: item.ID, Title: item.Title, Status: "pending", Updated: time.Now().UnixMilli(), Refresh: b.ID != "", Upload: upload}
+				next.Attempts[key] = sourceAttempt{Key: bindKey(item), ID: item.ID, Title: item.Title, Status: "pending", Updated: time.Now().UnixMilli(), Upload: upload}
 			}
 			lib.mu.RUnlock()
 		case "resume":
@@ -372,7 +250,6 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 				if a.Status == "failed" {
 					a.Status = "pending"
 					a.Error = ""
-					a.Refresh = true
 					next.Attempts[key] = a
 				}
 			}
@@ -404,11 +281,11 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		j.running = true
 		j.cancel = cancel
 		j.stage, j.elapsed, j.started = "", 0, time.Now()
-		interval := 5 * time.Second // 浏览器组件：别太快
+		interval := 5 * time.Second
 		if next.Engine == "vision" {
 			interval = 2 * time.Second // 官方接口按次计费、没有验证码，限速只为不撞每分钟额度
 		}
-		go lib.runSourceSearch(ctx, j.config, lib.searchSourceItem, interval)
+		go lib.runSourceSearch(ctx, lib.searchSourceItem, interval)
 		return nil
 	}()
 	if err != nil {
@@ -464,9 +341,9 @@ func (lib *library) saveSourceUpload(dataURL string) (string, error) {
 	return filepath.Base(f.Name()), nil
 }
 
-type sourceSearchFunc func(context.Context, sourceWorkerConfig, string, sourceAttempt) (sourceSearchResult, error)
+type sourceSearchFunc func(context.Context, string, sourceAttempt) (sourceSearchResult, error)
 
-func (lib *library) runSourceSearch(ctx context.Context, config sourceWorkerConfig, search sourceSearchFunc, interval time.Duration) {
+func (lib *library) runSourceSearch(ctx context.Context, search sourceSearchFunc, interval time.Duration) {
 	j := &lib.sourceSearch
 	fails := 0
 	defer func() {
@@ -530,7 +407,7 @@ func (lib *library) runSourceSearch(ctx context.Context, config sourceWorkerConf
 			return
 		}
 		j.mu.Unlock()
-		res, err := search(ctx, config, engine, a)
+		res, err := search(ctx, engine, a)
 		status, msg, count := "empty", "", 0
 		if ctx.Err() != nil {
 			status = "pending"
@@ -545,7 +422,7 @@ func (lib *library) runSourceSearch(ctx context.Context, config sourceWorkerConf
 			msg = res.Error
 		} else if !res.Complete {
 			status = "failed"
-			msg = "搜索页面没有给出完整结果，请检查浏览器组件"
+			msg = "搜图接口未返回完整结果，请重试"
 		} else {
 			count, err = lib.storeAutoCandidates(a, res.Candidates)
 			if errors.Is(err, errSourceSkip) {
@@ -617,7 +494,7 @@ func (lib *library) sourceItemForAttempt(a sourceAttempt) (Item, error) {
 	item := *found
 	return item, nil
 }
-func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, engine string, a sourceAttempt) (sourceSearchResult, error) {
+func (lib *library) searchSourceItem(ctx context.Context, engine string, a sourceAttempt) (sourceSearchResult, error) {
 	item, err := lib.sourceItemForAttempt(a)
 	if err != nil {
 		return sourceSearchResult{Skipped: true, Error: err.Error()}, nil
@@ -680,38 +557,7 @@ func (lib *library) searchSourceItem(ctx context.Context, c sourceWorkerConfig, 
 		}
 		return lib.searchSourceGPT(ctx, hint, image)
 	}
-	var result sourceSearchResult
-	err = callSourceWorker(ctx, c, "/search", map[string]any{"engine": engine, "image": base64.StdEncoding.EncodeToString(image), "refresh": a.Refresh}, &result)
-	// Bing 有时把图片转成文字查询。明确记录这条较弱的证据，不伪称视觉一致。
-	if err == nil && ctx.Err() == nil && engine == "bing" && result.Complete && !result.Blocked && result.Error == "" && len(result.Candidates) == 0 && strings.TrimSpace(result.Query) != "" && len(result.Query) <= 800 {
-		found, searchErr := searchBooth(result.Query)
-		if searchErr != nil {
-			return sourceSearchResult{}, fmt.Errorf("Bing 已提取关键词，但 BOOTH 搜索失败：%w", searchErr)
-		}
-		for _, b := range found {
-			result.Candidates = append(result.Candidates, sourceSearchCandidate{sourceCandidate: sourceCandidate{URL: b.URL, Name: b.Name, Shop: b.Shop, Thumb: b.Thumb, Evidence: "Bing 从封面提取关键词：" + result.Query + "；BOOTH 名称检索候选，未核对图片"}})
-			if len(result.Candidates) >= 6 {
-				break
-			}
-		}
-		var wg sync.WaitGroup
-		slots := make(chan struct{}, 2)
-		for i := range result.Candidates {
-			wg.Add(1)
-			go func(i int) {
-				defer wg.Done()
-				select {
-				case slots <- struct{}{}:
-				case <-ctx.Done():
-					return
-				}
-				defer func() { <-slots }()
-				result.Candidates[i].Image = autoBoothThumb(ctx, result.Candidates[i].Thumb)
-			}(i)
-		}
-		wg.Wait()
-	}
-	return result, err
+	return sourceSearchResult{}, errors.New("请选择 AI 搜源或 Google 识图 API")
 }
 
 // 此入口只接收 BOOTH 搜索卡片解析器给出的官方 CDN 图。固定主机且验证 TLS，

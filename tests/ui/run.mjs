@@ -19,9 +19,9 @@ if (!existsSync(exe)) { console.error('找不到预览程序：' + exe + '（先
 const work = mkdtempSync(join(tmpdir(), 'vrc-ui-test-'));
 const libRoot = join(work, 'VRChat Resource Library');
 const { FULL, STYLES } = buildLibrary(libRoot);
-// 自动搜图回归只调用本地组件替身，不把测试图片发到搜索引擎。
-const workerToken = 'ui-test-worker-token-32-characters-minimum';
-let workerSearches = 0;
+// 自动搜图回归使用本地 Responses 接口，不把测试图片发到外部。
+const searchKey = 'sk-local-ui-test-responses-key';
+const searchRequests = [];
 const browserToken='ui-browser-private-token-32-characters';
 let browserCalls=[],browserPage='https://booth.pm/ja',browserTabs=1;
 const mockWorker = createServer(async (req, res) => {
@@ -36,13 +36,14 @@ const mockWorker = createServer(async (req, res) => {
     if(input.action==='close')browserTabs=1;
     res.end(JSON.stringify({tab:'a'.repeat(32),tabs:Array.from({length:browserTabs},(_,i)=>({id:(i?'b':'a').repeat(32),title:i?'新标签':'BOOTH 测试页',url:browserPage})),url:browserPage,width:1280,height:720,hash:'fixture-frame',image:readFileSync(join(libRoot,'未整理/Loose Item 02.png')).toString('base64'),downloads:[]}));return;
   }
-  if(req.headers.authorization !== 'Bearer '+workerToken) {res.writeHead(401);res.end('{}');return;}
-  if(req.url==='/health') {res.end(JSON.stringify({service:'vrc-source-worker',version:1}));return;}
-  let text='';for await (const chunk of req) text+=chunk;
-  const input=JSON.parse(text);const cover=Buffer.from(input.image,'base64');
-  if(req.url!=='/search'||cover[0]!==255||cover[1]!==216) {res.writeHead(400);res.end('{}');return;}
-  workerSearches++;
-  res.end(JSON.stringify({complete:true,candidates:[{url:'https://artist.gumroad.com/l/auto-test',name:'自动搜图测试商品',evidence:'本地回归测试组件',image:readFileSync(join(libRoot,'未整理/Loose Item 02.png')).toString('base64')}]}));
+  if(req.url!=='/custom/v1/responses'||req.headers.authorization!=='Bearer '+searchKey){res.writeHead(401);res.end('{}');return;}
+  let raw='';for await (const chunk of req) raw+=chunk;
+  const input=JSON.parse(raw);
+  searchRequests.push(input);
+  res.end(JSON.stringify({status:'completed',output:[
+    {type:'web_search_call',status:'completed',action:{type:'search',sources:[]}},
+    {type:'message',content:[{type:'output_text',text:'{"clues":"测试","candidates":[]}'}]},
+  ]}));
 });
 await new Promise(resolve => mockWorker.listen(0,'127.0.0.1',resolve));
 const mockWorkerURL='http://127.0.0.1:'+mockWorker.address().port;
@@ -1981,22 +1982,24 @@ try {
     `);expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
-  await test('GPT 搜源设置：无需浏览器组件、模型可配、密钥不回显，清除后禁止开始', async () => {
+  await test('AI 搜源设置：地址和模型手填、密钥不回显，清除后禁止开始', async () => {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');
       await openSources(data.items.find(i=>i.title==='Loose Item 02'));
       $('sourceEngine').value='gpt'; $('sourceEngine').dispatchEvent(new Event('change'));
-      const setup=!$('sourceGPTSetup').hidden && $('sourceWorkerSetup').hidden && $('sourceVisionSetup').hidden && $('sourceVerifyOpen').hidden && $('sourceAutoOne').disabled;
+      const setup=!$('sourceGPTSetup').hidden && $('sourceVisionSetup').hidden && $('sourceAutoOne').disabled &&
+        !$('sourceGPTBase').value && !$('sourceGPTModel').value && !$('sourceGPTPreset') && !$('sourceWorkerSetup') && !$('sourceVerifyOpen');
+      $('sourceGPTBase').value='https://service.example.com/v1/';
       $('sourceGPTModel').value='gpt-6.1-sol'; $('sourceGPTKey').value='sk-local-ui-test-no-paid-calls';
       $('sourceGPTSave').click();
-      await __t.until(()=>!sourceState.busy && sourceAuto.job?.gptKey,5000,'保存 GPT 设置');
+      await __t.until(()=>!sourceState.busy && sourceAuto.job?.gptReady,5000,'保存 AI 搜源设置');
       const cfg=await api('api/source-gpt');
       const oldJob=sourceAuto.job;
       sourceAuto.job={...oldJob,engine:'gpt',running:true,stage:'核对 3 张候选图片',elapsedMs:12345};renderSourceAuto();
       const phase=$('sourceJobStatus').textContent.includes('核对 3 张候选图片') && $('sourceJobStatus').textContent.includes('12.3 秒') && $('sourceAutoOne').disabled;
       sourceAuto.job=oldJob;renderSourceAuto();
       if(!phase) throw new Error('GPT 运行阶段、用时或运行中禁用未显示');
-      const saved=!$('sourceAutoOne').disabled && !$('sourceGPTKey').value && cfg.model==='gpt-6.1-sol' && cfg.hasKey && !JSON.stringify(cfg).includes('sk-local-ui');
+      const saved=!$('sourceAutoOne').disabled && !$('sourceGPTKey').value && cfg.baseURL==='https://service.example.com/v1' && cfg.model==='gpt-6.1-sol' && cfg.hasKey && !JSON.stringify(cfg).includes('sk-local-ui');
       $('sourceGPTMode').value='codex'; $('sourceGPTModel').value='gpt-6.1-sol-custom'; $('sourceGPTSave').click();
       await __t.until(async()=>!sourceState.busy && (await api('api/source-gpt')).model==='gpt-6.1-sol-custom',5000,'保留密钥只改模型');
       const compat=await api('api/source-gpt');
@@ -2019,13 +2022,13 @@ try {
       window.fetch=async(input,options)=>{
         const u=String(input);
         if(u.startsWith('api/source-search')){
-          if(options&&options.method==='POST'){posts.push(JSON.parse(options.body));return new Response(JSON.stringify({engine:'gpt',gptKey:true,running:false,total:1,counts:{candidates:0}}));}
-          return new Response(JSON.stringify({engine:'gpt',gptKey:true,running:false,total:0,counts:{}}));
+          if(options&&options.method==='POST'){posts.push(JSON.parse(options.body));return new Response(JSON.stringify({engine:'gpt',gptReady:true,running:false,total:1,counts:{candidates:0}}));}
+          return new Response(JSON.stringify({engine:'gpt',gptReady:true,running:false,total:0,counts:{}}));
         }
         return old(input,options);
       };
       try{
-        $('sourceEngine').value='gpt'; sourceAuto.job={engine:'gpt',gptKey:true,running:false,total:0,counts:{}};
+        $('sourceEngine').value='gpt'; sourceAuto.job={engine:'gpt',gptReady:true,running:false,total:0,counts:{}};
         const c=document.createElement('canvas'); c.width=40; c.height=30;
         const blob=await new Promise((ok)=>c.toBlob(ok,'image/png'));
         const dt=new DataTransfer(); dt.items.add(new File([blob],'shot.png',{type:'image/png'}));
@@ -2077,71 +2080,62 @@ try {
     expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
-  await test('以图搜源：「批量搜索此范围」只在 Google 识图 API、GPT 搜源时出现，开始前确认数量和费用', async () => {
+  await test('以图搜源：只提供 AI 搜源和 Google 识图 API，批量开始前确认数量和费用', async () => {
     const r=await page.eval(`
       await openSources();
       const vis=(engine)=>{ $('sourceEngine').value=engine; $('sourceEngine').dispatchEvent(new Event('change')); return !$('sourceAutoStart').hidden&&!$('sourceAutoRetry').hidden; };
-      const gpt=vis('gpt'), vision=vis('vision'), lens=!vis('lens'), bing=!vis('bing');
+      const gpt=vis('gpt'), vision=vis('vision'), engines=[...$('sourceEngine').options].map(o=>o.value).join(',')==='gpt,vision';
       vis('vision');
       const oldConfirm=window.confirm; let asked='';
       window.confirm=(m)=>{asked=m;return false;};
       try{ await sourceAutoAction('start'); }finally{ window.confirm=oldConfirm; }
       const confirmText=asked.includes('没有封面的自动跳过')&&asked.includes('Google 识图 API')&&asked.includes(String(sourceState.total));
       closeSources();
-      return {gpt,vision,lens,bing,confirmText};
+      return {gpt,vision,engines,confirmText};
     `);
     expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
-  await test('GPT 搜源：可以换服务商（预设填 Base URL、OpenRouter 自动用 openrouter:web_search、可走代理），换服务商要重填密钥', async () => {
+  await test('AI 搜源：手填地址可走代理，换地址要重填密钥', async () => {
     const r=await page.eval(`
-      const data=await api('api/items?q=Loose%20Item%2002');
-      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      await openSources();
       $('sourceEngine').value='gpt'; $('sourceEngine').dispatchEvent(new Event('change'));
-      const defaults=$('sourceGPTBase').value==='https://heyroute.ai/v1'&&$('sourceGPTPreset').value==='https://heyroute.ai/v1';
-      $('sourceGPTPreset').value='https://openrouter.ai/api/v1'; $('sourceGPTPreset').dispatchEvent(new Event('change'));
-      const filled=$('sourceGPTBase').value==='https://openrouter.ai/api/v1';
-      $('sourceGPTProxy').checked=true; $('sourceGPTKey').value='sk-or-local-ui-test-key-0001'; $('sourceGPTModel').value='openai/gpt-5';
+      $('sourceGPTBase').value='https://custom.example.com/v1/';
+      $('sourceGPTProxy').checked=true; $('sourceGPTKey').value='sk-local-ui-test-key-0001'; $('sourceGPTModel').value='vision-model';
       $('sourceGPTSave').click();
-      await __t.until(async()=>!sourceState.busy&&(await api('api/source-gpt')).provider==='openrouter.ai',5000,'保存 OpenRouter');
+      await __t.until(()=>!sourceState.busy&&sourceAuto.job?.gptReady,5000,'保存自定义地址');
       const cfg=await api('api/source-gpt');
-      const saved=cfg.toolUsed==='openrouter:web_search'&&cfg.proxy&&cfg.hasKey&&$('sourceGPTProvider').textContent.includes('openrouter.ai')&&$('sourceStatus').textContent.includes('openrouter:web_search');
-      // 换回 HeyRoute 不填新密钥：拒绝
-      $('sourceGPTBase').value='https://heyroute.ai/v1'; $('sourceGPTBase').dispatchEvent(new Event('input'));
-      const presetFollows=$('sourceGPTPreset').value==='https://heyroute.ai/v1';
+      const saved=cfg.baseURL==='https://custom.example.com/v1'&&cfg.proxy&&cfg.hasKey&&$('sourceStatus').textContent.includes('设置已保存');
+      $('sourceGPTBase').value='https://other.example.com/v1';
       $('sourceGPTSave').click();
-      await __t.until(()=>!sourceState.busy,5000,'拒绝');
-      const refused=(await api('api/source-gpt')).provider==='openrouter.ai'&&$('sourceStatus').textContent.includes('API Key');
-      // 还原：填密钥换回默认再清掉
-      await sourcePost('api/source-gpt',{base:'https://heyroute.ai/v1',key:'sk-local-ui-restore-0000001',proxy:false,tool:'auto'});
-      await sourcePost('api/source-gpt',{clear:true});
+      await __t.until(()=>!sourceState.busy,5000,'拒绝换地址');
+      const refused=(await api('api/source-gpt')).baseURL===cfg.baseURL&&$('sourceStatus').textContent.includes('API Key');
       closeSources();
-      return {defaults,filled,saved,presetFollows,refused};
+      return {saved,refused};
     `);
     expect(Object.values(r).every(Boolean),JSON.stringify(r));
   });
 
-  await test('自动搜图：连接组件、自动取封面并保存候选，未经核对不绑定', async () => {
+  await test('自动搜图：请求只发到填写的 Responses 地址，关掉弹窗后后台仍完成', async () => {
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002');
-      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
+      const item=data.items.find(i=>i.title==='Loose Item 02');
+      await openSources(item);
       const shown=!$('sourceAutoPanel').hidden;
-      $('sourceEngine').value='lens'; $('sourceEngine').dispatchEvent(new Event('change')); // 默认是识图 API，这里测浏览器组件
-      $('sourceWorkerURL').value=${JSON.stringify(mockWorkerURL)};
-      $('sourceWorkerToken').value=${JSON.stringify(workerToken)};
-      $('sourceWorkerSave').click();
-      await __t.until(()=>!sourceState.busy && sourceAuto.job?.configured,10000,'连接组件');
+      $('sourceEngine').value='gpt'; $('sourceEngine').dispatchEvent(new Event('change'));
+      await sourcePost('api/source-gpt',{base:${JSON.stringify(mockWorkerURL + '/custom/v1')},key:${JSON.stringify(searchKey)},model:'vision-model',proxy:false,mode:'standard',tool:'auto'});
+      await openSourceAuto();
       await sourceAutoAction('start',true);
       closeSources();
-      await __t.until(async()=>!(await api('api/source-search')).running,12000,'后台自动搜索完成');
-      await openSources(data.items.find(i=>i.title==='Loose Item 02'));
-      const c=sourceState.row.review.candidates[0];
-      const img=$('sourceRemoteImage').querySelector('img');
-      await __t.until(()=>img?.complete && img.naturalWidth>0,5000,'候选缓存图');
-      const answer={shown,cached:!!c.preview,name:c.name,pending:!sourceState.row.item.source&&!sourceState.row.item.booth,disabled:$('sourceConfirm').disabled};
-      closeSources();return answer;
+      const job=await __t.until(async()=>{const j=await api('api/source-search');return !j.running&&j;},12000,'后台自动搜索完成');
+      await openSources(item);
+      const result=sourceState.row.item;
+      closeSources();
+      return {shown,empty:job.counts.empty===1,pending:!result.source&&!result.booth,counts:job.counts,failures:job.failures};
     `);
-    expect(r.shown&&r.cached&&r.pending&&r.disabled&&r.name==='自动搜图测试商品'&&workerSearches===1,JSON.stringify(r));
+    const sent=searchRequests[0];
+    expect(r.shown&&r.empty&&r.pending&&searchRequests.length===1&&sent.model==='vision-model'&&
+      sent.input[0].content.some(part=>part.image_url?.startsWith('data:image/jpeg;base64,')),JSON.stringify({...r,requests:searchRequests.length}));
   });
 
   console.log('成员账号、收藏、偏好跟着账号走');

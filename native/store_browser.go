@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -43,8 +44,26 @@ func storeBrowserProfile(a *account) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func storeBrowserRequest(ctx context.Context, c sourceWorkerConfig, endpoint string, body any) (*http.Response, error) {
-	if err := validWorkerConfig(c); err != nil {
+func validStoreBrowserConfig(c storeBrowserSettings) error {
+	u, err := url.Parse(c.URL)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return errors.New("请填写浏览器组件的完整服务地址，不带路径或账号")
+	}
+	loopback := u.Hostname() == "localhost"
+	if ip := net.ParseIP(u.Hostname()); ip != nil {
+		loopback = ip.IsLoopback()
+	}
+	if u.Scheme != "https" && !(u.Scheme == "http" && loopback) {
+		return errors.New("远程组件必须使用 HTTPS；同一台 NAS 可用 http://127.0.0.1:18894")
+	}
+	if len(c.Token) < 32 || len(c.Token) > 256 || strings.ContainsAny(c.Token, "\r\n") {
+		return errors.New("组件密钥需要 32–256 个字符")
+	}
+	return nil
+}
+
+func storeBrowserRequest(ctx context.Context, c storeBrowserSettings, endpoint string, body any) (*http.Response, error) {
+	if err := validStoreBrowserConfig(c); err != nil {
 		return nil, errors.New("请先连接完整浏览器组件")
 	}
 	var data io.Reader
@@ -118,7 +137,7 @@ func (lib *library) handleStoreBrowserConfig(w http.ResponseWriter, r *http.Requ
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 			defer cancel()
-			res, err := storeBrowserRequest(ctx, c.sourceWorkerConfig, "/health", nil)
+			res, err := storeBrowserRequest(ctx, c, "/health", nil)
 			if err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
@@ -184,7 +203,7 @@ func (lib *library) handleStoreBrowser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		endpoint := "/download?" + url.Values{"profile": {storeBrowserProfile(a)}, "id": {id}}.Encode()
-		res, err := storeBrowserRequest(r.Context(), c.sourceWorkerConfig, endpoint, nil)
+		res, err := storeBrowserRequest(r.Context(), c, endpoint, nil)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": err.Error()})
 			return
@@ -241,7 +260,7 @@ func (lib *library) handleStoreBrowser(w http.ResponseWriter, r *http.Request) {
 	body["allowDownloads"] = a.can(permUpload) && a.can(permDownload)
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	res, err := storeBrowserRequest(ctx, c.sourceWorkerConfig, "/command", body)
+	res, err := storeBrowserRequest(ctx, c, "/command", body)
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return

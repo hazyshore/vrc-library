@@ -32,4 +32,6 @@
 
 ## 更多文档
 
+[QQ 机器人接入](native/static/docs/qq-robot.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [Coopanion 插件源码](extensions/cortico-world-vrc-library)
+
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D 看板娘](docs/live2d.md) · [素材库 MCP](docs/mcp.md)

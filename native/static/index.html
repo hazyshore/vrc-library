@@ -1148,7 +1148,7 @@
         <section class="set-page" data-page="bot" role="tabpanel" hidden>
           <div class="set-block">
             <h3>机器人 Token</h3>
-            <p class="set-help">QQ 机器人（Coopanion「VRC 素材库」拓展）用专用 Token 访问 <code>api/coopanion/v1/</code>：只能做勾选的事，看到的素材和绑定的账号一样（访客的屏蔽分类照样屏蔽；成人内容默认不出现）。Token 只在创建时显示一次，素材库只存它的摘要；撤销、账号停用后立即失效。</p>
+            <p class="set-help">Coopanion 插件和自制机器人都可以用专用 Token 接入。可用功能取决于勾选的权限，素材可见范围沿用绑定账号，成人内容默认排除。Token 只在创建时显示一次，撤销或账号停用后立即失效。</p>
             <div class="bot-tokens" id="botTokens"></div>
             <form class="bot-create" id="botCreate" autocomplete="off">
               <label>名称<input id="botName" maxlength="40" required placeholder="如 肥鱼"></label>
@@ -1165,7 +1165,11 @@
           </div>
           <div class="set-block">
             <h3>接入信息</h3>
-            <p class="set-help">在机器人的连接页填这个<b>内网 HTTP 地址</b>，并打开「允许内网 HTTP」。机器人、NapCat 和素材库都在这台 NAS 上，走内网不出局域网，更快也更安全；不要填外网的 HTTPS 地址。</p>
+            <p class="set-help">在机器人的连接页填写它能访问的素材库服务地址。下方提供本机内网地址，同一可信局域网可按需允许 HTTP。跨网络接入请使用 HTTPS。</p>
+            <div class="set-actions start">
+              <a class="btn" href="docs/qq-robot.md" target="_blank" rel="noopener">QQ 机器人接入指南</a>
+              <a class="btn" href="docs/bot-api.md" target="_blank" rel="noopener">HTTP API 文档</a>
+            </div>
             <div class="net-proxy-row"><input id="botBase" readonly aria-label="内网服务地址"><button class="btn" id="botBaseCopy" type="button">复制</button></div>
             <p class="set-help" id="botLanMore"></p>
             <p class="set-help" id="botInfo"></p>

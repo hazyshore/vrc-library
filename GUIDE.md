@@ -245,9 +245,9 @@ Resources、Editor、Gizmos、StreamingAssets、工具保护目录和 PSD/PSB/Bl
 - 只有一个 unitypackage 装了所有模型时，文件名里看不出适配，需要 BOOTH 补充。标题写「20アバター対応」而识别不足时，详情页会提示可能不全。
 - BOOTH 补充默认关闭。打开后 NAS 每 3 秒最多请求 1 次（每个商品读 JSON 和商品页两次；商品页请求带年龄确认 Cookie），多模型分类优先，结果永久缓存；商品已删除记为不可用；被 BOOTH 拒绝（403 / 429）时暂停 30 分钟。
 
-## QQ 机器人接口（0.82.0）
+## QQ 机器人接入
 
-设置 → QQ 机器人：给 Coopanion「VRC 素材库」拓展创建专用 Token（绑定账号、勾选能做什么、可撤销），机器人就能在 QQ 里查素材、看介绍、问数量容量、查今日免费鸡蛋（日本时间），并对看得到的单文件素材发 QQ 文件或生成魔法咒语（0.83.1 起不再单独限定分类）；0.83.0 起还能用账号连好的 BOOTH 登录把免费鸡蛋下载到 NAS 入库（要单独勾「下载免费鸡蛋到 NAS」）。接口只认 Token、不碰网页登录，看到的和绑定账号一样（成人内容默认不出现）。协议实现说明见 `docs/bot-api.md`。
+在「设置 → QQ 机器人」创建专用 Token，并选择绑定账号与所需权限。可安装或修改 [Coopanion 插件](extensions/cortico-world-vrc-library)，也可让自己的机器人直接调用 HTTP API。设置页可打开 [接入指南](native/static/docs/qq-robot.md) 和 [HTTP API 文档](native/static/docs/bot-api.md)。
 
 ## 商品介绍
 

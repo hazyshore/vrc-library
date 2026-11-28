@@ -40,7 +40,7 @@ function renderBotAdmin(d) {
   $('mcpUrl').value = new URL('mcp', location.href).href.split('?')[0];
   $('botBase').placeholder = lan.length ? '' : '请手动填 http://NAS内网IP:端口/';
   $('botLanMore').textContent = d.lanNote || (lan.length > 1 ? `这台 NAS 还有这些内网地址，填哪个都行（选机器人容器能访问到的）：${lan.slice(1).join('、')}` : '');
-  $('botInfo').textContent = `协议版本 1 · 素材库 ${d.version} · 接口 api/coopanion/v1/（info、search、items、facets、stats、freebies、shares、spells）· 免费鸡蛋的「今天」按日本时间算`;
+  $('botInfo').textContent = `HTTP API v1 · 素材库 ${d.version} · api/coopanion/v1/`;
   const shares = d.shares.map((s) => `<li><span class="bot-rec-kind">文件</span><span class="bot-rec-main"><span class="bot-rec-line"><b>${esc(s.title)}</b> · ${esc(s.name)} · ${formatSize(s.size)}</span><small>${esc(s.tokenName)} → ${esc((s.audience && s.audience.conversation) || 'QQ')} · ${botDate(s.created)} · ${BOT_SHARE_STATUS[s.status] || s.status}${s.uses ? ` · 请求 ${s.uses} 次` : ''} · ${esc(s.id)}</small></span>${s.status === 'waiting' || s.status === 'downloading' ? `<button class="text-btn danger" type="button" data-bot-share-revoke="${esc(s.id)}">撤销</button>` : ''}</li>`);
   const spells = d.spells.map((s) => `<li><span class="bot-rec-kind spell">咒语</span><span class="bot-rec-main"><b>${esc(s.title)}</b><small>${esc(s.tokenName)} → ${esc((s.audience && s.audience.conversation) || 'QQ')} · ${botDate(s.created)} · 到 ${botDate(s.expires)} 失效 · ${esc(s.id)}</small></span></li>`);
   const BOT_API = { info: '能力', search: '搜索', items: '详情', facets: '分类 / 模型', stats: '统计', freebies: '免费鸡蛋', shares: '发文件', spells: '咒语' };

@@ -1,0 +1,36 @@
+{
+  "name": "cortico-world-vrc-library",
+  "version": "0.4.8",
+  "type": "module",
+  "description": "VRC library queries, free offers and controlled QQ sharing for Coopanion",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "cortico-world",
+    "vrchat",
+    "nas"
+  ],
+  "files": [
+    "dist",
+    "assets",
+    "describe.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "cortico": {
+    "kind": "world",
+    "api": 6,
+    "displayName": "VRC 素材库",
+    "describe": "describe.json",
+    "webUiClient": "dist/webui.js"
+  },
+  "scripts": {
+    "build": "node scripts/dev.mjs build",
+    "typecheck": "node scripts/dev.mjs typecheck",
+    "test": "node scripts/dev.mjs test",
+    "test:qq": "node scripts/dev.mjs test:qq"
+  }
+}

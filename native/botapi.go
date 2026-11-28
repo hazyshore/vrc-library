@@ -21,7 +21,7 @@ import (
 	"unicode/utf8"
 )
 
-// QQ 机器人（Coopanion「VRC 素材库」拓展）的专用接口：/api/coopanion/v1/…，契约见 docs/bot-api.md。
+// Coopanion 插件及其他机器人共用 /api/coopanion/v1/，契约见 static/docs/bot-api.md。
 //   - 只认 Authorization: Bearer <专用 Token>，不看 Cookie、不要 CSRF 头；管理 Token 的网页（/api/bot-admin）照旧要管理员登录。
 //   - Token 由管理员创建，绑定一个素材库账号和一组 scope；只存 SHA-256 摘要，明文只在创建时显示一次。
 //   - 每次请求都重新检查：Token 没撤销没过期、账号还在没停用、scope 够；可见范围沿用账号（访客的屏蔽分类），

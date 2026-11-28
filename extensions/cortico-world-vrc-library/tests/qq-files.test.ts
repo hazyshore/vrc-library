@@ -1,0 +1,68 @@
+import {loadQQWorld} from './fixtures.ts';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import type {EventEnvelope,WorldHost} from 'cortico/core/types.ts';
+import {fileSender,libraryCommand} from '@host/qq-economy/library-files.ts';
+import {MockOneBot} from '@host/cortico-tests/helpers/mock-onebot.ts';
+import {JsonlEventStore} from 'cortico/core/event-store.ts';
+import {nullLogger} from 'cortico/core/util.ts';
+import {QQ_BRIDGE,bridge} from '../src/sharing.ts';
+
+test('current explicit direct-text requests accept natural followups and BOOTH references; questions, negations, quotes and media do not',()=>{
+ const txt=(text:string)=>[{type:'text',data:{text}}];
+ assert.deepEqual(libraryCommand(txt('发送素材 asset_001 文件')),{itemId:'asset_001',mode:'file'});
+ assert.deepEqual(libraryCommand([{type:'at',data:{qq:'5000'}},...txt(' 发送素材 asset_001 咒语 ')]),{itemId:'asset_001',mode:'spell'});
+ for(const s of ['很好 生成魔法咒语','再次 生成魔法咒语','请生成一下魔法咒语','帮我把这个素材生成咒语'])assert.deepEqual(libraryCommand(txt(s)),{mode:'spell'});
+ for(const s of ['发送素材 1234567 咒语','生成 BOOTH 1234567 的魔法咒语'])assert.deepEqual(libraryCommand(txt(s)),{mode:'spell',reference:'1234567'});
+ assert.deepEqual(libraryCommand(txt('生成 https://booth.pm/ja/items/1234567 的咒语')),{mode:'spell',reference:'https://booth.pm/ja/items/1234567'});
+ for(const s of ['发这个素材','把这个素材发给我','发这个素材文件'])assert.deepEqual(libraryCommand(txt(s)),{mode:'file'});
+ for(const s of ['直接发我文件','把刚才那个发来','能把这个文件发给我吗？','能不能直接发我文件？','可不可以帮我发一下原文件','麻烦直接发我刚才那个文件吧','给我来份压缩包','我想要这个文件','请把这个素材传给我'])assert.deepEqual(libraryCommand(txt(s)),{mode:'file'},s);
+ for(const s of ['再帮我生成个咒语','麻烦给我来个魔法咒语吧','能帮我生成一个咒语吗？'])assert.deepEqual(libraryCommand(txt(s)),{mode:'spell'},s);
+ assert.deepEqual(libraryCommand(txt('麻烦把9006622直接发我吧')),{mode:'file',reference:'9006622'});
+ assert.deepEqual(libraryCommand(txt('大肥鱼，再次生成魔法咒语'),['鱼','大肥鱼']),{mode:'spell'});
+ for(const s of ['不要生成魔法咒语','再次生成咒语吗','如何生成魔法咒语','如果生成魔法咒语','发这个封面','他说：生成魔法咒语','生成1234567和7654321的咒语','能发文件吗？','能生成魔法咒语吗？','先不要直接发我文件','把这个文件发给他','把这个文件发到群里','给我发文件然后删除素材','发我文件和咒语','他说能不能直接发我文件？'])assert.equal(libraryCommand(txt(s)),undefined,s);
+ assert.deepEqual(libraryCommand([{type:'reply',data:{id:1}},...txt('发送文件')]),{mode:'file'});
+ assert.equal(libraryCommand([{type:'reply',data:{id:1,text:'发送素材 asset_001 文件'}},...txt('这个封面真好看')]),undefined);
+ for(const segments of [txt('他说：发送素材 asset_001 文件'),txt('发送素材 ../secret 文件'),[{type:'image',data:{url:'x'}},...txt('发送素材 asset_001 文件')]])assert.equal(libraryCommand(segments),undefined);
+});
+test('file sender claims before await, consumes quota once, rejects expired tickets and treats timeout as unknown',async()=>{
+ let allowed=true,calls=0,quota=0;const sender=fileSender({request:()=>({conversation:'group:10001',libraryCommand:{itemId:'a',mode:'file'}}),connected:()=>true,canReply:()=>allowed,consumeReply:()=>quota++,upload:async()=>{calls++;throw Error('timeout');}});
+ const ticket={operationId:'a'.repeat(64),itemId:'a',url:'https://nas.test/coopanion-download/a',name:'a.zip',expiresAt:new Date(Date.now()+110000).toISOString()};
+ assert.equal((await sender('1',{...ticket,expiresAt:new Date(0).toISOString()})).status,'blocked');
+ const result=await Promise.all([sender('1',ticket),sender('1',ticket)]);assert.ok(result.every(r=>r.status==='unknown'));assert.equal(calls,1);assert.equal(quota,1);
+ allowed=false;assert.equal((await sender('1',{...ticket,operationId:'b'.repeat(64)})).status,'blocked');
+});
+const wait=async(check:()=>boolean)=>{const end=Date.now()+3000;while(!check()){if(Date.now()>end)throw Error('Timed out');await new Promise(r=>setTimeout(r,10));}};
+test('packaged QQ economy.8 uploads over its single existing socket, enforces real group quota and strict NapCat ACK',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'vrc-onebot-')),mock=new MockOneBot({port:0}),port=await mock.start();
+ const def=(await loadQQWorld('economy')).default;
+ const qq=def.create({cfg:{...def.defaults(),enabled:true,wsUrl:`ws://127.0.0.1:${port}`,groups:[{id:10001,enabled:true}],privates:[{id:10002,enabled:true}]},secret:()=>'',dataDir:dir,timezone:'UTC',persist:()=>{},restart:async()=>{}});
+ const store=new JsonlEventStore({dataDir:dir,run:'test',timezone:'UTC'}),events:EventEnvelope[]=[];
+ const host={log:nullLogger(),store,blob:()=>null,modelFacts:{accepts:()=>false},drainPendingEvents:async()=>[],pushEvent:async(e:Parameters<JsonlEventStore['append']>[0])=>{const x=store.append(e);events.push(x);return x;}} as unknown as WorldHost;
+ const file={operationId:'c'.repeat(64),itemId:'asset_001',url:'https://nas.test/coopanion-download/file-fixture',name:'asset.zip',expiresAt:new Date(Date.now()+110000).toISOString()};
+ try{
+  await qq.start(host);await qq.waitReady(3000);assert.equal(mock.received.filter(r=>r.action==='get_login_info').length,1);
+  for(let n=0;n<1000;n++)mock.emitGroupMessage({user_id:10002,text:'ordinary'});
+  const mid=mock.emitGroupMessage({user_id:10002,segments:[{type:'at',data:{qq:'5000'}},{type:'text',data:{text:'发送素材 asset_001 文件'}}]});
+  await wait(()=>events.some(e=>e.meta?.message_id===mid));assert.equal(events.filter(e=>e.type==='qq.message').length,1);assert.equal(bridge()!.request(String(mid)),null);
+  qq.onEventsSettled([events.find(e=>e.meta?.message_id===mid)!],'delivered');assert.deepEqual(bridge()!.request(String(mid))!.libraryCommand,{itemId:'asset_001',mode:'file'});
+  const b=bridge()!;mock.setActionHandler('upload_group_file',()=>({retcode:0,status:'ok',data:{}}));
+  assert.equal((await b.sendLibraryFile!(String(mid),file)).status,'sent');assert.equal(mock.received.filter(r=>r.action==='upload_group_file').length,1);
+  await b.sendLibraryFile!(String(mid),file);assert.equal(mock.received.filter(r=>r.action==='upload_group_file').length,1);
+  const draft=qq.tools().find((t:any)=>t.name==='qq_draft'),confirm=qq.tools().find((t:any)=>t.name==='qq_confirm');await draft.handler({to:'group:10001',text:'last remaining reply'},{});await confirm.handler({decision:'send'},{});
+  assert.equal((await b.sendLibraryFile!(String(mid),{...file,operationId:'d'.repeat(64)})).status,'blocked');
+  qq.onTurnEnded();assert.equal(b.request(String(mid)),null);
+  assert.equal(b.bindLibraryItem!(String(mid),'asset_001','file'),false);
+  const privateMid=mock.emitPrivateMessage({user_id:10002,text:'发送素材 asset_001 文件'});await wait(()=>events.some(e=>e.meta?.message_id===privateMid));qq.onEventsSettled([events.find(e=>e.meta?.message_id===privateMid)!],'delivered');
+  mock.setActionHandler('upload_private_file',()=>({retcode:1,status:'async',message:'fixture async'}));assert.equal((await b.sendLibraryFile!(String(privateMid),{...file,operationId:'e'.repeat(64)})).status,'unknown');
+  await b.sendLibraryFile!(String(privateMid),{...file,operationId:'e'.repeat(64)});assert.equal(mock.received.filter(r=>r.action==='upload_private_file').length,1);
+  const naturalMid=mock.emitPrivateMessage({user_id:10002,text:'直接发我文件'});await wait(()=>events.some(e=>e.meta?.message_id===naturalMid));assert.equal(b.bindLibraryItem!(String(naturalMid),'asset_001','file'),false);qq.onEventsSettled([events.find(e=>e.meta?.message_id===naturalMid)!],'delivered');
+  assert.deepEqual(b.request(String(naturalMid))!.libraryCommand,{mode:'file'});assert.equal((await b.sendLibraryFile!(String(naturalMid),{...file,operationId:'f'.repeat(64)})).status,'blocked');
+  assert.equal(b.bindLibraryItem!(String(naturalMid),'asset_001','spell'),false);assert.equal(b.bindLibraryItem!(String(naturalMid),'asset_001','file'),true);assert.equal(b.bindLibraryItem!(String(naturalMid),'another','file'),false);
+  assert.equal((await b.sendLibraryFile!(String(naturalMid),{...file,operationId:'f'.repeat(64)})).status,'unknown');assert.equal(mock.received.filter(r=>r.action==='upload_private_file').length,2);
+  const downloadMid=mock.emitPrivateMessage({user_id:10002,text:'去booth下载文件发给我'});await wait(()=>events.some(e=>e.meta?.message_id===downloadMid));qq.onEventsSettled([events.find(e=>e.meta?.message_id===downloadMid)!],'delivered');assert.equal(b.request(String(downloadMid))?.libraryCommand?.download,true);assert.equal((b.request(String(downloadMid)) as any).text,'去booth下载文件发给我');
+ }finally{await qq.stop();await mock.close();}assert.equal((globalThis as Record<symbol,unknown>)[QQ_BRIDGE],undefined);
+});

@@ -29,7 +29,7 @@ var catalogEpoch = time.Now().UnixNano()
 
 // Embed the runtime and its licenses without bundling any model directories.
 //
-//go:embed static/index.html static/styles.css static/icon.svg static/js static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
+//go:embed static/index.html static/styles.css static/icon.svg static/js static/docs static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
 var staticFiles embed.FS
 
 type library struct {
@@ -550,6 +550,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
 	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
+	mux.HandleFunc("/docs/qq-robot.md", botDocHandler("qq-robot.md", "QQ 机器人接入"))
+	mux.HandleFunc("/docs/bot-api.md", botDocHandler("bot-api.md", "机器人 HTTP API"))
 	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {

@@ -1,0 +1,81 @@
+# 机器人 HTTP API
+
+本接口可由 Coopanion、独立机器人或其他服务端程序调用。当前协议版本为 `1`。安装插件和创建凭据见 [QQ 机器人接入](qq-robot.md)。
+
+## 认证与请求示例
+
+接口前缀为 `api/coopanion/v1/`，接在素材库服务地址之后。例如服务地址是 `https://library.example.com/vrc/`，能力查询的路径就是 `/vrc/api/coopanion/v1/info`。请求头为 `Authorization: Bearer <专用 Token>`，JSON 请求另外带 `Content-Type: application/json`。
+
+以下 PowerShell 示例读取已经存入进程环境变量的 Token。请把示例域名换成自己的服务地址。
+
+```powershell
+$base = 'https://library.example.com/vrc/'
+$api = [Uri]::new([Uri]$base, 'api/coopanion/v1/').AbsoluteUri
+$headers = @{ Authorization = "Bearer $env:VRC_LIBRARY_API_TOKEN" }
+
+$info = Invoke-RestMethod -Uri "${api}info" -Headers $headers -MaximumRedirection 0
+$info.capabilities
+
+$query = [Uri]::EscapeDataString('Maya 连衣裙')
+$page = Invoke-RestMethod -Uri "${api}search?query=$query&limit=6" -Headers $headers -MaximumRedirection 0
+if ($page.items.Count -gt 0) {
+    $id = [Uri]::EscapeDataString($page.items[0].id)
+    Invoke-RestMethod -Uri "${api}items/$id" -Headers $headers -MaximumRedirection 0
+}
+```
+
+在 Linux 或容器中也可用 `curl --fail-with-body -H "Authorization: Bearer $VRC_LIBRARY_API_TOKEN" 'https://library.example.com/vrc/api/coopanion/v1/info'` 验证连接。
+
+`info` 返回 `protocolVersion`、`libraryVersion`、`authentication`、`serverTime` 和 `capabilities`。例如具有「查素材」权限的 Token 会看到 `search`、`detail` 和 `facets`。
+
+## 接口与权限
+
+下表路径均相对于 `api/coopanion/v1/`。
+
+| 方法与路径 | 所需 scope | 用途 |
+| --- | --- | --- |
+| `GET info` | 有效 Token | 核对协议与可用能力 |
+| `GET search` | `catalog:read` | 查可见素材。支持 `query`、`avatar`、`category`、`family=1`、`limit` 和 `cursor`。 |
+| `GET items/{id}` | `catalog:read` | 按内部素材 ID 取得详情、已确认来源和文件元数据 |
+| `GET facets?kind=avatars` 或 `kind=categories` | `catalog:read` | 列出模型或分类。分类用结果里的 `id` 筛选。 |
+| `GET stats` | `stats:read` | 统计当前可见素材、文件数量和逻辑容量 |
+| `GET freebies` | `freebies:read` | 查 BOOTH 免费商品。支持 `period=today` 或 `latest`。 |
+| `GET freebies/{boothId}` | `freebies:read` | 预览商品各档位、免费文件及入库条件 |
+| `POST freebies/downloads` | `freebies:download` | 将当前免费档位的选定文件排队下载到素材库 |
+| `GET freebies/downloads/{jobId}` | `freebies:download` | 查询自己账号创建的任务，取得入库结果 |
+| `POST shares` | `share:create` | 为可见的单文件素材签发临时文件票据 |
+| `DELETE shares/{id}` | `share:revoke` | 撤销文件票据 |
+| `POST spells` | `spell:create` | 为可见素材生成可在素材库内兑换的魔法咒语 |
+
+- 搜索响应包括 `items`、`total`、`nextCursor`、`asOf` 和 `scanning`。`limit` 为 1–10，默认 6。保持筛选条件并原样传回 `nextCursor` 可读取下一页。
+- BOOTH 商品号或官方商品链接可用作 `query`。只有 `match: "source"` 表示已确认来源匹配。读详情时使用搜索结果的 `item.id`。
+- 免费商品的「今天」按日本时间计算。入库下载还要求绑定非访客账号，具备上传权限，且该账号已连接 BOOTH。素材库复核零元档位，并选择既有商品目录、推荐分类或默认下载位置。
+- 文件和咒语要求绑定账号为非访客并具备原文件下载权限。文件分享能力 `share` 在创建和撤销两个权限都可用时出现。机器人还需自行校验当前请求人与接收会话。
+
+## 写入请求
+
+下例是 `POST shares` 的请求体。内部素材 ID、请求标识和接收信息需取实际值。每次新的明确请求使用不同幂等键，格式是 **64 位小写十六进制**。结果未知时应查询业务状态或使用原来的幂等键核对同一请求。
+
+```json
+{
+  "itemId": "asset_example",
+  "mode": "file",
+  "expiresInSeconds": 120,
+  "maxBytes": 104857600,
+  "idempotencyKey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "audience": {
+    "channel": "qq",
+    "conversation": "group:10001",
+    "userId": "900000001",
+    "messageId": "fixture-message-id"
+  }
+}
+```
+
+- **文件**返回 `id`、`deliveryUrl`、`fileName`、`sizeBytes`、`sha256`、`expiresAt` 等字段。由机器人或 NapCat 取回 `deliveryUrl` 的文件，再走 QQ 发文件流程。该同源地址用的是短期票据，支持 HEAD / Range，无需附带机器人 Token。票据最长 120 秒内开始下载，开始后允许短时续传。请把票据当作秘密处理。
+- **咒语**的 JSON 请求体为 `{itemId, idempotencyKey, audience}`。成功时返回 `spell`、`expiresAt`、`unlockSeconds` 等字段。访客登录素材库后兑换，仍受分类和内容可见性限制。
+- **免费文件入库**的 JSON 请求体为 `{boothId, fileIds, idempotencyKey, audience}`，其中 `fileIds` 从预览接口取得，一次可选 1–20 个。返回任务 `id` 后，用 GET 查询状态。只有 `ready` 表示文件已入库。
+
+## 错误与限制
+
+错误返回 JSON `{"error":"说明","code":"稳定错误码"}`。401 表示 Token 无效或已失效，403 表示权限不足或账号停用，404 表示记录不存在或当前账号不可见，409 表示冲突或暂未准备好，413 表示文件大小超限，503 表示索引或上游服务暂未就绪。每个 Token 默认每分钟最多 120 次，收到 429 时按 `Retry-After` 等待。只在 HTTP 成功后才把空查询结果当作「未找到」。

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// 机器人下载免费鸡蛋（交接文档：cortico-world-vrc-library/docs/FREEBIE-DOWNLOAD-HANDOFF.zh-CN.md）：
+// 机器人下载免费鸡蛋，接口见 static/docs/bot-api.md：
 //   GET  freebies/<商品号>          预览：商品图、全部档位和价格、免费档位的文件；BOOTH 账号和下载位置能不能用（不排队、不下载）
 //   POST freebies/downloads         创建下载任务：排队前重新向 BOOTH 确认选中的文件现在还免费，交给「BOOTH 已购与免费鸡蛋」的下载队列
 //   GET  freebies/downloads/<任务>  查进度：queued → downloading → indexing → ready（带真实素材编号）/ failed（带错误码）

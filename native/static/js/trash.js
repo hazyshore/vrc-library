@@ -132,6 +132,43 @@ async function deleteFile(item, name) {
   }
 }
 
+async function deletePreviewImage(item, name, confirmCover = false) {
+  const ok = await confirmDelete({
+    title: confirmCover ? '删除头图' : '删除预览图',
+    intro: confirmCover
+      ? '这张头图可能来自 BOOTH。删除后可从回收站恢复，剩余的预览图会接替。' +
+        (item.booth ? '这件素材会暂停自动补图，直到你手动从 BOOTH 重新获取。' : '')
+      : `把「${shownTitle(item)}」的这张预览图移进回收站，可恢复。`,
+    lines: [{ name }],
+    total: 0,
+  });
+  if (!ok) return;
+  try {
+    const data = await api('api/delete-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, name, confirmCover }) });
+    const detail = state.detail?.id === item.id ? state.detail : null;
+    const card = state.items.find(row => row.id === item.id);
+    const shown = detail?.images?.[state.imageIndex];
+    for (const row of new Set([item, detail, card])) {
+      if (row) Object.assign(row, { images: data.images, cover: data.cover, deletableImages: data.deletableImages || [],
+        confirmableCover: data.confirmableCover || '' });
+    }
+    if (detail) {
+      const index = detail.images.indexOf(shown);
+      state.imageIndex = index >= 0 ? index : Math.max(0, Math.min(state.imageIndex, detail.images.length - 1));
+      renderStage();
+    }
+    if (card) refreshCard(card);
+    const message = `已将「${name}」移进回收站${data.warning ? '。' + data.warning : ''}`;
+    if (isAdminUser()) toastAction(message, '撤销', () => restoreTrash(data.batch.id));
+    else toast(message + '，管理员可以恢复');
+    lastState = { ...(lastState || {}), scanning: true };
+    setTimeout(refreshState, 400);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
 // 空文件夹：真正空的直接删，只有系统小文件的进回收站
 async function deleteEmptyDirs(treePaths, names) {
   if (!treePaths.length) return false;

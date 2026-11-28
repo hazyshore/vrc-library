@@ -299,7 +299,7 @@ func (lib *library) ensureCover(item *Item) {
 	now := time.Now()
 	paused := now.Before(lib.boothPausedUntil) || now.Before(lib.imagePausedUntil) ||
 		lib.boothWriteDelayedLocked(boothWriteCover, item, now)
-	need := item.Booth != "" && item.Cover == "" && item.Kind != "image" && !lib.coverTried[item.ID]
+	need := item.Booth != "" && item.Cover == "" && item.Kind != "image" && !lib.coverTried[item.ID] && !lib.autoPreviewPausedLocked(item)
 	lib.mu.RUnlock()
 	if enabled && !paused && need {
 		_ = lib.fillCover(item)

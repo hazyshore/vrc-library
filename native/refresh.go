@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 )
 
@@ -57,6 +58,12 @@ func (lib *library) refreshBooth(item *Item) (map[string]any, error) {
 		info.NoteDone = false
 	}
 	gone := info != nil && info.Status == "gone"
+	if !gone && lib.autoPreviewPausedLocked(item) {
+		delete(lib.settings.PausedPreviewBooth, predictID(item))
+		if err := writeJSONAtomic(lib.dataPath("settings.json"), lib.settings); err != nil {
+			log.Printf("保存恢复自动补图失败：%v", err)
+		}
+	}
 	lib.mu.Unlock()
 
 	result := map[string]any{"ok": true, "gone": gone}

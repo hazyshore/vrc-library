@@ -172,12 +172,17 @@ function cardMenu(item, index) {
   return rows;
 }
 
-function stageMenu(item) {
-  const name = (item.images || [])[state.imageIndex];
+function stageMenu(item, index, imageTarget) {
+  const name = item.images?.[index];
   const rows = [];
   if (name && canDownload(item)) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
   if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
   if (!(item.parts && item.parts.length) && can('organize')) rows.push({ label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
+  const confirmCover = !!name && item.confirmableCover === name;
+  if (imageTarget && deleteOn() && (confirmCover || item.deletableImages?.includes(name))) {
+    if (rows.length) rows.push('-');
+    rows.push({ label: confirmCover ? '删除头图…' : '删除图片', icon: 'trash', run: () => deletePreviewImage(item, name, confirmCover) });
+  }
   return rows;
 }
 
@@ -234,7 +239,9 @@ function bindContextMenu() {
       if (rows.length) { showMenu(rows, event.clientX, event.clientY); return; }
     }
     if (event.target.closest('.stage') && state.detail && !$('detail').hidden) {
-      showMenu(stageMenu(state.detail), event.clientX, event.clientY);
+      const thumb = event.target.closest('#strip [data-image]');
+      const index = thumb ? Number(thumb.dataset.image) : state.imageIndex;
+      showMenu(stageMenu(state.detail, index, thumb || event.target.id === 'stageImg'), event.clientX, event.clientY);
       return;
     }
     hideMenu();

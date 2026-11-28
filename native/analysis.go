@@ -36,6 +36,7 @@ type settings struct {
 	Plans          map[string]*categoryPlan `json:"plans,omitempty"`          // 分类方案：父文件夹（树路径）→ 方案，每个文件夹各一份
 	PlanParent     string                   `json:"planParent,omitempty"`     // 分类方案页上次看的文件夹
 	SubPlan        *subPlan                 `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
+	PausedPreviewBooth map[string]string `json:"pausedPreviewBooth,omitempty"` // 素材位置 ID → 暂停自动补图的 BOOTH 商品号
 	AllowDelete    bool                     `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
 	BoothBinds     map[string]string        `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
 	NoSource       map[string]string        `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 商店已下架 / 来源未知）：bindKey → 原因 self | private | delisted | unknown

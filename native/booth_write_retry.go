@@ -113,7 +113,8 @@ func (lib *library) clearBoothWriteIssueLocked(key boothWriteJob) {
 }
 
 func (lib *library) needsCoverWriteLocked(item *Item) bool {
-	return item.Cover == "" || lib.boothWriteIssues[boothWriteKey(boothWriteCover, item)].partialCover
+	return !lib.autoPreviewPausedLocked(item) &&
+		(item.Cover == "" || lib.boothWriteIssues[boothWriteKey(boothWriteCover, item)].partialCover)
 }
 
 func (lib *library) boothWriteStatusLocked() (string, map[boothWriteKind]int) {

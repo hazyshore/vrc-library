@@ -466,6 +466,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/store-catalog", lib.handleStoreCatalog)
 	mux.HandleFunc("/api/store-browser-config", lib.handleStoreBrowserConfig)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
+	mux.HandleFunc("/api/delete-preview", lib.handleDeletePreview)
 	mux.HandleFunc("/api/dup-review", lib.handleDupReview)
 	mux.HandleFunc("/api/notices", lib.handleNotices)
 	mux.HandleFunc("/api/merge", lib.handleMerge)
@@ -683,6 +684,8 @@ func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
 
 type itemView struct {
 	*Item
+	DeletableImages []string `json:"deletableImages,omitempty"`
+	ConfirmableCover string `json:"confirmableCover,omitempty"`
 	PreviewWriteDenied bool `json:"previewWriteDenied,omitempty"`
 	Path      string        `json:"path"`
 	Avatars   []AvatarRef   `json:"avatars,omitempty"`
@@ -1021,7 +1024,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	galleryPending := false
 	if !passive && item.Booth != "" && lib.galleryEnabled() && !lib.scanBusy() {
 		lib.mu.RLock()
-		galleryPending = !lib.galleryTried[galleryKey(item)] && galleryNeeded(item, lib.boothCache[item.Booth])
+		galleryPending = !lib.galleryTried[galleryKey(item)] && lib.galleryNeededLocked(item)
 		lib.mu.RUnlock()
 		if galleryPending {
 			go lib.fillGallery(item)
@@ -1044,6 +1047,10 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 	view := lib.view(item)
 	filterStreamLinks(&view, vis)
+	if lib.canDelete(r) {
+		view.DeletableImages = deletablePreviews(item)
+		view.ConfirmableCover = confirmablePreviewCover(item)
+	}
 	view.Fav = favSet(r)[bindKey(item)]
 	if a := currentUser(r); a != nil && !a.can(permDownload) {
 		if view.Unlocked = a.unlocked(bindKey(item)); view.Unlocked {

@@ -30,6 +30,8 @@ async function openDetail(item, attempt) {
     const denied = !!data.item.previewWriteDenied;
     const permissionChanged = !!item.previewWriteDenied !== denied;
     Object.assign(item, data.item, { images: data.item.images || [], files: data.item.files || [], previewWriteDenied: denied });
+    item.deletableImages = data.item.deletableImages || [];
+    item.confirmableCover = data.item.confirmableCover || '';
     if (gotCover || permissionChanged) refreshCard(item);
     if (gotCover) {
       state.imageIndex = 0;

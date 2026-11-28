@@ -2,6 +2,8 @@
 
 使用 Coopanion 插件在 QQ 查询素材、核对 BOOTH 商品或按授权分享素材。Discord、Telegram 和其他机器人的用法见 [机器人接入指南](robot-integrations.md)。
 
+群聊或私聊发文件前，请确认素材允许分享给该会话中的接收者。只查商品时优先回复官方商品页。 [使用边界与免责声明](usage-notice.md)
+
 ## 创建素材库 Token
 
 1. 用素材库管理员账号登录，进入「设置 → 机器人接入」。

@@ -6,13 +6,14 @@ import (
 	"testing"
 )
 
-func TestBotDocsAreAvailableBeforeCreatingAToken(t *testing.T) {
+func TestHelpDocsAreAvailableWithoutSigningIn(t *testing.T) {
 	lib := &library{accounts: &accountStore{}}
 	handler := lib.routes()
 	for _, doc := range []struct{ path, heading, crossLink string }{
 		{"/docs/qq-robot.md", "QQ 机器人接入", "bot-api.md"},
 		{"/docs/bot-api.md", "机器人 HTTP API", "qq-robot.md"},
 		{"/docs/robot-integrations.md", "机器人接入指南", "bot-api.md"},
+		{"/docs/usage-notice.md", "使用边界与免责声明", "https://opensource.org/license/mit"},
 	} {
 		t.Run(doc.path, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -22,7 +23,7 @@ func TestBotDocsAreAvailableBeforeCreatingAToken(t *testing.T) {
 			}
 			if !strings.Contains(w.Body.String(), "<h1>"+doc.heading+"</h1>") ||
 				!strings.Contains(w.Body.String(), `href="`+doc.crossLink+`"`) {
-				t.Fatal("expected a rendered document with a relative link to the companion guide")
+				t.Fatal("expected the rendered heading and documentation link")
 			}
 		})
 	}

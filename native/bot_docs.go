@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 )
 
-var botDocLayout = template.Must(template.New("robot-doc").Parse(`<!doctype html>
+var helpDocLayout = template.Must(template.New("help-doc").Parse(`<!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,16 +33,17 @@ var botDocLayout = template.Must(template.New("robot-doc").Parse(`<!doctype html
   th, td { padding: .45rem .55rem; border-bottom: 1px solid color-mix(in srgb, CanvasText 19%, Canvas); text-align: left; vertical-align: top; }
   @media (max-width: 480px) { th, td { padding-inline: .28rem; } nav, main { padding-inline: .8rem; } }
 </style>
-<nav aria-label="机器人文档">
+<nav aria-label="帮助文档">
   <a href="../">素材库</a>
   <a href="robot-integrations.md">机器人接入</a>
   <a href="qq-robot.md">Coopanion / QQ</a>
   <a href="bot-api.md">HTTP API</a>
+  <a href="usage-notice.md">使用边界与免责声明</a>
 </nav>
 <main>{{.Body}}</main>
 </html>`))
 
-func botDocHandler(name, title string) http.HandlerFunc {
+func helpDocHandler(name, title string) http.HandlerFunc {
 	render := sync.OnceValues(func() ([]byte, error) {
 		markdown, err := staticFiles.ReadFile("static/docs/" + name)
 		if err != nil {
@@ -53,7 +54,7 @@ func botDocHandler(name, title string) http.HandlerFunc {
 			return nil, err
 		}
 		// Only application-embedded Markdown is rendered, with raw HTML disabled.
-		err = botDocLayout.Execute(&page, struct {
+		err = helpDocLayout.Execute(&page, struct {
 			Title string
 			Body  template.HTML
 		}{title, template.HTML(rendered.String())})
@@ -67,7 +68,7 @@ func botDocHandler(name, title string) http.HandlerFunc {
 		}
 		page, err := render()
 		if err != nil {
-			http.Error(w, "机器人文档无法打开", http.StatusInternalServerError)
+			http.Error(w, "帮助文档无法打开", http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

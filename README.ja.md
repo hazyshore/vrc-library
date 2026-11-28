@@ -17,6 +17,7 @@
   <a href="#クイックスタート"><strong>クイックスタート</strong></a> ·
   <a href="GUIDE.md">使い方（中国語）</a> ·
   <a href="native/static/docs/robot-integrations.md">ボット連携（中国語）</a> ·
+  <a href="#利用上の注意と免責事項">利用上の注意と免責事項</a> ·
   <a href="https://github.com/hazyshore/vrc-library/releases">リリース</a>
 </p>
 
@@ -69,6 +70,12 @@ Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは
 ## 関連ドキュメント（中国語）
 
 [BOOTH 商品ブラウザー](docs/store-browser.md) · [百度網盤](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [ボット HTTP API](native/static/docs/bot-api.md) · [変更履歴](CHANGELOG.md)
+
+## 利用上の注意と免責事項
+
+素材を共有する前に、作者の利用規約で共有方法と共有相手の両方が許可されていることを確認してください。メンバーによるダウンロード、ダウンロード用の合言葉、ボットの添付ファイルやプレビューには、非公開グループでも同じ確認が必要です。閲覧のみの場合は元ファイルのダウンロードを無効にし、ボットで商品を案内するときは公式商品ページを優先してください。
+
+[利用上の注意と権利侵害の連絡方法（中国語）](native/static/docs/usage-notice.md)
 
 ## ライセンス
 

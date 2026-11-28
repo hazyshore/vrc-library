@@ -551,9 +551,10 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
 	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
-	mux.HandleFunc("/docs/qq-robot.md", botDocHandler("qq-robot.md", "QQ 机器人接入"))
-	mux.HandleFunc("/docs/robot-integrations.md", botDocHandler("robot-integrations.md", "机器人接入指南"))
-	mux.HandleFunc("/docs/bot-api.md", botDocHandler("bot-api.md", "机器人 HTTP API"))
+	mux.HandleFunc("/docs/qq-robot.md", helpDocHandler("qq-robot.md", "QQ 机器人接入"))
+	mux.HandleFunc("/docs/robot-integrations.md", helpDocHandler("robot-integrations.md", "机器人接入指南"))
+	mux.HandleFunc("/docs/bot-api.md", helpDocHandler("bot-api.md", "机器人 HTTP API"))
+	mux.HandleFunc("/docs/usage-notice.md", helpDocHandler("usage-notice.md", "使用边界与免责声明"))
 	mux.HandleFunc("/diag", handleDiagPage)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {

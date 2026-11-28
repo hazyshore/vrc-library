@@ -490,7 +490,7 @@ func requiredRole(method, path string) string {
 		}
 		return roleAdmin
 	case "/healthz", "/login", "/login-warp.js", "/icon.svg", "/api/login", "/api/logout", "/api/me",
-		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md":
+		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/api/about/support", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":

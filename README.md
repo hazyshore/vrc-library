@@ -17,6 +17,7 @@
   <a href="#快速开始"><strong>快速开始</strong></a> ·
   <a href="GUIDE.md">使用指南</a> ·
   <a href="native/static/docs/robot-integrations.md">机器人接入</a> ·
+  <a href="#使用边界与免责声明">使用边界与免责声明</a> ·
   <a href="https://github.com/hazyshore/vrc-library/releases">版本发布</a>
 </p>
 
@@ -69,6 +70,12 @@
 ## 更多资料
 
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
+
+## 使用边界与免责声明
+
+**请尊重创作者的素材授权。** 购买、收礼、免费下载或给朋友开账号，都不会自动扩大素材许可。开通成员下载、转发咒语或让机器人向群聊发图、发文件前，请确认作者允许该内容以这种方式提供给这些接收者。仅供浏览时请关闭原件下载，只做机器人查询时优先回复官方商品页。
+
+[完整声明与权利反馈说明](native/static/docs/usage-notice.md)
 
 ## 许可
 

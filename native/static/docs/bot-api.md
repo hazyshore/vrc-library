@@ -2,6 +2,8 @@
 
 QQ、Discord、Telegram 及其他服务端程序均可使用此接口。当前协议版本为 `1`。创建凭据和选择平台见 [机器人接入指南](robot-integrations.md)。
 
+调用方应核对目标会话和合法接收范围。创建下载票据或咒语、发送附件及转发查询结果，应符合相应素材授权和平台条款。 [使用边界与免责声明](usage-notice.md)
+
 ## 认证与请求示例
 
 接口前缀为 `api/bot/v1/`，接在素材库服务地址之后。例如服务地址是 `https://library.example.com/vrc/`，能力查询的路径就是 `/vrc/api/bot/v1/info`。请求头为 `Authorization: Bearer <专用 Token>`，JSON 请求另外带 `Content-Type: application/json`。现有 Coopanion 插件可继续使用 `api/coopanion/v1/`。两个入口共享权限、限流和幂等记录。

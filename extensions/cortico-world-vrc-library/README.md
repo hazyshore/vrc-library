@@ -2,7 +2,7 @@
 
 这个插件把素材库查询、BOOTH 核对和受控素材分享接到 Coopanion。包名为 `cortico-world-vrc-library`，使用 Cortico World API 6。
 
-[安装与连接](../../native/static/docs/qq-robot.md) · [素材库 HTTP API](../../native/static/docs/bot-api.md)
+[安装与连接](../../native/static/docs/qq-robot.md) · [素材库 HTTP API](../../native/static/docs/bot-api.md) · [使用边界与免责声明](../../native/static/docs/usage-notice.md)
 
 ## 构建和安装
 

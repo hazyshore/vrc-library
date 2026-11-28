@@ -17,6 +17,7 @@
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="GUIDE.md">User guide (Chinese)</a> ·
   <a href="native/static/docs/robot-integrations.md">Bot integrations (Chinese)</a> ·
+  <a href="#responsible-use-and-disclaimer">Responsible use and disclaimer</a> ·
   <a href="https://github.com/hazyshore/vrc-library/releases">Releases</a>
 </p>
 
@@ -69,6 +70,12 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 ## More documentation (Chinese)
 
 [BOOTH browser](docs/store-browser.md) · [Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [Bot HTTP API](native/static/docs/bot-api.md) · [Changelog](CHANGELOG.md)
+
+## Responsible use and disclaimer
+
+Share only what the creator's terms permit, and only with people authorized to receive it. This applies to member downloads, download codes, bot attachments and previews, including in private groups. For browsing, disable original-file downloads. For bot lookups, prefer the creator's official product page.
+
+[Full notice and rights-reporting guidance (Chinese)](native/static/docs/usage-notice.md)
 
 ## License
 

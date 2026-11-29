@@ -1,6 +1,6 @@
 services:
   vrc-library:
-    image: "${VRC_IMAGE:-vrc-library:0.165.0}"
+    image: "${VRC_IMAGE:-vrc-library:1.0.0}"
     pull_policy: never
     restart: unless-stopped
     user: "${VRC_UID:-10001}:${VRC_GID:-10001}"

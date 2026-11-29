@@ -54,6 +54,7 @@ async function bindCompanion() {
   const available = await fetch(renderer, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(response => response.ok, () => false);
   if (!available) {
     $('companionModelStatus').textContent = '此安装尚未配置 Live2D Core';
+    $('companionCoreHelp').open = true;
     return;
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');

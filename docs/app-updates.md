@@ -4,7 +4,7 @@
 
 Windows 桌面版和飞牛从 [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) 下载对应安装包。Windows 起始页底部也能单独检查客户端版本，连接远程素材库时可在应用内分别查看客户端和服务端版本。升级 Windows 时关闭应用，把 ZIP 内的程序一并替换。飞牛从应用中心手动安装新版 FPK。
 
-0.160.0 至 0.164.0 若已配置自定义版本源，会继续使用该地址。需要从旧版接收官方提示时，可在数据目录创建 `update-feed.url`，写入上方 GitHub 清单的地址，也可直接下载 0.165.0 完成首次迁移。
+0.160.0 至 0.164.0 若已配置自定义版本源，会继续使用该地址。需要从旧版接收官方提示时，可在数据目录创建 `update-feed.url`，写入上方 GitHub 清单的地址，也可直接从发布页下载对应平台的新版完成首次迁移。
 
 ## 自定义版本源
 
@@ -24,7 +24,7 @@ Windows 桌面版和飞牛从 [GitHub Releases](https://github.com/hazyshore/vrc
 
 官方镜像自 0.165.0 起自带更新启动器和官方公钥。使用 `restart: unless-stopped` 或 `restart: always`，并让容器用户可以在 `/data` 写入和执行文件。管理员在新版弹窗点击「更新并重启」后，素材库下载应用包，校验发布者签名和 SHA-256，再由 Docker 重启同一个容器。启动检查失败时自动切回上一版。暂存路径为 `/data/.app-update`。镜像内的系统依赖通过更换镜像更新。
 
-旧镜像可从发布页导入一次 0.165.0 镜像，再沿用原来的 `/data` 和 `/library` 挂载重建容器。之后可在应用内安装后续版本。
+使用 0.165.0 之前的旧镜像时，可先从发布页获取当前官方镜像，沿用原来的 `/data` 和 `/library` 挂载重建容器。之后可在应用内安装后续版本。
 
 ### 自定义部署
 
@@ -42,7 +42,7 @@ docker compose -f compose.yaml -f compose.app-update.yaml up -d --no-build --pul
 
 ### 发布签名更新包
 
-发布者只需在发布机器上生成一次 Ed25519 密钥。私钥用于签名并由发布者保管，容器只需要公钥。
+首次建立更新源时生成 Ed25519 密钥。正式发布沿用已内置公钥对应的私钥，以便现有容器继续验证后续更新包。
 
 ```sh
 openssl genpkey -algorithm ED25519 -out docker-update-private.pem
@@ -53,14 +53,28 @@ openssl pkey -in docker-update-private.pem -pubout -outform DER | tail -c 32 | x
 
 ```sh
 docker build --platform linux/amd64 --target app-artifact \
-  --output type=local,dest=./docker-app/0.165.0 .
-python scripts/docker_update_release.py --input ./docker-app/0.165.0 \
-  --version 0.165.0 --arch amd64 --key /path/to/docker-update-private.pem \
-  --url https://github.com/hazyshore/vrc-library/releases/download/v0.165.0/vrc-library-app_0.165.0_linux-amd64.tar.gz \
-  --output vrc-library-app_0.165.0_linux-amd64.tar.gz
+  --output type=local,dest=./docker-app/1.0.0 .
+python scripts/docker_update_release.py --input ./docker-app/1.0.0 \
+  --version 1.0.0 --arch amd64 --key /path/to/docker-update-private.pem \
+  --url https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-app_1.0.0_linux-amd64.tar.gz \
+  --output vrc-library-app_1.0.0_linux-amd64.tar.gz
 ```
 
 发布 Windows ZIP、飞牛 FPK、Docker 镜像归档和签名应用包后，验证下载，再提交根目录 `release-feed.json`。将签名脚本输出的 `docker` 条目并入清单，另填 `docker.url` 作为 Docker 镜像下载地址。只有地址、版本、架构和校验值均符合发布签名时才会显示「更新并重启」。
+
+### 发布 Docker 镜像
+
+用与 Git 标签对应的源码构建 Linux x86-64 镜像。镜像可发布到 Docker Hub，也可把压缩归档附在 GitHub Releases，供用户用 `docker load` 导入。
+
+```sh
+docker build --platform linux/amd64 -t vrc-library:1.0.0 .
+docker tag vrc-library:1.0.0 hazyshore/vrc-library:1.0.0
+docker login
+docker push hazyshore/vrc-library:1.0.0
+docker save vrc-library:1.0.0 | gzip > vrc-library_1.0.0_docker-linux-amd64.tar.gz
+```
+
+GitHub Releases 的签名应用包供已部署的容器在线更新。每次发布先确认镜像、应用包和校验文件可以下载，再更新版本清单。
 
 ## Docker 手动挂载程序
 

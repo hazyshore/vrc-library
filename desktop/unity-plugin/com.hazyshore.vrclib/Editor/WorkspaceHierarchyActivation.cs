@@ -78,7 +78,7 @@ namespace Hazyshore.VrcLibrary.Editor
             {
                 bool hovered = mouse.x>=0 && mouse.x<window.position.width && mouse.y>=row.rect.yMin && mouse.y<row.rect.yMax;
                 if (!row.go || !hovered && row.go!=view.pressed) continue;
-                bool selected = Selection.gameObjects.Contains(row.go);
+                bool selected = WorkspaceNativeWindow.HierarchyRowSelected(window,row.go.GetInstanceID());
                 var background = selected ? window.hasFocus ? new Color(.172f,.365f,.529f) : new Color(.3f,.3f,.3f) : EditorGUIUtility.isProSkin ? new Color(.265f,.265f,.265f) : new Color(.7f,.7f,.7f);
                 EditorGUI.DrawRect(row.rect,background);
                 EditorStyles.toggle.Draw(row.rect,GUIContent.none,row.rect.Contains(mouse),row.go==view.pressed,row.go.activeSelf,false);

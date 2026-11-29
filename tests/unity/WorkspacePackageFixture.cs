@@ -108,6 +108,20 @@ public static class WorkspacePackageFixture
                 Check(expanded.Contains(root.GetInstanceID()),"动画完成后实际树展开状态正确");
                 Check(state.sawAnimation,"实际使用 Unity 原生树动画而非只更改最终状态");
                 var hit = (Rect)Call("WorkspaceHierarchyActivation","RectFor",h,root); if (hit.width <= 0) { h.Repaint(); return; }
+                var body = root.transform.Find("Body").gameObject;
+                var bodyHit = (Rect)Call("WorkspaceHierarchyActivation","RectFor",h,body);
+                if (bodyHit.width <= 0) { h.Repaint(); return; }
+                var point = new Vector2(bodyHit.x + 92, bodyHit.center.y);
+                Selection.activeGameObject = root;
+                h.SendEvent(new Event { type = EventType.MouseDown, button = 0, clickCount = 1, mousePosition = point });
+                try
+                {
+                    Check(Selection.Contains(root.GetInstanceID()) && !Selection.Contains(body.GetInstanceID()),"鼠标按住期间全局选择仍是上一个对象");
+                    Check((bool)Call("WorkspaceNativeWindow","HierarchyRowSelected",h,body.GetInstanceID()) &&
+                        !(bool)Call("WorkspaceNativeWindow","HierarchyRowSelected",h,root.GetInstanceID()),"按住另一行时新旧行使用原生高亮");
+                }
+                finally { h.SendEvent(new Event { type = EventType.MouseUp, button = 0, clickCount = 1, mousePosition = point }); }
+                Check(Selection.activeGameObject == body,"松开鼠标后正常提交选中对象");
                 Activation(h,root,hit,"新版导航栏");
                 var options = Data.GetType().GetMethod("Options",Flags).Invoke(Data,new object[] { true }); Set(options,"navigation",false); Call("WorkspaceNativeWindow","Sync");
                 state.phase = 5; state.deadline = EditorApplication.timeSinceStartup+20; Save(); h.Repaint(); return;

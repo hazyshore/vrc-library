@@ -435,7 +435,8 @@ namespace Hazyshore.VrcLibrary.Editor
             float prefabColumn = HierarchyCallbackInset(); rect.xMax += prefabColumn;
             WorkspaceTreeCommands.Observe(window,id,new Rect(0,rect.y,rect.xMax,rect.height));
             if (!objectMarks.TryGetValue(id,out var mark)) objectMarks[id] = mark = WorkspaceAppearanceStore.Object(go);
-            bool selected = Selection.Contains(id), hovered = new Rect(0,rect.y,rect.xMax,rect.height).Contains(e.mousePosition);
+            bool selected = e.type == EventType.Repaint ? WorkspaceNativeWindow.HierarchyRowSelected(window,id) : Selection.Contains(id);
+            bool hovered = new Rect(0,rect.y,rect.xMax,rect.height).Contains(e.mousePosition);
             bool painted = mark?.color.a > 0;
             bool defaultParent = WorkspaceTreeCommands.DefaultParent == go;
             if (painted) ClearName(rect,go.name,selected,window);

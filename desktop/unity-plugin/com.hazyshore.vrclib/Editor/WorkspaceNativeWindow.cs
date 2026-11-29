@@ -25,6 +25,25 @@ namespace Hazyshore.VrcLibrary.Editor
         static WorkspaceHierarchyGuides.View? hierarchyGuideView;
         internal static WorkspaceHierarchyGuides.View HierarchyGuideView =>
             hierarchyGuideView ?? (hierarchyGuideView = WorkspaceHierarchyGuides.ReadView(Current)).Value;
+        static Func<int, bool> hierarchySelection;
+        internal static bool HierarchyRowSelected(EditorWindow window, int id)
+        {
+            if (!window) return Selection.Contains(id);
+            if (window != Current) return ReadHierarchySelection(window)(id);
+            if (hierarchySelection == null) hierarchySelection = ReadHierarchySelection(window);
+            return hierarchySelection(id);
+        }
+
+        static Func<int, bool> ReadHierarchySelection(EditorWindow window)
+        {
+            // TreeViewController 在按下鼠标期间优先绘制拖选集合，松开后才提交全局 Selection。
+            var tree = WorkspaceTreeCommands.Tree(window, true);
+            var drag = WorkspaceTreeCommands.Member(WorkspaceTreeCommands.Member(tree, "m_DragSelection"), "m_HashSet") as HashSet<int>;
+            if (drag != null && drag.Count > 0) return drag.Contains;
+            var selection = WorkspaceTreeCommands.Member(WorkspaceTreeCommands.Member(tree, "m_CachedSelection"), "m_HashSet") as HashSet<int>;
+            if (selection != null) return selection.Contains;
+            return Selection.Contains;
+        }
         static bool NeedsHierarchyRows(bool hierarchy) => hierarchy &&
             (WorkspaceAppearanceData.instance.Options(true).activation || WorkspaceAppearanceData.instance.Options(true).lines);
         static WorkspaceNativeWindow() { AssemblyReloadEvents.beforeAssemblyReload += RestoreAll; }
@@ -63,6 +82,8 @@ namespace Hazyshore.VrcLibrary.Editor
             if (!b.window) return;
             var previous = Current;
             var previousGuideView = hierarchyGuideView;
+            var previousSelection = hierarchySelection;
+            hierarchySelection = null;
             Current = b.window;
             hierarchyGuideView = null;
             var pos = WorkspaceTreeCommands.Member(b.window, "m_Pos");
@@ -94,7 +115,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 finally { GUI.EndGroup(); }
                 if (b.hierarchy) WorkspaceHierarchyActivation.AfterGUI(b.window);
             }
-            finally { Current = previous; hierarchyGuideView = previousGuideView; }
+            finally { Current = previous; hierarchyGuideView = previousGuideView; hierarchySelection = previousSelection; }
         }
         static void InvokeOriginal(Binding b)
         {

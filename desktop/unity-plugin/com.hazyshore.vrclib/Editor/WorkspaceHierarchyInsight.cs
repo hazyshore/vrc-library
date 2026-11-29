@@ -10,10 +10,10 @@ namespace Hazyshore.VrcLibrary.Editor
     {
         internal sealed class Row
         {
-            internal int triangles, materials, subtreeTriangles;
-            internal bool mesh, root;
+            internal int materials;
+            internal bool mesh;
             internal string problem = "", childProblem = "";
-            internal string Stats => mesh ? ShortCount(triangles) + " · " + materials + " 材质" : root && subtreeTriangles > 0 ? "共 " + ShortCount(subtreeTriangles) : null;
+            internal string Stats => mesh ? materials + " 材质" : null;
         }
 
         sealed class Node
@@ -38,8 +38,6 @@ namespace Hazyshore.VrcLibrary.Editor
         static int activeId;
         static bool repaint;
         static bool checkHierarchy;
-
-        internal static string ShortCount(int value) => value < 1000 ? value.ToString() : value < 1000000 ? (value / 1000f).ToString("0.#") + "k" : (value / 1000000f).ToString("0.#") + "M";
 
         internal static void Clear()
         {
@@ -130,20 +128,17 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (go) ScheduleCachedParent(go.transform);
                 yield break;
             }
-            bool sum = (work & Work.Aggregate) != 0;
             if ((work & Work.Inspect) != 0)
             {
                 var row = node.row;
-                int oldTriangles = row.triangles;
                 int oldMaterials = row.materials;
                 bool oldMesh = row.mesh;
                 string oldProblem = row.problem, oldName = node.name;
                 Read(go, row, node);
-                sum |= oldTriangles != row.triangles;
-                repaint |= sum || oldMaterials != row.materials || oldMesh != row.mesh || oldProblem != row.problem;
+                repaint |= oldMaterials != row.materials || oldMesh != row.mesh || oldProblem != row.problem;
                 if (oldProblem != row.problem || oldName != node.name) ScheduleCachedParent(go.transform);
             }
-            if (sum)
+            if ((work & Work.Aggregate) != 0)
             {
                 foreach (var step in Aggregate(go.transform, node)) yield return step;
             }
@@ -163,7 +158,6 @@ namespace Hazyshore.VrcLibrary.Editor
         static void BindParent(int id, Node node, Transform t)
         {
             int parent = t.parent ? t.parent.gameObject.GetInstanceID() : 0;
-            node.row.root = parent == 0;
             node.scene = t.gameObject.scene.handle;
             node.sibling = t.GetSiblingIndex();
             if (node.parent != parent && nodes.TryGetValue(node.parent, out var old)) old.children?.Remove(id);
@@ -191,7 +185,7 @@ namespace Hazyshore.VrcLibrary.Editor
 
         static IEnumerable<int> Aggregate(Transform t, Node node, bool building = false)
         {
-            int total = node.row.triangles, count = 0;
+            int count = 0;
             List<string> problems = null;
             // 分块汇总，单个父物体即使有数千个直属子项也能在预算用完时让出主线程。
             int i = 0;
@@ -208,7 +202,6 @@ namespace Hazyshore.VrcLibrary.Editor
                         if (!nodes.TryGetValue(childId, out var info)) Schedule(childId, Work.Subtree);
                         else
                         {
-                            total += info.row.subtreeTriangles;
                             if (info.row.problem.Length > 0 && ++count <= 6)
                                 (problems ?? (problems = new List<string>())).Add(info.name + "：" + info.row.problem);
                             if (info.row.childProblem.Length > 0 && ++count <= 6)
@@ -224,8 +217,7 @@ namespace Hazyshore.VrcLibrary.Editor
             try
             {
                 string summary = problems == null ? "" : string.Join("\n", problems) + (count > 6 ? "\n还有 " + (count - 6) + " 处" : "");
-                bool changed = total != node.row.subtreeTriangles || summary != node.row.childProblem;
-                node.row.subtreeTriangles = total;
+                bool changed = summary != node.row.childProblem;
                 node.row.childProblem = summary;
                 repaint |= changed;
                 if (changed && !building) ScheduleCachedParent(t);
@@ -256,12 +248,8 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (!renderer && go.TryGetComponent<MeshRenderer>(out var plain)) renderer = plain;
                 var mesh = skin ? skin.sharedMesh : filter ? filter.sharedMesh : null;
                 row.mesh = mesh;
-                row.triangles = row.materials = 0;
-                if (mesh)
-                {
-                    Index(id, node, mesh);
-                    for (int i = 0; i < mesh.subMeshCount; i++) row.triangles += (int)(mesh.GetIndexCount(i) / 3);
-                }
+                row.materials = 0;
+                if (mesh) Index(id, node, mesh);
                 else if (skin || filter) AppendProblem(row, "没有 Mesh");
                 if (renderer)
                 {

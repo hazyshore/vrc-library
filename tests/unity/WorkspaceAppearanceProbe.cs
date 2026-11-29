@@ -258,7 +258,9 @@ namespace Hazyshore.VrcLibrary.Editor
             Check(WorkspaceHierarchyInsight.Get(left) == null, "首次请求在行绘制外计算");
             var leftRow = Insight(left);
             var rightRow = Insight(right);
-            Check(leftRow.subtreeTriangles == 1 && rightRow.subtreeTriangles == 1, "两个根共享同一 Mesh");
+            var aRow = Insight(a);
+            var bRow = Insight(b);
+            Check(aRow.Stats == "1 材质" && bRow.Stats == "1 材质", "共享网格的两个子物体都只显示材质数");
             for (int i = 0; i < 8; i++) yield return null;
 
             var renderer = a.GetComponent<MeshRenderer>();
@@ -267,34 +269,34 @@ namespace Hazyshore.VrcLibrary.Editor
             Undo.FlushUndoRecordObjects();
             for (int i = 0; i < 8; i++) yield return null;
             Check(leftRow.childProblem.Contains("丢失的材质") && rightRow.childProblem == "", "属性事件只更新受影响父级的问题");
-            File.AppendAllText(path, "f 1 3 4\n");
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
-            for (int i = 0; i < 8; i++) yield return null;
-            Check(leftRow.subtreeTriangles == 2 && rightRow.subtreeTriangles == 2, "重导共享 Mesh 后两个实例都刷新");
             Undo.SetTransformParent(a.transform, right.transform, "测试换父级");
             for (int i = 0; i < 8; i++) yield return null;
-            Check(leftRow.subtreeTriangles == 0 && leftRow.childProblem == "" && rightRow.subtreeTriangles == 4 && rightRow.childProblem.Contains("丢失的材质"), "移动后旧父级扣除，新父级补入");
-            var extra = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Check(leftRow.childProblem == "" && rightRow.childProblem.Contains("丢失的材质"), "移动后问题标记从旧父级转到新父级");
+            var extra = new GameObject("Extra");
+            extra.AddComponent<MeshFilter>();
             extra.transform.SetParent(left.transform);
             Undo.RegisterCreatedObjectUndo(extra, "测试新建");
             for (int i = 0; i < 8; i++) yield return null;
-            Check(leftRow.subtreeTriangles == 12, "新建子项进入已有根的汇总");
+            Check(leftRow.childProblem.Contains("Extra：没有 Mesh"), "新建子项的问题计入父级汇总");
             Undo.IncrementCurrentGroup();
             Undo.DestroyObjectImmediate(a);
             Undo.IncrementCurrentGroup();
             for (int i = 0; i < 8; i++) yield return null;
-            Check(rightRow.subtreeTriangles == 2 && rightRow.childProblem == "", "删除后清除祖先面数和问题");
+            Check(rightRow.childProblem == "", "删除后清除祖先的问题标记");
             Undo.PerformUndo();
             for (int i = 0; i < 8; i++) yield return null;
-            Check(rightRow.subtreeTriangles == 4 && rightRow.childProblem.Contains("丢失的材质"), $"撤销删除恢复汇总：children={right.transform.childCount}, triangles={rightRow.subtreeTriangles}, issues={rightRow.childProblem}");
+            Check(rightRow.childProblem.Contains("丢失的材质"), "撤销删除恢复问题标记：" + rightRow.childProblem);
             extra.transform.SetParent(right.transform);
             double timeout = EditorApplication.timeSinceStartup + 3;
-            while (rightRow.subtreeTriangles != 16 && EditorApplication.timeSinceStartup < timeout) { WorkspaceHierarchyInsight.Get(right); yield return null; }
-            Check(leftRow.subtreeTriangles == 0 && rightRow.subtreeTriangles == 16, $"普通脚本移动物体后两侧汇总刷新：{leftRow.subtreeTriangles}/{rightRow.subtreeTriangles}，子项 {left.transform.childCount}/{right.transform.childCount}，当前 {Insight(left).subtreeTriangles}/{Insight(right).subtreeTriangles}");
+            while (!rightRow.childProblem.Contains("Extra：没有 Mesh") && EditorApplication.timeSinceStartup < timeout) { WorkspaceHierarchyInsight.Get(right); yield return null; }
+            Check(leftRow.childProblem == "" && rightRow.childProblem.Contains("Extra：没有 Mesh"), "普通脚本移动物体后两侧的问题标记刷新");
             UnityEngine.Object.DestroyImmediate(extra);
             timeout = EditorApplication.timeSinceStartup + 3;
-            while (rightRow.subtreeTriangles != 4 && EditorApplication.timeSinceStartup < timeout) { WorkspaceHierarchyInsight.Get(right); yield return null; }
-            Check(rightRow.subtreeTriangles == 4, "普通脚本删除物体后刷新汇总");
+            while (rightRow.childProblem.Contains("Extra：没有 Mesh") && EditorApplication.timeSinceStartup < timeout) { WorkspaceHierarchyInsight.Get(right); yield return null; }
+            Check(!rightRow.childProblem.Contains("Extra：没有 Mesh") && rightRow.childProblem.Contains("丢失的材质"), "普通脚本删除物体后只清除对应的问题标记");
+            if (!AssetDatabase.DeleteAsset(path)) throw new IOException("无法删除测试网格");
+            for (int i = 0; i < 8; i++) yield return null;
+            Check(Insight(a).problem.Contains("没有 Mesh") && bRow.problem.Contains("没有 Mesh"), "删除共享 Mesh 后刷新两个实例的问题标记");
         }
         public static void ShowUI()
         {
@@ -337,11 +339,10 @@ namespace Hazyshore.VrcLibrary.Editor
             var broken = new GameObject("Broken"); broken.transform.SetParent(cube.transform); broken.AddComponent<MeshFilter>(); broken.AddComponent<MeshRenderer>().sharedMaterials = new Material[] { null };
             WorkspaceHierarchyInsight.Clear();
             var rootRow = Insight(root); var cubeRow = Insight(cube); var brokenRow = Insight(broken);
-            Check(cubeRow.triangles == 12 && cubeRow.materials == 1 && cubeRow.Stats == "12 · 1 材质", "Mesh 行显示面数和材质数：" + cubeRow.Stats);
-            Check(rootRow.Stats == "共 12", "根物体显示总面数：" + rootRow.Stats);
+            Check(cubeRow.Stats == "1 材质", "Mesh 行只显示材质数：" + cubeRow.Stats);
+            Check(rootRow.Stats == null, "根物体不显示子树总面数");
             Check(brokenRow.problem.Contains("没有 Mesh") && brokenRow.problem.Contains("丢失的材质"), "空 Mesh 和丢失材质标问题：" + brokenRow.problem);
             Check(cubeRow.problem.Length == 0 && cubeRow.childProblem.Contains("Broken") && rootRow.childProblem.Length > 0, "问题冒泡到所有父物体");
-            Check(WorkspaceHierarchyInsight.ShortCount(70123) == "70.1k" && WorkspaceHierarchyInsight.ShortCount(999) == "999", "面数缩写");
             broken.GetComponent<MeshFilter>().sharedMesh = cube.GetComponent<MeshFilter>().sharedMesh; WorkspaceHierarchyInsight.Clear();
             Check(!Insight(broken).problem.Contains("Mesh"), "修好后问题消失");
             broken.GetComponent<MeshRenderer>().sharedMaterials = new Material[] { null }; WorkspaceHierarchyInsight.Clear();

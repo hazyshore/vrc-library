@@ -56,7 +56,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 Row(show,"场景选择器","点场景标题切换或叠加加载场景",options.sceneSelector,v => options.sceneSelector = v);
                 Row(show,"悬停启用开关","鼠标移到行上时左侧显示启用勾选框",options.activation,v => options.activation = v);
                 Row(show,"问题标记","丢失脚本、丢失材质、没有 Mesh 时标红，子物体有问题时父物体也标红点",options.problems,v => options.problems = v);
-                Row(show,"面数和材质数","Mesh 物体行尾显示三角面数和材质数，根物体显示总面数",options.meshStats,v => options.meshStats = v);
+                Row(show,"材质数","在网格物体的行尾显示材质数",options.meshStats,v => options.meshStats = v);
             }
             Row(show,h ? "组件缩略图" : "内容类型缩略图",h ? "行尾显示物体上的组件" : "行尾显示文件夹里的资源类型",options.minimap,v => options.minimap = v);
             Row(show,"层级引导线",null,options.lines,v => options.lines = v);

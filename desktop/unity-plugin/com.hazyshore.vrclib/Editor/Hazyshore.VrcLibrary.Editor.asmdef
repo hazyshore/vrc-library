@@ -1,0 +1,22 @@
+{
+    "name": "Hazyshore.VrcLibrary.Editor",
+    "rootNamespace": "Hazyshore.VrcLibrary.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.vrchat.base",
+            "expression": "3.0.0",
+            "define": "VRCLIB_HAS_VRCHAT_SDK"
+        }
+    ],
+    "noEngineReferences": false
+}

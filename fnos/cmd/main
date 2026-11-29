@@ -1,0 +1,74 @@
+#!/bin/bash
+# 飞牛以应用账号调用：start / stop / status / log。
+# 后台进程关闭继承的应用中心句柄并放入独立会话，避免「启用」任务一直挂起。
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+APPDEST="${TRIM_APPDEST:-/var/apps/vrc-library/target}"
+PKGVAR="${TRIM_PKGVAR:-/var/apps/vrc-library/var}"
+PORT="${TRIM_SERVICE_PORT:-18891}"
+BIN="$APPDEST/vrc-library"
+PID_FILE="$PKGVAR/vrc-library.pid"
+LOG_FILE="$PKGVAR/vrc-library.log"
+case "$PORT" in ''|*[!0-9]*) exit 1 ;; esac
+
+is_running() {
+    [ -s "$PID_FILE" ] || return 1
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null)"
+    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$pid" 2>/dev/null
+}
+
+report() {
+    printf 'VRC 素材库：%s\n' "$1" >&2
+    [ -n "${TRIM_TEMP_LOGFILE:-}" ] && printf 'VRC 素材库：%s\n' "$1" > "$TRIM_TEMP_LOGFILE" 2>/dev/null
+    printf '%s %s\n' "$(date '+%F %T')" "$1" >> "$LOG_FILE" 2>/dev/null
+}
+
+launch() {
+    for entry in /proc/$BASHPID/fd/*; do
+        fd="${entry##*/}"
+        case "$fd" in ''|*[!0-9]*) continue ;; esac
+        if [ "$fd" -gt 2 ]; then eval "exec ${fd}>&-"; fi
+    done
+    if command -v setsid >/dev/null; then
+        exec setsid "$BIN" --listen ":$PORT" --data "$PKGVAR"
+    fi
+    exec "$BIN" --listen ":$PORT" --data "$PKGVAR"
+}
+
+case "${1:-}" in
+    start)
+        if is_running && "$BIN" --healthcheck --listen "127.0.0.1:$PORT"; then exit 0; fi
+        mkdir -p "$PKGVAR"
+        [ -x "$BIN" ] || { report "程序不存在或不可执行：$BIN"; exit 1; }
+        if [ -z "${TRIM_DATA_ACCESSIBLE_PATHS:-}" ]; then
+            report '尚未授权资源库目录：请在应用设置的「授权目录」中添加素材目录'
+        fi
+        launch </dev/null >>"$LOG_FILE" 2>&1 &
+        echo $! > "$PID_FILE"
+        for _ in $(seq 1 40); do
+            if "$BIN" --healthcheck --listen "127.0.0.1:$PORT"; then exit 0; fi
+            is_running || { report '网页进程已退出，请查看日志（端口可能被占用）'; exit 1; }
+            sleep 0.25
+        done
+        report "网页在 10 秒内未就绪，请检查端口 $PORT 和日志 $LOG_FILE"
+        exit 1
+        ;;
+    stop)
+        if is_running; then
+            kill "$(cat "$PID_FILE")" 2>/dev/null
+            for _ in $(seq 1 24); do is_running || break; sleep 0.25; done
+            is_running && kill -9 "$(cat "$PID_FILE")" 2>/dev/null
+        fi
+        rm -f "$PID_FILE"
+        exit 0
+        ;;
+    status)
+        is_running && exit 0
+        exit 3
+        ;;
+    log)
+        tail -n 80 "$LOG_FILE" 2>/dev/null
+        ;;
+    *) exit 1 ;;
+esac

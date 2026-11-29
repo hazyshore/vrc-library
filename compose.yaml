@@ -1,0 +1,17 @@
+services:
+  vrc-library:
+    build: .
+    image: vrc-library:local
+    restart: unless-stopped
+    user: "${VRC_UID:-10001}:${VRC_GID:-10001}"
+    ports:
+      - "${VRC_PORT:-18891}:18891"
+    volumes:
+      - ./docker-data:/data
+      - ./docker-library:/library
+    # 百度网盘自动下载按需启用。挂载已安装和已授权的 Linux CLI。
+    # environment:
+    #   VRC_BDPAN_BIN: /opt/bdpan/bdpan
+    #   VRC_BDPAN_CONFIG_DIR: /data/bdpan
+    # 另在 volumes 下添加一项，后缀 :ro 表示只读：
+    #   - ./bdpan:/opt/bdpan/bdpan:ro

@@ -1,0 +1,9 @@
+**
+!VERSION
+!CHANGELOG.md
+!LICENSE
+!THIRD-PARTY-NOTICES.md
+!third_party/go/NOTICES.txt
+!scripts/docker-app-start.sh
+!native/
+!native/**

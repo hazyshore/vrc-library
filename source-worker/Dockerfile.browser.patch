@@ -1,0 +1,9 @@
+ARG BROWSER_BASE_IMAGE=mcr.microsoft.com/playwright/python:v1.63.0-noble
+FROM ${BROWSER_BASE_IMAGE}
+USER root
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt && mkdir -p /data && chown pwuser:pwuser /data
+COPY --chown=pwuser:pwuser browser_worker.py /app/
+USER pwuser
+CMD ["python", "browser_worker.py", "--host", "0.0.0.0", "--data", "/data"]

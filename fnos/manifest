@@ -1,0 +1,15 @@
+appname         = vrc-library
+version               = 0.21.0
+display_name    = VRC 素材库
+platform        = x86
+maintainer      = VRC Library
+distributor     = VRC Library
+desktop_uidir   = ui
+desktop_applaunchname = vrc-library.Application
+service_port    = 18891
+checkport       = true
+ctl_stop        = true
+desc            = 用预览图浏览和整理 NAS 中已下载的 VRChat 素材：自动配对同名压缩包与图片、识别素材文件夹；按模型筛选可用的多模型衣服，可选从 BOOTH 补充介绍与商品图；支持移动整理（不删除文件）。原生运行，无需 Docker。
+source          = thirdparty
+os_min_version  = 1.1.8
+checksum        =

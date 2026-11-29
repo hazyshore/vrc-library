@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"], "skipLibCheck": true, "strict": false,
+    "types": [], "noEmit": true, "useDefineForClassFields": false
+  },
+  "include": ["renderer.ts", "model-zip.ts", "live2dcubismcore.d.ts"]
+}

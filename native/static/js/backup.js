@@ -1,0 +1,118 @@
+'use strict';
+// 备份与恢复。
+// 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
+
+/* ---------- 备份 ---------- */
+
+let backupInfo = null;
+
+async function loadBackupInfo() {
+  try { backupInfo = await api('api/backup?info=1'); } catch { return; }
+  $('autoBackupToggle').checked = backupInfo.auto;
+  $('backupWhere').textContent = `写进 ${backupInfo.dir}（隐藏文件夹，扫描时不显示）。保留最新一份，另有 4 份按周轮换。需要授权目录为「读写」。`;
+  $('backupStatus').textContent = backupInfo.error || (backupInfo.last ? `上次备份：${new Date(backupInfo.last).toLocaleString()}` : '还没有备份过。');
+  const lib = backupInfo.library;
+  $('libraryBackupBlock').hidden = !lib;
+  if (lib) $('libraryBackupInfo').textContent = `${new Date(lib.created).toLocaleString()} 备份，记录了 ${lib.items.toLocaleString()} 个素材（应用版本 ${lib.version}）。恢复会把设置换成备份里的，入库时间和 BOOTH 资料只补回、不覆盖较新的。`;
+}
+
+async function restoreFrom(body, query) {
+  if (!confirm('恢复会把当前设置换成备份里的，入库时间和 BOOTH 资料只补回、不覆盖较新的。素材文件不受影响。继续吗？')) return;
+  try {
+    const data = await api('api/backup' + query, { method: 'POST', body });
+    const r = data.result;
+    toast(`已恢复 ${new Date(data.created).toLocaleDateString()} 的备份：入库时间 ${r.added} 个、BOOTH 资料 ${r.booth} 个${r.moves ? `、移动记录 ${r.moves} 批` : ''}`);
+    $('restoreNotice').hidden = true;
+    settingsData = await api('api/settings');
+    applyPrefs();
+    await loadAvatars();
+    softReload();
+    if (!$('settings').hidden) { renderSettingsExtras(); loadBackupInfo(); }
+  } catch (error) { toast(error.message); }
+}
+
+// 新装或应用数据丢失、但资源库里有之前的备份：提示一键恢复
+async function checkRestoreOffer() {
+  try { backupInfo = await api('api/backup?info=1'); } catch { return; }
+  const lib = backupInfo.library;
+  const box = $('restoreNotice');
+  box.hidden = !(backupInfo.fresh && lib);
+  if (box.hidden) return;
+  box.innerHTML = `<span>资源库里有之前的应用数据备份（${esc(new Date(lib.created).toLocaleString())}，${lib.items.toLocaleString()} 个素材的入库时间、设置和 BOOTH 资料）。看起来应用是新装的，要恢复吗？</span><button class="btn primary" type="button" id="restoreOffer">恢复</button><button class="text-btn" type="button" id="restoreDismiss">不用了</button>`;
+  $('restoreOffer').addEventListener('click', () => restoreFrom(null, '?source=library'));
+  $('restoreDismiss').addEventListener('click', () => { box.hidden = true; });
+}
+
+function bindSettingsPages() {
+  $('appUpdateCheck').hidden = isGuestUser();
+  $('appUpdateCheck').addEventListener('click', () => checkAppUpdate(true));
+  $('aboutReleases').addEventListener('toggle', loadAboutReleases);
+  $('aboutCopySupport').addEventListener('click', copyAboutSupport);
+  $('autoBackupToggle').addEventListener('change', (e) => saveSettings({ autoBackup: e.target.checked }, e.target.checked ? '已开启每天自动备份' : '已关闭自动备份'));
+  $('backupNow').addEventListener('click', async () => {
+    try { await api('api/backup?now=1', { method: 'POST' }); toast('已备份到资源库'); loadBackupInfo(); } catch (error) { toast(error.message); }
+  });
+  $('backupImport').addEventListener('change', async (event) => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (file) await restoreFrom(file, '');
+  });
+  $('restoreLibrary').addEventListener('click', () => restoreFrom(null, '?source=library'));
+  document.querySelector('.settings-nav').addEventListener('click', (event) => {
+    const tab = event.target.closest('[data-tab]');
+    if (tab) showSettingsTab(tab.dataset.tab);
+  });
+  document.querySelector('.settings-nav').addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const tabs = [...document.querySelectorAll('.settings-nav [data-tab]')];
+    const at = tabs.indexOf(document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = tabs[(at + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    next.focus();
+    showSettingsTab(next.dataset.tab);
+  });
+  $('themeSelect').addEventListener('change', (e) => setPref('theme', e.target.value));
+  $('slideToggle').addEventListener('change', (e) => setPref('slide', e.target.checked));
+  $('showDirToggle').addEventListener('change', (e) => setPref('showDir', e.target.checked));
+  $('showFitToggle').addEventListener('change', (e) => setPref('showFit', e.target.checked));
+  $('showTagsToggle').addEventListener('change', (e) => setPref('showTags', e.target.checked));
+  $('moveCatToggle').addEventListener('change', (e) => setPref('moveCategories', e.target.checked));
+  $('showSuggestToggle').addEventListener('change', (e) => setPref('showSuggest', e.target.checked));
+  $('noSuggestDirsPick').addEventListener('click', async () => {
+    try {
+      const tree = await api('api/tree?destinations=1');
+      const dirs = await pickDirs({ tree, showCounts: false, title: '不参与整理建议的分类',
+        help: '勾选的分类及其子分类会从整理建议和 AI 分类中排除。', selected: settingsData.noSuggestDirs });
+      if (dirs) await saveSettings({ noSuggestDirs: dirs }, '已保存不参与整理建议的分类');
+    } catch (error) { toast(error.message); }
+  });
+  $('suggestLevelSelect').addEventListener('change', async (e) => {
+    const label = e.target.selectedOptions[0].textContent;
+    await saveSettings({ suggestLevel: e.target.value }, `推荐力度改为「${label}」，正在重新计算建议，稍后刷新列表`);
+    // 重新计算要几秒到几十秒：之后刷新一次列表和回测结果
+    setTimeout(async () => { await refreshState(); renderSettingsExtras(); reload(); }, 15000);
+  });
+  $('cleanTitleToggle').addEventListener('change', (e) => { setPref('cleanTitle', e.target.checked); softReload(); });
+  $('autoSyncToggle').addEventListener('change', (e) => saveSettings({ autoSync: e.target.checked }, e.target.checked ? '已开启自动同步' : '已关闭自动同步，改动后请手动重新扫描'));
+  $('noteWriteToggle').addEventListener('change', (e) => saveSettings({ noteWrite: e.target.checked }, e.target.checked ? '已开启写回下载说明' : '已关闭写回下载说明，BOOTH 资料只存在应用里'));
+  $('coverFillToggle').addEventListener('change', (e) => saveSettings({ coverFill: e.target.checked }, e.target.checked ? '已开启补预览图' : '已关闭补预览图'));
+  $('noBoothPick').addEventListener('click', async () => {
+    try {
+      const [tree, configured] = await Promise.all([api('api/tree?destinations=1'), api('api/settings')]);
+      const dirs = await pickDirs({ tree, showCounts: false, title: '不需要 Booth 号的分类',
+        help: '勾选的分类及其子分类会跳过 BOOTH 号检查。', selected: configured.noBoothFolderPaths });
+      if (dirs) await saveSettings({ noBoothFolderPaths: dirs }, '已保存跳过 BOOTH 号检查的分类');
+    } catch (error) { toast(error.message); }
+  });
+  $('recheckToggle').addEventListener('change', (e) => saveSettings({ recheck: e.target.checked }, e.target.checked ? '已开启定期检查商品更新与下架' : '已关闭定期检查'));
+  $('galleryToggle').addEventListener('change', (e) => saveSettings({ boothGallery: e.target.checked }, e.target.checked ? '已开启下载全部商品图，后台开始下载' : '已关闭下载全部商品图'));
+  $('rescanNow').addEventListener('click', async () => {
+    try {
+      await api('api/rescan', { method: 'POST' });
+      toast('开始重新扫描资源库');
+      lastState = { ...(lastState || {}), scanning: true };
+      setTimeout(refreshState, 400);
+    } catch (error) { toast(error.message); }
+  });
+}

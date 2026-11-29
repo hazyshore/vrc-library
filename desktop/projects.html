@@ -1,0 +1,1808 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unity 工程</title>
+<style>
+  /* 和起始页（home.html）同一套样子：窗口是 Mica 背景，页面底色透明 */
+  :root { --ink: #1d2128; --muted: #6b7280; --line: rgba(29, 33, 40, .12); --card: rgba(255, 255, 255, .62); --field: rgba(255, 255, 255, .82); --panel: #fafbfd; --accent: #2f7fe0; --accent-ink: #fff; --accent-soft: rgba(47, 127, 224, .12); --ok: #1f9d55; --ok-soft: rgba(31, 157, 85, .14); --warn: #c27a12; --warn-soft: rgba(194, 122, 18, .12); --danger: #d14343; --danger-soft: rgba(209, 67, 67, .1); }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --card: rgba(30, 31, 36, .6); --field: rgba(20, 21, 24, .7); --panel: #1c1d22; --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --ok: #5fd08f; --ok-soft: rgba(95, 208, 143, .14); --warn: #f0a24a; --warn-soft: rgba(240, 162, 74, .14); --danger: #f07272; --danger-soft: rgba(240, 114, 114, .12); }
+  }
+  html, body { margin: 0; min-height: 100%; }
+  [hidden] { display: none !important; } /* .btn 等设了 display，不加这条 hidden 就不管用 */
+  body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  body.locked { overflow: hidden; } /* 不用补滚动条宽度：html 的 scrollbar-gutter: stable 已经一直留着那一条，再补会往左跳 */
+  .wrap { box-sizing: border-box; width: min(980px, 100%); margin: 0 auto; padding: 28px 24px 40px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
+  h1 { margin: 0; font-size: 22px; }
+  .count { color: var(--muted); }
+  .when { color: var(--muted); font: 12px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  .when.now { color: var(--ok); font-weight: 600; }
+  .sp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform .12s, filter .15s, background .15s, color .15s, border-color .15s; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; transform: none; filter: none; }
+  .btn.sm { padding: 4px 10px; border-radius: 8px; font-size: 12.5px; }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+  .btn.danger { color: var(--danger); }
+  .btn.confirm { border-color: transparent; background: var(--danger); color: #fff; }
+  .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .btn.spinning svg { animation: spin .8s linear infinite; }
+  .lead { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  .list { display: grid; gap: 12px; }
+  .proj { padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); animation: rise .35s cubic-bezier(.2, .9, .3, 1.1) backwards; animation-delay: calc(var(--n, 0) * 40ms); }
+  .proj.gone { opacity: .62; }
+  .proj.gone:hover { opacity: 1; }
+  .proj.still { animation: none; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .name { font-size: 16px; font-weight: 700; }
+  .tag { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+  .tag.plain { background: var(--line); color: var(--muted); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  button.tag { border: 0; font-family: inherit; cursor: pointer; }
+  button.tag:hover { filter: brightness(.96); }
+  .btn.launching { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px var(--accent-soft); border-color: var(--accent); } }
+  .path { margin: 2px 0 10px; color: var(--muted); font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; word-break: break-all; }
+  .pkgs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pkg { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-size: 12.5px; }
+  .pkg b { font-weight: 600; }
+  .pkg span { color: var(--muted); font-family: Consolas, monospace; font-size: 12px; }
+  .pkg.key { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .pkg.mismatch span { color: var(--warn); }
+  .more { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 3px 4px; }
+  .err { color: var(--danger); font-size: 13px; }
+  .empty { padding: 40px 20px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
+  .skel { height: 96px; border-radius: 14px; background: linear-gradient(90deg, var(--line), transparent 60%, var(--line)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; opacity: .5; }
+  .skel.row { height: 52px; border-radius: 10px; margin-bottom: 8px; }
+
+  /* ---------- 管理抽屉：从右边滑进来 ---------- */
+  .veil { position: fixed; inset: 0; z-index: 10; background: rgba(15, 18, 24, .22); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 11; box-sizing: border-box; display: flex; flex-direction: column; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); transform: translateX(104%); transition: transform .34s cubic-bezier(.2, .9, .25, 1), box-shadow .34s; }
+  .open .veil { opacity: 1; pointer-events: auto; }
+  .open .drawer { transform: none; box-shadow: -24px 0 60px rgba(0, 0, 0, .14); } /* 关着时没有阴影，不然会从窗口右边漏出来 */
+  .d-head { padding: 20px 22px 12px; border-bottom: 1px solid var(--line); }
+  .d-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+  .d-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .d-heading .name { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }
+  .d-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .d-tags:empty { display: none; }
+  .d-tags .tag { white-space: nowrap; }
+  .x { margin-left: auto; padding: 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+  .x:hover { background: var(--line); color: var(--ink); }
+  .x svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .note { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }
+  .d-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .d-body { flex: 1; overflow-y: auto; padding: 6px 22px 24px; }
+  .d-body h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: 13px; color: var(--muted); letter-spacing: .04em; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); margin-bottom: 6px; animation: rise .28s ease-out backwards; animation-delay: calc(var(--n, 0) * 16ms); transition: border-color .2s, background .3s; }
+  .row .t { min-width: 0; }
+  .row .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .row .t small code { font-family: Consolas, monospace; }
+  .row .a { display: flex; align-items: center; gap: 6px; }
+  .pkg-row { row-gap: 3px; }
+  .pkg-details { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12.5px; line-height: 1.5; }
+  .pkg-summary { min-width: 0; overflow-wrap: anywhere; }
+  .pkg-summary.original { color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .pkg-doc { flex: none; color: var(--accent); white-space: nowrap; text-decoration: none; }
+  .pkg-doc:hover, .pkg-doc:focus-visible { text-decoration: underline; }
+  @media (max-width: 480px) {
+    .pkg-row .t { grid-column: 1 / -1; }
+    .pkg-row .a { grid-column: 1 / -1; grid-row: 3; justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
+  }
+  .ver { font: 12px Consolas, monospace; color: var(--muted); }
+  .new { padding: 1px 7px; border-radius: 6px; background: var(--ok-soft); color: var(--ok); font: 600 12px Consolas, monospace; }
+  .row.busy { border-color: var(--accent); background: linear-gradient(90deg, var(--field), var(--accent-soft), var(--field)); background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
+  .row.done { border-color: var(--ok); background: var(--ok-soft); }
+  .row.fail { border-color: var(--danger); background: var(--danger-soft); }
+  .row.queued { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .btn.queued, .btn.primary.queued { border-style: dashed; border-color: var(--accent); background: transparent; color: var(--accent); }
+  .row .t .why { white-space: normal; overflow-wrap: anywhere; color: var(--danger); }
+  .qbar { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+  .qbar i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+  .search { display: flex; gap: 8px; margin-bottom: 8px; }
+  .search input { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  /* 操作结果：底部弹出的提示条，出错时能展开看 vrc-get 的输出 */
+  .toast { position: fixed; left: 50%; bottom: 22px; z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--panel); font-size: 13px; box-shadow: 0 12px 30px rgba(0, 0, 0, .2); opacity: 0; visibility: hidden; transform: translate(-50%, 24px); transition: transform .3s cubic-bezier(.2, 1.2, .4, 1), opacity .2s, visibility 0s .3s; }
+  .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: transform .3s cubic-bezier(.2, 1.2, .4, 1), opacity .2s; }
+  .toast.bad { background: var(--danger); color: #fff; }
+  .toast pre { max-height: 180px; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; font: 11.5px/1.5 Consolas, monospace; opacity: .9; }
+  /* ---------- 备份：进度条和备份列表 ---------- */
+  .bk { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); font-size: 12.5px; animation: rise .25s ease-out; }
+  .bk-top { display: flex; align-items: center; gap: 10px; }
+  .bk-top b { flex: 1; }
+  .bk-track { height: 6px; margin: 8px 0 4px; overflow: hidden; border-radius: 6px; background: var(--accent-soft); }
+  .bk-track i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #fff)); background-size: 200% 100%; transition: width .3s ease-out; animation: shimmer 1.4s linear infinite; }
+  .bk-cur { overflow: hidden; color: var(--muted); font: 11.5px Consolas, monospace; white-space: nowrap; text-overflow: ellipsis; }
+  .bk.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .bk.bad { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+  /* ---------- 版本选择、预览版开关、迁移、仓库 ---------- */
+  .pre { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 12.5px; cursor: pointer; user-select: none; }
+  .pre input { accent-color: var(--accent); }
+  .ver-btn { padding: 2px 6px; border: 1px dashed transparent; border-radius: 6px; background: none; color: var(--muted); font: 12px Consolas, monospace; cursor: pointer; transition: border-color .15s, color .15s; }
+  .ver-btn:hover { border-color: var(--line); color: var(--accent); }
+  .ver-btn::after { content: " ▾"; font-size: 10px; }
+  .pop { position: fixed; z-index: 40; min-width: 170px; max-height: 300px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 40px rgba(0, 0, 0, .2); transform-origin: top right; animation: popdown .18s cubic-bezier(.2, 1.2, .4, 1); }
+  .pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 12.5px Consolas, monospace; text-align: left; cursor: pointer; }
+  .pop button:hover { background: var(--accent-soft); color: var(--accent); }
+  .pop button.cur { color: var(--accent); font-weight: 700; }
+  .pop button small { margin-left: auto; padding: 0 6px; border-radius: 6px; font: 11px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  .pop small.up { background: var(--ok-soft); color: var(--ok); }
+  .pop small.down { background: var(--warn-soft); color: var(--warn); }
+  .pop small.beta { background: var(--line); color: var(--muted); }
+  .pop .hint { padding: 6px 10px; }
+  @keyframes popdown { from { opacity: 0; transform: scale(.92) translateY(-4px); } }
+  .mig { margin-top: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 12px; background: var(--warn-soft); font-size: 13px; animation: rise .25s ease-out; }
+  .mig b { display: block; margin-bottom: 2px; }
+  .mig p { margin: 2px 0 8px; color: var(--muted); font-size: 12.5px; }
+  .mig.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .mig.bad { border-color: var(--danger); background: var(--danger-soft); }
+  .steps { display: flex; gap: 8px; margin: 6px 0 8px; font-size: 12.5px; }
+  .steps span { padding: 2px 9px; border-radius: 999px; background: var(--line); color: var(--muted); }
+  .steps span.now { background: var(--accent); color: var(--accent-ink); animation: pulse 1.2s ease-in-out infinite; }
+  .steps span.ok { background: var(--ok-soft); color: var(--ok); }
+  .mig pre { max-height: 160px; overflow: auto; margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .06); font: 11.5px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .repo-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+  .repo-head { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  /* 镜像目录：Hazyshore 镜像上还没加的仓库 */
+  .mir { margin-top: 14px; }
+  .mir-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .mir-head b { font-size: 14px; }
+  .mir-head span { color: var(--muted); font-size: 12.5px; }
+  .mir-head .btn { margin-left: auto; }
+  .mir-list { max-height: 280px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; }
+  .mir-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .mir-row:first-child { border-top: 0; }
+  .mir-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+  .mir-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .mir-row small i { font-style: normal; color: var(--warn, #b25d00); }
+  .mir-summary { margin-top: 2px; font-size: 12.5px; overflow-wrap: anywhere; }
+  .mir-packages { grid-column: 1 / -1; min-width: 0; }
+  .mir-packages summary { width: fit-content; color: var(--accent); font-size: 12px; cursor: pointer; }
+  .mir-packages summary:hover { text-decoration: underline; }
+  .mir-package-list { margin-top: 5px; padding-left: 8px; border-left: 2px solid var(--line); max-height: 180px; overflow-y: auto; overscroll-behavior: contain; }
+  .mir-package { padding: 5px 4px; }
+  .mir-package + .mir-package { border-top: 1px solid var(--line); }
+  .more-link { margin-top: 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0; }
+  /* ---------- 新建工程对话框 ---------- */
+  .dlg { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(15, 18, 24, .28); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .dlg.open { opacity: 1; pointer-events: auto; }
+  .dlg-card { box-sizing: border-box; width: min(600px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 24px 26px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 30px 80px rgba(0, 0, 0, .25); transform: translateY(14px) scale(.97); transition: transform .32s cubic-bezier(.2, 1.15, .35, 1); }
+  .dlg.open .dlg-card { transform: none; }
+  /* ---------- 工程瘦身：大一点的面板，清单在中间滚动 ---------- */
+  .dlg-card.slim { display: flex; flex-direction: column; width: min(1120px, 100%); height: calc(100vh - 32px); padding: 20px 22px 14px; overflow: hidden; }
+  .slim h2 { gap: 10px; margin-bottom: 10px; }
+  .slim .x { margin-left: auto; }
+  .s-tools, .s-filter, .s-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .s-tools { margin-bottom: 8px; }
+  .s-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; }
+  .s-note.warn { background: var(--warn-soft); }
+  .s-note.bad { background: var(--danger-soft); }
+  .s-sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .s-sum div { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .s-sum small { display: block; color: var(--muted); font-size: 12px; }
+  .s-sum b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .s-seg { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .s-seg button { padding: 4px 11px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .s-seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .s-filter select, .s-filter input { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12.5px; }
+  .s-filter input { flex: 1 1 180px; min-width: 140px; }
+  .s-main { flex: 1; min-height: 0; display: flex; gap: 12px; margin-top: 10px; }
+  .s-body { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; margin: 0 -6px 0 0; padding: 0 6px 0 0; }
+  /* 文件夹树（0.132.0）：勾文件夹 = 勾上里面所有可回收的；点名字 = 只看这个文件夹 */
+  .s-tree { flex: 0 0 290px; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .s-tree-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .s-tree-head label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .s-tree-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; font-size: 13px; }
+  .s-node { display: flex; align-items: center; gap: 4px; height: 26px; padding-right: 8px; white-space: nowrap; }
+  .s-node:hover { background: var(--accent-soft); }
+  .s-node.cur { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  .s-node.none { opacity: .45; }
+  .s-node .car { width: 18px; border: 0; padding: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; flex-shrink: 0; }
+  .s-node input { margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+  .s-node .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .s-node .st { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .s-folder { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  .s-folder span { padding: 2px 10px; border-radius: 8px; background: var(--accent-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .s-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .s-row input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+  .s-row .t { min-width: 0; }
+  .s-row .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .s-row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+  .s-row .m { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .s-row.kept { opacity: .55; }
+  .s-row.held b { color: var(--warn); }
+  .s-row .th { width: 52px; height: 52px; border-radius: 6px; object-fit: contain; background: var(--line); }
+  .s-row.has-th { grid-template-columns: 18px 52px minmax(0, 1fr) auto; }
+  /* 大图网格：图片点一下放大，卡片其余地方点一下勾选 */
+  .s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 168px), 1fr)); gap: 10px; padding: 4px 2px 8px; }
+  .s-card { position: relative; display: flex; flex-direction: column; padding: 6px; border: 2px solid transparent; border-radius: 12px; background: var(--card); cursor: pointer; transition: border-color .15s, background .15s; }
+  .s-card:hover { background: var(--field); }
+  .s-card.on { border-color: var(--accent); background: var(--accent-soft); }
+  .s-card.held { border-color: var(--warn); }
+  .s-card.kept { opacity: .55; cursor: default; }
+  .s-card .pic { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; cursor: zoom-in;
+    background: repeating-conic-gradient(rgba(127,127,127,.18) 0% 25%, transparent 0% 50%) 50% / 16px 16px; }
+  .s-card .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .s-card .pic .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .s-card input { position: absolute; top: 12px; left: 12px; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); z-index: 1; }
+  .s-card .grp { position: absolute; top: 12px; right: 12px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-weight: 600; }
+  .s-card b { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .s-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+  .s-size { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .s-size input { width: 90px; accent-color: var(--accent); }
+  /* 放大看 */
+  .s-zoom { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-columns: minmax(0, 1fr) 320px; background: rgba(10, 12, 16, .82); }
+  .s-zoom[hidden] { display: none; }
+  .s-zoom .z-pic { display: grid; place-items: center; min-width: 0; padding: 24px; }
+  .s-zoom .z-pic img { max-width: 100%; max-height: calc(100vh - 48px); object-fit: contain; border-radius: 8px;
+    background: repeating-conic-gradient(rgba(127,127,127,.25) 0% 25%, rgba(127,127,127,.1) 0% 50%) 50% / 20px 20px; }
+  .s-zoom .z-side { display: flex; flex-direction: column; gap: 10px; padding: 22px 20px; background: var(--panel); overflow-y: auto; }
+  .s-zoom .z-side b { font-size: 15px; word-break: break-all; }
+  .s-zoom .z-side code { font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; color: var(--muted); word-break: break-all; }
+  .s-zoom .z-nav { display: flex; gap: 8px; margin-top: auto; }
+  .s-pages { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 10px 0; color: var(--muted); font-size: 12.5px; }
+  .s-foot { padding-top: 10px; border-top: 1px solid var(--line); margin-top: 6px; }
+  .s-foot .sel { font-size: 13px; }
+  .s-foot .sel small { display: block; color: var(--muted); font-size: 12px; }
+  .dlg h2 { display: flex; align-items: center; margin: 0 0 16px; font-size: 19px; }
+  .dlg label.l { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 13px; }
+  .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kind { display: grid; justify-items: center; gap: 4px; padding: 14px 8px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--field); color: inherit; font: inherit; cursor: pointer; transition: border-color .15s, background .15s, transform .12s; }
+  .kind svg { width: 28px; height: 28px; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s, transform .25s cubic-bezier(.2, 1.4, .4, 1); }
+  .kind b { font-size: 14px; }
+  .kind small { color: var(--muted); font-size: 11.5px; text-align: center; }
+  .kind:active { transform: scale(.97); }
+  .kind[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .kind[aria-pressed="true"] svg { stroke: var(--accent); transform: scale(1.1); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--field); color: inherit; font: 12.5px Consolas, monospace; cursor: pointer; transition: border-color .15s, background .15s; }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .chip i.on { background: var(--ok); }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .dlg input.f { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .dlg input.f:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .dlg input.f.bad { border-color: var(--danger); }
+  .loc { display: flex; gap: 8px; }
+  .loc input { font-family: Consolas, "Microsoft YaHei UI", monospace; font-size: 12.5px; }
+  .preview { margin-top: 6px; color: var(--muted); font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; word-break: break-all; }
+  .fieldErr { min-height: 1.4em; margin-top: 4px; color: var(--danger); font-size: 12.5px; }
+  .dlg .note { margin-top: 12px; }
+  .dlg-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .state { display: grid; justify-items: center; gap: 10px; padding: 26px 8px 8px; text-align: center; }
+  .state p { margin: 0; color: var(--muted); font-size: 13px; word-break: break-all; }
+  .state b { font-size: 16px; }
+  .ring { width: 54px; height: 54px; box-sizing: border-box; border: 4px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; }
+  .bar2 { width: 70%; height: 4px; overflow: hidden; border-radius: 4px; background: var(--accent-soft); }
+  .bar2 i { display: block; width: 40%; height: 100%; border-radius: 4px; background: var(--accent); animation: slide 1.3s ease-in-out infinite; }
+  .okmark { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--ok); color: #fff; animation: popin .45s cubic-bezier(.2, 1.6, .4, 1); }
+  .okmark svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .35s ease-out .2s forwards; }
+  .proj.fresh { border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+  .proj.cur { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .tag.cur { background: var(--accent); color: var(--accent-ink); }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @keyframes popin { from { transform: scale(.3); opacity: 0; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  @keyframes pop { 40% { transform: scale(1.04); } }
+  .row.done { animation: pop .3s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .proj, .row, .skel, .btn.spinning svg, .row.busy { animation: none !important; } .drawer, .toast { transition: none; } }
+  /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
+  @property --float-bar { syntax: "<color>"; inherits: true; initial-value: transparent; }
+  html { --float-bar: transparent; transition: --float-bar .25s; }
+  html.scrolling { --float-bar: rgba(128, 128, 128, .5); transition-duration: .08s; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-thumb { background: var(--float-bar) padding-box; border: 3px solid transparent; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(128, 128, 128, .75); }
+  html { scrollbar-gutter: stable; } /* 内容长短变化、弹窗锁定滚动时页面不左右跳 */
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <a class="btn" id="back" href="/?switch=1" title="回到刚才的页面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>返回</a>
+    <h1>Unity 工程</h1><span class="count" id="count"></span>
+    <span class="sp"></span>
+    <button class="btn" id="repoBtn" type="button" title="添加、删除 VPM 仓库（和 ALCOM 共用）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>仓库</button>
+    <button class="btn" id="addBtn" type="button" title="把已经有的 Unity 工程文件夹加进列表（ALCOM 里也会出现）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>添加现有工程</button>
+    <button class="btn primary" id="newBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建工程</button>
+    <button class="btn" id="reload" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>刷新</button>
+  </div>
+  <p class="lead">工程清单和 ALCOM / VCC 共用，包的增删和升级由附带的 vrc-get 完成，ALCOM 里看到的是同一份。点工程上的「管理」装包、升级、卸载。</p>
+  <div class="list" id="list"></div>
+</div>
+
+<div id="mgr">
+  <div class="veil" id="veil"></div>
+  <aside class="drawer" aria-label="管理软件包">
+    <div class="d-head">
+      <div class="d-title"><div class="d-heading"><span class="name" id="dName"></span><span class="d-tags" id="dTags"></span></div>
+        <button class="x" id="dClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="path" id="dPath"></div>
+      <div class="note" id="dNote" hidden>Unity 正在打开这个工程。改动后 Unity 会自动重新导入，也可以先关掉 Unity 再改。</div>
+      <div class="d-tools">
+        <button class="btn sm" id="dCheck" type="button" title="联网刷新仓库，看看哪些包有新版本"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>检查更新</button>
+        <button class="btn sm primary" id="dUpAll" type="button" hidden></button>
+        <button class="btn sm danger" id="dRemove" type="button" data-keep title="只从 ALCOM / VCC 的工程列表里拿掉，不删工程文件夹里的任何东西">从列表移除</button>
+        <a class="btn sm" id="dInfo" href="/modinfo" title="模型大小、贴图、参数、动骨（Unity 里的插件写出来的）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>改模信息</a>
+        <button class="btn sm" id="dSlim" type="button" title="找出场景用不到的贴图、材质、模型等，选好后在 Unity 里确认回收（可恢复）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>工程瘦身</button>
+        <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
+        <span class="qbar" id="dQueue" hidden></span>
+        <label class="pre" title="版本列表、检查更新、添加时也算预览版（beta / rc）"><input type="checkbox" id="dPre">显示预览版</label>
+      </div>
+      <div id="dMig"></div>
+      <div id="dBk"></div>
+    </div>
+    <div class="d-body">
+      <h3>Unity 插件</h3>
+      <div id="dPlugin"></div>
+      <h3>已安装 <span id="dCount"></span></h3>
+      <div id="dInstalled"></div>
+      <h3>添加软件包</h3>
+      <div class="search"><input id="dQuery" placeholder="搜索名称、包 ID 或用途，例如 卡通着色器" spellcheck="false">
+        <button class="btn sm" id="dRepos" type="button" title="从仓库重新下载包列表（vrc-get update）">刷新仓库</button></div>
+      <div id="dResults"></div>
+      <h3 id="dImpHead" hidden>导入过的素材 <span id="dImpCount"></span></h3>
+      <div id="dImports"></div>
+      <h3>备份 <span id="dBkCount"></span></h3>
+      <div class="hint" id="dBkDir"></div>
+      <div id="dBkList"></div>
+    </div>
+  </aside>
+</div>
+<div class="pop" id="verPop" hidden></div>
+<div class="dlg" id="repoDlg" role="dialog" aria-modal="true" aria-label="VPM 仓库"><div class="dlg-card" id="repoCard"></div></div>
+<div class="dlg" id="newDlg" role="dialog" aria-modal="true" aria-labelledby="newTitle"><div class="dlg-card" id="newCard"></div></div>
+<div class="dlg" id="slimDlg" role="dialog" aria-modal="true" aria-labelledby="slimTitle"><div class="dlg-card slim">
+  <h2 id="slimTitle">工程瘦身 <span class="tag plain" id="slimName"></span>
+    <button class="x" id="slimClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+  <div class="s-tools">
+    <button class="btn sm primary" id="slimScan" type="button">扫描场景并反选</button>
+    <button class="btn sm" id="slimUnity" type="button" title="保护目录、回收记录的恢复在 Unity 的「工程瘦身」窗口里">保护目录 / 恢复（在 Unity 里）</button>
+    <span class="hint" id="slimStatus"></span>
+  </div>
+  <div id="slimNote"></div>
+  <div class="s-sum" id="slimSum"></div>
+  <div class="s-filter" id="slimFilter" hidden>
+    <span class="s-seg" id="slimShow">
+      <button type="button" data-show="cand" aria-pressed="true">可回收候选</button><button type="button" data-show="scene" aria-pressed="false">场景在用</button><button type="button" data-show="kept" aria-pressed="false">其它保留</button><button type="button" data-show="all" aria-pressed="false">全部</button>
+    </span>
+    <select id="slimKind" title="资源类型"></select>
+    <input id="slimQuery" placeholder="按路径搜索" spellcheck="false">
+    <label class="s-size" id="slimSizeBox" title="图的大小">图<input type="range" id="slimSize" min="120" max="300" step="10"></label>
+    <button class="btn sm" id="slimView" type="button"></button>
+    <button class="btn sm" id="slimPickAll" type="button" title="勾选当前筛选出来的全部候选">全选候选</button>
+    <button class="btn sm" id="slimPickGroup" type="button" title="把已选项所在关联组里的其它候选也勾上">补全关联组</button>
+    <button class="btn sm" id="slimPickNone" type="button">清空选择</button>
+  </div>
+  <div class="s-folder" id="slimFolder" hidden><span id="slimFolderName"></span><button class="btn sm" type="button" id="slimFolderClear">✕ 看全部文件夹</button></div>
+  <div class="s-main">
+    <aside class="s-tree" id="slimTreeBox" hidden>
+      <div class="s-tree-head"><b>文件夹</b><label><input type="checkbox" id="slimTreeOnly" checked>只显示有可回收的</label></div>
+      <div class="s-tree-list" id="slimTree"></div>
+    </aside>
+    <div class="s-body" id="slimList"></div>
+  </div>
+  <div class="s-foot" id="slimFoot" hidden>
+    <span class="sel" id="slimSel"></span><span class="sp"></span>
+    <button class="btn primary" id="slimRecycle" type="button">回收所选…</button>
+  </div>
+</div></div>
+<div class="s-zoom" id="slimZoom" hidden role="dialog" aria-modal="true" aria-label="放大看">
+  <div class="z-pic" id="zoomPic"></div>
+  <div class="z-side" id="zoomSide"></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{ // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
+  let timer;
+  const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
+  addEventListener('scroll', show, { capture: true, passive: true });
+  addEventListener('mousemove', (e) => { if (innerWidth - e.clientX < 28) show(); }, { passive: true });
+  show();
+}
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// 常见包的好认名字，排在前面并加框；其余的收进「其他 N 个」
+const KNOWN = {
+  'com.vrchat.avatars': 'VRChat SDK · Avatars', 'com.vrchat.worlds': 'VRChat SDK · Worlds', 'com.vrchat.base': 'VRChat SDK · Base',
+  'jp.lilxyzw.liltoon': 'lilToon', 'com.poiyomi.toon': 'Poiyomi Toon', 'nadena.dev.modular-avatar': 'Modular Avatar',
+  'nadena.dev.ndmf': 'NDMF', 'com.anatawa12.avatar-optimizer': 'Avatar Optimizer (AAO)', 'jp.lilxyzw.lilycalinventory': 'lilycalInventory',
+  'com.vrcfury.vrcfury': 'VRCFury', 'jp.suzuryg.face-emo': 'FaceEmo', 'dev.hai-vr.prefabulous.universal': 'Prefabulous',
+};
+const KIND = { avatars: 'Avatar', worlds: 'World' };
+// 改动类请求要带这个头（main.go：防止窗口里打开的素材库页面跨站提交）
+const post = async (path, body) => {
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body || {}) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '出错了');
+  return data;
+};
+const get = async (path) => {
+  const response = await fetch(path, { cache: 'no-store' }); // 现读，不用缓存
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '读取失败');
+  return data;
+};
+
+let toastTimer = 0;
+function toast(text, detail, bad) {
+  const t = $('toast');
+  t.className = 'toast' + (bad ? ' bad' : '');
+  t.innerHTML = esc(text) + (detail ? `<pre>${esc(detail)}</pre>` : '');
+  void t.offsetWidth;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 9000 : 3200);
+}
+
+/* ---------- 工程列表 ---------- */
+let projects = [];
+let listShown = false;
+let modCurrent = null; // 当前改模工程（modding.go）：素材库里「导入到当前工程」导入到这里
+let freshPath = ''; // 刚新建 / 刚添加的工程：列表里高亮一下
+const launching = {}; // 正在启动 Unity 的工程（等 Unity 真正打开工程后按钮变成「Unity 已打开」）
+function pkgChip(p) {
+  const shown = p.installed || p.locked || '?';
+  const mismatch = p.installed && p.locked && p.installed !== p.locked;
+  const title = mismatch ? `锁定 ${p.locked}，实际装的是 ${p.installed}` : p.name;
+  return `<span class="pkg${KNOWN[p.name] ? ' key' : ''}${mismatch ? ' mismatch' : ''}" title="${esc(title)}"><b>${esc(KNOWN[p.name] || p.name)}</b><span>${esc(shown)}${mismatch ? ' ⚠' : ''}</span></span>`;
+}
+
+function render() {
+  $('count').textContent = projects.length ? `${projects.length} 个` : '';
+  if (!projects.length) {
+    $('list').innerHTML = '<div class="empty">ALCOM / VCC 里还没有工程。先在 ALCOM 里新建或添加一个 Unity 工程，再回来刷新。</div>';
+    return;
+  }
+  const still = listShown; // 第一次显示才播入场动画；之后重画（每 3 秒看 Unity 开没开）不再播，免得卡片一直闪
+  listShown = true;
+  $('list').innerHTML = projects.map((p, n) => {
+    const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
+    const key = pkgs.filter((x) => KNOWN[x.name]);
+    const rest = pkgs.filter((x) => !KNOWN[x.name]);
+    const isCur = modCurrent && modCurrent.path.toLowerCase() === p.path.toLowerCase();
+    return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}${still && p.path !== freshPath ? ' still' : ''}${isCur ? ' cur' : ''}" style="--n:${n}" data-proj="${n}">
+      <div class="head">
+        <span class="name">${esc(p.name)}</span>
+        ${isCur ? `<span class="tag cur" title="${esc(modCurrent.avatar ? '素体：' + modCurrent.avatar : '素材库里「导入到当前工程」导入到这里')}">当前改模</span>` : ''}
+        ${p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : ''}
+        ${p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : ''}
+        ${p.unityUpgrade && !p.open ? `<button class="tag warn" type="button" data-unity-up="${n}" title="这台电脑没有装 Unity ${esc(p.unity)}">版本低 · 升级到 ${esc(p.unityUpgrade)}</button>` : ''}
+        ${p.packages ? `<span class="tag plain">${p.packages.length} 个包</span>` : ''}
+        <span class="sp"></span>
+        ${p.exists && !p.error ? (p.open ? '<span class="tag ok">Unity 已打开</span>'
+          : `<button class="btn sm${launching[p.path] ? ' launching' : ''}" type="button" data-open="${n}"${launching[p.path] ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>${launching[p.path] ? '正在启动…' : '在 Unity 中打开'}</button>`) : ''}
+        ${p.exists && !p.error && !isCur ? `<button class="btn sm" type="button" data-cur="${n}" title="素材库里「导入到当前工程」导入到这个工程">设为当前改模</button>` : ''}
+        ${p.exists && !p.error ? `<button class="btn sm" type="button" data-manage="${n}">管理</button>`
+          : `<button class="btn sm danger" type="button" data-forget="${n}" title="只从 ALCOM / VCC 的工程清单里拿掉，不删任何文件">从列表移除</button>`}</div>
+      <div class="path">${esc(p.path)}${p.exists ? ` · ${whenLabel(p)}` : ''}</div>
+      ${p.error ? `<div class="err">${esc(p.error)}</div>` : ''}
+      ${pkgs.length ? `<div class="pkgs">${key.map(pkgChip).join('')}${rest.length ? `<button class="more" type="button" data-more="${n}">其他 ${rest.length} 个…</button><span hidden data-rest="${n}">${rest.map(pkgChip).join('')}</span>` : ''}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- 排序：按最近打开，时间近的在上面 ---------- */
+// Unity 正开着的最前，其余按最近打开时间从近到远，看不出时间的放最后（时间一样的保持原来的先后）
+function sortProjects() {
+  projects.sort((a, b) => (b.open ? Infinity : b.lastOpened || 0) - (a.open ? Infinity : a.lastOpened || 0) || 0);
+}
+
+// whenLabel：「最近打开 3 小时前」，鼠标放上去看具体时间
+function whenLabel(p) {
+  if (p.open) return '<span class="when now">正在用</span>';
+  if (!p.lastOpened) return '<span class="when">还没在 Unity 里打开过</span>';
+  const d = new Date(p.lastOpened), mins = Math.floor((Date.now() - p.lastOpened) / 60000);
+  const pad = (x) => String(x).padStart(2, '0');
+  const full = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.floor((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+  const rel = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : days === 0 ? `今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : days === 1 ? `昨天 ${pad(d.getHours())}:${pad(d.getMinutes())}` : days < 7 ? `${days} 天前` : d.getFullYear() === today.getFullYear() ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : full.slice(0, 10);
+  return `<span class="when" title="最近打开：${full}">最近打开 ${rel}</span>`;
+}
+
+
+async function load() {
+  $('reload').classList.add('spinning');
+  if (!projects.length) $('list').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+  try {
+    const [list, st] = await Promise.all([get('/api/projects'), get('/api/mod/state').catch(() => ({}))]);
+    projects = list.projects || [];
+    sortProjects();
+    modCurrent = st.current || null;
+    render();
+  } catch (error) {
+    $('count').textContent = '';
+    $('list').innerHTML = `<div class="empty err">${esc(error.message)}</div>`;
+  } finally {
+    $('reload').classList.remove('spinning');
+  }
+}
+
+/* ---------- 管理抽屉 ---------- */
+const mgr = { path: '', project: null, outdated: [], requiredBy: {}, missing: {}, available: null, busy: false, confirm: '', pre: false };
+try { mgr.pre = localStorage.getItem('vrclib.desktop.prerelease') === '1'; } catch { /* 存储不可用时默认不显示预览版 */ }
+const preQ = () => (mgr.pre ? '&pre=1' : '');
+const bk = { path: '', job: null, list: [], dir: '', timer: 0, fresh: '' }; // 备份：在后台跑，关掉面板也不停
+
+function availableInfo(name) {
+  return mgr.available?.find((p) => p.name === name) || {};
+}
+
+function displayName(name) {
+  return KNOWN[name] || mgr.project?.packages?.find((p) => p.name === name)?.displayName || availableInfo(name).displayName || name;
+}
+
+function packageDetails(pkg, fallback = {}) {
+  const summary = pkg.summary || fallback.summary;
+  const description = summary || pkg.description || fallback.description;
+  const link = pkg.documentationUrl || fallback.documentationUrl || '';
+  return `<div class="pkg-details"><span class="pkg-summary${summary ? '' : ' original'}"${!summary && description ? ` title="${esc(description)}"` : ''}>${esc(description || '暂无用途说明')}</span>
+    ${/^https?:\/\//i.test(link) ? `<a class="pkg-doc" href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(pkg.displayName || pkg.name || '')} 原始说明">原始说明 ↗</a>` : ''}</div>`;
+}
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('.pkg-doc');
+  if (!link || typeof window.runtime?.BrowserOpenURL !== 'function') return;
+  event.preventDefault();
+  window.runtime.BrowserOpenURL(link.href);
+});
+
+async function openManager(p) {
+  Object.assign(mgr, { path: p.path, project: p, outdated: [], confirm: '' });
+  clearTimeout(bk.timer);
+  Object.assign(bk, { path: p.path, job: null, list: [], dir: '', fresh: '', listKey: '' });
+  renderBackups();
+  $('dName').textContent = p.name;
+  $('dInfo').href = '/modinfo?path=' + encodeURIComponent(p.path);
+  $('dPath').textContent = p.path;
+  $('dQuery').value = '';
+  $('dNote').hidden = true;
+  renderManager();
+  document.body.classList.add('locked');
+  $('mgr').className = 'open';
+  if (!mgr.available) {
+    get('/api/packages?x=1' + preQ()).then((d) => { mgr.available = d.packages || []; renderManager(); }).catch((e) => { mgr.available = []; toast('读不了仓库缓存：' + e.message, '', true); });
+  }
+  $('dPre').checked = mgr.pre;
+  $('dMig').innerHTML = '';
+  plugin.info = null; plugin.confirm = false;
+  renderPlugin();
+  mig.path = p.path; mig.armed = false; clearTimeout(mig.timer);
+  await Promise.all([refreshProject(false), refreshBackups(), refreshMigration(), refreshImports(), refreshPlugin()]);
+}
+
+// 我们自己的 Unity 插件（plugin.go）：随桌面版带着，点一下装进工程的 Packages 文件夹（不是 VPM 包，不在「已安装」里列）
+const PLUGIN = 'com.hazyshore.vrclib';
+const plugin = { info: null, busy: false, confirm: false };
+async function refreshPlugin() {
+  const path = mgr.path;
+  try { plugin.info = await get('/api/plugin?path=' + encodeURIComponent(path)); } catch (error) { plugin.info = { error: error.message }; }
+  if (path === mgr.path) renderPlugin();
+}
+function renderPlugin() {
+  const i = plugin.info;
+  if (!i) { $('dPlugin').innerHTML = '<div class="skel row"></div>'; return; }
+  const old = i.installed && i.installed !== i.latest;
+  const state = i.error ? `<span class="err">${esc(i.error)}</span>` : i.installed ? `已装 <code>${esc(i.installed)}</code>${old ? `，桌面版带的是 <code>${esc(i.latest)}</code>` : ''}` : '还没装';
+  const act = plugin.busy ? '<button class="btn sm" type="button" disabled>处理中…</button>'
+    : !i.installed ? '<button class="btn sm primary" type="button" data-plugin="install">安装</button>'
+    : (old ? '<button class="btn sm primary" type="button" data-plugin="install">更新</button>' : '')
+      + `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? '确认卸载？' : '卸载'}</button>`;
+  $('dPlugin').innerHTML = `<div class="row pkg-row"><div class="t"><b>VRC 素材库工具</b>
+    <small>${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small></div>
+    <div class="a">${act}</div>${i.summary ? packageDetails(i) : ''}</div>`;
+}
+$('dPlugin').addEventListener('click', async (event) => {
+  const b = event.target.closest('[data-plugin]');
+  if (!b || plugin.busy) return;
+  const op = b.dataset.plugin;
+  if (op === 'remove' && !plugin.confirm) {
+    plugin.confirm = true;
+    renderPlugin();
+    setTimeout(() => { if (plugin.confirm) { plugin.confirm = false; renderPlugin(); } }, 3000);
+    return;
+  }
+  plugin.confirm = false;
+  plugin.busy = true;
+  renderPlugin();
+  try {
+    plugin.info = await post('/api/plugin/' + op, { path: mgr.path });
+    toast(op === 'install' ? '插件装好了：Unity 菜单栏多了「VRC 素材库」' : '插件已卸载');
+  } catch (error) { toast(op === 'install' ? '装插件失败' : '卸载失败', error.message, true); }
+  plugin.busy = false;
+  renderPlugin();
+});
+
+// 导入过的素材（素材库里「导入到工程」时记的，imports.json）
+const HOW = { launch: '打开工程时导入', dialog: '在开着的 Unity 里导入' };
+async function refreshImports() {
+  const path = mgr.path;
+  let list = [];
+  try { list = (await get('/api/mod/history?path=' + encodeURIComponent(path))).imports || []; } catch { /* 读不到就不显示 */ }
+  if (path !== mgr.path) return;
+  $('dImpHead').hidden = !list.length;
+  $('dImpCount').textContent = list.length ? `${list.length} 个` : '';
+  $('dImports').innerHTML = list.map((r, n) => `<div class="row" style="--n:${n}"><div class="t"><b>${esc(r.title || r.file)}</b>
+    <small><code>${esc((r.entry || r.file).split('/').pop())}</code> · ${esc(new Date(r.time * 1000).toLocaleString())} · ${esc(HOW[r.how] || '')}</small></div><div class="a"></div></div>`).join('');
+}
+
+function closeManager() {
+  if (mgr.busy) return;
+  $('mgr').className = '';
+  document.body.classList.remove('locked');
+  clearTimeout(bk.timer);
+  load(); // 列表上的版本跟着更新
+}
+
+// 重新读这个工程装了什么、能升级什么（online：先联网刷新仓库）
+async function refreshProject(online) {
+  try {
+    const [detail, out] = await Promise.all([
+      get('/api/project?path=' + encodeURIComponent(mgr.path)),
+      get('/api/project/outdated?path=' + encodeURIComponent(mgr.path) + (online ? '&online=1' : '') + preQ()),
+    ]);
+    mgr.project = detail.project;
+    mgr.outdated = out.outdated || [];
+    mgr.requiredBy = detail.requiredBy || {};
+    mgr.missing = detail.missing || {};
+    $('dNote').hidden = !detail.unityOpen;
+    renderManager();
+    return true;
+  } catch (error) {
+    toast(error.message, '', true);
+    return false;
+  }
+}
+
+function renderManager(flash) {
+  const p = mgr.project || {};
+  $('dTags').innerHTML = (p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : '') + (p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : '');
+  const newer = Object.fromEntries(mgr.outdated.map((o) => [o.package_name, o.newer_version]));
+  const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0) || displayName(a.name).localeCompare(displayName(b.name)));
+  $('dCount').textContent = pkgs.length ? `· ${pkgs.length}` : '';
+  $('dUpAll').hidden = !mgr.outdated.length;
+  $('dUpAll').textContent = `全部升级（${mgr.outdated.length}）`;
+  // 缺了的依赖（被单独删掉过）：排在最前，点「补装」装回来
+  const missing = Object.entries(mgr.missing).map(([name, by]) => `<div class="row fail" data-row="${esc(name)}">
+      <div class="t"><b>缺少 ${esc(displayName(name))}</b><small>${esc(by.map(displayName).join('、'))} 需要它，不补装工程会报错 · <code>${esc(name)}</code></small></div>
+      <div class="a"><button class="btn sm primary" type="button" data-op="install" data-name="${esc(name)}">补装</button></div>
+    </div>`).join('');
+  $('dInstalled').innerHTML = missing + (!mgr.project ? '<div class="skel row"></div><div class="skel row"></div><div class="skel row"></div>'
+    : pkgs.map((x, n) => {
+      const confirming = mgr.confirm === x.name;
+      const deps = mgr.requiredBy[x.name] || []; // 被依赖的也能卸（包坏了时要用），但要说清楚谁会受影响
+      const name = displayName(x.name);
+      return `<div class="row pkg-row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
+        <div class="t"><b title="${esc(name)}">${esc(name)}</b><small><code>${esc(x.name)}</code></small></div>
+        <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(x.name)}" data-cur="${esc(x.installed || x.locked || '')}" title="选择别的版本（升级或降级）">${esc(x.installed || x.locked || '?')}</button>
+          ${newer[x.name] ? `<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
+          <button class="btn sm" type="button" data-op="reinstall" data-name="${esc(x.name)}" title="重新下载并安装这个版本，包出问题时用。对包里文件的改动会丢失">重装</button>
+          <button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}"${deps.length ? ` title="${esc('被 ' + deps.map(displayName).join('、') + ' 依赖，卸载后它们会出错，之后可以补装')}"` : ''}>${confirming ? (deps.length ? '仍要卸载？' : '确认卸载？') : '卸载'}</button></div>
+        ${packageDetails({ ...x, displayName: name }, availableInfo(x.name))}
+      </div>`;
+    }).join('') || '<div class="hint">还没有装任何 VPM 包。</div>');
+  renderResults(flash);
+  markQueue();
+}
+
+// 只更新按钮能不能点（备份进度每 0.4 秒刷新一次，不能每次重画整个面板：列表的入场动画会一直重播、闪）
+function syncButtons() {
+  const backingUp = Boolean(bk.job && bk.job.running);
+  document.querySelectorAll('#mgr button').forEach((b) => {
+    if (b.id === 'dRemove') { b.disabled = queue.running; return; } // 改着包的时候不从列表移除
+    if (b.id === 'dClose' || b.hasAttribute('data-keep') || b.hasAttribute('data-bk')) return;
+    // 备份时不改包，免得打包到一半的 Packages
+    const whole = b.id === 'dUpAll' || b.id === 'dRepos' || b.id === 'dCheck' || b.id === 'dBackup' || b.id === 'dRemove';
+    const st = queue.state[qKey(mgr.path, b.dataset.name || '')];
+    // 备份时不改包，免得打包到一半的 Packages；队列在跑时整体操作（全部升级、检查更新……）先不能点，单个包还能接着排
+    b.disabled = mgr.busy || (backingUp && (b.hasAttribute('data-op') || whole)) || (queue.running && whole) || Boolean(st && (st.s === 'run' || st.s === 'done'));
+  });
+}
+
+function renderResults(flash) {
+  if (!mgr.available) { $('dResults').innerHTML = '<div class="skel row"></div><div class="skel row"></div>'; return; }
+  const installed = new Set((mgr.project && mgr.project.packages || []).map((x) => x.name));
+  const q = $('dQuery').value.trim().toLowerCase();
+  const hits = mgr.available.filter((p) => !installed.has(p.name) && (!q || [p.name, p.displayName, p.summary, p.description].some((text) => text?.toLowerCase().includes(q))));
+  if (!mgr.available.length) { $('dResults').innerHTML = '<div class="hint">没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。</div>'; return; }
+  $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => `<div class="row pkg-row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${n}">
+      <div class="t"><b title="${esc(p.displayName || p.name)}">${esc(p.displayName || p.name)}</b><small><code>${esc(p.name)}</code>${p.repo ? ' · ' + esc(p.repo) : ''}</small></div>
+      <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button><button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button></div>
+      ${packageDetails(p)}
+    </div>`).join('') + (hits.length > 60 ? `<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '') + (!hits.length ? '<div class="hint">没有找到。可能不在你添加的仓库里，或者已经装了。</div>' : '');
+}
+
+/* ---------- 备份 ---------- */
+const fmtSize = (n) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(2) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const fmtTime = (s) => new Date(s * 1000).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+async function refreshBackups() {
+  if (!mgr.path) return;
+  const path = mgr.path;
+  clearTimeout(bk.timer);
+  try {
+    const d = await get('/api/backup/status?path=' + encodeURIComponent(path));
+    if (path !== mgr.path) return;
+    const was = bk.job && bk.job.running;
+    Object.assign(bk, { path, job: d.job || null, list: d.backups || [], dir: d.dir });
+    if (was && bk.job && !bk.job.running) {
+      if (bk.job.error) toast('备份没完成', bk.job.error, true);
+      else { bk.fresh = bk.job.file; toast('备份好了：' + bk.job.file); }
+    }
+    renderBackups();
+    syncButtons();
+    if (bk.job && bk.job.running && $('mgr').className === 'open') bk.timer = setTimeout(refreshBackups, 400);
+  } catch (error) { toast(error.message, '', true); }
+}
+
+function renderBackups() {
+  const j = bk.job;
+  if (j && j.running) {
+    const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+    const label = '正在备份… ' + (j.total ? `${j.done} / ${j.total} 个文件` : '正在清点文件');
+    // 进度条原地更新（重建元素会让宽度动画和入场动画重播）
+    if (!$('bkRun')) {
+      $('dBk').innerHTML = `<div class="bk" id="bkRun"><div class="bk-top"><b id="bkLabel"></b><button class="btn sm" type="button" data-bk="cancel">取消</button></div>
+        <div class="bk-track"><i id="bkBar"></i></div><div class="bk-cur" id="bkCur"></div></div>`;
+    }
+    $('bkLabel').textContent = label;
+    $('bkBar').style.width = pct + '%';
+    $('bkCur').textContent = j.current || '';
+  } else if (j && j.error && Date.now() / 1000 - j.finished < 60) {
+    $('dBk').innerHTML = `<div class="bk bad">备份没完成：${esc(j.error)}</div>`;
+  } else {
+    $('dBk').innerHTML = '';
+  }
+  $('dBkCount').textContent = bk.list.length ? `· ${bk.list.length}` : '';
+  $('dBkDir').textContent = bk.dir ? `放在 ${bk.dir}（和 ALCOM 共用）` : '';
+  const key = JSON.stringify(bk.list) + bk.fresh;
+  if (key === bk.listKey) return; // 列表没变就不重画
+  bk.listKey = key;
+  $('dBkList').innerHTML = bk.list.map((b, n) => `<div class="row${bk.fresh === b.name ? ' done' : ''}" style="--n:${n}">
+      <div class="t"><b>${esc(fmtTime(b.modified))}</b><small><code>${esc(b.name)}</code> · ${fmtSize(b.size)}</small></div>
+      <div class="a"><button class="btn sm" type="button" data-bk="reveal" data-file="${esc(b.name)}">在文件夹中显示</button></div>
+    </div>`).join('') || '<div class="hint">还没有备份。</div>';
+}
+
+async function startBackup() {
+  if (bk.job && bk.job.running) return;
+  try {
+    const r = await post('/api/backup', { path: mgr.path });
+    if (r.unityOpen) toast('Unity 正开着这个工程：没保存的改动不会进备份');
+    bk.job = { running: true, total: 0, done: 0 };
+    renderBackups();
+    syncButtons();
+    bk.timer = setTimeout(refreshBackups, 300);
+  } catch (error) { toast(error.message, '', true); }
+}
+
+// 单个包的添加、卸载、升级、降级都排进队列：可以连着点十几个「添加」，后台按顺序一个个交给 vrc-get
+// （vrc-get 同一时间只能改一个工程）。排队中的再点一下就取消。整个队列做完才重新读一次工程。
+const queue = { jobs: [], running: false, state: {}, done: 0, total: 0 };
+const qKey = (path, name) => path + '\n' + name;
+const RUN_TEXT = { install: '安装中…', remove: '卸载中…', upgrade: '升级中…', downgrade: '降级中…', reinstall: '重装中…' };
+
+function enqueue(op, name, version) {
+  const key = qKey(mgr.path, name);
+  const st = queue.state[key];
+  if (st && st.s === 'wait') { // 再点一下：取消排队
+    queue.jobs = queue.jobs.filter((j) => qKey(j.path, j.name) !== key);
+    delete queue.state[key];
+    queue.total--;
+    markQueue();
+    return;
+  }
+  if (st && st.s === 'run') return;
+  queue.jobs.push({ op, name, version: version || '', path: mgr.path, pre: mgr.pre, force: op === 'remove' }); // 走到这里已经确认过了
+  queue.state[key] = { s: 'wait', op };
+  queue.total++;
+  markQueue();
+  if (!queue.running) drainQueue();
+}
+
+async function drainQueue() {
+  queue.running = true;
+  syncButtons();
+  const failed = [], paths = new Set();
+  let ok = 0, cached = 0;
+  while (queue.jobs.length) {
+    const j = queue.jobs.shift();
+    const key = qKey(j.path, j.name);
+    queue.state[key] = { s: 'run', op: j.op };
+    markQueue();
+    try {
+      const r = await post('/api/project/op', { path: j.path, op: j.op, name: j.name, version: j.version, pre: j.pre, force: j.force });
+      queue.state[key] = { s: 'done', op: j.op };
+      ok++;
+      if (r.cached) cached++;
+    } catch (error) {
+      queue.state[key] = { s: 'fail', op: j.op, error: error.message };
+      failed.push({ key, name: j.name, path: j.path, text: `${displayName(j.name)}：${error.message.split('\n')[0]}` });
+    }
+    queue.done++;
+    paths.add(j.path);
+    markQueue();
+  }
+  queue.running = false;
+  const doneKeys = Object.keys(queue.state).filter((k) => queue.state[k].s === 'done');
+  const refreshed = paths.has(mgr.path) && await refreshProject(false);
+  doneKeys.forEach((k) => delete queue.state[k]);
+  // 升级失败、但重新读工程后已经不需要升级：比如它是别的包的依赖，被一起升上去了
+  const rescued = refreshed ? failed.filter((f) => f.path === mgr.path && queue.state[f.key]?.op === 'upgrade' && !mgr.outdated.some((o) => o.package_name === f.name)) : [];
+  rescued.forEach((f) => delete queue.state[f.key]);
+  const left = failed.filter((f) => !rescued.includes(f));
+  queue.done = queue.total = 0;
+  renderManager();
+  const note = [rescued.length ? `${rescued.map((f) => displayName(f.name)).join('、')} 已经是最新版本` : '', cached ? `有 ${cached} 个连不上仓库，用的是本机缓存的包列表` : ''].filter(Boolean).join('；');
+  if (left.length) toast(`完成 ${ok + rescued.length} 个，${left.length} 个没成功`, left.map((f) => f.text).join('\n'), true);
+  else toast(`完成 ${ok + rescued.length} 个`, note);
+}
+
+// 把队列状态画到对应的行和按钮上（重画面板后也要再调一次）
+// vrc-get 连不上仓库时把每个地址的错误都列一遍，一行占半屏，还看不出是网络问题。原文放在悬停提示里
+function opWhy(error) {
+  if (!/client error \(Connect\)|error sending request|fetching remote repo/i.test(error)) return error.split('\n').slice(0, 3).join(' ');
+  const hosts = [...new Set([...error.matchAll(/https?:\/\/([^/'"\s)?]+)/g)].map((m) => m[1]))];
+  return `连不上 VPM 仓库${hosts.length ? `（${hosts.slice(0, 3).join('、')}）` : ''}。这是网络问题，不是这个包的问题。可以检查网络或代理，或在「仓库」里添加 Hazyshore 镜像。`;
+}
+
+function markQueue() {
+  const bar = $('dQueue');
+  bar.hidden = !queue.running && !queue.jobs.length;
+  if (!bar.hidden) bar.innerHTML = `<i></i>正在处理 ${Math.min(queue.done + 1, queue.total)} / ${queue.total}${queue.jobs.length ? `，还有 ${queue.jobs.length} 个排队` : ''}`;
+  for (const [key, st] of Object.entries(queue.state)) {
+    const [path, name] = key.split('\n');
+    if (path !== mgr.path) continue;
+    document.querySelectorAll(`[data-row="${CSS.escape(name)}"]`).forEach((row) => {
+      row.classList.toggle('queued', st.s === 'wait');
+      row.classList.toggle('busy', st.s === 'run');
+      row.classList.toggle('done', st.s === 'done');
+      row.classList.toggle('fail', st.s === 'fail');
+      // 失败原因留在行里：提示条几秒就消失了
+      const info = row.querySelector('.t');
+      info?.querySelector('.why')?.remove();
+      if (st.s === 'fail' && info) {
+        const why = document.createElement('small');
+        why.className = 'why'; why.textContent = '没成功：' + opWhy(st.error); why.title = st.error;
+        info.appendChild(why);
+      }
+      const b = row.querySelector(`[data-op="${st.op}"]`) || row.querySelector('[data-op]');
+      if (!b) return;
+      b.dataset.label = b.dataset.label || b.textContent;
+      b.classList.toggle('queued', st.s === 'wait');
+      b.textContent = st.s === 'wait' ? '排队中' : st.s === 'run' ? RUN_TEXT[st.op] || '处理中…' : st.s === 'done' ? '✓' : b.dataset.label;
+      b.title = st.s === 'wait' ? '再点一下取消排队' : '';
+      b.disabled = st.s === 'run' || st.s === 'done';
+    });
+  }
+  syncButtons();
+}
+
+async function runOp(op, name, version) {
+  if (mgr.busy) return;
+  // 卸载要点两下：第一下变成「确认卸载？」，6 秒内再点才卸
+  if (op === 'remove' && mgr.confirm !== name) {
+    mgr.confirm = name;
+    renderManager();
+    const deps = mgr.requiredBy[name] || [];
+    if (deps.length) toast(`${deps.map(displayName).join('、')} 依赖这个包`, '卸载后它们会出错。包出问题时建议先试「重装」', true);
+    setTimeout(() => { if (mgr.confirm === name) { mgr.confirm = ''; renderManager(); } }, 6000);
+    return;
+  }
+  mgr.confirm = '';
+  enqueue(op, name, version);
+}
+
+/* ---------- 版本选择：点版本号弹出这个包的所有版本，选新的升级、旧的降级 ---------- */
+function verParts(v) {
+  const [core, pre = ''] = String(v).split('+')[0].split(/-(.*)/s);
+  return { n: core.split('.').map((x) => parseInt(x, 10) || 0), pre };
+}
+// 和 Go 里的 newerVersion 一样：先比号码，同号时正式版比预览版新
+function newer(a, b) {
+  const A = verParts(a), B = verParts(b);
+  for (let i = 0; i < 3; i++) if ((A.n[i] || 0) !== (B.n[i] || 0)) return (A.n[i] || 0) > (B.n[i] || 0);
+  if (!A.pre !== !B.pre) return !A.pre;
+  return A.pre > B.pre;
+}
+
+async function openVersions(btn) {
+  const pop = $('verPop');
+  if (!pop.hidden && pop.dataset.for === btn.dataset.verPick) { pop.hidden = true; return; }
+  const name = btn.dataset.verPick, cur = btn.dataset.cur || '', isNew = Boolean(btn.dataset.new);
+  pop.dataset.for = name;
+  pop.innerHTML = '<div class="hint">读取版本…</div>';
+  const r = btn.getBoundingClientRect();
+  pop.style.top = Math.min(r.bottom + 6, innerHeight - 320) + 'px';
+  pop.style.right = Math.max(8, innerWidth - r.right) + 'px';
+  pop.hidden = false;
+  try {
+    let list = (await get('/api/packages/versions?name=' + encodeURIComponent(name))).versions || [];
+    if (!mgr.pre) list = list.filter((v) => !v.includes('-') || v === cur);
+    pop.innerHTML = list.map((v) => {
+      const tag = v === cur ? '<small class="beta">当前</small>' : isNew ? '' : newer(v, cur) ? '<small class="up">升级</small>' : '<small class="down">降级</small>';
+      return `<button type="button" class="${v === cur ? 'cur' : ''}" data-ver="${esc(v)}">${esc(v)}${v.includes('-') ? '<small class="beta">预览</small>' : ''}${tag}</button>`;
+    }).join('') || '<div class="hint">仓库缓存里没有这个包的版本。</div>';
+  } catch (error) { pop.innerHTML = `<div class="hint">${esc(error.message)}</div>`; }
+}
+
+$('verPop').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-ver]');
+  if (!b) return;
+  const pop = $('verPop');
+  const name = pop.dataset.for, v = b.dataset.ver;
+  pop.hidden = true;
+  const installed = (mgr.project && mgr.project.packages || []).find((x) => x.name === name);
+  const cur = installed && (installed.installed || installed.locked);
+  if (!installed) runOp('install', name, v);
+  else if (v !== cur) runOp(newer(v, cur) ? 'upgrade' : 'downgrade', name, v);
+});
+document.addEventListener('click', (event) => {
+  const pick = event.target.closest('[data-ver-pick]');
+  if (pick) { if (!mgr.busy) openVersions(pick); return; }
+  if (!event.target.closest('#verPop')) $('verPop').hidden = true;
+});
+$('dPre').addEventListener('change', () => {
+  mgr.pre = $('dPre').checked;
+  try { localStorage.setItem('vrclib.desktop.prerelease', mgr.pre ? '1' : '0'); } catch { /* 忽略 */ }
+  mgr.available = null;
+  renderManager();
+  get('/api/packages?x=1' + preQ()).then((d) => { mgr.available = d.packages || []; renderManager(); }).catch(() => {});
+  refreshProject(false);
+});
+
+/* ---------- 迁移：旧式工程 → VPM、Unity 2019 → 2022（先自动备份，后台跑，显示日志） ---------- */
+const mig = { path: '', data: null, armed: false, timer: 0 };
+const MIG_INFO = {
+  vpm: { title: '这是旧式工程', desc: '用 unitypackage 装的 VRChat SDK。迁移到 VPM 后才能在这里管理软件包。', btn: '迁移到 VPM' },
+  unity2022: { title: '这是 Unity 2019 的工程', desc: 'VRChat 现在要求 Unity 2022。迁移会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。', btn: '迁移到 Unity 2022' },
+  unityVersion: { title: '工程的 Unity 版本低', desc: '', btn: '升级 Unity 版本' },
+};
+
+async function refreshMigration() {
+  const path = mgr.path;
+  clearTimeout(mig.timer);
+  try {
+    const d = await get('/api/project/migrate/status?path=' + encodeURIComponent(path));
+    if (path !== mgr.path) return;
+    const was = mig.data && mig.data.job && mig.data.job.running;
+    mig.data = d;
+    renderMigration();
+    const job = d.job;
+    if (job && job.running) {
+      mig.timer = setTimeout(refreshMigration, 1000);
+    } else if (was && job) {
+      if (job.error) toast('迁移没成功', job.error, true);
+      else { toast('迁移完成'); refreshProject(false); load(); }
+    }
+  } catch { /* 读不到迁移状态时不显示这一块 */ }
+}
+
+function renderMigration() {
+  const d = mig.data;
+  if (!d) { $('dMig').innerHTML = ''; return; }
+  const job = d.job;
+  if (job && (job.running || Date.now() / 1000 - job.finished < 120)) {
+    const st = job.running ? job.step : (job.error ? 'fail' : 'done');
+    const pill = (key, text) => {
+      const order = ['backup', 'migrate', 'done'];
+      const cls = st === key ? 'now' : (order.indexOf(st) > order.indexOf(key) || st === 'done') ? 'ok' : '';
+      return `<span class="${cls}">${text}</span>`;
+    };
+    // 每秒刷新一次：只改变了的内容，整块重建会重播入场和脉冲动画，看起来一直在闪，日志也会跳回去
+    let box = $('dMig').querySelector('.mig-job');
+    if (!box) {
+      $('dMig').innerHTML = '<div class="mig mig-job"><b></b><div class="steps"></div><div class="notes"></div><pre id="migLog"></pre></div>';
+      box = $('dMig').querySelector('.mig-job');
+    }
+    box.className = `mig mig-job${job.error ? ' bad' : st === 'done' ? ' ok' : ''}`;
+    const put = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };
+    put(box.querySelector('b'), esc(job.running ? '正在' + MIG_INFO[job.kind].btn : job.error ? '迁移没成功' : '迁移完成'));
+    put(box.querySelector('.steps'), pill('backup', '① 备份') + pill('migrate', '② 迁移'));
+    put(box.querySelector('.notes'), (job.error ? `<p>${esc(job.error)}</p>` : '') + (job.backup ? `<p>备份：${esc(job.backup)}</p>` : ''));
+    const log = $('migLog'), text = (job.log || []).join('\n');
+    if (log.textContent !== text) {
+      const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+      log.textContent = text;
+      if (stick) log.scrollTop = log.scrollHeight;
+    }
+    return;
+  }
+  if (!d.needs) { $('dMig').innerHTML = ''; return; }
+  const info = d.needs === 'unityVersion'
+    ? { ...MIG_INFO.unityVersion, desc: `工程用的是 Unity ${esc(d.unity)}，这台电脑没有装。可以升级到已安装的 ${esc(d.unityVersion)}，会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。升级后不能再用旧版本打开。`, btn: `升级到 ${esc(d.unityVersion)}` }
+    : MIG_INFO[d.needs];
+  const noUnity = d.needs === 'unity2022' && !d.unity2022;
+  $('dMig').innerHTML = `<div class="mig"><b>${info.title}</b><p>${info.desc}${noUnity ? '<br>这台电脑上还没有 Unity 2022.3，先在 Unity Hub 里装 2022.3.22f1。' : ''}</p>
+    ${mig.armed ? `<p>会先自动备份整个工程，再原地${d.needs === 'unityVersion' ? '升级' : '迁移'}。确定吗？</p>` : ''}
+    <button class="btn sm ${mig.armed ? 'confirm' : 'primary'}" type="button" id="migGo" data-keep${noUnity ? ' disabled' : ''}>${mig.armed ? '确认' : info.btn}</button></div>`;
+}
+
+$('dMig').addEventListener('click', async (event) => {
+  if (!event.target.closest('#migGo') || !mig.data) return;
+  if (!mig.armed) { mig.armed = true; renderMigration(); setTimeout(() => { if (mig.armed) { mig.armed = false; renderMigration(); } }, 6000); return; }
+  mig.armed = false;
+  try {
+    await post('/api/project/migrate', { path: mgr.path, kind: mig.data.needs });
+    refreshMigration();
+  } catch (error) { toast(error.message, '', true); renderMigration(); }
+});
+
+/* ---------- VPM 仓库 ---------- */
+const rp = { list: [], armed: '', busy: false, showHeader: false, catalog: null, catalogErr: '' };
+
+async function openRepos() {
+  $('repoDlg').classList.add('open');
+  document.body.classList.add('locked');
+  $('repoCard').innerHTML = '<div class="state"><div class="ring"></div></div>';
+  await loadRepos();
+}
+function closeRepos() {
+  if (rp.busy) return;
+  $('repoDlg').classList.remove('open');
+  if ($('mgr').className !== 'open' && !$('newDlg').classList.contains('open')) document.body.classList.remove('locked');
+}
+async function loadRepos() {
+  try { const data = await get('/api/repos'); rp.list = data.repos || []; rp.mirrors = data.mirrors || 0; } catch (error) { toast(error.message, '', true); }
+  renderRepos();
+  loadMirrorCatalog();
+}
+// loadReposAfterAdd：刚加完仓库时再读列表；新仓库还没出现、或包列表还没写好（0 个包）时隔一会儿再读，最多等 5 秒
+async function loadReposAfterAdd(urls) {
+  const norm = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+  const want = urls.map(norm);
+  for (let i = 0; i < 8; i++) {
+    try { const data = await get('/api/repos'); rp.list = data.repos || []; rp.mirrors = data.mirrors || 0; } catch { break; }
+    const ready = want.every((u) => rp.list.some((r) => norm(r.url) === u && r.packages > 0));
+    if (ready) break;
+    renderRepos();
+    await new Promise((resolve) => setTimeout(resolve, 650));
+  }
+  renderRepos();
+  loadMirrorCatalog();
+}
+// loadMirrorCatalog：Hazyshore 镜像上还有哪些仓库没加（要联网读镜像目录，读不到用程序里带的那份）
+async function loadMirrorCatalog() {
+  try { rp.catalog = (await get('/api/repos/catalog')).catalog || []; rp.catalogErr = ''; } catch (error) { rp.catalog = []; rp.catalogErr = error.message; }
+  if ($('repoDlg').classList.contains('open')) renderRepos();
+}
+function mirrorPackagePreview(packages) {
+  if (!packages?.length) return '';
+  return `<details class="mir-packages"><summary>查看软件包（${packages.length}）</summary>
+    <div class="mir-package-list">${packages.map((pkg) => {
+      const name = esc(pkg.displayName || pkg.name);
+      return `<div class="mir-package"><b title="${name}">${name}</b>${packageDetails(pkg)}</div>`;
+    }).join('')}</div></details>`;
+}
+function mirrorHTML() {
+  if (rp.catalog === null) return '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>正在读镜像目录…</span></div></div>';
+  if (!rp.catalog.length) return rp.catalogErr ? `<div class="mir"><div class="hint">读不到镜像目录：${esc(rp.catalogErr)}</div></div>` : '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>都已经加上了</span></div></div>';
+  const fresh = rp.catalog.filter((m) => !m.haveUpstream).length;
+  return `<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>还没加 ${rp.catalog.length} 个 · 国内直连，包也从镜像下载</span>
+      ${fresh ? `<button class="btn sm" type="button" id="mirAll"${rp.busy ? ' disabled' : ''} title="已经加了原站的那几个不重复加">全部添加（${fresh} 个）</button>` : ''}</div>
+    <div class="mir-list">${rp.catalog.map((m) => `<div class="mir-row">
+      <div><b>${esc(m.displayName || m.name)}</b><small>${esc(m.provider || '')}${m.packages ? ` · ${m.packages} 个包` : ''}${m.haveUpstream ? ' · <i>已经加了原站，再加镜像会有两份同样的包</i>' : ''}</small>
+        ${m.summary ? `<div class="mir-summary">${esc(m.summary)}</div>` : ''}</div>
+      <button class="btn sm" type="button" data-mir-add="${esc(m.mirror)}"${rp.busy ? ' disabled' : ''}>添加</button>
+      ${mirrorPackagePreview(m.packageNotes)}
+    </div>`).join('')}</div></div>`;
+}
+function renderRepos() {
+  $('repoCard').innerHTML = `<h2>VPM 仓库<button class="x" type="button" data-repo-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+    <div class="hint">和 ALCOM / VCC 共用。VRChat 官方和精选仓库是内置的，不在这里列出。</div>
+    <div style="margin-top:10px">${rp.list.map((r, n) => `<div class="row" style="--n:${n}">
+      <div class="t"><b>${esc(r.name || r.id)}</b><small><code>${esc(r.url)}</code>${r.packages ? ` · ${r.packages} 个包` : ' · 还没下载包列表'}</small></div>
+      <div class="a"><button class="btn sm ${rp.armed === r.id ? 'confirm' : 'danger'}" type="button" data-repo-del="${esc(r.id)}"${rp.busy ? ' disabled' : ''}>${rp.armed === r.id ? '确认删除？' : '删除'}</button></div>
+    </div>`).join('') || '<div class="hint">还没有添加任何仓库。</div>'}</div>
+    ${mirrorHTML()}
+    <label class="l" for="repoUrl">添加仓库</label>
+    <div class="repo-add"><input class="f" id="repoUrl" placeholder="https://vpm.example.com/vpm.json" spellcheck="false"${rp.busy ? ' disabled' : ''}>
+      <button class="btn primary" type="button" id="repoAdd"${rp.busy ? ' disabled' : ''}>${rp.busy ? '处理中…' : '添加'}</button></div>
+    ${rp.showHeader ? `<div class="repo-head"><input class="f" id="repoHk" placeholder="请求头名称，如 Authorization" spellcheck="false"><input class="f" id="repoHv" placeholder="值" spellcheck="false"></div>`
+      : '<button class="more-link" type="button" id="repoHdr">仓库需要鉴权？添加请求头</button>'}
+    <div class="fieldErr" id="repoErr"></div>`;
+}
+$('repoBtn').addEventListener('click', openRepos);
+$('repoDlg').addEventListener('click', async (event) => {
+  if (event.target === $('repoDlg') || event.target.closest('[data-repo-close]')) { closeRepos(); return; }
+  if (rp.busy) return;
+  if (event.target.closest('#repoHdr')) { const url = $('repoUrl').value; rp.showHeader = true; renderRepos(); $('repoUrl').value = url; $('repoHk').focus(); return; }
+  const del = event.target.closest('[data-repo-del]');
+  if (del) {
+    const id = del.dataset.repoDel;
+    if (rp.armed !== id) { rp.armed = id; renderRepos(); setTimeout(() => { if (rp.armed === id) { rp.armed = ''; renderRepos(); } }, 3000); return; }
+    rp.armed = ''; rp.busy = true; renderRepos();
+    try { await post('/api/repos/remove', { id }); toast('仓库已删除'); mgr.available = null; } catch (error) { toast('删除失败', error.message, true); }
+    rp.busy = false; await loadRepos();
+    return;
+  }
+  const one = event.target.closest('[data-mir-add]');
+  const all = event.target.closest('#mirAll');
+  if (one || all) {
+    const urls = one ? [one.dataset.mirAdd] : rp.catalog.filter((m) => !m.haveUpstream).map((m) => m.mirror);
+    rp.busy = true; renderRepos();
+    let added = 0;
+    const failed = [];
+    for (const [i, url] of urls.entries()) {
+      if (urls.length > 1) toast(`正在添加镜像仓库 ${i + 1}/${urls.length}…`);
+      try { await post('/api/repos/add', { url, headers: {} }); added++; } catch { failed.push(url); }
+    }
+    toast(added ? `已添加 ${added} 个镜像仓库，包列表也下载好了` : '没加上', failed.length ? `${failed.length} 个没加上，检查网络后可以再点一次` : '', failed.length > 0);
+    mgr.available = null;
+    rp.busy = false; rp.catalog = null;
+    await loadReposAfterAdd(urls.filter((u) => !failed.includes(u)));
+    return;
+  }
+  if (event.target.closest('#repoMirror')) {
+    rp.busy = true; renderRepos();
+    try {
+      const r = await post('/api/repos/mirrors');
+      toast(`已添加 ${r.added} 个镜像仓库`, r.failed.length ? `${r.failed.length} 个没加上，可以再点一次` : '', r.failed.length > 0);
+      mgr.available = null;
+      rp.busy = false; await loadRepos();
+    } catch (error) {
+      rp.busy = false; renderRepos();
+      $('repoErr').textContent = error.message;
+    }
+    return;
+  }
+  if (event.target.closest('#repoAdd')) {
+    const url = $('repoUrl').value.trim();
+    const headers = rp.showHeader && $('repoHk').value.trim() ? { [$('repoHk').value.trim()]: $('repoHv').value } : {};
+    if (!url) { $('repoErr').textContent = '请填仓库的网址'; return; }
+    rp.busy = true; renderRepos();
+    try {
+      await post('/api/repos/add', { url, headers });
+      toast('仓库已添加，包列表也下载好了');
+      mgr.available = null;
+      rp.showHeader = false;
+      rp.busy = false; await loadReposAfterAdd([url]);
+    } catch (error) {
+      rp.busy = false; renderRepos();
+      $('repoUrl').value = url;
+      $('repoErr').textContent = error.message;
+    }
+  }
+});
+$('repoDlg').addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.id === 'repoUrl') $('repoAdd').click(); });
+
+/* ---------- 新建工程 ---------- */
+const KIND_INFO = {
+  avatars: { label: 'Avatar', desc: '做模型、穿衣服', icon: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21c.6-4.4 3.3-7 7-7s6.4 2.6 7 7"/>' },
+  worlds: { label: 'World', desc: '做地图、房间', icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>' },
+  blank: { label: '空白', desc: '不带 VRChat SDK', icon: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 9v6M9 12h6"/>' },
+};
+const nw = { opts: null, kind: 'avatars', unity: '', name: 'New Project', location: '', busy: false };
+const joinPath = (dir, name) => dir + (dir && !/[\\/]$/.test(dir) ? '\\' : '') + name;
+
+// 这个类型能选的 Unity 版本：有模板的版本；空白工程还可以选 Unity Hub 里装了的任何版本
+function versionsFor(kind) {
+  const o = nw.opts;
+  const fromTpl = o.templates.filter((t) => kind === 'blank' || t.kind === kind).map((t) => t.unity);
+  // 按数字从新到旧（按文字排会把 2022.3.6 排在 2022.3.22 前面）
+  return [...new Set(kind === 'blank' ? [...o.installed, ...fromTpl] : fromTpl)].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+}
+
+function renderNew() {
+  const o = nw.opts;
+  const vers = versionsFor(nw.kind);
+  // 默认选 Unity Hub 里已经装了的、最新的那个
+  if (!vers.includes(nw.unity)) nw.unity = vers.find((v) => o.installed.includes(v)) || vers[0] || '';
+  const installed = o.installed.includes(nw.unity);
+  $('newCard').innerHTML = `<h2 id="newTitle">新建工程<button class="x" type="button" data-new-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+    <div class="kinds">${Object.entries(KIND_INFO).map(([k, v]) => `<button class="kind" type="button" data-kind="${k}" aria-pressed="${k === nw.kind}"><svg viewBox="0 0 24 24" aria-hidden="true">${v.icon}</svg><b>${v.label}</b><small>${v.desc}</small></button>`).join('')}</div>
+    <label class="l">Unity 版本</label>
+    <div class="chips">${vers.map((v) => `<button class="chip" type="button" data-unity="${esc(v)}" aria-pressed="${v === nw.unity}" title="${o.installed.includes(v) ? 'Unity Hub 里已经装了' : 'Unity Hub 里还没装'}"><i class="${o.installed.includes(v) ? 'on' : ''}"></i>${esc(v)}</button>`).join('')}</div>
+    <label class="l" for="nwName">工程名</label>
+    <input class="f" id="nwName" value="${esc(nw.name)}" maxlength="80" spellcheck="false">
+    <label class="l" for="nwLoc">放在</label>
+    <div class="loc"><input class="f" id="nwLoc" value="${esc(nw.location)}" spellcheck="false"><button class="btn sm" type="button" id="nwPick">选择…</button></div>
+    <div class="preview" id="nwPreview"></div>
+    <div class="fieldErr" id="nwErr"></div>
+    ${!installed && nw.unity ? `<div class="note">Unity Hub 里还没装 ${esc(nw.unity)}：工程照样能建，打开前要先在 Unity Hub 里装这个版本。</div>` : ''}
+    ${o.alcomRunning ? '<div class="note">ALCOM 正开着：建好后要重开 ALCOM，新工程才会出现在它的列表里。</div>' : ''}
+    <div class="dlg-foot"><button class="btn" type="button" data-new-close>取消</button><button class="btn primary" type="button" id="nwGo">创建</button></div>`;
+  checkName();
+}
+
+// 名字随输入检查，预览路径跟着变（不重画整个对话框，免得输入框丢焦点）
+function checkName() {
+  const name = nw.name.trim();
+  let err = '';
+  let blocking = true;
+  if (!name) err = '请填写工程名';
+  else if (/[\\/:*?"<>|]/.test(name)) err = '工程名不能有 \\ / : * ? " < > |';
+  else if (/[. ]$/.test(name)) err = '工程名不能以点或空格结尾';
+  else if (projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) { err = '已经有同名的工程了（放在别的位置也可以，但容易认错）'; blocking = false; }
+  $('nwErr').textContent = err;
+  $('nwName').classList.toggle('bad', Boolean(err) && blocking);
+  $('nwPreview').textContent = '将建在：' + joinPath(nw.location, name);
+  return !err || !blocking;
+}
+
+async function openNew() {
+  try {
+    nw.opts = await get('/api/create/options');
+  } catch (error) { toast(error.message, '', true); return; }
+  Object.assign(nw, { kind: 'avatars', unity: '', name: 'New Project', location: nw.location || nw.opts.location, busy: false });
+  renderNew();
+  $('newDlg').classList.add('open');
+  document.body.classList.add('locked');
+  setTimeout(() => { $('nwName').focus(); $('nwName').select(); }, 60);
+}
+
+function closeNew() {
+  if (nw.busy) return;
+  $('newDlg').classList.remove('open');
+  if ($('mgr').className !== 'open') document.body.classList.remove('locked');
+}
+
+async function createProject() {
+  if (nw.busy || !checkName()) { $('nwName').focus(); return; }
+  nw.busy = true;
+  const name = nw.name.trim();
+  $('newCard').innerHTML = `<div class="state"><div class="ring"></div><b>正在创建「${esc(name)}」</b>
+    <p>${nw.kind === 'blank' ? '复制工程文件…' : '复制模板、登记到工程清单，再下载安装 VRChat SDK，可能要一两分钟'}</p><div class="bar2"><i></i></div></div>`;
+  try {
+    const r = await post('/api/create', { kind: nw.kind, unity: nw.unity, name, location: nw.location });
+    nw.busy = false;
+    freshPath = r.path;
+    $('newCard').innerHTML = `<div class="state"><div class="okmark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <b>「${esc(name)}」建好了</b><p>${esc(r.path)}</p>
+      ${r.warning ? `<div class="note">${esc(r.warning)}</div>` : ''}
+      <div class="dlg-foot"><button class="btn" type="button" data-new-close>完成</button><button class="btn primary" type="button" id="nwManage">管理软件包</button></div></div>`;
+    await load();
+  } catch (error) {
+    nw.busy = false;
+    renderNew();
+    $('nwErr').textContent = error.message;
+    $('newCard').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260 });
+  }
+}
+
+$('newBtn').addEventListener('click', openNew);
+
+/* ---------- 在 Unity 中打开、添加现有工程、从列表移除 ---------- */
+async function openInUnity(p) {
+  if (launching[p.path]) return;
+  if (p.unityUpgrade) { openManager(p); toast(`这台电脑没有 Unity ${p.unity}，在管理面板里升级到 ${p.unityUpgrade}`); return; } // 升级走迁移流程，和 ALCOM 一样
+  try {
+    const r = await post('/api/project/open', { path: p.path });
+    launching[p.path] = Date.now();
+    render();
+    toast(`正在启动 Unity ${r.unity}…`);
+    watchLaunch();
+  } catch (error) { toast(error.message, '', true); load(); }
+}
+
+// Unity 启动要一会儿：每 3 秒看一次，打开了就把按钮换成「Unity 已打开」；1 分钟还没打开就恢复按钮
+let launchTimer = 0;
+function watchLaunch() {
+  clearTimeout(launchTimer);
+  launchTimer = setTimeout(async () => {
+    await load();
+    for (const p of projects) if (p.open || Date.now() - (launching[p.path] || 0) > 60000) delete launching[p.path];
+    render();
+    if (Object.keys(launching).length) watchLaunch();
+  }, 3000);
+}
+
+async function addExisting() {
+  try {
+    const picked = await post('/api/project/pick-existing');
+    if (!picked.path) return;
+    const r = await post('/api/project/add', { path: picked.path });
+    freshPath = r.path;
+    await load();
+    toast(r.vpm ? '已添加到列表' : '已添加。这是旧式工程（没有 VPM 清单），装包前要先在 ALCOM 里迁移');
+  } catch (error) { toast(error.message, '', true); }
+}
+
+let removeArmed = false;
+async function removeFromList() {
+  // 点两下：第一下变成「确认移除？」，3 秒内再点才移除
+  if (!removeArmed) {
+    removeArmed = true;
+    $('dRemove').textContent = '确认移除？（不删文件）';
+    $('dRemove').classList.add('confirm');
+    setTimeout(() => { removeArmed = false; $('dRemove').textContent = '从列表移除'; $('dRemove').classList.remove('confirm'); }, 3000);
+    return;
+  }
+  removeArmed = false;
+  try {
+    await post('/api/project/remove', { path: mgr.path });
+    const name = mgr.project && mgr.project.name;
+    mgr.busy = false;
+    closeManager();
+    toast(`已从列表移除「${name}」，工程文件夹还在原处`);
+  } catch (error) { toast(error.message, '', true); }
+}
+
+$('addBtn').addEventListener('click', addExisting);
+$('dRemove').addEventListener('click', removeFromList);
+// 工程文件夹不在了、或 vrc-get 读不了时没有管理面板，在卡片上直接移除。点两下，和管理面板里一样
+async function forgetProject(btn, p) {
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = '1';
+    btn.textContent = '确认移除？（不删文件）';
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '从列表移除'; } }, 3000);
+    return;
+  }
+  try {
+    await post('/api/project/remove', { path: p.path });
+    toast(`已从列表移除「${p.name}」`);
+    load();
+  } catch (error) { toast(error.message, '', true); }
+}
+
+$('list').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-open]');
+  if (b) openInUnity(projects[Number(b.dataset.open)]);
+  const forget = event.target.closest('[data-forget]');
+  if (forget) forgetProject(forget, projects[Number(forget.dataset.forget)]);
+  const up = event.target.closest('[data-unity-up]');
+  if (up) openManager(projects[Number(up.dataset.unityUp)]);
+});
+$('newDlg').addEventListener('click', async (event) => {
+  if (event.target === $('newDlg') || event.target.closest('[data-new-close]')) { closeNew(); return; }
+  if (nw.busy) return;
+  const kind = event.target.closest('[data-kind]');
+  if (kind) { nw.kind = kind.dataset.kind; renderNew(); return; }
+  const unity = event.target.closest('[data-unity]');
+  if (unity) { nw.unity = unity.dataset.unity; renderNew(); return; }
+  if (event.target.closest('#nwPick')) {
+    try {
+      const r = await post('/api/create/pick-folder', { from: nw.location });
+      if (r.location) { nw.location = r.location; $('nwLoc').value = r.location; checkName(); }
+    } catch (error) { toast(error.message, '', true); }
+    return;
+  }
+  if (event.target.closest('#nwGo')) { createProject(); return; }
+  if (event.target.closest('#nwManage')) {
+    const p = projects.find((x) => x.path === freshPath);
+    closeNew();
+    if (p) openManager(p);
+  }
+});
+$('newDlg').addEventListener('input', (event) => {
+  if (event.target.id === 'nwName') { nw.name = event.target.value; checkName(); }
+  if (event.target.id === 'nwLoc') { nw.location = event.target.value.trim(); checkName(); }
+});
+$('newDlg').addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.matches('input.f')) createProject(); });
+
+$('reload').addEventListener('click', load);
+$('back').addEventListener('click', (event) => { if (history.length > 1) { event.preventDefault(); history.back(); } });
+$('list').addEventListener('click', (event) => {
+  const manage = event.target.closest('[data-manage]');
+  if (manage) { openManager(projects[Number(manage.dataset.manage)]); return; }
+  const cur = event.target.closest('[data-cur]');
+  if (cur) {
+    const p = projects[Number(cur.dataset.cur)];
+    post('/api/mod/current', { path: p.path }).then((r) => { modCurrent = r.current; render(); toast(`已把「${p.name}」设为当前改模工程`); }).catch((e) => toast(e.message, '', true));
+    return;
+  }
+  const more = event.target.closest('[data-more]');
+  if (!more) return;
+  const rest = document.querySelector(`[data-rest="${more.dataset.more}"]`);
+  rest.hidden = false;
+  rest.style.display = 'contents'; // 展开后和前面的包排在同一行里
+  more.remove();
+});
+$('mgr').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-op]');
+  if (b) runOp(b.dataset.op, b.dataset.name);
+});
+// 逐个放进队列：vrc-get upgrade 不带包名时，只要有一个包查不到版本就整批失败，也不说是哪个
+$('dUpAll').addEventListener('click', () => { for (const o of [...mgr.outdated]) enqueue('upgrade', o.package_name); });
+$('dBackup').addEventListener('click', startBackup);
+$('mgr').addEventListener('click', async (event) => {
+  const b = event.target.closest('[data-bk]');
+  if (!b) return;
+  try {
+    if (b.dataset.bk === 'cancel') { await post('/api/backup/cancel', { path: mgr.path }); refreshBackups(); }
+    if (b.dataset.bk === 'reveal') await post('/api/backup/reveal', { path: mgr.path, file: b.dataset.file });
+  } catch (error) { toast(error.message, '', true); }
+});
+$('dCheck').addEventListener('click', async () => {
+  if (mgr.busy) return;
+  mgr.busy = true; renderManager(); $('dCheck').classList.add('spinning');
+  const ok = await refreshProject(true);
+  mgr.busy = false; renderManager(); $('dCheck').classList.remove('spinning');
+  if (ok) toast(mgr.outdated.length ? `有 ${mgr.outdated.length} 个包可以升级` : '都是最新的');
+});
+$('dRepos').addEventListener('click', async () => {
+  if (mgr.busy) return;
+  mgr.busy = true; renderManager();
+  try {
+    await post('/api/repos/update');
+    mgr.available = (await get('/api/packages?x=1' + preQ())).packages || [];
+    toast('仓库已刷新');
+  } catch (error) { toast('刷新仓库失败', error.message, true); }
+  mgr.busy = false; renderManager();
+});
+$('dQuery').addEventListener('input', () => { renderResults(); markQueue(); }); // 搜索后排队中的包照样标出来
+$('veil').addEventListener('click', closeManager);
+$('dClose').addEventListener('click', closeManager);
+
+/* ---------- 工程瘦身（texturecleanup.go → Unity 插件 CleanupBridge.cs）----------
+   扫描由 Unity 里的插件做，结果写到工程的 Library/VrcLibrary/cleanup.json，这里读来看、筛选、勾选。
+   回收：把选中的资源编号发给插件，插件在 Unity 里弹确认框，用户在 Unity 里点确定才删（用户定的：桌面版里看和选，Unity 里确认），
+   然后照旧重新扫描、整批备份、核对引用边界。保护目录、恢复回收记录在 Unity 的「工程瘦身」窗口里。 */
+const SLIM_KINDS = ['贴图', '材质', '模型 / 网格', '预制体', '动画', 'VRChat 菜单 / 参数', '音频', '视频', '其它内容资源'];
+const SLIM_PAGE = 120;
+const slim = { path: '', name: '', id: '', data: null, rows: [], sel: new Set(), show: 'cand', kind: '', q: '', page: 0, timer: 0, waiting: '', phase: '', meta: null,
+  view: 'grid', tile: 168, thumbTimer: 0, zoom: -1, zoomList: [], folder: '', tree: null, open: new Set(), treeOnly: true };
+try {
+  slim.view = localStorage.getItem('vrclib.slim.view') === 'list' ? 'list' : 'grid';
+  slim.tile = Number(localStorage.getItem('vrclib.slim.tile')) || 168;
+} catch { /* 用默认 */ }
+// 缩略图：Unity 插件生成后缓存在工程里（CleanupPreviews.cs）；还没生成时 404，过一会再试
+const slimThumb = (r) => `/api/cleanup/thumb?path=${encodeURIComponent(slim.path)}&guid=${r.guid}&v=${encodeURIComponent(slim.id)}`;
+const slimOriginal = (r) => /\.(png|jpe?g)$/i.test(r.path) ? `/api/cleanup/file?path=${encodeURIComponent(slim.path)}&guid=${r.guid}` : slimThumb(r);
+window.slimMiss = (img) => { img.classList.add('miss'); img.style.visibility = 'hidden'; };
+window.slimHit = (img) => { img.classList.remove('miss'); img.style.visibility = ''; const ph = img.parentElement.querySelector('.ph'); if (ph) ph.remove(); };
+function slimThumbs(indices) {
+  clearInterval(slim.thumbTimer);
+  const guids = indices.map((i) => slim.rows[i].guid);
+  if (!guids.length) return;
+  post('/api/cleanup/preview', { path: slim.path, guids }).catch(() => { /* 插件旧：只显示占位 */ });
+  let tries = 0;
+  slim.thumbTimer = setInterval(() => {
+    const missing = [...document.querySelectorAll('#slimList img.miss')];
+    if (!missing.length || ++tries > 40 || !$('slimDlg').classList.contains('open')) { clearInterval(slim.thumbTimer); return; }
+    for (const img of missing) img.src = img.dataset.src + '&t=' + Date.now();
+  }, 2000);
+}
+const slimSize = (n) => n >= 2 ** 30 ? (n / 2 ** 30).toFixed(2) + ' GiB' : n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + ' MiB' : Math.max(1, Math.round(n / 1024)) + ' KiB';
+
+function openSlim() {
+  Object.assign(slim, { path: mgr.path, name: (mgr.project && mgr.project.name) || mgr.path.split(/[\\/]/).pop(), id: '', data: null, rows: [], sel: new Set(), page: 0, waiting: '', meta: null });
+  $('slimName').textContent = slim.name;
+  $('slimKind').innerHTML = '<option value="">全部类型</option>' + SLIM_KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
+  $('slimQuery').value = '';
+  $('slimDlg').classList.add('open');
+  renderSlim();
+  slimPoll(true);
+}
+function closeSlim() {
+  clearTimeout(slim.timer);
+  clearInterval(slim.thumbTimer);
+  $('slimZoom').hidden = true;
+  slim.waiting = '';
+  $('slimDlg').classList.remove('open');
+}
+
+// 读插件写的状态。withRows：要不要带资源清单（几 MB；只在扫描完、刚打开时读一次）
+async function slimPoll(withRows) {
+  clearTimeout(slim.timer);
+  const path = slim.path;
+  let s;
+  try { s = await get('/api/cleanup/state?rows=' + (withRows ? 1 : 0) + '&path=' + encodeURIComponent(path)); } catch (error) { s = { state: 'error', error: error.message }; }
+  if (path !== slim.path || !$('slimDlg').classList.contains('open')) return;
+  slim.meta = s;
+  if (withRows && s.state === 'done' && s.rows) { slim.data = s; slim.rows = s.rows; slim.id = s.id; slim.sel = new Set(); slim.folder = ''; slim.tree = slimBuildTree(); }
+  const busy = slimBusy(s);
+  // 回收时状态文件在插件接到请求前还是扫描完的「done」：等的是回收就不算
+  if (slim.waiting && s.id === slim.waiting && !busy && !(slim.phase === 'recycle' && s.state === 'done')) {
+    // 等的那一步有结果了
+    slim.waiting = '';
+    if (s.state === 'done' && !withRows) { slimPoll(true); return; }
+    if (s.state === 'recycled') {
+      toast(`已回收 ${s.done} 项` + (s.skipped ? `，${s.skipped} 项因引用或文件变化保留` : ''), (s.errors || []).slice(0, 8).join('\n'), Boolean(s.errors && s.errors.length));
+      slim.data = null; slim.rows = []; slim.sel = new Set();
+    } else if (s.state === 'canceled') toast('在 Unity 里取消了，没有回收');
+    else if (s.state === 'error') toast(s.error || '出错了', '', true);
+  }
+  renderSlim();
+  if (slim.waiting || busy) slim.timer = setTimeout(() => slimPoll(false), 1000);
+}
+
+async function slimScan() {
+  try {
+    const r = await post('/api/cleanup/scan', { path: slim.path });
+    slim.waiting = r.id; slim.phase = 'scan'; slim.data = null; slim.rows = []; slim.sel = new Set(); slim.page = 0;
+    slim.meta = { ...(slim.meta || {}), state: 'scanning', id: r.id };
+    renderSlim();
+    slim.timer = setTimeout(() => slimPoll(false), 800);
+  } catch (error) { toast(error.message, '', true); slimPoll(false); }
+}
+
+// 插件正在扫描 / 等确认 / 回收：这边在等它，或者状态是 10 分钟内的（Unity 中途关掉时状态会停在那里，不能一直锁住按钮）
+function slimBusy(s) {
+  if (!['scanning', 'confirming', 'recycling'].includes(s.state)) return false;
+  return s.id === slim.waiting || Date.now() / 1000 - (s.time || 0) < 600;
+}
+
+// ---------- 文件夹树 ----------
+// 从资源路径建：每个文件夹记里面（含子文件夹）可回收的序号和大小、内容资源总数
+function slimBuildTree() {
+  const root = { path: 'Assets', name: 'Assets', kids: new Map(), cand: [], bytes: 0, total: 0 };
+  slim.rows.forEach((r, i) => {
+    if (!r.path.startsWith('Assets/')) return;
+    const parts = r.path.split('/');
+    let node = root;
+    for (let k = 1; k < parts.length - 1; k++) {
+      const path = parts.slice(0, k + 1).join('/');
+      if (!node.kids.has(parts[k])) node.kids.set(parts[k], { path, name: parts[k], kids: new Map(), cand: [], bytes: 0, total: 0 });
+      node = node.kids.get(parts[k]);
+      node.total++;
+      if (r.candidate) { node.cand.push(i); node.bytes += r.bytes; }
+    }
+  });
+  slim.open = new Set();
+  return root;
+}
+function slimRenderTree() {
+  if (!slim.tree) { $('slimTree').innerHTML = ''; return; }
+  const out = [];
+  const walk = (node, depth) => {
+    const kids = [...node.kids.values()].filter((k) => !slim.treeOnly || k.cand.length).sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name));
+    for (const k of kids) {
+      const sel = k.cand.reduce((n, i) => n + (slim.sel.has(i) ? 1 : 0), 0);
+      const hasKids = [...k.kids.values()].some((c) => !slim.treeOnly || c.cand.length);
+      const open = slim.open.has(k.path);
+      out.push(`<div class="s-node${k.cand.length ? '' : ' none'}${slim.folder === k.path ? ' cur' : ''}" style="padding-left:${depth * 14 + 4}px" title="${esc(k.path)}&#10;可回收 ${k.cand.length} 项（${slimSize(k.bytes)}），内容资源共 ${k.total} 项${sel ? `&#10;已选 ${sel} 项` : ''}&#10;勾选：选上里面所有可回收的；点名字：只看这个文件夹">
+        <button class="car" type="button" data-open="${esc(k.path)}"${hasKids ? '' : ' style="visibility:hidden"'}>${open ? '▾' : '▸'}</button>
+        <input type="checkbox" data-pick="${esc(k.path)}"${k.cand.length && sel === k.cand.length ? ' checked' : ''}${k.cand.length ? '' : ' disabled'} data-mixed="${sel > 0 && sel < k.cand.length ? 1 : 0}">
+        <span class="nm" data-folder="${esc(k.path)}">${esc(k.name)}</span><span class="st">${k.cand.length ? `${k.cand.length} · ${slimSize(k.bytes)}` : '—'}</span></div>`);
+      if (open) walk(k, depth + 1);
+    }
+  };
+  walk(slim.tree, 0);
+  const top = $('slimTree').scrollTop;
+  $('slimTree').innerHTML = out.join('') || '<p class="hint" style="padding:12px">没有文件夹</p>';
+  $('slimTree').querySelectorAll('input[data-mixed="1"]').forEach((b) => { b.indeterminate = true; });
+  $('slimTree').scrollTop = top;
+}
+function slimFindNode(path) {
+  let node = slim.tree;
+  for (const part of path.split('/').slice(1)) { node = node && node.kids.get(part); }
+  return node;
+}
+
+// 选中的候选里，有多少会因为「没选的候选还引用着它」而保留（和插件回收前 SafeSelection 的算法一样，只看候选之间的引用）
+function slimSafe() {
+  const keep = new Set();
+  const stack = [];
+  slim.rows.forEach((r, i) => { if (r.candidate && !slim.sel.has(i)) stack.push(i); });
+  while (stack.length) {
+    for (const d of slim.rows[stack.pop()].deps || []) if (!keep.has(d)) { keep.add(d); stack.push(d); }
+  }
+  const safe = [...slim.sel].filter((i) => !keep.has(i));
+  return { safe, held: new Set([...slim.sel].filter((i) => keep.has(i))) };
+}
+
+function slimVisible() {
+  const q = slim.q.toLowerCase();
+  const out = [];
+  slim.rows.forEach((r, i) => {
+    const ok = slim.show === 'all' || (slim.show === 'cand' ? r.candidate : slim.show === 'scene' ? r.sceneUsed : !r.candidate && !r.sceneUsed);
+    if (ok && (!slim.kind || r.kind === slim.kind) && (!q || r.path.toLowerCase().includes(q)) && (!slim.folder || r.path.startsWith(slim.folder + '/'))) out.push(i);
+  });
+  return out;
+}
+
+function renderSlim() {
+  const m = slim.meta || {};
+  const ready = m.unityOpen && m.plugin && !newerVer(m.minPlugin, m.plugin);
+  const busy = slimBusy(m);
+  $('slimScan').disabled = !ready || busy;
+  $('slimScan').textContent = slim.rows.length ? '重新扫描' : '扫描场景并反选';
+  $('slimUnity').disabled = !m.unityOpen;
+  $('slimStatus').textContent = m.state === 'scanning' ? 'Unity 正在扫描（已切到 Unity，那边有进度条；工程大时要一两分钟）…'
+    : m.state === 'confirming' ? '请切到 Unity，在弹出的确认框里点「重新检查并回收」…'
+    : m.state === 'recycling' ? 'Unity 正在备份并回收…' : '';
+  let note = '';
+  if (m.unityOpen === false) note = '<p class="s-note warn">工程瘦身由 Unity 里的插件来扫描和回收：请先在「Unity 工程」页用 Unity 打开这个工程。</p>';
+  else if (m.plugin !== undefined && (!m.plugin || newerVer(m.minPlugin, m.plugin))) note = `<p class="s-note warn">要 Unity 插件 ${esc(m.minPlugin)} 以上（现在${m.plugin ? '是 ' + esc(m.plugin) : '没装'}），在「管理」的「Unity 插件」里${m.plugin ? '更新' : '安装'}。</p>`;
+  else if (m.state === 'error' && !slim.waiting) note = `<p class="s-note bad">${esc(m.error)}</p>`;
+  else if (!slim.rows.length && m.state === 'recycled') note = `<p class="s-note">刚回收了 ${m.done} 项${m.skipped ? `，${m.skipped} 项因为引用或文件变化保留` : ''}，备份在工程外，可以在 Unity 的「工程瘦身」窗口（上面「保护目录 / 恢复」）里整组恢复。点「扫描场景并反选」看最新的情况。</p>`;
+  else if (!slim.rows.length && !busy) note = '<p class="s-note">先在 Unity 里保存场景，再点「扫描场景并反选」：从所有场景、隐藏的模型、天空盒和光照、保护目录、脚本与配置出发追踪引用，追踪不到的贴图、材质、模型、预制体、动画等列为候选。删除前会在 Unity 里确认，先备份到工程外，可以恢复。</p>';
+  $('slimNote').innerHTML = note;
+  const has = slim.rows.length > 0;
+  $('slimFilter').hidden = !has;
+  $('slimFoot').hidden = !has;
+  $('slimTreeBox').hidden = !has;
+  $('slimFolder').hidden = !has || !slim.folder;
+  if (!has) { $('slimSum').innerHTML = ''; $('slimList').innerHTML = ''; return; }
+  $('slimFolderName').textContent = '只看文件夹：' + slim.folder;
+  slimRenderTree();
+
+  const cands = slim.rows.filter((r) => r.candidate);
+  const sum = (list) => list.reduce((s, r) => s + r.bytes, 0);
+  const sceneN = slim.rows.filter((r) => r.sceneUsed).length;
+  $('slimSum').innerHTML = `<div><small>可回收候选</small><b>${cands.length}</b> <span class="hint">${slimSize(sum(cands))}</span></div>
+    <div><small>关联组</small><b>${m.groupCount || 0}</b></div>
+    <div><small>场景在用</small><b>${sceneN}</b></div>
+    <div><small>其它保留</small><b>${slim.rows.length - cands.length - sceneN}</b></div>
+    <div title="${esc(m.scenes)}"><small>按场景</small><b style="font-size:13px">${esc(m.scenes || '-')}</b></div>`;
+  document.querySelectorAll('#slimShow [data-show]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.show === slim.show)));
+
+  const { safe, held } = slimSafe();
+  const vis = slimVisible();
+  const pages = Math.max(1, Math.ceil(vis.length / SLIM_PAGE));
+  slim.page = Math.min(slim.page, pages - 1);
+  const pageIdx = vis.slice(slim.page * SLIM_PAGE, (slim.page + 1) * SLIM_PAGE);
+  slim.zoomList = pageIdx;
+  const img = (r) => `<img alt="" loading="lazy" data-src="${esc(slimThumb(r))}" src="${esc(slimThumb(r))}" onerror="slimMiss(this)" onload="slimHit(this)">`;
+  const rowsHTML = pageIdx.map((i) => {
+    const r = slim.rows[i];
+    const slash = r.path.lastIndexOf('/');
+    const tip = `${r.path}\n${r.kind} · ${slimSize(r.bytes)}${r.groupSize > 1 ? ` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}\n${r.reason}`;
+    const cls = `${r.candidate ? '' : ' kept'}${held.has(i) ? ' held' : ''}${slim.sel.has(i) ? ' on' : ''}`;
+    const box = r.candidate ? `<input type="checkbox" data-i="${i}"${slim.sel.has(i) ? ' checked' : ''}>` : '';
+    if (slim.view === 'grid') {
+      return `<div class="s-card${cls}" data-card="${i}" title="${esc(tip)}">${box}
+        <div class="pic" data-zoom="${i}"><span class="ph">生成预览…</span>${img(r)}</div>
+        ${r.candidate && r.groupSize > 1 ? `<span class="grp">组 ${r.group} · ${r.groupSize}</span>` : ''}
+        <b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.kind)} · ${slimSize(r.bytes)}${held.has(i) ? ' · 会保留' : ''}</small></div>`;
+    }
+    const meta = [`<span class="tag plain">${esc(r.kind)}</span>`, slimSize(r.bytes)];
+    if (r.candidate && r.groupSize > 1) meta.push(`组 ${r.group}（${r.groupSize} 项）`);
+    return `<label class="s-row has-th${cls}" title="${esc(tip)}">
+      ${box || '<span></span>'}<span class="pic" data-zoom="${i}" style="position:relative;cursor:zoom-in">${img(r).replace('<img ', '<img class="th" ')}</span>
+      <span class="t"><b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.path.slice(0, slash))}${r.candidate ? (held.has(i) ? ' · 没选的候选还引用它，这次会保留' : '') : ' · ' + esc(r.reason)}</small></span>
+      <span class="m">${meta.join(' · ')}</span></label>`;
+  }).join('');
+  const pagerHTML = pages > 1 ? `<div class="s-pages"><button class="btn sm" type="button" data-page="-1"${slim.page ? '' : ' disabled'}>上一页</button>${slim.page + 1} / ${pages}（${vis.length} 项）<button class="btn sm" type="button" data-page="1"${slim.page + 1 < pages ? '' : ' disabled'}>下一页</button></div>` : '';
+  $('slimList').style.setProperty('--tile', slim.tile + 'px');
+  $('slimList').innerHTML = (rowsHTML ? (slim.view === 'grid' ? `<div class="s-grid">${rowsHTML}</div>` : rowsHTML) : '<p class="hint" style="padding:20px;text-align:center">没有符合筛选的资源</p>') + pagerHTML;
+  $('slimView').textContent = slim.view === 'grid' ? '列表' : '大图';
+  $('slimSizeBox').hidden = slim.view !== 'grid';
+  $('slimSize').value = slim.tile;
+  slimThumbs(pageIdx);
+  const selRows = [...slim.sel].map((i) => slim.rows[i]);
+  const safeBytes = safe.reduce((s, i) => s + slim.rows[i].bytes, 0);
+  $('slimSel').innerHTML = slim.sel.size
+    ? `已选 ${slim.sel.size} 项 · ${slimSize(sum(selRows))}<small>按引用边界可回收 ${safe.length} 项 · ${slimSize(safeBytes)}${held.size ? `；${held.size} 项被没选的候选引用，会保留（可以点「补全关联组」）` : ''}。点回收后要在 Unity 里确认。</small>`
+    : '<small>勾选要回收的候选；同一关联组的资源互相引用，最好一起选。</small>';
+  $('slimRecycle').disabled = !safe.length || busy || !ready;
+}
+// 版本比较：a 比 b 新
+function newerVer(a, b) {
+  const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+$('dSlim').addEventListener('click', openSlim);
+$('slimClose').addEventListener('click', closeSlim);
+$('slimScan').addEventListener('click', slimScan);
+$('slimUnity').addEventListener('click', async () => {
+  try { await post('/api/modinfo/texture-cleanup', { path: slim.path }); toast('已在 Unity 里打开「工程瘦身」窗口'); } catch (error) { toast(error.message, '', true); }
+});
+$('slimShow').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-show]');
+  if (b) { slim.show = b.dataset.show; slim.page = 0; renderSlim(); $('slimList').scrollTop = 0; }
+});
+$('slimKind').addEventListener('change', () => { slim.kind = $('slimKind').value; slim.page = 0; renderSlim(); });
+$('slimQuery').addEventListener('input', () => { slim.q = $('slimQuery').value.trim(); slim.page = 0; renderSlim(); });
+// 勾选 / 取消：只改这一项的样子，不重画整页（图不用重新加载）
+function slimFlip(i, on) {
+  const r = slim.rows[i];
+  if (!r || !r.candidate) return;
+  if (on === undefined) on = !slim.sel.has(i);
+  if (on) slim.sel.add(i); else slim.sel.delete(i);
+  const top = $('slimList').scrollTop;
+  renderSlim();
+  $('slimList').scrollTop = top;
+}
+$('slimList').addEventListener('change', (event) => {
+  const box = event.target.closest('[data-i]');
+  if (box) slimFlip(Number(box.dataset.i), box.checked);
+});
+$('slimList').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-page]');
+  if (b) { slim.page += Number(b.dataset.page); renderSlim(); $('slimList').scrollTop = 0; return; }
+  const z = event.target.closest('[data-zoom]');
+  if (z) { event.preventDefault(); slimZoom(Number(z.dataset.zoom)); return; }
+  const card = event.target.closest('[data-card]');
+  if (card && !event.target.closest('input')) slimFlip(Number(card.dataset.card));
+});
+$('slimTree').addEventListener('click', (event) => {
+  const car = event.target.closest('[data-open]');
+  if (car) { const p = car.dataset.open; if (slim.open.has(p)) slim.open.delete(p); else slim.open.add(p); slimRenderTree(); return; }
+  const f = event.target.closest('[data-folder]');
+  if (f) { slim.folder = slim.folder === f.dataset.folder ? '' : f.dataset.folder; slim.page = 0; renderSlim(); $('slimList').scrollTop = 0; }
+});
+$('slimTree').addEventListener('change', (event) => {
+  const box = event.target.closest('[data-pick]');
+  const node = box && slimFindNode(box.dataset.pick);
+  if (!node) return;
+  for (const i of node.cand) { if (box.checked) slim.sel.add(i); else slim.sel.delete(i); }
+  const top = $('slimList').scrollTop;
+  renderSlim();
+  $('slimList').scrollTop = top;
+});
+$('slimTreeOnly').addEventListener('change', () => { slim.treeOnly = $('slimTreeOnly').checked; slimRenderTree(); });
+$('slimFolderClear').addEventListener('click', () => { slim.folder = ''; slim.page = 0; renderSlim(); });
+$('slimView').addEventListener('click', () => {
+  slim.view = slim.view === 'grid' ? 'list' : 'grid';
+  try { localStorage.setItem('vrclib.slim.view', slim.view); } catch { /* 记不住就算了 */ }
+  renderSlim();
+});
+$('slimSize').addEventListener('input', () => {
+  slim.tile = Number($('slimSize').value);
+  $('slimList').style.setProperty('--tile', slim.tile + 'px');
+  try { localStorage.setItem('vrclib.slim.tile', String(slim.tile)); } catch { /* 记不住就算了 */ }
+});
+
+// 放大看：贴图（png / jpg）显示原图，其它显示 Unity 渲染的预览；左右键换一张，空格勾选
+function slimZoom(i) {
+  slim.zoom = i;
+  const r = slim.rows[i];
+  if (!r) { $('slimZoom').hidden = true; return; }
+  const at = slim.zoomList.indexOf(i);
+  $('zoomPic').innerHTML = `<img alt="" src="${esc(slimOriginal(r))}" onerror="this.onerror=null;this.src='${esc(slimThumb(r))}'">`;
+  const safe = slimSafe();
+  $('zoomSide').innerHTML = `<b>${esc(r.path.split('/').pop())}</b><code>${esc(r.path)}</code>
+    <div><span class="tag plain">${esc(r.kind)}</span> ${slimSize(r.bytes)}${r.groupSize > 1 ? ` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}</div>
+    <div class="hint">${esc(r.reason)}${safe.held.has(i) ? '<br>没选的候选还引用它，这次会保留。' : ''}</div>
+    ${r.candidate ? `<button class="btn ${slim.sel.has(i) ? '' : 'primary'}" type="button" id="zoomPick">${slim.sel.has(i) ? '取消勾选' : '勾选（空格）'}</button>` : '<div class="hint">这项会保留，不能勾选。</div>'}
+    <div class="z-nav"><button class="btn sm" type="button" id="zoomPrev"${at > 0 ? '' : ' disabled'}>← 上一张</button><button class="btn sm" type="button" id="zoomNext"${at >= 0 && at + 1 < slim.zoomList.length ? '' : ' disabled'}>下一张 →</button><span class="sp"></span><button class="btn sm" type="button" id="zoomClose">关闭（Esc）</button></div>`;
+  $('slimZoom').hidden = false;
+}
+function slimZoomStep(d) {
+  const at = slim.zoomList.indexOf(slim.zoom);
+  if (at >= 0 && slim.zoomList[at + d] !== undefined) slimZoom(slim.zoomList[at + d]);
+}
+$('slimZoom').addEventListener('click', (event) => {
+  const id = event.target.id;
+  if (id === 'zoomPick') { slimFlip(slim.zoom); slimZoom(slim.zoom); }
+  else if (id === 'zoomPrev') slimZoomStep(-1);
+  else if (id === 'zoomNext') slimZoomStep(1);
+  else if (id === 'zoomClose' || event.target === $('slimZoom') || event.target === $('zoomPic')) $('slimZoom').hidden = true;
+});
+document.addEventListener('keydown', (event) => {
+  if ($('slimZoom').hidden) return;
+  if (event.key === 'ArrowLeft') slimZoomStep(-1);
+  else if (event.key === 'ArrowRight') slimZoomStep(1);
+  else if (event.key === ' ') { event.preventDefault(); slimFlip(slim.zoom); slimZoom(slim.zoom); }
+});
+$('slimPickAll').addEventListener('click', () => { for (const i of slimVisible()) if (slim.rows[i].candidate) slim.sel.add(i); renderSlim(); });
+$('slimPickNone').addEventListener('click', () => { slim.sel.clear(); renderSlim(); });
+$('slimPickGroup').addEventListener('click', () => {
+  const groups = new Set([...slim.sel].map((i) => slim.rows[i].group).filter((g) => g > 0));
+  slim.rows.forEach((r, i) => { if (r.candidate && groups.has(r.group)) slim.sel.add(i); });
+  renderSlim();
+});
+$('slimRecycle').addEventListener('click', async () => {
+  const guids = [...slim.sel].map((i) => slim.rows[i].guid);
+  try {
+    await post('/api/cleanup/recycle', { path: slim.path, id: slim.id, guids });
+    slim.waiting = slim.id; slim.phase = 'recycle';
+    slim.meta = { ...(slim.meta || {}), state: 'confirming', id: slim.id };
+    renderSlim();
+    slim.timer = setTimeout(() => slimPoll(false), 800);
+  } catch (error) { toast(error.message, '', true); }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!$('verPop').hidden) { $('verPop').hidden = true; return; }
+  if (!$('slimZoom').hidden) $('slimZoom').hidden = true;
+  else if ($('slimDlg').classList.contains('open')) closeSlim();
+  else if ($('repoDlg').classList.contains('open')) closeRepos();
+  else if ($('newDlg').classList.contains('open')) closeNew();
+  else if ($('mgr').className === 'open') closeManager();
+});
+load();
+</script>
+<script src="/clipboard-prompt.js"></script>
+</body>
+</html>

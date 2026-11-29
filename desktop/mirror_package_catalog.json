@@ -1,0 +1,640 @@
+[
+  {
+    "name": "anatawa12",
+    "displayName": "Avatar Optimizer / anatawa12",
+    "provider": "anatawa12",
+    "upstream": "https://vpm.anatawa12.com/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/anatawa12/vpm.json",
+    "summary": "Avatar 优化、批量上传和 VPM 打包工具。",
+    "packages": 14,
+    "packageNotes": [
+      {"name": "com.anatawa12.avatar-optimizer", "displayName": "AAO: Avatar Optimizer", "summary": "在构建时合并网格、清理未用数据，降低 Avatar 的渲染和动画开销。", "documentationUrl": "https://vpm.anatawa12.com/avatar-optimizer/"},
+      {"name": "com.anatawa12.gists", "displayName": "anatawa12's gists pack", "summary": "一组 Unity 编辑器小工具，可在菜单里逐项启用。", "documentationUrl": "https://vpm.anatawa12.com/gists/en/docs/reference/"},
+      {"name": "com.anatawa12.animator-controller-as-a-code", "displayName": "AnimatorController as a Code", "summary": "供插件开发者用 C# 生成 Unity Animator 控制器。", "documentationUrl": "https://github.com/anatawa12/AnimatorController-as-a-Code"},
+      {"name": "com.anatawa12.continuous-avatar-uploader", "displayName": "Continuous Avatar Uploader", "summary": "给多个 Avatar 标记版本并连续上传，省去逐个操作。", "documentationUrl": "https://github.com/anatawa12/ContinuousAvatarUploader"},
+      {"name": "com.anatawa12.custom-localization-for-editor-extension", "displayName": "CustomLocalization4EditorExtension", "summary": "供 Unity 编辑器扩展接入自己的多语言翻译。", "documentationUrl": "https://github.com/anatawa12/CustomLocalization4EditorExtension"},
+      {"name": "com.anatawa12.av3emulator", "displayName": "DO NOT INSTALL THIS PACKAGE. THIS IS ONLY FOR COMPATIBILITY UNTIL VRCHAT SUPPORTS YANK. (Anatawa12's Modified Av3Emulator)", "summary": "旧版 Avatar 3.0 模拟器的兼容包，供旧依赖解析。作者提示无需主动安装。", "documentationUrl": "https://github.com/anatawa12/Av3Emulator"},
+      {"name": "com.anatawa12.harmonyfix", "displayName": "Harmony bug Fix (Deprecated; use Harmony Patches for Apple Silicon native & Rosetta instead)", "summary": "旧版 Harmony 兼容补丁，作者已由 Apple Silicon Harmony 补丁接替。", "documentationUrl": "https://github.com/anatawa12/HarmonyFix-for-Unity"},
+      {"name": "com.anatawa12.apple-silicon-harmony", "displayName": "Harmony Patches for Apple Silicon native & Rosetta", "summary": "修复 Harmony 在 Apple Silicon 和 Rosetta 上的兼容问题。", "documentationUrl": "https://github.com/anatawa12/AppleSiliconHarmony"},
+      {"name": "com.anatawa12.liltoon-vat", "displayName": "lilToon VAT", "summary": "为 lilToon 提供顶点动画贴图（VAT）支持。", "documentationUrl": "https://github.com/anatawa12/lilToonVAT"},
+      {"name": "com.anatawa12.multi-unity-package-exporter", "displayName": "Multi UnityPackage Exporter", "summary": "批量导出多个 .unitypackage，适合一次打包多个素材。", "documentationUrl": "https://github.com/anatawa12/MultiUnityPackageExporter"},
+      {"name": "nadena.dev.ndmf", "displayName": "Non-Destructive Modular Framework", "summary": "给 Modular Avatar、AAO 等插件提供无损构建流程，协调执行顺序。", "documentationUrl": "https://ndmf.nadena.dev"},
+      {"name": "com.anatawa12.vrc-constraints-converter", "displayName": "Project-Wide VRC Constraints Converter", "summary": "批量把工程资源里的 Unity 约束转换为 VRChat 约束。", "documentationUrl": "https://github.com/anatawa12/ProjectWideVRCConstraintsConverter?tab=readme-ov-file"},
+      {"name": "com.anatawa12.udon-sharp-migration-fix", "displayName": "UdonSharp Migration Bug Fix", "summary": "修复旧版 UdonSharp 升级到 1.x 时的迁移问题。", "documentationUrl": "https://github.com/anatawa12/UdonSharpMigrationBugFix"},
+      {"name": "com.anatawa12.vpm-package-auto-installer.creator", "displayName": "VPMPackageAutoInstaller Creator", "summary": "制作 VPM 自动安装器，让素材导入时能补齐所需依赖。", "documentationUrl": "https://github.com/anatawa12/VPMPackageAutoInstaller"}
+    ]
+  },
+  {
+    "name": "avatar-pose-library",
+    "displayName": "Avatar Pose Library",
+    "provider": "hhotatea",
+    "upstream": "https://hhotatea.github.io/AvatarPoseLibrary/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/avatar-pose-library/vpm.json",
+    "summary": "为 Avatar 自动配置动作、姿势和表情菜单。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.hhotatea.avatar-pose-library", "displayName": "AvatarPoseLibrary", "summary": "为 Avatar 配置表情菜单中的动作和姿势，自动处理所需动画设置。", "documentationUrl": "https://github.com/HhotateA/AvatarPoseLibrary"}
+    ]
+  },
+  {
+    "name": "azukimochi",
+    "displayName": "Azukimochi Tools",
+    "provider": "Azukimochi",
+    "upstream": "https://azukimochi.github.io/vpm-repos/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/azukimochi/vpm.json",
+    "summary": "Avatar 亮度设置和骨骼命名工具。",
+    "packages": 2,
+    "packageNotes": [
+      {"name": "io.github.azukimochi.bone-renamer", "displayName": "BoneRenamer", "summary": "为 VRChat Avatar 批量整理或重命名骨骼。", "documentationUrl": "https://github.com/Azukimochi/BoneRenamer"},
+      {"name": "io.github.azukimochi.light-limit-changer", "displayName": "LightLimitChanger", "summary": "用 Modular Avatar 为模型生成游戏内亮度调节。", "documentationUrl": "https://azukimochi.github.io/LLC-Docs/"}
+    ]
+  },
+  {
+    "name": "blendshape-filter",
+    "displayName": "BlendShape Filter",
+    "provider": "roasun",
+    "upstream": "https://raw.githubusercontent.com/roasunda/blendshapefilter-vpm/main/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/blendshape-filter/vpm.json",
+    "summary": "搜索、筛选和编辑 Avatar 形态键。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.roasun.blendshapefilter", "displayName": "BlendShape Filter", "summary": "按名称搜索和筛选 BlendShape，在 Unity 中调节形态键。", "documentationUrl": "https://github.com/roasunda/blendshapefilter-vpm"}
+    ]
+  },
+  {
+    "name": "chocopoi",
+    "displayName": "Chocopoi Tools",
+    "provider": "poi",
+    "upstream": "https://raw.githubusercontent.com/poi-vrc/vpm-listing/main/source.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/chocopoi/vpm.json",
+    "summary": "无损换装工具与开发框架。",
+    "packages": 3,
+    "packageNotes": [
+      {"name": "com.chocopoi.vrc.avatarlib", "displayName": "AvatarLib", "summary": "供开发者复用的 Avatar 编辑 API，可读取、添加和修改模型配置。", "documentationUrl": "https://poi-vrc.github.io/AvatarLib/"},
+      {"name": "com.chocopoi.vrc.dressingframework", "displayName": "DressingFramework", "summary": "DressingTools 的基础框架，为第三方换装扩展提供接口。", "documentationUrl": "https://github.com/poi-vrc/DressingFramework"},
+      {"name": "com.chocopoi.vrc.dressingtools", "displayName": "DressingTools", "summary": "为 Avatar 制作无损换装衣柜，集中配置服装切换。", "documentationUrl": "https://github.com/poi-vrc/DressingTools"}
+    ]
+  },
+  {
+    "name": "curated",
+    "displayName": "VRChat Curated Packages",
+    "provider": "VRChat",
+    "upstream": "https://packages.vrchat.com/curated?download",
+    "mirror": "https://vpm.hazyshore.com/vpm/curated/vpm.json",
+    "summary": "VRChat 精选的 Avatar、世界和动画创作工具。",
+    "packages": 8,
+    "packageNotes": [
+      {"name": "com.llealloo.audiolink", "displayName": "AudioLink", "summary": "把音乐频谱传给材质和特效，让灯光或图案随声音变化。", "documentationUrl": "https://audiolink.dev/"},
+      {"name": "lyuma.av3emulator", "displayName": "Av3Emulator", "summary": "在 Unity 中模拟 Avatar 3.0 的菜单、参数和动画。", "documentationUrl": "https://github.com/lyuma/Av3Emulator"},
+      {"name": "dev.vrlabs.av3manager", "displayName": "Avatars 3.0 Manager", "summary": "管理 Avatar 3.0 的可播放层和表情参数。", "documentationUrl": "https://github.com/VRLabs/Avatars-3.0-Manager"},
+      {"name": "vrchat.jordo.easyquestswitch", "displayName": "EasyQuestSwitch", "summary": "为世界工程自动切换 PC 和 Quest 的场景设置与资源。", "documentationUrl": "https://github.com/JordoVR/EasyQuestSwitch"},
+      {"name": "vrchat.blackstartx.gesture-manager", "displayName": "Gesture Manager", "summary": "在 Unity 中预览和测试 Avatar 的手势、表情菜单与动画。", "documentationUrl": "https://github.com/BlackStartx/VRC-Gesture-Manager"},
+      {"name": "com.vrchat.udonsharp", "displayName": "UdonSharp", "summary": "用 C# 风格编写 VRChat 世界逻辑，并编译为 Udon 程序。", "documentationUrl": "https://creators.vrchat.com/worlds/udon/udonsharp/"},
+      {"name": "com.vrchat.clientsim", "displayName": "VRChat Client Simulator", "summary": "在 Unity 播放模式模拟 VRChat 世界，测试 Udon 和互动逻辑。", "documentationUrl": "https://github.com/vrchat-community/ClientSim"},
+      {"name": "dev.onevr.vrworldtoolkit", "displayName": "VRWorld Toolkit", "summary": "辅助制作 VRChat 世界，检查场景设置并提供构建工具。", "documentationUrl": "https://github.com/oneVR/VRWorldToolkit"}
+    ]
+  },
+  {
+    "name": "cyantrigger",
+    "displayName": "CyanTrigger",
+    "provider": "CyanLaser",
+    "upstream": "https://cyanlaser.github.io/CyanTrigger/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/cyantrigger/vpm.json",
+    "summary": "可视化制作 Udon 逻辑，辅助迁移 SDK2 世界。",
+    "packages": 2,
+    "packageNotes": [
+      {"name": "com.cyan.cyantrigger", "displayName": "CyanTrigger", "summary": "用可视化事件和动作列表编写 VRChat 世界的 Udon 逻辑。", "documentationUrl": "https://github.com/CyanLaser/CyanTrigger"},
+      {"name": "com.cyan.cyantrigger.sdk2migrator", "displayName": "CyanTrigger SDK2 Migrator", "summary": "把旧 SDK2 世界的部分互动逻辑迁移到 CyanTrigger 和 Udon。", "documentationUrl": "https://github.com/CyanLaser/CyanTrigger-SDK2Migrator"}
+    ]
+  },
+  {
+    "name": "d4rk",
+    "displayName": "d4rk Avatar Optimizer",
+    "provider": "d4rkpl4y3r",
+    "upstream": "https://d4rkc0d3r.github.io/vpm-repos/main.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/d4rk/vpm.json",
+    "summary": "优化 Avatar 的网格、材质和动画数据。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "d4rkpl4y3r.d4rkavataroptimizer", "displayName": "d4rkAvatarOptimizer", "summary": "合并 Avatar 网格和材质，并清理未使用的形态键等数据。", "documentationUrl": "https://github.com/d4rkc0d3r/d4rkAvatarOptimizer"}
+    ]
+  },
+  {
+    "name": "facs",
+    "displayName": "FACS Utilities",
+    "provider": "FACS01",
+    "upstream": "https://facs01-01.github.io/FACS-VPM-Listing/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/facs/vpm.json",
+    "summary": "编辑、检查和修复 Unity 或 VRChat 工程。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.facs01.facs_utilities", "displayName": "FACS Utilities", "summary": "辅助编辑和修复 Unity 或 VRChat 工程的常用工具集。", "documentationUrl": "https://github.com/FACS01-01/FACS_Utilities/wiki"}
+    ]
+  },
+  {
+    "name": "guribo",
+    "displayName": "Guribo TLP",
+    "provider": "Guribo",
+    "upstream": "https://Guribo.github.io/TLP/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/guribo/vpm.json",
+    "summary": "VRChat 世界的 Udon 库、载具同步和界面工具。",
+    "packages": 8,
+    "packageNotes": [
+      {"name": "tlp.udonavltree", "displayName": "TLP UdonAVLTree", "summary": "给 UdonSharp 世界脚本提供可快速查找的 AVL 平衡树。", "documentationUrl": "https://github.com/Guribo/UdonAVLTree"},
+      {"name": "tlp.udonprofiling", "displayName": "TLP UdonProfiling", "summary": "在屏幕上显示 Udon 脚本性能数据，便于排查世界卡顿。", "documentationUrl": "https://github.com/Guribo/UdonProfiling"},
+      {"name": "tlp.udonrecyclingscrollrect", "displayName": "TLP UdonRecyclingScrollRect", "summary": "复用滚动列表中可见的单元格，降低长列表的性能开销。", "documentationUrl": "https://github.com/Guribo/UdonRecyclingScrollRect"},
+      {"name": "tlp.udonuianimators", "displayName": "TLP UdonUiAnimators", "summary": "用可编程的 Udon 组件给世界界面添加动画。", "documentationUrl": "https://github.com/Guribo/UdonUiAnimators"},
+      {"name": "tlp.udonutils", "displayName": "TLP UdonUtils", "summary": "TLP 系列共用的 Udon 脚本、基础组件与世界预制体。", "documentationUrl": "https://github.com/Guribo/UdonUtils"},
+      {"name": "tlp.udonvehiclesync", "displayName": "TLP UdonVehicleSync", "summary": "预测并同步带刚体的载具或物体，减少网络移动抖动。", "documentationUrl": "https://github.com/Guribo/UdonVehicleSync"},
+      {"name": "tlp.udonvehiclesync.saccfligthadapter", "displayName": "TLP UdonVehicleSync SaccFlightAdapter", "summary": "为 SaccFlight 飞行载具接入 TLP UdonVehicleSync。", "documentationUrl": "https://github.com/Guribo/UdonVehicleSyncSaccFlightAdapter"},
+      {"name": "tlp.udonvoiceutils", "displayName": "TLP UdonVoiceUtils", "summary": "在 VRChat 世界里配置玩家语音及其相关交互。", "documentationUrl": "https://github.com/Guribo/UdonVoiceUtils"}
+    ]
+  },
+  {
+    "name": "hai-vr",
+    "displayName": "Hai-vr Tools",
+    "provider": "Haï~",
+    "upstream": "https://hai-vr.github.io/vpm-listing/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/hai-vr/vpm.json",
+    "summary": "动画、表情、材质预览和跨平台 Avatar 制作工具。",
+    "packages": 28,
+    "packageNotes": [
+      {"name": "dev.hai-vr.animator-as-code.v1", "displayName": "Animator As Code V1", "summary": "供 Unity 插件开发者用代码创建 Animator 控制器和状态机。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/animator-as-code/functions/base"},
+      {"name": "dev.hai-vr.animator-as-code.v1.modular-avatar", "displayName": "Animator As Code V1 - Modular Avatar functions", "summary": "为 Animator As Code 提供生成 Modular Avatar 组件的接口。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/animator-as-code/functions/modular-avatar"},
+      {"name": "dev.hai-vr.animator-as-code.v1.ndmf-processor", "displayName": "Animator As Code V1 - NDMF Processor (Deprecated)", "summary": "旧版 Animator As Code 的 NDMF 构建接入，已弃用。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/animator-as-code/functions/ndmf-processor"},
+      {"name": "dev.hai-vr.animator-as-code.v1.vrchat", "displayName": "Animator As Code V1 - VRChat", "summary": "用代码为 VRChat Avatar 生成动画层、参数等配置。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/animator-as-code/functions/vrchat"},
+      {"name": "dev.hai-vr.animator-as-code.v1.vrchat-destructive-workflow", "displayName": "Animator As Code V1 - VRChat Destructive Workflow", "summary": "供开发者直接编辑 Avatar Descriptor 引用的 Animator 控制器。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/animator-as-code/functions/vrchat-destructive-workflow"},
+      {"name": "dev.hai-vr.animation-viewer", "displayName": "Haï ~ Animation Viewer", "summary": "在 Unity 里查看并预览动画片段。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/animation-viewer"},
+      {"name": "dev.hai-vr.app.h-view", "displayName": "Haï ~ App - H-View", "summary": "H-View 桌面程序，用于从外部查看和操作 Avatar 表情菜单。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/h-view"},
+      {"name": "dev.hai-vr.fuck-osc-config", "displayName": "Haï ~ Auto-reset OSC config file", "summary": "每次上传 Avatar 后清除旧 OSC 配置，让客户端重建。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/auto-reset-osc-config"},
+      {"name": "dev.hai-vr.blendshape-viewer", "displayName": "Haï ~ Blendshape Viewer", "summary": "可视化形态键影响的网格区域，方便定位变形。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/blendshape-viewer"},
+      {"name": "dev.hai-vr.blendtree-viewer", "displayName": "Haï ~ BlendTree Viewer", "summary": "用紧凑视图查看大型 Blend Tree 的分支和参数。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/blendtree-viewer"},
+      {"name": "dev.hai-vr.chillaxins", "displayName": "Haï ~ Chillaxins", "summary": "让 NDMF 和 Modular Avatar 在 ChilloutVR 的 Avatar 构建中运行。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/chillaxins"},
+      {"name": "dev.hai-vr.cge", "displayName": "Haï ~ ComboGestureExpressions", "summary": "为手势组合设置表情和动画，在 VRChat 里通过双手触发。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/combo-gesture-expressions"},
+      {"name": "dev.hai-vr.convert-combogesture-to-faceemo", "displayName": "Haï ~ Convert ComboGesture to FaceEmo", "summary": "将已有的 ComboGestureExpressions 配置迁移到 FaceEmo。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/combo-gesture-expressions/convert-to-faceemo"},
+      {"name": "dev.hai-vr.denormalized-avatar-exporter", "displayName": "Haï ~ Denormalized Avatar Exporter", "summary": "把 VRChat Avatar 导出给 VSeeFace、VNyan 或 Warudo 使用，省去手动标准化骨骼。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/denormalized-avatar-exporter"},
+      {"name": "dev.hai-vr.external-expressions-menu", "displayName": "Haï ~ External Expressions Menu", "summary": "为 H-View 接入 VRChat 表情菜单，可从外部控制 Avatar 表情参数。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/h-view"},
+      {"name": "dev.hai-vr.resilience.let-me-see", "displayName": "Haï ~ LetMeSee", "summary": "在 Unity 不进入播放模式时，通过 VR 查看编辑中的场景。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/let-me-see"},
+      {"name": "dev.hai-vr.lightbox-viewer", "displayName": "Haï ~ Lightbox Viewer", "summary": "在多种光照环境下同时预览材质效果，方便对照调整。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/lightbox-viewer"},
+      {"name": "dev.hai-vr.lightbox-viewer-urp", "displayName": "Haï ~ Lightbox Viewer URP for the Basis Framework", "summary": "Lightbox Viewer 的 URP 模块，供 Basis Framework 工程使用。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/lightbox-viewer/urp"},
+      {"name": "dev.hai-vr.resilience.vixen.vcc-dependencies", "displayName": "Haï ~ Patreon - VCC Dependencies for Vixen", "summary": "为 Vixen 通过 VCC 安装所需依赖。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/vixen"},
+      {"name": "dev.hai-vr.resilience.prefabulous.conversions", "displayName": "Haï ~ Prefabulous for Platform Conversions", "summary": "Prefabulous 的平台转换模块，帮助在不同平台间迁移模型配置。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/prefabulous/conversions"},
+      {"name": "dev.hai-vr.resilience.prefabulous", "displayName": "Haï ~ Prefabulous for VRChat", "summary": "Prefabulous 的 VRChat 模块，提供面向 VRChat Avatar 的构建组件。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/prefabulous"},
+      {"name": "dev.hai-vr.resilience.prefabulous.vrm", "displayName": "Haï ~ Prefabulous for VRM and VTubing", "summary": "Prefabulous 的 VRM 模块，用于准备虚拟主播模型。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/prefabulous"},
+      {"name": "dev.hai-vr.resilience.prefabulous.universal", "displayName": "Haï ~ Prefabulous Universal", "summary": "Prefabulous 的跨平台模块，提供通用 Avatar 构建组件。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/prefabulous"},
+      {"name": "dev.hai-vr.property-finder", "displayName": "Haï ~ Property Finder", "summary": "在 Unity 中查找属性，方便定位要设置或绑定的字段。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/property-finder"},
+      {"name": "dev.hai-vr.resilience.toolkit", "displayName": "Haï ~ Resilience Toolkit", "summary": "Haï 的 Resilience 工具套件，集合多个 Avatar 创作辅助组件。", "documentationUrl": "https://github.com/hai-vr/resilience-toolkit"},
+      {"name": "dev.hai-vr.constraint-tools", "displayName": "Haï ~ Skinned Mesh Constraint", "summary": "让物体约束到蒙皮网格的表面，随网格变形移动。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/constraint-tools/skinned-mesh-constraint"},
+      {"name": "dev.hai-vr.transfer-assistant", "displayName": "Haï ~ Transfer Assistant", "summary": "将 Avatar 资源迁移到另一工程时，收集所需文件并剔除无关资源。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/transfer-assistant"},
+      {"name": "dev.hai-vr.visual-expressions-editor", "displayName": "Haï ~ Visual Expressions Editor", "summary": "用可视化编辑器调节形态键，制作 Avatar 的面部表情动画。", "documentationUrl": "https://docs.hai-vr.dev/docs/products/visual-expressions-editor"}
+    ]
+  },
+  {
+    "name": "hoyotoon",
+    "displayName": "HoyoToon",
+    "provider": "HoyoToon / Meliodas",
+    "upstream": "https://hoyotoon.github.io/vpm/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/hoyotoon/vpm.json",
+    "summary": "还原米哈游游戏模型光照的 Unity 着色器。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.meliverse.hoyotoon", "displayName": "HoyoToon", "summary": "Unity 内置渲染管线着色器，用于还原米哈游游戏模型的光照与描边。", "documentationUrl": "https://docs.hoyotoon.com"}
+    ]
+  },
+  {
+    "name": "jlchntoz",
+    "displayName": "Explosive Theorem Lab",
+    "provider": "JLChnToZ / Vistanz",
+    "upstream": "https://xtlcdn.github.io/vpm/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/jlchntoz/vpm.json",
+    "summary": "世界视频播放、互动组件，以及 Avatar 和材质工具。",
+    "packages": 14,
+    "packageNotes": [
+      {"name": "idv.jlchntoz.vrcage", "displayName": "Anti Gravity Engine for VRChat", "summary": "为 VRChat 世界配置反重力互动，影响玩家或可拾取物体。", "documentationUrl": "https://github.com/JLChnToZ/VRCAGE"},
+      {"name": "idv.jlchntoz.avautils", "displayName": "Ava Utils", "summary": "在 Unity 里手动编辑和优化 Avatar 的一组工具。", "documentationUrl": "https://github.com/JLChnToZ/avautils"},
+      {"name": "idv.jlchntoz.avatargimmickmodularizer", "displayName": "Avatar Gimmick Modularizer", "summary": "把原本需要直接修改 Avatar 的功能改为模块化安装。", "documentationUrl": "https://github.com/JLChnToZ/AvatarGimmickModularizer"},
+      {"name": "idv.jlchntoz.vrchybridgi", "displayName": "Hybrid GI", "summary": "为 Unity 材质组合多种全局光照技术，改善间接光照表现。", "documentationUrl": "https://github.com/JLChnToZ/VRCHybridGI"},
+      {"name": "idv.jlchntoz.editorutils", "displayName": "JLChnToZ Editor Utilities", "summary": "Unity 编辑器工具集，包含 Inspector+ 等检查器增强。", "documentationUrl": "https://github.com/JLChnToZ/UnityScriptTester"},
+      {"name": "idv.jlchntoz.lazyswitch", "displayName": "Lazy Switch", "summary": "为 VRChat 配置最多 32 种状态的多用途切换器。", "documentationUrl": "https://github.com/JLChnToZ/lazyswitch"},
+      {"name": "org.vreca.calendar", "displayName": "Taiwan-Hong Kong-Macao Event Calendar", "summary": "在 VRChat 世界中展示台港澳繁体中文社群活动日历。", "documentationUrl": "https://github.com/VRECA/vrc-gimmick"},
+      {"name": "idv.jlchntoz.vrctzhologram", "displayName": "Time Zone Sync Hologram", "summary": "在世界中的全息地球上显示玩家时区、当地时间和大致位置。", "documentationUrl": "https://github.com/JLChnToZ/vrctzhologram"},
+      {"name": "idv.jlchntoz.ucsplus", "displayName": "UdonChips Plus", "summary": "改善世界中 UdonChips 积分和货币系统的设置流程。", "documentationUrl": "https://github.com/JLChnToZ/udonchips-plus"},
+      {"name": "idv.jlchntoz.vrcw-foundation", "displayName": "Vistanz's Foundation Package for VRChat Worlds", "summary": "供 Vistanz 的 VRChat 世界插件复用的 UdonSharp 基础框架。", "documentationUrl": "https://github.com/JLChnToZ/vrcw-foundation"},
+      {"name": "idv.jlchntoz.ndextensions", "displayName": "Vistanz's Non Destructive Extensions", "summary": "在 NDMF 构建阶段对 VRChat Avatar 应用无损修改。", "documentationUrl": "https://github.com/JLChnToZ/ndextensions"},
+      {"name": "idv.jlchntoz.vvmw", "displayName": "VizVid", "summary": "模块化 VRChat 世界视频播放器，支持替换控制界面和功能模块。", "documentationUrl": "https://xtlcdn.github.io/VizVid/docs/"},
+      {"name": "com.yank.avatartoolbox", "displayName": "Yan-K Avatar Toolbox", "summary": "Yan-K 的 Avatar 工具集合，用于常见改模操作。", "documentationUrl": "https://github.com/Yan-K/AvatarToolbox"},
+      {"name": "com.yank.material-editor", "displayName": "Yan-K Material Editor", "summary": "批量编辑材质属性与贴图，方便统一调整多个材质。", "documentationUrl": "https://github.com/Yan-K/AvatarToolbox"}
+    ]
+  },
+  {
+    "name": "kawaii-posing",
+    "displayName": "Kawaii Posing",
+    "provider": "UniSaki Studio",
+    "upstream": "https://unisakistudio.github.io/KawaiiPosing/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/kawaii-posing/vpm.json",
+    "summary": "给 Avatar 配置拍照用的动作与姿势。",
+    "packages": 2,
+    "packageNotes": [
+      {"name": "jp.unisakistudio.posingsystem", "displayName": "ゆにさきポーズシステム", "summary": "UniSaki 姿势工具共用的基础系统。", "documentationUrl": "https://yunisaki.booth.pm/items/5479202"},
+      {"name": "jp.unisakistudio.kawaiiposing", "displayName": "可愛いポーズツール", "summary": "为桌面或三点追踪玩家设置拍照姿势。", "documentationUrl": "https://yunisaki.booth.pm/items/5479202"}
+    ]
+  },
+  {
+    "name": "kurotu",
+    "displayName": "Kurotu Packages",
+    "provider": "kurotu",
+    "upstream": "https://kurotu.github.io/vpm-repos/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/kurotu/vpm.json",
+    "summary": "Quest 版 Avatar 制作和材质编辑工具。",
+    "packages": 4,
+    "packageNotes": [
+      {"name": "com.github.kurotu.faux-light-volumes", "displayName": "Faux Light Volumes", "summary": "为移动端材质模拟光照体积的受光效果。", "documentationUrl": "https://github.com/kurotu/FauxLightVolumes"},
+      {"name": "com.github.kurotu.krt-material-tools", "displayName": "KRT Material Tools", "summary": "提供一组常用的 Unity 材质编辑工具。", "documentationUrl": "https://github.com/kurotu/krt-material-tools"},
+      {"name": "com.github.kurotu.material-replacer", "displayName": "Material Replacer", "summary": "一次替换多个 Unity 材质引用。", "documentationUrl": "https://github.com/kurotu/MaterialReplacer"},
+      {"name": "com.github.kurotu.vrc-quest-tools", "displayName": "VRCQuestTools", "summary": "辅助制作和上传 Android／Quest 版 Avatar，处理平台兼容的材质和组件。", "documentationUrl": "https://kurotu.github.io/VRCQuestTools/?lang=auto"}
+    ]
+  },
+  {
+    "name": "lastation",
+    "displayName": "Lastation NSFW Locomotion",
+    "provider": "Lastation VRChat (NSFW)",
+    "upstream": "https://lastationvrchat.github.io/Lastation-Package-Listing/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/lastation/vpm.json",
+    "summary": "基于 GoGoLoco 的成人向姿势与移动工具。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "tech.lastation.nsfw-locomotion", "displayName": "NSFW Locomotion", "summary": "基于 GoGoLoco 的成人向姿势与移动系统。", "documentationUrl": "https://github.com/LastationVRChat/NSFW-Locomotion"}
+    ]
+  },
+  {
+    "name": "lilxyzw",
+    "displayName": "lilToon / lilxyzw",
+    "provider": "lilxyzw",
+    "upstream": "https://lilxyzw.github.io/vpm-repos/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/lilxyzw/vpm.json",
+    "summary": "卡通着色器、Avatar 编辑和换装菜单工具。",
+    "packages": 11,
+    "packageNotes": [
+      {"name": "jp.lilxyzw.anythingreplacer", "displayName": "lilAnythingReplacer", "summary": "在构建时替换 Avatar 资源引用，例如材质和动画引用。", "documentationUrl": "https://github.com/lilxyzw/lilAnythingReplacer"},
+      {"name": "jp.lilxyzw.avatar-utils", "displayName": "lilAvatarUtils", "summary": "改模工具箱，可分析 Avatar 资源并辅助批量编辑。", "documentationUrl": "https://lilxyzw.github.io/lilAvatarUtils/"},
+      {"name": "jp.lilxyzw.editortoolbox", "displayName": "lilEditorToolbox", "summary": "一组 Unity 编辑器扩展，提供通用编辑辅助功能。", "documentationUrl": "https://github.com/lilxyzw/lilEditorToolbox"},
+      {"name": "jp.lilxyzw.lilemo", "displayName": "lilEmo", "summary": "为 Avatar 无损制作表情，通过组件配置表情动画。", "documentationUrl": "https://github.com/lilxyzw/lilEmo"},
+      {"name": "jp.lilxyzw.ndmfmeshsimplifier", "displayName": "lilNDMFMeshSimplifier", "summary": "在 NDMF 构建阶段简化网格，降低 Avatar 的面数。", "documentationUrl": "https://github.com/lilxyzw/lilNDMFMeshSimplifier"},
+      {"name": "jp.lilxyzw.outlinesmoother", "displayName": "lilOutlineSmoother", "summary": "平滑用于描边的法线，改善模型轮廓线。", "documentationUrl": "https://github.com/lilxyzw/lilOutlineSmoother"},
+      {"name": "jp.lilxyzw.lilpbr", "displayName": "lilPBR", "summary": "为材质提供基于物理的渲染（PBR）着色器。", "documentationUrl": "https://github.com/lilxyzw/lilPBR"},
+      {"name": "jp.lilxyzw.liltoon", "displayName": "lilToon", "summary": "常用卡通着色器，可设置阴影、描边、发光和材质效果。", "documentationUrl": "https://lilxyzw.github.io/lilToon/"},
+      {"name": "jp.lilxyzw.lilycalinventory", "displayName": "lilycalInventory", "summary": "用组件配置服装、道具、材质或形态键切换，构建时生成菜单和动画。", "documentationUrl": "https://github.com/lilxyzw/lilycalInventory"},
+      {"name": "jp.lilxyzw.nontoon", "displayName": "NonToon", "summary": "提供非卡通风格的 Unity 材质着色器。", "documentationUrl": "https://github.com/lilxyzw/NonToon"},
+      {"name": "jp.lilxyzw.shadercore", "displayName": "Shader Core", "summary": "lilxyzw 着色器共用的基础依赖。", "documentationUrl": "https://github.com/lilxyzw/Shader-Core"}
+    ]
+  },
+  {
+    "name": "limitex",
+    "displayName": "Avatar Compressor / Limitex",
+    "provider": "Limitex",
+    "upstream": "https://vpm.limitex.dev/",
+    "mirror": "https://vpm.hazyshore.com/vpm/limitex/vpm.json",
+    "summary": "Avatar 贴图压缩与编辑器界面组件库。",
+    "packages": 2,
+    "packageNotes": [
+      {"name": "dev.limitex.avatar-compressor", "displayName": "Avatar Compressor", "summary": "在构建时压缩 Avatar 贴图，减少显存占用并保留原贴图。", "documentationUrl": "https://github.com/Limitex/avatar-compressor"},
+      {"name": "dev.limitex.mono-ui", "displayName": "Mono UI", "summary": "供 Unity 编辑器插件复用的界面组件库。", "documentationUrl": "https://github.com/Limitex/mono-ui"}
+    ]
+  },
+  {
+    "name": "nadena",
+    "displayName": "Modular Avatar / nadena",
+    "provider": "bd_ / nadena",
+    "upstream": "https://vpm.nadena.dev/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/nadena/vpm.json",
+    "summary": "Modular Avatar、NDMF 和相关构建工具。",
+    "packages": 4,
+    "packageNotes": [
+      {"name": "nadena.dev.misc-vrc-tools", "displayName": "bd_'s misc tools", "summary": "bd_ 整理的 VRChat 创作辅助工具集。", "documentationUrl": "https://github.com/bdunderscore/misc-vrc-tools"},
+      {"name": "nadena.dev.modular-avatar", "displayName": "Modular Avatar", "summary": "把衣服、配件、菜单和动画作为独立组件组合进 Avatar。", "documentationUrl": "https://modular-avatar.nadena.dev/?lang=auto"},
+      {"name": "nadena.dev.modular-avatar.resonite", "displayName": "Modular Avatar - Resonite support", "summary": "为 Modular Avatar 提供 Resonite 平台支持。", "documentationUrl": "https://github.com/bdunderscore/modular-avatar-resonite"},
+      {"name": "nadena.dev.ndmf", "displayName": "Non-Destructive Modular Framework", "summary": "给 Modular Avatar、AAO 等插件提供无损构建流程，协调执行顺序。", "documentationUrl": "https://ndmf.nadena.dev"}
+    ]
+  },
+  {
+    "name": "narazaka",
+    "displayName": "Narazaka Tools",
+    "provider": "Narazaka",
+    "upstream": "https://vpm.narazaka.net/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/narazaka/vpm.json",
+    "summary": "Avatar 改模、世界互动、着色器与 Unity 编辑工具。",
+    "packages": 84,
+    "packageNotes": [
+      {"name": "net.narazaka.vrchat.bulk-setup-blendshape-sync", "displayName": "[Bulk] Setup BlendShape Sync", "summary": "通过衣服的右键菜单批量配置 BlendShape Sync。", "documentationUrl": "https://github.com/Narazaka/bulk-setup-blendshape-sync"},
+      {"name": "net.narazaka.vrchat.add-material-slots", "displayName": "Add Material Slots", "summary": "在 NDMF 构建时给 Renderer 添加材质槽。", "documentationUrl": "https://github.com/Narazaka/AddMaterialSlots"},
+      {"name": "net.narazaka.vrchat.add-pb-collider", "displayName": "Add PB Collider", "summary": "给 Avatar 的 PhysBone 配置碰撞体。", "documentationUrl": "https://github.com/Narazaka/AddPBCollider"},
+      {"name": "net.narazaka.vrchat.aapma", "displayName": "Animated Animator Parameters for MA", "summary": "为 Modular Avatar 提供动画驱动 Animator 参数（AAP）的辅助组件。", "documentationUrl": "https://github.com/Narazaka/AAPMA"},
+      {"name": "net.narazaka.vrchat.anim-to-facetune-data", "displayName": "Animation to FaceTune Data", "summary": "把动画片段中的面部设置转换成 FaceTune 数据。", "documentationUrl": "https://github.com/Narazaka/anim-to-facetune-data"},
+      {"name": "net.narazaka.vrchat.animator-layer-filter", "displayName": "Animator Layer Filter", "summary": "在 Modular Avatar 合并 Animator 时筛选所需动画层。", "documentationUrl": "https://github.com/Narazaka/AnimatorLayerFilter"},
+      {"name": "net.narazaka.unity.area-partition", "displayName": "Area Partition", "summary": "按网格划分世界场景，并可生成遮挡剔除网格和碰撞体。", "documentationUrl": "https://github.com/Narazaka/AreaPartition"},
+      {"name": "net.narazaka.vrchat.area-player-count", "displayName": "Area Player Count", "summary": "统计 VRChat 世界中指定区域内的玩家人数。", "documentationUrl": "https://github.com/Narazaka/AreaPlayerCount"},
+      {"name": "net.narazaka.vrchat.avatar-parameters-driver", "displayName": "Avatar Parameters Driver", "summary": "配置 VRChat Avatar 的 Parameter Driver，用于设置或修改表情参数。", "documentationUrl": "https://avatar-menu-creator-for-ma.vrchat.narazaka.net/usecases/parameters-driver/"},
+      {"name": "net.narazaka.vrchat.avatar-parameters-exclusive-group", "displayName": "Avatar Parameters Exclusive Group", "summary": "把 Avatar 参数分为互斥组，让多个选项只能选中一个。", "documentationUrl": "https://avatar-menu-creator-for-ma.vrchat.narazaka.net/usecases/parameters-driver/"},
+      {"name": "net.narazaka.vrchat.avatar-parameters-saver", "displayName": "Avatar Parameters Saver", "summary": "把 AV3Emu 运行时的 Avatar 参数保存为 Parameter Driver 配置。", "documentationUrl": "https://github.com/Narazaka/AvatarParametersSaver"},
+      {"name": "net.narazaka.vrchat.avatar-parameters-util", "displayName": "Avatar Parameters Util", "summary": "编辑和管理 VRChat Avatar 的表情参数。", "documentationUrl": "https://github.com/Narazaka/AvatarParametersUtil"},
+      {"name": "net.narazaka.vrchat.avatar-signature-checker", "displayName": "Avatar Signature Checker (for worlds)", "summary": "在世界中根据骨骼长度检查 Avatar 的特征签名。", "documentationUrl": "https://github.com/Narazaka/AvatarSignatureChecker"},
+      {"name": "net.narazaka.vrchat.avatar-status-window-maker", "displayName": "Avatar Status Window Maker", "summary": "为 Avatar 制作类似游戏角色面板的状态窗口。", "documentationUrl": "https://github.com/Narazaka/AvatarStatusWindowMaker"},
+      {"name": "net.narazaka.vrchat.avatar-menu-creater-for-ma", "displayName": "AvatarMenuCreatorForMA", "summary": "给 Modular Avatar 创建和编辑 VRChat 表情菜单。", "documentationUrl": "https://avatar-menu-creator-for-ma.vrchat.narazaka.net"},
+      {"name": "net.narazaka.vrchat.bed-gimmicks", "displayName": "Bed Gimmicks", "summary": "为 VRChat 世界里的床提供交互功能。", "documentationUrl": "https://github.com/Narazaka/BedGimmicks"},
+      {"name": "net.narazaka.vrchat.body-adjust-matcher", "displayName": "BodyAdjust Matcher", "summary": "把素体的骨骼缩放、位移和 MA Scale Adjuster 配置同步到衣服。", "documentationUrl": "https://github.com/Narazaka/BodyAdjustMatcher"},
+      {"name": "net.narazaka.unity.bone-tools.bone-selector", "displayName": "BoneSelector", "summary": "从蒙皮网格引用中查找并选中骨骼。", "documentationUrl": "https://github.com/Narazaka/BoneSelector"},
+      {"name": "net.narazaka.unity.bone-tools.bone-select-tool", "displayName": "BoneSelectTool", "summary": "在独立窗口里选择蒙皮网格使用的骨骼。", "documentationUrl": "https://github.com/Narazaka/BoneSelectTool"},
+      {"name": "net.narazaka.vrchat.breast-pb-adjuster", "displayName": "Breast PB Adjuster", "summary": "调整 Avatar 胸部相关的 PhysBone。", "documentationUrl": "https://github.com/Narazaka/BreastPBAdjuster"},
+      {"name": "net.narazaka.vrchat.change-render-queue", "displayName": "Change Render Queue", "summary": "修改材质槽的渲染队列，并提供对应动画支持。", "documentationUrl": "https://github.com/Narazaka/ChangeRenderQueue"},
+      {"name": "net.narazaka.unity.missing-scripts", "displayName": "Check Missing Scripts", "summary": "扫描当前场景，定位引用了缺失脚本的物体。", "documentationUrl": "https://github.com/Narazaka/CheckMissingScripts"},
+      {"name": "net.narazaka.vrchat.compressed-int-parameters", "displayName": "Compressed Parameters", "summary": "压缩同步用的整数和浮点参数，节省 Avatar 表情参数空间。", "documentationUrl": "https://github.com/Narazaka/CompressedIntParameters"},
+      {"name": "net.narazaka.unity.connect-line", "displayName": "Connect Line", "summary": "生成连接两个指定点的直线网格。", "documentationUrl": "https://github.com/Narazaka/ConnectLine"},
+      {"name": "net.narazaka.vrchat.contact-sync", "displayName": "Contact Sync", "summary": "让不同玩家的 Avatar 通过接触交互同步参数。", "documentationUrl": "https://contact-sync.vrchat.narazaka.net"},
+      {"name": "net.narazaka.unity.convenient-models", "displayName": "Convenient Models", "summary": "提供内翻立方体等常用辅助网格。", "documentationUrl": "https://github.com/Narazaka/ConvenientModels"},
+      {"name": "net.narazaka.unity.copy-assets-with-dependency", "displayName": "CopyAssetsWithDependency", "summary": "复制 Unity 资源时同时复制它引用的依赖。", "documentationUrl": "https://github.com/Narazaka/CopyAssetsWithDependency"},
+      {"name": "net.narazaka.vrchat.costume-dashboard", "displayName": "Costume Dashboard", "summary": "把服装菜单、材质编辑和渲染队列设置集中到换装面板。", "documentationUrl": "https://github.com/Narazaka/net.narazaka.vrchat.costume-dashboard"},
+      {"name": "net.narazaka.unity.delete-editor-only", "displayName": "Delete EditorOnly", "summary": "删除所选物体下标记为 EditorOnly 的对象。", "documentationUrl": "https://github.com/Narazaka/DeleteEditorOnly"},
+      {"name": "net.narazaka.vrchat.entry-room", "displayName": "Entry Room", "summary": "让进入实例的玩家先出生在单独的入口房间。", "documentationUrl": "https://github.com/Narazaka/EntryRoom"},
+      {"name": "net.narazaka.vrchat.exclude-child-bones", "displayName": "Exclude Child Bones (for old DynamicBones)", "summary": "为旧 DynamicBone 调整排除骨骼，同时用约束保持骨骼跟随。", "documentationUrl": "https://github.com/Narazaka/ExcludeChildBones"},
+      {"name": "net.narazaka.unity.export-package-advanced", "displayName": "Export Package (Advanced)", "summary": "提供高级 Unity 导出选项，例如从导出包中排除脚本。", "documentationUrl": "https://github.com/Narazaka/ExportPackageAdvanced"},
+      {"name": "net.narazaka.vrchat.fade-teleport", "displayName": "Fade Teleport", "summary": "用 UdonSharp 实现带画面渐隐和淡入的世界传送。", "documentationUrl": "https://github.com/Narazaka/FadeTeleport"},
+      {"name": "net.narazaka.unity.find-component-in-prefabs", "displayName": "Find Component In Prefabs", "summary": "批量查找哪些 Unity 预制体包含指定组件。", "documentationUrl": "https://github.com/Narazaka/FindComponentInPrefabs#readme"},
+      {"name": "net.narazaka.vrchat.floor-adjuster", "displayName": "Floor Adjuster", "summary": "调整 Avatar 脚底与地面的高度。", "documentationUrl": "https://github.com/Narazaka/FloorAdjuster"},
+      {"name": "net.narazaka.unity.info-view-shader", "displayName": "Info View Shader", "summary": "用着色器制作类似角色资料面板的信息展示界面。", "documentationUrl": "https://github.com/Narazaka/InfoViewShader#info-view-shader"},
+      {"name": "net.narazaka.unity.liltoon-shader-merger", "displayName": "lilToon Shader Merger", "summary": "将多个 lilToon 自定义着色器合并为一个着色器。", "documentationUrl": "https://github.com/Narazaka/liltoon-shader-merger#liltoon-shader-merger"},
+      {"name": "net.narazaka.vrchat.ma-sync-parameter-sequence-by-id", "displayName": "MA Sync Parameter Sequence By Id", "summary": "按 Blueprint ID 管理 Modular Avatar 的同步参数序列。", "documentationUrl": "https://github.com/Narazaka/MASyncParameterSequenceById"},
+      {"name": "net.narazaka.vrchat.magical-dresser-inventory-system-modular-avatar-extension", "displayName": "MagicalDresserInventorySystem ModularAvatar Extension", "summary": "将 MagicalDresserInventorySystem 换装系统接入 Modular Avatar。", "documentationUrl": "https://github.com/Narazaka/MagicalDresserInventorySystemModularAvatarExtension"},
+      {"name": "net.narazaka.vrchat.make-udon-asmdef", "displayName": "Make Udon Assembly Definition", "summary": "为项目创建 Unity 和 UdonSharp 的程序集定义。", "documentationUrl": "https://github.com/Narazaka/MakeUdonAssemblyDefinition"},
+      {"name": "net.narazaka.unity.make-upm-package", "displayName": "MakeUPMPackage", "summary": "为开发者生成 Unity UPM 包的 Git 仓库结构。", "documentationUrl": "https://github.com/Narazaka/MakeUPMPackage"},
+      {"name": "net.narazaka.vrchat.manual-baker", "displayName": "Manual Baker", "summary": "手动运行 Modular Avatar 和 AAO 的构建处理，并移除 EditorOnly 对象。", "documentationUrl": "https://github.com/Narazaka/ManualBaker"},
+      {"name": "net.narazaka.vrchat.manual-object-sync-additions", "displayName": "Manual Object Sync Additions", "summary": "为 Manual Object Sync 添加跟随指定骨骼的世界互动。", "documentationUrl": "https://github.com/Narazaka/ManualObjectSyncAdditions"},
+      {"name": "net.narazaka.vrchat.matching-system", "displayName": "Matching System", "summary": "在世界内随机匹配两名玩家，并分配到单独房间。", "documentationUrl": "https://github.com/Narazaka/MatchingSystem"},
+      {"name": "net.narazaka.unity.material-variant-creator", "displayName": "Material Variant Creator", "summary": "批量创建 Unity 材质变体，继承原材质设置。", "documentationUrl": "https://github.com/Narazaka/MaterialVariantCreator"},
+      {"name": "net.narazaka.unity.merged-animation-clip", "displayName": "Merged Animation Clip", "summary": "按设定将多个动画片段合并为一个片段。", "documentationUrl": "https://github.com/Narazaka/MergedAnimationClip"},
+      {"name": "net.narazaka.vrchat.mirror4avatar", "displayName": "Mirror4Avatar", "summary": "为 Avatar 添加模拟镜面效果。", "documentationUrl": "https://github.com/Narazaka/Mirror4Avatar"},
+      {"name": "net.narazaka.unity.nopshader", "displayName": "NOP Shader", "summary": "为需要留空的材质槽提供不绘制内容的着色器。", "documentationUrl": "https://github.com/Narazaka/NOPShader"},
+      {"name": "net.narazaka.vrchat.one-shot-parameter", "displayName": "One Shot Parameter", "summary": "简化仅播放一次的音效、粒子等 Avatar 功能的设置。", "documentationUrl": "https://github.com/Narazaka/OneShotParameter#one-shot-parameter"},
+      {"name": "net.narazaka.vrchat.avatar-onlyme", "displayName": "OnlyMe and OnlyYouAndMe for Avatars", "summary": "配置只有自己可见或只对自己与指定对象可见的 Avatar 效果。", "documentationUrl": "https://github.com/Narazaka/AvatarOnlyMe"},
+      {"name": "net.narazaka.vrchat.only-vrc-fallback-shader", "displayName": "OnlyVRCFallbackShader", "summary": "仅在 VRChat 使用回退着色器时显示指定贴图。", "documentationUrl": "https://github.com/Narazaka/OnlyVRCFallbackShader"},
+      {"name": "net.narazaka.vrchat.override-values-on-build", "displayName": "Override Values on Build", "summary": "在 NDMF 构建阶段覆盖组件属性值。", "documentationUrl": "https://github.com/Narazaka/override-values-on-build#override-values-on-build"},
+      {"name": "net.narazaka.vrchat.parameter-icon-generator", "displayName": "Parameter Icon Generator", "summary": "按 Avatar 参数值批量生成对应图标。", "documentationUrl": "https://github.com/Narazaka/ParameterIconGenerator"},
+      {"name": "net.narazaka.unity.bone-tools.physbone-selector", "displayName": "PhysBoneSelector", "summary": "在 Unity 里查找并选择 Avatar 的 PhysBone 组件。", "documentationUrl": "https://github.com/Narazaka/PhysBoneSelector"},
+      {"name": "net.narazaka.vrchat.pickup-broom", "displayName": "Pickup Broom", "summary": "为世界添加可拾取的扫帚、拖把等互动道具。", "documentationUrl": "https://github.com/Narazaka/PickupBroom#pickup-broom"},
+      {"name": "net.narazaka.vrchat.player-select-ui", "displayName": "Player Select UI", "summary": "在世界里显示当前实例玩家列表，并提供选人按钮。", "documentationUrl": "https://github.com/Narazaka/PlayerSelectUI#player-select-ui"},
+      {"name": "net.narazaka.vrchat.player-view", "displayName": "Player View (Sync)", "summary": "在 VRChat 世界中同步并展示其他玩家的视点。", "documentationUrl": "https://github.com/Narazaka/PlayerView#player-view"},
+      {"name": "net.narazaka.vrchat.player-volume-manager", "displayName": "Player Volume Manager", "summary": "在 VRChat 世界中集中管理玩家音量。", "documentationUrl": "https://github.com/Narazaka/PlayerVolumeManager#readme"},
+      {"name": "net.narazaka.vrchat.quiz-system", "displayName": "Quiz System", "summary": "为 VRChat 世界提供本地运行的简易答题功能。", "documentationUrl": "https://github.com/Narazaka/QuizSystem"},
+      {"name": "net.narazaka.unity.reflection-probe-scale-adjuster", "displayName": "Reflection Probe Scale Adjuster", "summary": "让反射探针的范围跟随父级缩放。", "documentationUrl": "https://github.com/Narazaka/ReflectionProbeScaleAdjuster#usage"},
+      {"name": "net.narazaka.vrchat.render-texture-2d", "displayName": "RenderTexture2D", "summary": "将 RenderTexture 的渲染结果转换为 Texture2D。", "documentationUrl": "https://github.com/Narazaka/RenderTexture2D"},
+      {"name": "net.narazaka.unity.mesh-combine-studio-on-build", "displayName": "Run Mesh Combine Studio On Build", "summary": "在构建时自动执行 Mesh Combine Studio 的网格合并。", "documentationUrl": "https://github.com/Narazaka/MeshCombineStudioOnBuild"},
+      {"name": "net.narazaka.unity.shaderdxt", "displayName": "ShaderDXT", "summary": "在着色器中执行 DXT1 贴图压缩和解压。", "documentationUrl": "https://github.com/Narazaka/ShaderDXT"},
+      {"name": "net.narazaka.unity.shadervalueio", "displayName": "ShaderValueIO", "summary": "提供读写着色器数据的辅助函数，可在 CG/HLSL 着色器中引用。", "documentationUrl": "https://github.com/Narazaka/ShaderValueIO"},
+      {"name": "net.narazaka.vrchat.simple-clock", "displayName": "Simple Clock", "summary": "用着色器在 VRChat 世界显示时钟。", "documentationUrl": "https://github.com/Narazaka/SimpleClock"},
+      {"name": "net.narazaka.simple-hash", "displayName": "Simple Hash", "summary": "为 Udon 提供 FNV-1a 32 位哈希函数。", "documentationUrl": "https://github.com/Narazaka/SimpleHash"},
+      {"name": "net.narazaka.vrchat.simple-platform-player-count", "displayName": "Simple Platform Player Count", "summary": "分平台统计并显示 VRChat 实例内的玩家人数。", "documentationUrl": "https://github.com/Narazaka/SimplePlatformPlayerCount"},
+      {"name": "net.narazaka.vrchat.simple-player-count", "displayName": "Simple Player Count", "summary": "在 VRChat 世界里显示当前实例的玩家人数。", "documentationUrl": "https://github.com/Narazaka/SimplePlayerCount"},
+      {"name": "net.narazaka.vrchat.smart-collider", "displayName": "Smart Collider", "summary": "为 VRChat 世界配置可按需启用乘坐碰撞的对象。", "documentationUrl": "https://github.com/Narazaka/SmartCollider#readme"},
+      {"name": "net.narazaka.vrchat.sync-texture", "displayName": "SyncTexture", "summary": "在 VRChat 世界中同步 Texture2D 贴图数据。", "documentationUrl": "https://github.com/Narazaka/SyncTexture"},
+      {"name": "net.narazaka.vrchat.sync-texture-shaderdxt", "displayName": "SyncTextureShaderDXT", "summary": "在 VRChat 世界中同步通过 ShaderDXT 压缩的贴图。", "documentationUrl": "https://github.com/Narazaka/SyncTextureShaderDXT"},
+      {"name": "net.narazaka.vrchat.teleport-setter", "displayName": "Teleport Setter", "summary": "在 VRChat 世界中动态配置传送点和目的地。", "documentationUrl": "https://github.com/Narazaka/TeleportSetter"},
+      {"name": "net.narazaka.vrchat.tmp-fallback-fonts-jp", "displayName": "TextMesh Pro VRC Fallback Font JP", "summary": "为 VRChat 世界的 TextMesh Pro 配置日文字体回退，减少额外字体体积。", "documentationUrl": "https://github.com/Narazaka/tmp-fallback-fonts-jp"},
+      {"name": "net.narazaka.unity.tiled-number-shader", "displayName": "Tiled Number Shader", "summary": "使用数字图集贴图，在着色器里拼接和显示数字。", "documentationUrl": "https://github.com/Narazaka/tiled-number-shader"},
+      {"name": "net.narazaka.vrchat.train-vision-rotator", "displayName": "Train Vision Rotator", "summary": "用 Udon 轮播图片，制作列车信息屏风格的显示。", "documentationUrl": "https://github.com/Narazaka/TrainVisionRotator"},
+      {"name": "net.narazaka.vrchat.ui-relay", "displayName": "UI Relay", "summary": "用 Udon 转发 UI 交互，连接不同界面控件和功能。", "documentationUrl": "https://github.com/Narazaka/UIRelay"},
+      {"name": "net.narazaka.unity.under-2022-constraint-activator", "displayName": "Under 2022 Constraint Activator (Experimental!)", "summary": "修复从 Unity 2022 或更新版本导入旧 Unity 时的约束启用字段兼容问题。", "documentationUrl": "https://github.com/Narazaka/under-2022-constraint-activator"},
+      {"name": "net.narazaka.unity.bone-tools.unused-bones-by-references-tool", "displayName": "UnusedBonesByReferencesTool", "summary": "根据组件和资源引用识别未使用骨骼，辅助清理。", "documentationUrl": "https://github.com/Narazaka/UnusedBonesByReferencesTool"},
+      {"name": "net.narazaka.vrchat.url-bookmarks", "displayName": "URL Bookmarks", "summary": "为 VRChat 世界提供网址书签界面。", "documentationUrl": "https://github.com/Narazaka/URLBookmarks"},
+      {"name": "net.narazaka.vrchat.blobshadow", "displayName": "VRC Blob Shadow", "summary": "给 VRChat 世界中的玩家添加简易投影。", "documentationUrl": "https://github.com/Narazaka/VRCBlobShadow"},
+      {"name": "net.narazaka.vrchat.chimera", "displayName": "VRC Chimera Helper", "summary": "在 NDMF 构建时，把换头模型的 Avatar Descriptor 配置应用到素体。", "documentationUrl": "https://github.com/Narazaka/VRCChimeraHelper"},
+      {"name": "net.narazaka.vrchat.tag-marker", "displayName": "VRC Player Tag Marker", "summary": "为世界中的玩家在头顶显示独立标签。", "documentationUrl": "https://github.com/Narazaka/VRCPlayerTagMarker"},
+      {"name": "net.narazaka.vrchat.render-queue-debug", "displayName": "VRCRenderQueueDebug", "summary": "用测试 Avatar 检查材质渲染队列顺序。", "documentationUrl": "https://github.com/Narazaka/VRCRenderQueueDebug"},
+      {"name": "net.narazaka.vrchat.yutoroom-essentials", "displayName": "YUTOROOM Essentials", "summary": "为 VRChat 日式浴场世界提供常用互动预制体。", "documentationUrl": "https://github.com/Narazaka/YutoroomEssentials"}
+    ]
+  },
+  {
+    "name": "nekoare",
+    "displayName": "Texture Color Adjuster",
+    "provider": "nekoare",
+    "upstream": "https://nekoare.github.io/texture-color-adjuster/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/nekoare/vpm.json",
+    "summary": "在 Unity 里调整贴图颜色。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "dev.nekoare.tex-col-adjuster", "displayName": "Texture Color Adjuster", "summary": "在 Unity 编辑器里调整贴图色相、饱和度等颜色参数。", "documentationUrl": "https://github.com/nekoare/texture-color-adjuster/blob/main/README.md"}
+    ]
+  },
+  {
+    "name": "official",
+    "displayName": "VRChat Official SDK",
+    "provider": "VRChat",
+    "upstream": "https://packages.vrchat.com/official?download",
+    "mirror": "https://vpm.hazyshore.com/vpm/official/vpm.json",
+    "summary": "VRChat 官方 Avatar、世界和基础 SDK。",
+    "packages": 4,
+    "packageNotes": [
+      {"name": "com.vrchat.core.vpm-resolver", "displayName": "VRChat Package Resolver Tool", "summary": "解析 VPM 依赖并下载工程缺少的包。", "documentationUrl": "https://vcc.docs.vrchat.com/vpm/packages/"},
+      {"name": "com.vrchat.avatars", "displayName": "VRChat SDK - Avatars", "summary": "VRChat 官方 Avatar 工具，负责组件配置、验证、构建和上传。", "documentationUrl": "https://creators.vrchat.com/avatars/"},
+      {"name": "com.vrchat.base", "displayName": "VRChat SDK - Base", "summary": "Avatar 和世界 SDK 共用的基础包，包含 SDK 控制面板。", "documentationUrl": "https://vcc.docs.vrchat.com/vpm/packages/"},
+      {"name": "com.vrchat.worlds", "displayName": "VRChat SDK - Worlds", "summary": "VRChat 官方世界工具，用于创建、测试和上传 Udon 世界。", "documentationUrl": "https://creators.vrchat.com/worlds/"}
+    ]
+  },
+  {
+    "name": "poiyomi",
+    "displayName": "Poiyomi Shaders",
+    "provider": "Poiyomi",
+    "upstream": "https://poiyomi.github.io/vpm/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/poiyomi/vpm.json",
+    "summary": "Poiyomi 卡通着色器及配套材质检查器。",
+    "packages": 3,
+    "packageNotes": [
+      {"name": "com.poiyomi.pro", "displayName": "Poiyomi Pro", "summary": "Poiyomi 的付费着色器版本，提供额外材质功能。", "documentationUrl": "https://www.poiyomi.com/"},
+      {"name": "com.poiyomi.toon", "displayName": "Poiyomi Toon", "summary": "为 Avatar 和世界制作卡通光照、描边、发光等材质效果。", "documentationUrl": "https://www.poiyomi.com/"},
+      {"name": "com.poiyomi.thryeditor", "displayName": "ThryEditor", "summary": "为 Poiyomi 材质提供检查器、搜索和属性编辑。", "documentationUrl": "https://www.poiyomi.com/"}
+    ]
+  },
+  {
+    "name": "ramtype0",
+    "displayName": "Ram.Type-0 Packages",
+    "provider": "Ram.Type-0",
+    "upstream": "https://ramtype0.github.io/VpmRepository/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/ramtype0/vpm.json",
+    "summary": "用 Burst 加速简化网格。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.ramtype0.meshia.mesh-simplification", "displayName": "Meshia Mesh Simplification", "summary": "用 Burst 加速简化网格，降低多边形数量。", "documentationUrl": "https://github.com/RamType0/Meshia.MeshSimplification"}
+    ]
+  },
+  {
+    "name": "razgriz",
+    "displayName": "Raz's VPM Repo",
+    "provider": "Razgriz",
+    "upstream": "https://vpm.razgriz.one/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/razgriz/vpm.json",
+    "summary": "Animator 编辑器增强与 Harmony 补丁库。",
+    "packages": 2,
+    "packageNotes": [
+      {"name": "one.razgriz.harmony-vpm", "displayName": "Harmony", "summary": "以 VPM 分发的 Harmony 库，供插件在运行时补丁式修改 .NET 或 Mono 方法。", "documentationUrl": "https://github.com/pardeike/Harmony"},
+      {"name": "one.razgriz.rats", "displayName": "RATS", "summary": "增强 Unity Animator 编辑器，在图上显示状态、动画和图层信息。", "documentationUrl": "https://github.com/rrazgriz/RATS"}
+    ]
+  },
+  {
+    "name": "redsim",
+    "displayName": "RED_SIM VRChat Assets",
+    "provider": "RED_SIM",
+    "upstream": "https://redsim.github.io/vpmlisting/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/redsim/vpm.json",
+    "summary": "VRChat 光照、GPU 粒子和曲线网格工具。",
+    "packages": 3,
+    "packageNotes": [
+      {"name": "red.sim.flexicurve", "displayName": "FlexiCurve", "summary": "在 Unity 内沿曲线生成灯串、线缆和花环等网格。", "documentationUrl": "https://github.com/REDSIM/flexicurve/"},
+      {"name": "red.sim.particlevolumes", "displayName": "GPU Particle Volumes", "summary": "用 GPU 生成和渲染粒子，并支持 VRC Light Volumes 3 的光照。", "documentationUrl": "https://github.com/REDSIM/GPUParticleVolumes/blob/main/README.md"},
+      {"name": "red.sim.lightvolumes", "displayName": "VRC Light Volumes", "summary": "用体素光照数据和解析光源为 VRChat 世界与 Avatar 提供受光效果。", "documentationUrl": "https://github.com/REDSIM/VRCLightVolumes/blob/main/README.md"}
+    ]
+  },
+  {
+    "name": "sps-configurator",
+    "displayName": "SPS Configurator",
+    "provider": "wholesomevr",
+    "upstream": "https://wholesomevr.github.io/SPS-Configurator/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/sps-configurator/vpm.json",
+    "summary": "为兼容素体自动配置 SPS 组件。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "wholesomevr.sps-configurator", "displayName": "wholesome© SPS Configurator", "summary": "为受支持的 Avatar 素体自动配置 SPS 组件。", "documentationUrl": "https://github.com/wholesomevr/SPS-Configurator"}
+    ]
+  },
+  {
+    "name": "suzuryg",
+    "displayName": "FaceEmo / suzuryg",
+    "provider": "suzuryg",
+    "upstream": "https://suzuryg.github.io/vpm-repos/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/suzuryg/vpm.json",
+    "summary": "制作 Avatar 手势表情的 FaceEmo 工具。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "jp.suzuryg.face-emo", "displayName": "FaceEmo", "summary": "制作 Avatar 的手势表情、表情菜单和面部动画。", "documentationUrl": "https://github.com/suzuryg/face-emo"}
+    ]
+  },
+  {
+    "name": "textranstool",
+    "displayName": "TexTransTool",
+    "provider": "ReinaSakiria",
+    "upstream": "https://raw.githubusercontent.com/ReinaS-64892/vpm.rs64.net/main/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/textranstool/vpm.json",
+    "summary": "无损贴图处理、分层图像导入和配套扩展。",
+    "packages": 9,
+    "packageNotes": [
+      {"name": "net.rs64.reina-sakiria-s-component-dictionary", "displayName": "ReinaSakiria's ComponentDictionary", "summary": "集中记录 ReinaSakiria 工具所用组件的字典。", "documentationUrl": "https://github.com/ReinaS-64892/ReinaSakiria-s-Component-Dictionary"},
+      {"name": "net.rs64.reina-s-liltoon-ndmf-utility", "displayName": "ReinaSakiria-s lilToon NDMF Utility", "summary": "在 NDMF 构建流程中处理 lilToon 配置的辅助工具。", "documentationUrl": "https://github.com/ReinaS-64892/ReinaS-lilToonNDMFUtility"},
+      {"name": "com.gilzoide.sqlite-net", "displayName": "SQLite-net", "summary": "为 Unity 项目提供跨平台的 SQLite 数据读写库。", "documentationUrl": "https://github.com/ReinaS-64892/unity-sqlite-net"},
+      {"name": "net.rs64.tex-trans-core", "displayName": "TexTransCore", "summary": "TexTransTool 共用的 C# 贴图处理核心库。", "documentationUrl": "https://github.com/ReinaS-64892/TexTransCore"},
+      {"name": "net.rs64.tex-trans-tool", "displayName": "TexTransTool", "summary": "在构建时无损处理贴图，可合并图层和制作贴图图集。", "documentationUrl": "https://ttt.rs64.net/"},
+      {"name": "net.rs64.ttce-wgpu", "displayName": "TTCE-Wgpu", "summary": "为 TexTransTool 的计算引擎提供基于 wgpu 的后端。", "documentationUrl": "https://github.com/ReinaS-64892/TTCE-Wgpu"},
+      {"name": "net.rs64.ttt-clip-importer", "displayName": "TTT-ClipImporter", "summary": "把 Clip Studio Paint 的 .clip 文件按图层导入 TexTransTool。", "documentationUrl": "https://github.com/ReinaS-64892/TTT-ClipImporter"},
+      {"name": "net.rs64.ttt-destructive-texture-utilities", "displayName": "TTT-DestructiveTextureUtilities", "summary": "依赖 TexTransTool 的贴图实用工具，可直接修改资源。", "documentationUrl": "https://github.com/ReinaS-64892/TTT-DestructiveTextureUtilities"},
+      {"name": "net.rs64.ttt-world-extension", "displayName": "TTT-WorldExtension", "summary": "让 TexTransTool 的部分贴图处理功能用于 Unity 世界工程。", "documentationUrl": "https://github.com/ReinaS-64892/TTT-WorldExtension"}
+    ]
+  },
+  {
+    "name": "thry",
+    "displayName": "Thry's VPM Listing",
+    "provider": "Thryrallo",
+    "upstream": "https://vpm.thry.dev/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/thry/vpm.json",
+    "summary": "查看 SDK 等级以外的 Avatar 性能指标。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "de.thryrallo.vrc.avatar-performance-tools", "displayName": "Thry's Avatar Performance Tools", "summary": "查看 SDK 性能等级以外的 Avatar 性能指标。", "documentationUrl": "https://github.com/Thryrallo/VRC-Avatar-Performance-Tools"}
+    ]
+  },
+  {
+    "name": "tliks",
+    "displayName": "Ao_425 Tools",
+    "provider": "Ao_425 / Tliks",
+    "upstream": "https://tliks.github.io/vpm-repos/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/tliks/vpm.json",
+    "summary": "网格选区、材质编辑和构建优化工具。",
+    "packages": 9,
+    "packageNotes": [
+      {"name": "aoyon.material-editor", "displayName": "AO Material Editor", "summary": "用模块化组件配置 Avatar 材质属性修改。", "documentationUrl": "https://github.com/aoyonn/AO-Material-Editor"},
+      {"name": "com.aoyon.auto-configure-texture", "displayName": "Auto Configure Texture", "summary": "无损调整贴图导入设置，降低 Avatar 的贴图显存开销。", "documentationUrl": "https://github.com/aoyonn/AutoConfigureTexture"},
+      {"name": "com.aoyon.duplicate-as-variant", "displayName": "Convert to Material Variant", "summary": "把材质转成 Unity 材质变体，用于继承和覆盖属性。", "documentationUrl": "https://github.com/aoyonn/DuplicateAsVariant"},
+      {"name": "aoyon.gameobject-menu-managaer", "displayName": "GameObject Menu Manager", "summary": "自定义 Unity GameObject 右键菜单中命令的摆放。", "documentationUrl": "https://github.com/aoyonn/aoyon.gameobject-menu-managaer"},
+      {"name": "com.aoyon.git-acutomation", "displayName": "Git Automation", "summary": "为 Unity 工程提供 Git 自动化工具。", "documentationUrl": "https://github.com/aoyonn/GitAutomation"},
+      {"name": "com.aoyon.module-creator", "displayName": "Module Creator", "summary": "将网格拆出为独立模块，方便修改和管理。", "documentationUrl": "https://github.com/aoyonn/ModuleCreator"},
+      {"name": "com.aoyon.overall-ndmf-mesh-simplifier", "displayName": "Overall NDMF Mesh Simplifier", "summary": "在 NDMF 构建时批量简化网格，保留原始资源。", "documentationUrl": "https://github.com/aoyonn/OverallNDMFMeshSimplifier"},
+      {"name": "com.aoyon.scenemeshutils", "displayName": "SceneMeshUtils", "summary": "在 Scene 视图里选择三角面并编辑网格。", "documentationUrl": "https://tliks.github.io/SMU-Docs/"},
+      {"name": "com.aoyon.triangleselector", "displayName": "Triangle Selector", "summary": "在 Scene 视图中按区域选取网格三角面。", "documentationUrl": "https://github.com/aoyonn/TriangleSelector"}
+    ]
+  },
+  {
+    "name": "vrcft-templates",
+    "displayName": "VRCFT - Jerry's Templates",
+    "provider": "Adjerry91 / VRCFaceTracking",
+    "upstream": "https://adjerry91.github.io/VRCFaceTracking-Templates/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/vrcft-templates/vpm.json",
+    "summary": "为 VRCFaceTracking 提供 Unity 面捕模板。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "adjerry91.vrcft.templates", "displayName": "VRCFT - Jerry's Templates", "summary": "为 VRCFaceTracking 提供面捕动画、参数和菜单模板。", "documentationUrl": "https://github.com/adjerry91/VRCFaceTracking-Templates"}
+    ]
+  },
+  {
+    "name": "vrcfury",
+    "displayName": "VRCFury",
+    "provider": "VRCFury",
+    "upstream": "https://vcc.vrcfury.com",
+    "mirror": "https://vpm.hazyshore.com/vpm/vrcfury/vpm.json",
+    "summary": "用组件给 Avatar 配置服装、开关、动画和菜单。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.vrcfury.vrcfury", "displayName": "VRCFury", "summary": "用组件配置衣服开关、菜单和动画，并在构建时应用。", "documentationUrl": "https://vrcfury.com/"}
+    ]
+  },
+  {
+    "name": "whiteflare",
+    "displayName": "Whiteflare Tools",
+    "provider": "whiteflare",
+    "upstream": "https://whiteflare.github.io/vpm-repos/vpm.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/whiteflare/vpm.json",
+    "summary": "UnlitWF 着色器、贴图素材和 VRChat 制作工具。",
+    "packages": 4,
+    "packageNotes": [
+      {"name": "jp.whiteflare.avatartools", "displayName": "Flare's Avatar Tools", "summary": "Whiteflare 的 Avatar 制作辅助工具。", "documentationUrl": "https://github.com/whiteflare/AvatarTools"},
+      {"name": "jp.whiteflare.worldtools", "displayName": "Flare's World Tools", "summary": "Whiteflare 的 VRChat 世界制作辅助工具。", "documentationUrl": "https://github.com/whiteflare/WorldTools"},
+      {"name": "jp.whiteflare.unlitwf", "displayName": "UnlitWF Shader", "summary": "为 VRChat 和 Unity 提供多种材质效果的着色器套件。", "documentationUrl": "https://github.com/whiteflare/Unlit_WF_ShaderSuite"},
+      {"name": "jp.whiteflare.unlitwf.texpack", "displayName": "UnlitWF TexturePack", "summary": "提供可配合 UnlitWF 着色器使用的纹理素材。", "documentationUrl": "https://github.com/whiteflare/Unlit_WF_ShaderSuite"}
+    ]
+  },
+  {
+    "name": "z3y",
+    "displayName": "z3y's Packages",
+    "provider": "z3y",
+    "upstream": "https://z3y.github.io/vpm-package-listing/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/z3y/vpm.json",
+    "summary": "节点着色器、世界视频播放器和光照烘焙工具。",
+    "packages": 8,
+    "packageNotes": [
+      {"name": "z3y.clusteredbirp", "displayName": "Clustered BIRP", "summary": "为 VRChat 内置渲染管线提供集群光源与反射探针支持。", "documentationUrl": "https://github.com/z3y/ClusteredBIRP"},
+      {"name": "io.github.z3y.glim", "displayName": "Glim Lightmapper", "summary": "为 Unity 场景烘焙光照贴图。", "documentationUrl": "https://github.com/z3y/glim"},
+      {"name": "com.z3y.graphlit", "displayName": "Graphlit", "summary": "用节点图编辑卡通或 PBR 着色器。", "documentationUrl": "https://github.com/z3y/Graphlit"},
+      {"name": "com.z3y.shaders", "displayName": "Lit Shaders (Deprecated)", "summary": "为 Unity 内置管线提供传统材质着色器，已由 Graphlit 接替。", "documentationUrl": "https://github.com/z3y/shaders"},
+      {"name": "io.z3y.github.shadergraph", "displayName": "Shader Graph VRC", "summary": "为 Unity Shader Graph 添加适用于 VRChat 的内置管线输出目标。", "documentationUrl": "https://github.com/z3y/ShaderGraphVRC"},
+      {"name": "com.z3y.vrcmarker", "displayName": "VRCMarker", "summary": "用 Udon 在 PC 和 Quest 上提供带圆滑笔迹的世界画笔。", "documentationUrl": "https://github.com/z3y/VRCMarker"},
+      {"name": "com.z3y.xatlaslightmap", "displayName": "Xatlas Lightmap", "summary": "用 xatlas 为 Bakery 光照烘焙生成和排布光照贴图 UV。", "documentationUrl": "https://github.com/z3y/XatlasLightmap"},
+      {"name": "com.z3y.zplayer", "displayName": "ZPlayer", "summary": "为 VRChat 世界提供视频播放预制体。", "documentationUrl": "https://github.com/z3y/ZPlayer"}
+    ]
+  },
+  {
+    "name": "zhuozhi",
+    "displayName": "MA2BT Pro / 浊鸷",
+    "provider": "浊鸷 (zhuozhi233)",
+    "upstream": "https://zhuozhi233.github.io/vpm-listing/index.json",
+    "mirror": "https://vpm.hazyshore.com/vpm/zhuozhi/vpm.json",
+    "summary": "把 Modular Avatar 响应式动画层合成为 Blend Tree。",
+    "packages": 1,
+    "packageNotes": [
+      {"name": "com.zhuozhi.ma2bt-pro", "displayName": "MA2BT Pro", "summary": "将 Modular Avatar 生成的开关等动画层合成 Blend Tree，减少 FX 层数。", "documentationUrl": "https://github.com/zhuozhi233/MA2BT-Pro"}
+    ]
+  }
+]

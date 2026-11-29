@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>改模信息</title>
+<style>
+  /* 和「Unity 工程」页（projects.html）同一套样子：窗口是 Mica 背景，页面底色透明 */
+  :root { --ink: #1d2128; --muted: #6b7280; --line: rgba(29, 33, 40, .12); --card: rgba(255, 255, 255, .62); --field: rgba(255, 255, 255, .82); --accent: #2f7fe0; --accent-ink: #fff; --accent-soft: rgba(47, 127, 224, .12); --ok: #1f9d55; --warn: #c27a12; --danger: #d14343;
+    --r0: #2ea567; --r1: #3b8fd1; --r2: #c99a1c; --r3: #e07a2e; --r4: #d64545; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --card: rgba(30, 31, 36, .6); --field: rgba(20, 21, 24, .7); --accent: #6db0fb; --accent-ink: #0a1422; --accent-soft: rgba(109, 176, 251, .16); --ok: #5fd08f; --warn: #f0a24a; --danger: #f07272;
+      --r0: #5fd08f; --r1: #6db0fb; --r2: #f0c75a; --r3: #f0a24a; --r4: #f07272; }
+  }
+  html, body { margin: 0; min-height: 100%; }
+  [hidden] { display: none !important; }
+  body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .wrap { box-sizing: border-box; width: min(1080px, 100%); margin: 0 auto; padding: 28px 24px 40px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 22px; }
+  .sp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform .12s, filter .15s; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+  .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .live.on i { background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: beat 1.6s ease-out infinite; }
+  .empty { padding: 36px 24px; border: 1px dashed var(--line); border-radius: 14px; background: var(--card); text-align: center; }
+  .empty b { display: block; margin-bottom: 6px; font-size: 16px; }
+  .empty p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  /* 概览：大的总评 + 一排数字卡片 */
+  .hero { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: stretch; margin-bottom: 14px; }
+  .rank { display: grid; place-items: center; min-width: 170px; padding: 14px 18px; border-radius: 16px; color: #fff; text-align: center; animation: rise .35s cubic-bezier(.2, .9, .3, 1.1) backwards; }
+  .rank b { display: block; font-size: 26px; line-height: 1.1; }
+  .rank small { opacity: .85; font-size: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .card { padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); animation: rise .35s cubic-bezier(.2, .9, .3, 1.1) backwards; animation-delay: calc(var(--n, 0) * 35ms); }
+  .card small { display: block; color: var(--muted); font-size: 12px; }
+  .card b { font-size: 19px; font-variant-numeric: tabular-nums; }
+  .card em { margin-left: 6px; font-style: normal; font-size: 11.5px; font-weight: 700; }
+  .meter { height: 6px; margin-top: 6px; overflow: hidden; border-radius: 6px; background: var(--line); }
+  .meter i { display: block; height: 100%; border-radius: 6px; transition: width .4s ease-out; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 12px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); width: fit-content; }
+  .tabs button { padding: 6px 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+  .tabs button span { margin-left: 4px; font-size: 11.5px; opacity: .8; }
+  .panel { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); overflow-x: auto; overflow-y: hidden; } /* 万一还是放不下：左右滚动，不裁掉；不要竖滚动条（行的入场动画会让它闪一下） */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { position: sticky; top: 0; padding: 8px 12px; background: var(--field); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+  td { padding: 7px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td code, .mono { font: 12px Consolas, "Microsoft YaHei UI", monospace; word-break: break-all; } /* 长着色器名、路径换行，不把表格撑宽 */
+  td { overflow-wrap: anywhere; }
+  td small { display: block; color: var(--muted); font-size: 11.5px; word-break: break-all; }
+  tr { animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 12ms); }
+  .badge { display: inline-block; min-width: 64px; padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 11.5px; font-weight: 700; text-align: center; }
+  .tip { color: var(--muted); font-size: 12px; }
+  .yes { color: var(--ok); font-weight: 700; }
+  .no { color: var(--muted); }
+  .big { color: var(--warn); font-weight: 700; }
+  .note { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; }
+  .sub { padding: 10px 12px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } /* minmax(0, …)：两栏一样宽，内容长了换行而不是把栏撑宽 */
+  .cols h3, .panel h3 { margin: 0; padding: 10px 12px 4px; font-size: 13px; color: var(--muted); }
+  .note.upd { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
+  .note.upd button { padding: 3px 12px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .note.upd button:disabled { opacity: .6; cursor: default; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 16px; padding: 0 4px 8px; }
+  .group b { display: block; padding: 8px 8px 2px; color: var(--accent); font-size: 12.5px; }
+  .group td { padding: 4px 8px; }
+  .was { color: var(--muted); font-size: 12px; }
+  td small.down, td small.up { display: inline; margin-left: 6px; font-weight: 700; }
+  td small.down { color: var(--ok); }
+  td small.up { color: var(--danger); }
+  .views { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .seg button { display: grid; padding: 5px 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-weight: 600; text-align: left; cursor: pointer; transition: background .15s, color .15s; }
+  .seg button small { font-size: 11px; font-weight: 400; opacity: .85; }
+  .seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+  .scenes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .scene { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 13px; }
+  .scene.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+  .scene small { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); font-size: 11.5px; font-weight: 700; }
+  .scene button { padding: 2px 10px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .scene button:disabled { opacity: .6; cursor: default; }
+  /* 素材清单 */
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  /* 和素材库的卡片一样：方形封面在上，名字两行，下面是店铺和标签。点卡片选中 */
+  .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px 14px; }
+  .acard { display: flex; flex-direction: column; gap: 6px; min-width: 0; cursor: pointer; animation: rise .25s ease-out backwards; animation-delay: calc(var(--n, 0) * 18ms); }
+  .acover { position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; background: var(--line); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .15s; }
+  .acover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
+  .acover .noimg { display: block; width: 100%; height: 100%; }
+  .acard:hover .acover img { transform: scale(1.03); }
+  .acard:hover .acover { box-shadow: 0 0 0 2px var(--accent); }
+  .acard:has(input:checked) .acover { box-shadow: 0 0 0 3px var(--accent); }
+  .acover input { appearance: none; position: absolute; top: 8px; right: 8px; box-sizing: border-box; width: 22px; height: 22px; margin: 0; border: 2px solid #fff; border-radius: 6px; background: rgba(10, 16, 22, .35); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
+  .acover input:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 16px no-repeat; }
+  .atitle { display: -webkit-box; min-height: 2.8em; overflow: hidden; color: inherit; font-size: 13px; font-weight: 600; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .atitle:hover { color: var(--accent); text-decoration: underline; }
+  .ameta { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .achips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-flex; padding: 0 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; line-height: 19px; white-space: nowrap; }
+  .chip.weak { background: var(--line); color: var(--muted); }
+  .chip.free { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .toast { position: fixed; left: 50%; bottom: 22px; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 13px; opacity: 0; transform: translate(-50%, 20px); transition: .25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes beat { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  @media (max-width: 760px) { .hero, .cols { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+  /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
+  @property --float-bar { syntax: "<color>"; inherits: true; initial-value: transparent; }
+  html { --float-bar: transparent; transition: --float-bar .25s; }
+  html.scrolling { --float-bar: rgba(128, 128, 128, .5); transition-duration: .08s; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-thumb { background: var(--float-bar) padding-box; border: 3px solid transparent; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(128, 128, 128, .75); }
+  html { scrollbar-gutter: stable; } /* 内容长短变化、弹窗锁定滚动时页面不左右跳 */
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <a class="btn" id="back" href="/" title="回到刚才的页面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>返回</a>
+    <h1>改模信息</h1>
+    <div class="seg" id="pages" role="tablist">
+      <button type="button" role="tab" data-page="info">模型信息</button>
+      <button type="button" role="tab" data-page="assets" title="这个工程用了素材库里的哪些素材：复制署名、存成 CSV、发送到搭配图">素材清单</button>
+    </div>
+    <select id="proj" title="看哪个工程"></select>
+    <select id="avatar" title="场景里有几个 Avatar 时选一个" hidden></select>
+    <span class="sp"></span>
+    <span class="muted live" id="live"><i></i><span id="when"></span></span>
+  </div>
+  <div id="main"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+{ // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
+  let timer;
+  const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
+  addEventListener('scroll', show, { capture: true, passive: true });
+  addEventListener('mousemove', (e) => { if (innerWidth - e.clientX < 28) show(); }, { passive: true });
+  show();
+}
+'use strict';
+// 读插件写的 modinfo.json（/api/modinfo），每 2 秒问一次有没有更新（带上次的 mtime，没变就不重发整份）。
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RANKS = ['Excellent', 'Good', 'Medium', 'Poor', 'Very Poor'];
+const rankColor = (r) => `var(--r${Math.max(0, RANKS.indexOf(r))})`;
+const badge = (r) => `<span class="badge" style="background:${rankColor(r)}">${esc(r)}</span>`;
+const st = { path: new URLSearchParams(location.search).get('path') || '', data: null, key: '', view: 'scene', avatar: 0, tab: 'overview', timer: 0, page: 'info' };
+try { st.tab = localStorage.getItem('vrclib.modinfo.tab') || 'overview'; } catch { /* 用默认 */ }
+try { st.page = new URLSearchParams(location.search).get('page') || localStorage.getItem('vrclib.modinfo.page') || 'info'; } catch { /* 用默认 */ }
+
+async function get(path) {
+  const res = await fetch(path, { cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  return data;
+}
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  return data;
+}
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $('toast').classList.remove('show'), 2600);
+}
+const ago = (s) => { const d = Math.max(0, Math.round(Date.now() / 1000 - s)); return d < 60 ? `${d} 秒前` : d < 3600 ? `${Math.round(d / 60)} 分钟前` : new Date(s * 1000).toLocaleString(); };
+const num = (n) => Number(n || 0).toLocaleString();
+
+async function loadProjects() {
+  const list = (await get('/api/mod/projects')).projects || [];
+  const s = await get('/api/mod/state').catch(() => ({}));
+  const cur = s.current && s.current.path;
+  st.path = st.path || cur || (list[0] && list[0].Path) || '';
+  $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}${p.Path === cur ? '（当前改模）' : ''}</option>`).join('');
+  $('proj').hidden = !list.length;
+}
+
+async function poll() {
+  clearTimeout(st.timer);
+  if (!st.path) { render(); return; }
+  try {
+    const watching = st.page === 'info' && !document.hidden;
+    const q = (watching ? '/api/modinfo/watch?path=' : '/api/modinfo?path=') + encodeURIComponent(st.path) + (st.data && (st.data.report || st.data.play) ? '&since=' + encodeURIComponent(st.key) : '');
+    const d = watching ? await post(q, {}) : await get(q);
+    if (d.same && st.data) { st.data.unityOpen = d.unityOpen; renderLive(); }
+    else {
+      // 刚出现（或刚更新）运行后的那份：自动切过去看
+      if (d.play && (!st.data || !st.data.play || st.data.play.time !== d.play.time)) st.view = 'play';
+      if (!d.play) st.view = 'scene';
+      st.data = d; st.key = d.key || '';
+      if (st.page === 'info') render(); // 在看素材清单时不重画
+    }
+  } catch (e) { if (st.page === 'info') $('main').innerHTML = `<div class="empty"><b>读不了</b><p>${esc(e.message)}</p></div>`; }
+  st.timer = setTimeout(poll, 2000);
+}
+
+// 正在看的那份：场景里的，或运行后的（NDMF 合并、优化后）
+const shown = (d) => (d && st.view === 'play' && d.play ? d.play : d && d.report);
+
+function renderLive() {
+  const d = st.data;
+  const r = shown(d);
+  $('live').classList.toggle('on', Boolean(d && d.unityOpen));
+  $('when').textContent = !d ? '' : r ? `${r.scene ? 'Unity 场景「' + r.scene + '」' : '未保存的场景'} · ${ago(r.time)}更新${d.unityOpen ? ' · 自动跟着改动刷新' : ' · Unity 没开'}` : d.unityOpen ? 'Unity 开着' : 'Unity 没开';
+}
+
+function render() {
+  renderLive();
+  syncPages();
+  if (st.page === 'assets') { $('avatar').hidden = true; renderAssets(); return; }
+  const d = st.data;
+  const main = $('main');
+  if (!st.path) { main.innerHTML = '<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'; return; }
+  if (!d) { main.innerHTML = '<div class="empty"><p>读取中…</p></div>'; return; }
+  if (!d.plugin) {
+    main.innerHTML = `<div class="empty"><b>这个工程还没装「VRC 素材库工具」插件</b><p>改模信息由 Unity 里的插件算好写出来。装上后在 Unity 里打开这个工程就会自动出现。</p><button class="btn primary" type="button" id="install">安装插件</button></div>`;
+    $('install').onclick = async () => { try { await post('/api/plugin/install', { path: st.path }); toast('插件装好了'); st.data = null; poll(); } catch (e) { toast(e.message); } };
+    return;
+  }
+  if (!d.report && !d.play) {
+    main.innerHTML = `<div class="empty"><b>还没有信息</b><p>${d.unityOpen ? '保持模型信息页打开，等 Unity 插件加载并完成统计，或用菜单「VRC 素材库 → 更新改模信息」。' : '在 Unity 里打开这个工程，再查看模型信息。'}${d.plugin !== d.latest ? `<br>插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}，可以在「Unity 工程」页的「管理」里更新。` : ''}</p>${d.unityOpen ? '' : '<button class="btn primary" type="button" id="openUnity">在 Unity 中打开</button>'}</div>`;
+    if ($('openUnity')) $('openUnity').onclick = async () => { try { await post('/api/project/open', { path: st.path }); toast('正在启动 Unity…'); } catch (e) { toast(e.message); } };
+    return;
+  }
+  const rep = shown(d);
+  const avs = rep.avatars || [];
+  const scenes = pluginBar(d) + viewBar(d) + sceneBar(d);
+  $('avatar').hidden = avs.length < 2;
+  $('avatar').innerHTML = avs.map((a, i) => `<option value="${i}"${i === st.avatar ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+  if (!avs.length) { main.innerHTML = scenes + `<div class="empty"><b>Unity 现在打开的场景里没有模型</b><p>${(rep.scenes || []).some((x) => !x.loaded) ? '在上面点「在 Unity 里打开」换到有模型的场景，' : '在 Unity 里打开有模型的场景，'}或把模型拖进当前场景。</p></div>`; bindScenes(); bindView(); bindPlugin(); return; }
+  const a = avs[Math.min(st.avatar, avs.length - 1)];
+  const tabs = [['overview', '概览'], ['textures', '贴图', a.textures.length], ['params', '参数', a.parameters.length], ['physbones', '动骨', a.physbones.length], ['meshes', '网格与材质', a.meshes.length]];
+  main.innerHTML = scenes + (a.noDescriptor ? '<p class="note">这个模型还没挂 VRC Avatar Descriptor：参数、菜单、视点读不到，其余照常统计。</p>' : '') + `<div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}${n != null ? `<span>${n}</span>` : ''}</button>`).join('')}</div><div id="tabBody"></div>`;
+  main.querySelector('.tabs').onclick = (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (!b) return;
+    st.tab = b.dataset.tab;
+    try { localStorage.setItem('vrclib.modinfo.tab', st.tab); } catch { /* 记不住就算了 */ }
+    render();
+  };
+  bindScenes();
+  bindView();
+  bindPlugin();
+  $('tabBody').innerHTML = ({ overview, textures, params, physbones, meshes }[st.tab] || overview)(a);
+}
+
+// 工程里的插件比桌面版带的旧：提示更新（旧插件不会自己说；比如 0.2.x 没有「运行后」那份）
+function pluginBar(d) {
+  if (!d.plugin || !d.latest || d.plugin === d.latest) return '';
+  return `<p class="note upd">这个工程的插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}（请更新以使用本版工具功能）。<button type="button" id="updPlugin">更新插件</button></p>`;
+}
+function bindPlugin() {
+  const b = $('updPlugin');
+  if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    b.textContent = '更新中…';
+    try {
+      await post('/api/plugin/install', { path: st.path });
+      toast(st.data && st.data.unityOpen ? '插件更新好了：Unity 会自动重新加载' : '插件更新好了');
+      st.data = null;
+      poll();
+    } catch (e) { toast(e.message); b.disabled = false; b.textContent = '更新插件'; }
+  };
+}
+
+// 两份之间切换：「场景里（合并前）」「运行后（合并、优化后）」
+function viewBar(d) {
+  if (!d.play) return '<div class="views"><span class="muted">按一下 Unity 的运行，Modular Avatar / AAO 合并、优化完 3 秒后会记一份「运行后」，接近上传后的样子。</span></div>';
+  const b = (k, label, r) => `<button type="button" data-view="${k}" aria-selected="${st.view === k}">${label}<small>${r ? ago(r.time) : '还没有'}</small></button>`;
+  return `<div class="views"><div class="seg">${b('scene', '场景里（合并前）', d.report)}${b('play', '运行后（合并、优化后）', d.play)}</div>${st.view === 'play' ? '<span class="muted">这是上次运行时的样子，场景改了要再运行一次才会更新。</span>' : ''}</div>`;
+}
+function bindView() {
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { st.view = b.dataset.view; render(); }));
+}
+
+// 工程里的场景：现在开着哪个，其余的可以请 Unity 打开（Unity 开着时）
+function sceneBar(d) {
+  const list = (d.report && d.report.scenes) || [];
+  if (!list.length) return '';
+  return `<div class="scenes"><span class="muted">场景</span>${list.map((x) => `<span class="scene${x.loaded ? ' on' : ''}" title="${esc(x.path)}">${esc(x.path.split('/').pop().replace(/\.unity$/, ''))}${x.loaded ? '<small>已打开</small>'
+    : d.unityOpen ? `<button type="button" data-scene="${esc(x.path)}">在 Unity 里打开</button>` : ''}</span>`).join('')}</div>`;
+}
+function bindScenes() {
+  document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    b.textContent = '切换中…';
+    try { await post('/api/modinfo/open-scene', { path: st.path, scene: b.dataset.scene }); toast('已请 Unity 打开这个场景：当前场景有没保存的改动时，Unity 会先问你要不要保存'); }
+    catch (e) { toast(e.message); b.disabled = false; b.textContent = '在 Unity 里打开'; }
+  }));
+}
+
+// 某一项性能统计（按标签找）
+const stat = (a, label) => a.stats.find((s) => s.label === label) || { display: '-', rank: 'Excellent' };
+
+function overview(a) {
+  const totalMB = a.textures.reduce((s, t) => s + t.mb, 0);
+  const pct = Math.min(100, a.syncedBits / 256 * 100);
+  const card = (n, label, value, rank, extra = '') => `<div class="card" style="--n:${n}"><small>${label}</small><b>${value}</b>${rank ? `<em style="color:${rankColor(rank)}">${esc(rank)}</em>` : ''}${extra}</div>`;
+  const tris = stat(a, '三角面'), tex = stat(a, '贴图显存'), mats = stat(a, '材质槽'), bones = stat(a, '骨骼'), pb = stat(a, 'PhysBone 组件'), pbt = stat(a, 'PhysBone 影响的骨骼'), box = stat(a, '包围盒');
+  const bad = a.stats.filter((s) => RANKS.indexOf(s.rank) >= 2).sort((x, y) => RANKS.indexOf(y.rank) - RANKS.indexOf(x.rank));
+  const play = st.view === 'play' && st.data && st.data.play;
+  return `${a.maComponents ? `<p class="note">${play ? `运行后还剩 ${a.maComponents} 个 Modular Avatar 组件：NDMF 的「运行时应用」（Tools → NDM Framework → Apply on Play）可能关着，这份就不是合并后的数值。` : `这个 Avatar 上有 ${a.maComponents} 个 Modular Avatar 组件：衣服、参数会在上传时才合并进来，这里是合并前的数值。按一下运行就能看合并、优化后的「运行后」那份。`}</p>` : play ? '<p class="note">运行后（Modular Avatar、AAO 等已经合并、优化）的数值，接近上传后的样子；最终以 SDK 上传面板为准。</p>' : ''}
+  <div class="hero">
+    <div class="rank" style="background:${rankColor(a.rank)}"><div><small>性能等级（PC）</small><b>${esc(a.rank)}</b><small>${esc(a.name)}</small></div></div>
+    <div class="cards">
+      ${card(0, '身高', a.sizeY.toFixed(2) + ' m', '', `<small class="mono">${a.sizeX.toFixed(2)} × ${a.sizeY.toFixed(2)} × ${a.sizeZ.toFixed(2)}</small>`)}
+      ${card(1, '三角面', esc(tris.display), tris.rank)}
+      ${card(2, '贴图显存', totalMB.toFixed(1) + ' MB', tex.rank, `<small>${a.textures.length} 张贴图</small>`)}
+      ${card(3, '材质槽', esc(mats.display), mats.rank, `<small>${a.materials.length} 个材质</small>`)}
+      ${card(4, '骨骼', esc(bones.display), bones.rank)}
+      ${card(5, 'PhysBone', esc(pb.display), pb.rank, `<small>影响 ${esc(pbt.display)} 根骨骼</small>`)}
+      ${card(6, '同步参数', `${a.syncedBits} / 256`, '', `<div class="meter"><i style="width:${pct}%;background:${pct > 90 ? 'var(--r4)' : pct > 70 ? 'var(--r3)' : 'var(--accent)'}"></i></div>`)}
+      ${card(7, '视点高度', a.hasView ? a.viewY.toFixed(3) + ' m' : '-', '', a.hasView && a.sizeY ? `<small>身高的 ${Math.round(a.viewY / a.sizeY * 100)}%</small>` : '')}
+    </div>
+  </div>
+  ${bad.length ? `<div class="panel" style="margin-bottom:12px"><h3>要注意的 ${bad.length} 项</h3><table>${bad.map((s, i) => `<tr style="--n:${i}"><td>${badge(s.rank)}</td><td>${esc(s.label)}<small>${esc(s.tip)}</small></td><td class="num">${esc(s.display)}<small>${esc(s.next)}</small></td></tr>`).join('')}</table></div>` : ''}
+  ${allCounts(a)}
+  <div class="panel"><h3>性能等级（逐项）<span class="muted">${a.fromSdk ? ' · 数值来自 VRChat SDK 的性能统计（和上传面板、AAO 一致）' : ' · 插件自己算的（没找到 VRChat SDK）'}</span></h3><table><tr><th>项目</th><th class="num">数值</th><th>等级</th><th>下一档</th></tr>${a.stats.map((s, i) => `<tr style="--n:${i}"><td>${esc(s.label)}</td><td class="num">${esc(s.display)}</td><td>${badge(s.rank)}</td><td class="tip">${esc(s.next)}</td></tr>`).join('')}</table></div>`;
+}
+
+// 运行后视图里：在场景（合并前）那份里找同一个 Avatar（运行时名字可能多了「(Clone)」），按项目名对上
+function sceneTwin(a) {
+  if (!(st.view === 'play' && st.data && st.data.play && st.data.report)) return null;
+  const strip = (n) => String(n || '').replace(/\(Clone\)$/, '').trim();
+  const list = st.data.report.avatars || [];
+  return list.find((x) => strip(x.name) === strip(a.name)) || (list.length === 1 ? list[0] : null);
+}
+const fmtCount = (c) => (c.text != null && c.text !== '' ? esc(c.text) : (c.unit === 'MiB' ? Number(c.value).toFixed(2) : num(c.value)) + (c.unit ? ' ' + c.unit : ''));
+
+function allCounts(a) {
+  const counts = a.counts || [];
+  if (!counts.length) return '<p class="note">「全部数据」要插件 0.4.0：在「管理」面板（或页面顶部的提示）里更新插件。</p>';
+  const twin = sceneTwin(a);
+  const before = twin && (twin.counts || []).length ? Object.fromEntries(twin.counts.map((c) => [c.label, c])) : null;
+  // 场景那份是旧插件写的（没有全部数据）：退出运行模式后插件会重写，那时才有对比
+  const stale = twin && !(twin.counts || []).length ? '<p class="note">「场景里（合并前）」那份是旧版插件写的，没有全部数据，所以这里没有「合并前 → 运行后」对比。退出 Unity 的运行模式后插件会自动重写它，再回来就有了。</p>' : '';
+  const groups = [];
+  for (const c of counts) {
+    let g = groups.find((x) => x.name === c.group);
+    if (!g) groups.push(g = { name: c.group, rows: [] });
+    g.rows.push(c);
+  }
+  const cell = (c) => {
+    const b = before && before[c.label];
+    if (!b || c.text) return `<td class="num">${fmtCount(c)}</td>`;
+    const d = c.value - b.value;
+    const cls = d < 0 ? 'down' : d > 0 ? 'up' : '';
+    return `<td class="num"><span class="was">${fmtCount(b)} →</span> ${fmtCount(c)}${d ? `<small class="${cls}">${d > 0 ? '+' : ''}${c.unit === 'MiB' ? d.toFixed(2) : num(d)}</small>` : ''}</td>`;
+  };
+  return stale + `<div class="panel" style="margin-bottom:12px"><h3>全部数据${before ? '（合并前 → 运行后）' : ''}</h3>
+    <div class="groups">${groups.map((g) => `<div class="group"><b>${esc(g.name)}</b><table>${g.rows.map((c) => `<tr><td>${esc(c.label)}</td>${cell(c)}</tr>`).join('')}</table></div>`).join('')}</div></div>`;
+}
+
+function textures(a) {
+  const total = a.textures.reduce((s, t) => s + t.mb, 0);
+  if (!a.textures.length) return '<div class="empty"><p>没有贴图。</p></div>';
+  return `<div class="panel"><table><tr><th>贴图</th><th class="num">尺寸</th><th>格式</th><th class="num">显存</th><th>用在</th></tr>
+    ${a.textures.map((t, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(t.name)}<small>${esc(t.path)}</small></td>
+      <td class="num ${Math.max(t.width, t.height) >= 4096 ? 'big' : ''}">${t.width} × ${t.height}</td><td><code>${esc(t.format)}</code></td>
+      <td class="num ${t.mb >= 10 ? 'big' : ''}">${t.mb.toFixed(2)} MB</td><td><small>${esc(t.usedBy.join('、'))}</small></td></tr>`).join('')}</table>
+    <div class="sub">共 ${a.textures.length} 张，${total.toFixed(1)} MB。4096 及以上的、单张 10 MB 以上的标成橙色：把 Max Size 调到 2048 或 1024、换压缩格式最省显存。</div></div>`;
+}
+
+function params(a) {
+  const pct = Math.min(100, a.syncedBits / 256 * 100);
+  const rows = a.parameters.map((p, i) => `<tr style="--n:${Math.min(i, 30)}"><td><code>${esc(p.name)}</code></td><td>${esc(p.type)}</td>
+    <td class="${p.synced ? 'yes' : 'no'}">${p.synced ? '同步' : '本地'}</td><td class="${p.saved ? 'yes' : 'no'}">${p.saved ? '保存' : '-'}</td>
+    <td class="num">${p.type === 'Bool' ? (p.def ? 'true' : 'false') : p.def}</td><td class="num">${p.synced ? (p.type === 'Bool' ? 1 : 8) : 0}</td></tr>`).join('');
+  return `<div class="cards" style="margin-bottom:12px">
+      <div class="card"><small>同步参数</small><b>${a.syncedBits} / 256</b><div class="meter"><i style="width:${pct}%;background:${pct > 90 ? 'var(--r4)' : pct > 70 ? 'var(--r3)' : 'var(--accent)'}"></i></div><small>还剩 ${Math.max(0, 256 - a.syncedBits)} bit</small></div>
+      <div class="card"><small>参数个数</small><b>${a.parameters.length}</b><small>${a.parameters.filter((p) => p.synced).length} 个同步</small></div>
+      <div class="card"><small>菜单控件</small><b>${a.menuControls}</b><small>含子菜单</small></div>
+    </div>
+    ${a.maComponents ? '<p class="note">Modular Avatar 的参数（MA Parameters）在上传时才合并进来，不在这张表里。</p>' : ''}
+    <div class="cols">
+      <div class="panel"><h3>Expression Parameters<span class="muted"> · ${esc(a.paramsAsset || '没有设置')}</span></h3>
+        ${a.parameters.length ? `<table><tr><th>名字</th><th>类型</th><th>同步</th><th>保存</th><th class="num">默认</th><th class="num">bit</th></tr>${rows}</table>` : '<div class="sub">没有参数。</div>'}</div>
+      <div class="panel"><h3>动画层</h3>
+        <table><tr><th>层</th><th>控制器</th><th class="num">层数</th><th class="num">参数</th></tr>
+        ${a.layers.length ? '' : '<tr><td colspan="4" class="no">没有自定义动画层（都用 VRChat 默认的）</td></tr>'}
+        ${a.layers.map((l, i) => `<tr style="--n:${i}"><td>${esc(l.type)}</td><td>${l.controller ? esc(l.controller) : '<span class="no">默认</span>'}</td><td class="num">${l.controller ? l.layers : '-'}</td><td class="num">${l.controller ? l.parameters : '-'}</td></tr>`).join('')}</table>
+        <div class="sub">菜单：${esc(a.menuAsset || '没有设置')}</div></div>
+    </div>`;
+}
+
+function physbones(a) {
+  if (!a.physbones.length) return '<div class="empty"><p>没有 PhysBone。</p></div>';
+  const total = a.physbones.reduce((s, p) => s + p.transforms, 0);
+  return `<div class="cols">
+    <div class="panel"><h3>PhysBone · ${a.physbones.length} 个，影响 ${total} 根骨骼</h3><table><tr><th>位置</th><th class="num">骨骼</th><th class="num">碰撞体</th></tr>
+      ${a.physbones.map((p, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(p.path)}${p.root && p.root !== p.path ? `<small>根：${esc(p.root)}</small>` : ''}</td><td class="num ${p.transforms >= 32 ? 'big' : ''}">${p.transforms}</td><td class="num">${p.colliders}</td></tr>`).join('')}</table></div>
+    <div class="panel"><h3>碰撞体 · ${a.colliders.length} 个</h3>${a.colliders.length ? `<table>${a.colliders.map((c, i) => `<tr style="--n:${i}"><td>${esc(c)}</td></tr>`).join('')}</table>` : '<div class="sub">没有。</div>'}</div>
+  </div>`;
+}
+
+function meshes(a) {
+  return `<div class="cols">
+    <div class="panel"><h3>网格 · ${a.meshes.length} 个</h3><table><tr><th>位置</th><th class="num">三角面</th><th class="num">顶点</th><th class="num">BlendShape</th><th class="num">材质槽</th></tr>
+      ${a.meshes.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.path)}<small>${m.skinned ? '蒙皮网格' : '普通网格'}${m.active ? '' : ' · 隐藏中'}</small></td><td class="num">${num(m.tris)}</td><td class="num">${m.verts != null ? num(m.verts) : '-'}</td><td class="num">${m.blendShapes != null ? num(m.blendShapes) : '-'}</td><td class="num">${m.slots}</td></tr>`).join('')}</table></div>
+    <div class="panel"><h3>材质 · ${a.materials.length} 个</h3><table><tr><th>材质</th><th>着色器</th><th class="num">用处</th></tr>
+      ${a.materials.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.name)}<small>${esc(m.path)}</small></td><td><code>${esc(m.shader)}</code></td><td class="num">${m.users}</td></tr>`).join('')}</table></div>
+  </div>`;
+}
+
+// ---------- 素材清单 ----------
+// 桌面程序读工程里所有 .meta 的 GUID，凭素材库发的只读凭证交给素材库比对（assetlist.go → 素材库 /desktop-dl/match）。
+// 素材库第一次要在后台把所有 unitypackage 读一遍：没读完时 building，每 3 秒再问。
+// 点卡片选中：发送到搭配图只发选中的；署名和 CSV 选了就只含选中的，一个没选时含全部。
+const as = { path: '', data: null, on: new Set(), timer: 0 };
+const isFree = (m) => /^\D*0\D*$/.test(String(m.price || '').trim());
+const boothLink = (m) => (m.booth ? 'https://booth.pm/ja/items/' + m.booth : '');
+const titleOf = (m) => m.display || m.title;
+const picked = () => ((as.data && as.data.items) || []).filter((m) => as.on.has(m.id));
+const chosen = () => (as.on.size && picked().length ? picked() : (as.data && as.data.items) || []);
+// 发送到搭配图：带着选中的素材 ID 打开素材库，素材库放进搭配图（native/static/js/board.js 的 addBoardFromLink）
+function boardLink() {
+  const q = new URLSearchParams();
+  for (const m of picked()) q.append('board', m.id);
+  return `${as.data.server}?${q}#vrc-desktop`;
+}
+
+async function loadAssets() {
+  clearTimeout(as.timer);
+  if (st.page !== 'assets' || !st.path) return;
+  if (as.path !== st.path) { as.path = st.path; as.data = null; as.on = new Set(); renderAssets(); }
+  const path = st.path;
+  let d;
+  try { d = await get('/api/modinfo/assets?path=' + encodeURIComponent(path)); } catch (e) { d = { error: e.message }; }
+  if (st.page !== 'assets' || st.path !== path) return;
+  const first = !as.data || as.data.error || as.data.needToken;
+  as.data = d;
+  renderAssets(first);
+  if (d.building) as.timer = setTimeout(loadAssets, 3000);
+}
+
+function syncPages() {
+  document.querySelectorAll('[data-page]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.page === st.page)));
+}
+
+function renderAssets(animate = true) {
+  syncPages();
+  const main = $('main');
+  const d = as.data;
+  if (!st.path) { main.innerHTML = '<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'; return; }
+  if (!d) { main.innerHTML = '<div class="empty"><p>正在读工程里的文件…</p></div>'; return; }
+  if (d.error) { main.innerHTML = `<div class="empty"><b>读不了</b><p>${esc(d.error)}</p><button class="btn" type="button" id="aRetry">再试一次</button></div>`; $('aRetry').onclick = () => { as.data = null; loadAssets(); }; return; }
+  if (d.needToken) {
+    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开素材库（登录成员或管理员账号），素材库会自动交给桌面版一张只能查素材的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
+    return;
+  }
+  if (d.oldServer) { main.innerHTML = `<div class="empty"><b>素材库版本太旧</b><p>素材清单要素材库 0.122.0 以上（${esc(d.server)}）。升级素材库后再打开。</p></div>`; return; }
+  const items = d.items || [];
+  const found = items.filter((m) => m.hits > 0).length;
+  const onlyHist = items.length - found;
+  let note = `工程里 ${num(d.files)} 个文件，认出 ${found} 个素材库里的素材`;
+  if (onlyHist) note += `；另有 ${onlyHist} 个在导入记录里、工程里没对上（可能已经删了，或对照表还没读到）`;
+  note += d.building ? `。素材库正在建对照表（${num(d.done)} / ${num(d.total)} 个包），建好后会更全。` : '。';
+  const rows = items.map((m, i) => {
+    const chips = [];
+    if (m.hits > 0) chips.push(`<span class="chip${m.hits < 2 ? ' weak' : ''}" title="${m.full ? '' : '对照表只读了包的一部分（抽样），'}工程里有 ${m.hits} 个文件来自这个素材">工程里 ${m.hits} 个文件${m.hits < 2 ? '（疑似）' : ''}</span>`);
+    if (m.imported) chips.push('<span class="chip">导入记录</span>');
+    if (m.price && isFree(m)) chips.push('<span class="chip free">免费鸡蛋</span>');
+    const meta = [m.shop ? esc(m.shop) : '', m.price && !isFree(m) ? esc(m.price) : '', m.booth ? '' : '没有 BOOTH 链接'].filter(Boolean).join(' · ');
+    return `<label class="acard" style="--n:${animate ? Math.min(i, 30) : 0}${animate ? '' : ';animation:none'}">
+      <span class="acover">${m.cover ? `<img src="/api/modinfo/assets/thumb?id=${encodeURIComponent(m.id)}&n=${encodeURIComponent(m.cover)}" alt="" loading="lazy" onerror="this.outerHTML='&lt;span class=&quot;noimg&quot;&gt;&lt;/span&gt;'">` : '<span class="noimg"></span>'}<input type="checkbox" data-aid="${esc(m.id)}" aria-label="选中 ${esc(titleOf(m))}"${as.on.has(m.id) ? ' checked' : ''}></span>
+      <a class="atitle" href="${esc(d.server + '?item=' + encodeURIComponent(m.id) + '#vrc-desktop')}" title="在素材库里打开：${esc(titleOf(m))}">${esc(titleOf(m))}</a>
+      <span class="ameta" title="${meta}">${meta || '&nbsp;'}</span>
+      <span class="achips">${chips.join('')}</span></label>`;
+  }).join('');
+  main.innerHTML = `<p class="note">${esc(note)} 点卡片选中，选好后发送到搭配图；署名和 CSV 选了就只含选中的，一个没选时含全部。</p>
+    <div class="tools"><button class="btn primary" type="button" id="aBoard">发送到搭配图</button><button class="btn" type="button" id="aAll">全选</button><button class="btn" type="button" id="aCopy">复制署名</button><button class="btn" type="button" id="aTxt">存成署名文本</button><button class="btn" type="button" id="aCsv">存成 CSV</button><span class="sp"></span><span class="muted">素材库：${esc(d.server)}</span></div>
+    ${items.length ? `<div class="agrid">${rows}</div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>素材库里的 unitypackage 和工程里的文件都对不上。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
+  const sync = () => {
+    const on = picked().length;
+    for (const id of ['aCopy', 'aTxt', 'aCsv']) $(id).disabled = chosen().length === 0;
+    $('aBoard').disabled = on === 0;
+    $('aBoard').textContent = on ? `发送到搭配图（${on}）` : '发送到搭配图';
+    $('aAll').disabled = !items.length;
+    $('aAll').textContent = on && on === items.length ? '全不选' : '全选';
+  };
+  sync();
+  main.querySelector('.agrid')?.addEventListener('change', (e) => {
+    const box = e.target.closest('[data-aid]');
+    if (!box) return;
+    if (box.checked) as.on.add(box.dataset.aid); else as.on.delete(box.dataset.aid);
+    sync();
+  });
+  $('aAll').onclick = () => {
+    as.on = picked().length === items.length ? new Set() : new Set(items.map((m) => m.id));
+    main.querySelectorAll('[data-aid]').forEach((box) => { box.checked = as.on.has(box.dataset.aid); });
+    sync();
+  };
+  $('aBoard').onclick = () => { location.href = boardLink(); };
+  $('aCopy').onclick = () => copy(creditsText());
+  $('aTxt').onclick = () => saveAs('txt');
+  $('aCsv').onclick = () => saveAs('csv');
+}
+
+const projName = () => ($('proj').selectedOptions[0] ? $('proj').selectedOptions[0].textContent.replace(/（当前改模）$/, '') : '工程');
+
+// 署名文本：
+//   【使用素材】工程名
+//   ・BOOTH 商品名｜店铺
+//   https://booth.pm/ja/items/123
+function creditsText() {
+  const lines = [`【使用素材】${projName()}`];
+  for (const m of chosen()) {
+    lines.push(`・${m.boothName || titleOf(m)}${m.shop ? '｜' + m.shop : ''}`);
+    if (m.booth) lines.push(boothLink(m));
+  }
+  return lines.join('\n');
+}
+
+function csvText() {
+  const cell = (v) => (/[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const when = {};
+  for (const r of as.data.imports || []) if (!when[r.item] || r.time > when[r.item]) when[r.item] = r.time;
+  const rows = [['素材名', 'BOOTH 商品名', '店铺', 'BOOTH 链接', '价格', '免费鸡蛋', '工程里对上的文件数', '导入记录', '最近导入时间']];
+  for (const m of chosen()) {
+    const t = when[m.id];
+    rows.push([titleOf(m), m.boothName || '', m.shop || '', boothLink(m), m.price || '', m.price ? (isFree(m) ? '是' : '否') : '',
+      m.hits || 0, m.imported ? '有' : '', t ? new Date(t * 1000).toLocaleString('zh-CN', { hour12: false }) : '']);
+  }
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+async function copy(text) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(area);
+    area.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    area.remove();
+  }
+  toast(ok ? '已复制署名' : '复制不了，请改用「存成署名文本」');
+}
+
+async function saveAs(ext) {
+  try {
+    const r = await post('/api/modinfo/assets/save', { name: `${projName()} 素材清单.${ext}`, text: ext === 'csv' ? csvText() : creditsText(), path: st.path });
+    if (r.saved) toast('已保存到 ' + r.saved);
+  } catch (e) { toast(e.message); }
+}
+
+$('pages').onclick = (e) => {
+  const b = e.target.closest('[data-page]');
+  if (!b || b.dataset.page === st.page) return;
+  st.page = b.dataset.page;
+  try { localStorage.setItem('vrclib.modinfo.page', st.page); } catch { /* 记不住就算了 */ }
+  render();
+  loadAssets();
+};
+$('proj').onchange = () => { st.path = $('proj').value; st.data = null; st.avatar = 0; render(); poll(); loadAssets(); };
+$('avatar').onchange = () => { st.avatar = Number($('avatar').value); render(); };
+$('back').addEventListener('click', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
+setInterval(renderLive, 15000); // 「几秒前更新」跟着走
+loadProjects().then(() => { poll(); loadAssets(); }).catch((e) => { $('main').innerHTML = `<div class="empty"><b>读不了工程清单</b><p>${esc(e.message)}</p></div>`; });
+</script>
+<script src="/clipboard-prompt.js"></script>
+</body>
+</html>

@@ -1,0 +1,2262 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VRC 素材库</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+// 网络不稳（比如经 FRP 转发、连接偶尔被断开）时样式或脚本可能没下载下来，页面就是坏的：自动重新载入，连续最多两次。
+// 下载成功的文件带指纹、已经缓存（staticcache.go），重新载入只补缺的那几个。
+(function () {
+  var failed = false;
+  addEventListener('error', function (e) {
+    var t = e.target;
+    if (!t || (t.tagName !== 'LINK' && t.tagName !== 'SCRIPT')) return;
+    failed = true;
+    var n = 0;
+    try { n = Number(sessionStorage.getItem('vrc-reload')) || 0; } catch (x) { return; }
+    if (n >= 2) return;
+    try { sessionStorage.setItem('vrc-reload', String(n + 1)); } catch (x) { return; }
+    setTimeout(function () { location.reload(); }, 600);
+  }, true);
+  addEventListener('load', function () {
+    if (!failed) try { sessionStorage.removeItem('vrc-reload'); } catch (x) { /* 存不了就算了 */ }
+  });
+})();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <button class="icon-btn only-narrow" id="menuBtn" type="button" aria-label="打开分类">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+    </button>
+    <a class="brand" href="#" id="brandLink" aria-label="回到全部素材">
+      <svg class="brand-mascot" id="brandMascot" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
+        <defs><clipPath id="brandClip"><rect width="64" height="64" rx="15"/></clipPath></defs>
+        <g clip-path="url(#brandClip)">
+          <rect width="64" height="64" rx="15" fill="#fc4d50"/>
+          <path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+          <rect x="14" y="22" width="36" height="30" rx="5" fill="#fff"/>
+          <path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/>
+          <g class="eyes"><ellipse class="pupil" cx="26" cy="30" rx="2.8" ry="3.2" fill="#1d232a"/><ellipse class="pupil" cx="38" cy="30" rx="2.8" ry="3.2" fill="#1d232a"/></g>
+        </g>
+      </svg>
+      <span id="libraryBrandText">素材库</span>
+    </a>
+    <label class="search" for="searchInput">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="searchInput" type="search" placeholder="搜索素材名、标签、店铺、模型或 Booth 商品号" autocomplete="off" aria-controls="searchSuggest">
+      <kbd>/</kbd>
+      <button class="search-spot" id="spotBtn" type="button" title="快速跳转：搜素材、分类，或去 BOOTH 商店搜"><kbd id="spotKey">Ctrl K</kbd></button>
+      <div class="search-suggest" id="searchSuggest" role="listbox" aria-label="标签提示" hidden></div>
+    </label>
+    <div class="tools">
+      <div class="avatar-picker">
+        <button class="picker-btn" id="avatarBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
+          <span id="avatarLabel">适配模型</span>
+          <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        </button>
+        <div class="popover ava-pop" id="avatarPop" hidden>
+          <div class="ava-main">
+            <input id="avatarSearch" type="search" placeholder="搜索模型名" autocomplete="off" aria-label="搜索模型名">
+            <ul class="avatar-list" id="avatarList" role="listbox" aria-label="适配模型"></ul>
+          </div>
+          <aside class="ava-preview" id="avatarPreview" aria-live="polite"></aside>
+        </div>
+      </div>
+      <div class="segmented" role="group" aria-label="素材类型" id="kindGroup">
+        <button type="button" data-kind="" aria-pressed="true">全部</button>
+        <button type="button" data-kind="image" aria-pressed="false">仅图片</button>
+        <button type="button" data-kind="fav" aria-pressed="false">★ 收藏</button>
+      </div>
+      <select id="checkSelect" aria-label="质量检查">
+        <option value="" data-menu="不筛选" data-hint="显示全部素材">质量检查…</option>
+        <option value="problem">压缩包有问题</option>
+        <option value="dup">疑似重复</option>
+        <option value="merge">可合并补全</option>
+        <option value="updated">BOOTH 有更新</option>
+        <option value="gone">已下架</option>
+        <option value="nobooth">没有商品来源</option>
+        <option value="nosource">无公开来源</option>
+        <option value="rename">文件名不一致</option>
+        <option value="stray" data-hint="和压缩包分开了的图片：移动时落下的，或匹配商品后留下的旧预览图">残留图片</option>
+      </select>
+      <select id="filterSelect" class="only-phone" aria-label="筛选"></select>
+      <select id="sortSelect" aria-label="排序">
+        <option value="new" data-hint="按加入素材库的时间，新的在前">最近入库</option>
+        <option value="matched" data-hint="按匹配到 Booth 商品号或商品来源的时间，新的在前">最近匹配</option>
+        <option value="old" data-hint="按加入素材库的时间，早的在前">最早入库</option>
+        <option value="name" data-hint="按名称 A–Z">名称</option>
+        <option value="size" data-hint="文件大的在前">体积最大</option>
+        <option value="random" data-hint="随机顺序，可在标签条上换一组">随机</option>
+      </select>
+      <label class="density" for="densityRange" title="缩略图大小">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+        <input id="densityRange" type="range" min="140" max="320" step="10" value="200">
+      </label>
+      <button class="icon-btn" id="refreshLibraryBtn" type="button" title="刷新当前页面" aria-label="刷新当前页面">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>
+      </button>
+      <button class="text-icon-btn" id="selectBtn" type="button" aria-pressed="false" title="选择素材后可以移动到其他文件夹">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+        <span>选择</span>
+      </button>
+      <button class="text-icon-btn spell-cast-btn" id="spellCastBtn" type="button" title="输入别人给你的魔法咒语，解锁对应素材的下载">✨<span>念咒语</span></button>
+      <button class="text-icon-btn" id="accountBtn" type="button" title="账号：改密码、退出登录">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>
+        <span id="accountName"></span>
+      </button>
+      <button class="text-icon-btn" id="settingsBtn" type="button" title="适配识别与 BOOTH 补充设置">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span>设置</span>
+      </button>
+      <a class="text-icon-btn desk-mod" id="deskModChip" href="http://wails.localhost/projects" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>
+        <span><small>正在改</small><b id="deskModName"></b></span>
+      </a>
+      <button class="text-icon-btn desk-fit" id="deskFitBtn" type="button" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg>
+        <span>适配 <b id="deskFitName"></b></span>
+      </button>
+      <a class="text-icon-btn" id="desktopSwitchBtn" href="http://wails.localhost/?switch=1" title="回到桌面版的起始页，换一个素材库（Ctrl+L）" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/></svg>
+        <span>切换</span>
+      </a>
+    </div>
+  </header>
+
+  <aside class="sidebar" id="sidebar" aria-label="分类">
+    <!-- 入口收成一排图标：有鼠标时悬停看名称和说明，手机上图标下面写短名称 -->
+    <div class="side-tools">
+      <button class="tag-page-btn" id="noticeBtn" type="button" aria-label="公告板" data-tip="公告板&#10;管理员发布的公告">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h3l9 4V5L8 9H5a1 1 0 0 0-1 1z"/><path d="M8 15l1.5 5h3L11 16.3M20 10v4"/></svg><span class="side-tool-name">公告</span><span class="notice-dot" id="noticeDot" hidden></span>
+      </button>
+      <button class="tag-page-btn" id="tagPageBtn" type="button" aria-label="浏览（标签 · 店铺 · 模型）" data-tip="浏览（标签 · 店铺 · 模型）&#10;按标签、店铺浏览，或看每个模型各类素材有多少">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span class="side-tool-name">浏览</span>
+      </button>
+      <button class="tag-page-btn" id="sourceQueueBtn" type="button" aria-label="以图搜源" data-tip="以图搜源&#10;用封面图搜出商品页，核对后记录来源">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"/><path d="M3 16l4.5-4.5 3.5 3.5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg><span class="side-tool-name">搜源</span>
+      </button>
+      <button class="tag-page-btn no-guest" id="partFindBtn" type="button" aria-label="照图找件" data-tip="照图找件&#10;发一张参考图，AI 拆成前发、马尾、上衣等部位，分别在库里和 BOOTH 上找像的，方便拼头发、拼衣服">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8.5 15.5c0-3 1.5-5.5 3.5-5.5s3.5 2.5 3.5 5.5"/><circle cx="12" cy="8.5" r="1.5"/></svg><span class="side-tool-name">找件</span>
+      </button>
+      <button class="tag-page-btn" id="boardBtn" type="button" aria-label="搭配图" data-tip="搭配图&#10;上传一张模型的拍照图，选库里用到的素材，拉线指到图上对应的位置，导出成图片">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="14" cy="11" r="3"/><path d="M6 8h3M6 16l5-5"/></svg><span class="side-tool-name">搭配</span>
+      </button>
+      <button class="tag-page-btn no-guest" id="ownedBtn" type="button" aria-label="BOOTH 已购与免费鸡蛋" data-tip="BOOTH 已购与免费鸡蛋&#10;你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS；也可以浏览、下载 BOOTH 上的免费鸡蛋（免费素材）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg><span class="side-tool-name">已购</span>
+      </button>
+      <button class="tag-page-btn no-guest" id="storeBrowserBtn" type="button" aria-label="BOOTH 商店" data-tip="BOOTH 商店&#10;浏览、搜索 BOOTH 商品，看关注店铺的新品，核对库里有没有" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/></svg><span class="side-tool-name">商店</span>
+      </button>
+    </div>
+    <div class="sidebar-head">
+      <span>分类</span>
+      <button class="sidebar-add needs-organize no-guest" id="newCategoryBtn" type="button" title="在当前分类下新建子分类（右键分类也可以新建、删除空分类）" aria-label="新建分类"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/></svg></button>
+      <span class="scan-state" id="scanState"></span>
+    </div>
+    <nav class="tree" id="tree"></nav>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <main class="main" id="main">
+    <div class="location">
+      <nav class="crumbs" id="crumbs" aria-label="当前位置"></nav>
+      <span class="count" id="count"></span>
+      <button class="filter-chip" id="avatarChip" type="button" hidden></button>
+      <button class="filter-chip" id="tagChip" type="button" hidden></button>
+      <button class="filter-chip same-body-chip" id="sameBodyChip" type="button" hidden title="同素体的模型的衣服：排在正式适配后面，作者不保证能穿"></button>
+      <button class="upload-btn" id="uploadBtn" type="button" title="上传素材到当前分类（也可以直接把文件拖进页面）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 16v3h14v-3"/></svg><span id="uploadBtnText">上传</span>
+      </button>
+      <button class="suggest-all" id="suggestAllBtn" type="button" hidden></button>
+      <button class="btn" id="dupReviewBtn" type="button" hidden>重复整理</button>
+      <button class="suggest-all suggest-ai" id="suggestAiBtn" type="button" hidden title="算法拿不准的素材交给 AI 看（标题、BOOTH 资料、文件名，没有来源的还看封面），结果放进「按建议整理」由你确认"></button>
+    </div>
+    <div class="notice netdisk-offer" id="netdiskOffer" hidden>
+      <span role="status">检测到百度网盘分享</span>
+      <div class="netdisk-actions">
+        <button class="btn primary" id="netdiskOfferOpen" type="button">导入</button>
+        <button class="btn" id="netdiskOfferDismiss" type="button">忽略</button>
+      </div>
+    </div>
+    <div class="ctag-bar" id="ctagBar" hidden></div>
+    <div class="subdirs" id="subdirs"></div>
+    <div class="subdirs-bar" id="subdirsBar" hidden>
+      <button class="text-btn" id="subdirsToggle" type="button" aria-controls="subdirs"></button>
+      <span class="subdirs-sort" role="group" aria-label="子分类排序">
+        <button type="button" data-subsort="name">按名称</button><button type="button" data-subsort="count">按数量</button>
+      </span>
+    </div>
+    <div class="drag-ghost" id="dragGhost" hidden></div>
+    <div class="drag-edge" id="dragEdge" hidden aria-hidden="true">拖到这里打开分类</div>
+    <div class="scanbar" id="scanBar" role="status" hidden>
+      <span class="scanbar-dot" aria-hidden="true"></span>
+      <span class="scanbar-text"><b id="scanBarTitle"></b><span id="scanBarDetail"></span></span>
+      <button class="text-btn" id="scanBarAction" type="button" hidden></button>
+    </div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="notice batch-bar" id="noticeBar" hidden><span id="noticeBarText"></span><button class="btn" id="noticeBarBtn" type="button">查看</button></div>
+    <div class="temp-notice" id="tempNotice" hidden></div>
+    <div class="notice batch-bar" id="renameBar" hidden><span id="renameBarText"></span><button class="btn" id="renameAllBtn" type="button">全部统一文件名</button></div>
+    <div class="notice batch-bar" id="strayBar" hidden><span id="strayBarText"></span><button class="btn" id="strayJoinBtn" type="button">全部并回素材</button><button class="btn danger-text" id="strayDeleteBtn" type="button">删除这些图片</button></div>
+    <div class="notice batch-bar" id="batchBar" hidden><span id="batchBarText"></span><button class="btn" id="batchBarBtn" type="button">批量在 BOOTH 上找…</button></div>
+    <div class="notice restore-notice" id="restoreNotice" hidden></div>
+    <section class="grid" id="grid" aria-live="polite"></section>
+    <div class="sentinel" id="sentinel"></div>
+  </main>
+</div>
+
+<div class="detail" id="detail" hidden role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+  <div class="detail-backdrop" data-close></div>
+  <article class="detail-panel" id="detailPanel">
+    <div class="product" id="productScroll">
+    <div class="stage">
+      <div class="stage-bg" id="stageBg" aria-hidden="true"></div>
+      <img id="stageImg" alt="">
+      <div class="stage-empty" id="stageEmpty" hidden></div>
+      <button class="stage-nav prev" id="prevImg" type="button" aria-label="上一张">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <button class="stage-nav next" id="nextImg" type="button" aria-label="下一张">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <span class="stage-index" id="stageIndex"></span>
+      <div class="strip" id="strip"></div>
+    </div>
+
+    <section class="intro" aria-labelledby="introTitle">
+      <header class="intro-head">
+        <h3 id="introTitle">商品介绍</h3>
+        <span class="intro-source" id="introSource"></span>
+      </header>
+      <div class="intro-body" id="introBody"></div>
+    </section>
+
+    <section class="related" id="tagSection" hidden>
+      <h3>标签 <small>本地素材</small></h3>
+      <div class="rel-scroller">
+        <button class="rel-arrow prev" type="button" aria-label="向左" data-scroll="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <div class="tag-strip" id="tagStrip"></div>
+        <button class="rel-arrow next" type="button" aria-label="向右" data-scroll="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </section>
+
+    <section class="related" id="shopSection" hidden>
+      <header class="rel-head">
+        <h3 id="shopTitle"></h3>
+        <button class="text-btn" id="shopAll" type="button"></button>
+      </header>
+      <div class="rel-scroller">
+        <button class="rel-arrow prev" type="button" aria-label="向左" data-scroll="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <div class="shop-strip" id="shopStrip"></div>
+        <button class="rel-arrow next" type="button" aria-label="向右" data-scroll="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </section>
+    </div>
+
+    <aside class="info">
+      <div class="info-head">
+        <span class="item-nav">
+          <button class="icon-btn" type="button" id="prevItem" title="上一个素材（Shift + ←）" aria-label="上一个素材">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <span class="item-pos" id="itemPos"></span>
+          <button class="icon-btn" type="button" id="nextItem" title="下一个素材（Shift + →）" aria-label="下一个素材">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </span>
+        <button class="icon-btn" type="button" data-close aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="shop-line" id="shopLine"></div>
+      <div class="detail-title-row">
+        <h2 id="detailTitle"></h2>
+        <button class="text-btn" id="itemNameEdit" type="button" title="修改素材在库里的显示名称" hidden>改名</button>
+      </div>
+      <p class="raw-title" id="detailRaw" hidden></p>
+      <p class="booth-name" id="boothName" hidden></p>
+      <div class="price-row" id="priceRow" hidden></div>
+      <div class="chips" id="detailChips"></div>
+      <div class="info-actions" id="detailActions"></div>
+      <section class="info-block update-block" id="updateBlock" hidden>
+        <h3 id="updateTitle">BOOTH 可能有新版本</h3>
+        <p class="update-note" id="updateNote"></p>
+        <div class="update-acts">
+          <a class="btn" id="updateOpen" target="_blank" rel="noopener noreferrer">在 BOOTH 查看</a>
+          <button class="btn" id="updateReplace" type="button" hidden>上传新版本</button>
+          <button class="btn" id="updateIgnore" type="button">忽略此更新</button>
+        </div>
+      </section>
+      <section class="info-block health-block" id="healthBlock" hidden>
+        <h3>压缩包检查</h3>
+        <ul class="health-list" id="healthList"></ul>
+      </section>
+      <section class="info-block dup-block" id="dupBlock" hidden>
+        <h3 id="dupTitle">疑似重复</h3>
+        <p class="fit-note" id="dupNote"></p>
+        <ul class="dup-list" id="dupList"></ul>
+        <div class="set-actions start" id="dupMergeWrap" hidden><button class="btn" id="dupMerge" type="button">合并补全…</button></div>
+      </section>
+      <section class="info-block" id="renameBlock" hidden>
+        <h3>文件名不一致</h3>
+        <p class="set-help">图片名被截短了或多出一截，已按压缩包归到这个素材。可以把它们改成压缩包的名字（可撤销）：</p>
+        <ul class="rename-list" id="renameList"></ul>
+        <div class="set-actions start"><button class="btn" id="renameOne" type="button">统一文件名</button></div>
+      </section>
+      <section class="info-block suggest-block" id="suggestBlock" hidden>
+        <h3>建议分类</h3>
+        <div class="suggest-options" id="suggestOptions"></div>
+      </section>
+      <section class="info-block" id="fitBlock">
+        <h3 id="fitTitle">适配模型</h3>
+        <div class="fit-chips" id="fitChips"></div>
+        <p class="fit-note" id="fitNote"></p>
+      </section>
+      <section class="info-block" id="optionsBlock" hidden>
+        <h3>购买选项</h3>
+        <ul class="options" id="optionList"></ul>
+      </section>
+      <section class="info-block" id="passwordBlock" hidden>
+        <h3>密码</h3>
+        <ul class="passwords" id="passwordList"></ul>
+      </section>
+      <section class="info-block">
+        <h3 id="filesTitle">文件</h3>
+        <p class="quota-note" id="quotaNote" hidden></p>
+        <ul class="files" id="detailFiles"></ul>
+      </section>
+      <section class="info-block">
+        <h3>NAS 位置</h3>
+        <div class="path-row">
+          <code id="detailPath"></code>
+          <button class="text-btn" id="copyPath" type="button">复制</button>
+        </div>
+      </section>
+      <section class="info-block" id="tagBlock" hidden>
+        <h3>BOOTH 标签</h3>
+        <div class="tags" id="tagList"></div>
+      </section>
+      <section class="info-block fix-block" id="fixBlock">
+        <h3>识别有误？</h3>
+        <div class="fix-actions" id="fixActions"></div>
+      </section>
+    </aside>
+
+  </article>
+</div>
+
+<div class="detail" id="tagPage" hidden role="dialog" aria-modal="true" aria-labelledby="tagPageTitle">
+  <div class="detail-backdrop" data-close-tags></div>
+  <article class="tag-panel">
+    <header class="settings-head">
+      <div>
+        <h2 id="tagPageTitle">浏览</h2>
+        <p class="tag-summary" id="tagSummary"></p>
+      </div>
+      <button class="icon-btn" type="button" data-close-tags aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="tag-tabs" role="tablist" aria-label="浏览方式">
+      <button type="button" role="tab" data-tag-tab="tags" aria-selected="true">标签</button>
+      <button type="button" role="tab" data-tag-tab="shops" aria-selected="false">店铺</button>
+      <button type="button" role="tab" data-tag-tab="gap" aria-selected="false">模型素材表</button>
+    </div>
+    <div class="tag-tools">
+      <div class="tag-search-row">
+        <input id="tagSearch" type="search" placeholder="找标签：如 猫耳、白、lilToon、メイド" autocomplete="off" spellcheck="false">
+        <button class="btn" id="tagShuffle" type="button" title="随机挑一个标签，结果也随机排">随机浏览</button>
+      </div>
+      <nav class="tag-nav" id="tagNav" aria-label="标签分组"></nav>
+    </div>
+    <div class="tag-body" id="tagBody"></div>
+  </article>
+</div>
+
+<div class="detail" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="detail-backdrop" data-close-settings></div>
+  <article class="settings-panel">
+    <header class="settings-head">
+      <h2 id="settingsTitle">设置</h2>
+      <button class="icon-btn" type="button" data-close-settings aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="settings-layout">
+      <nav class="settings-nav" role="tablist" aria-label="设置分页">
+        <button type="button" role="tab" data-tab="general" aria-selected="true">常规</button>
+        <button type="button" role="tab" data-tab="account" aria-selected="false">账号</button>
+        <button type="button" role="tab" data-tab="contrib" aria-selected="false">贡献</button>
+        <button type="button" role="tab" data-tab="pointshop" aria-selected="false">积分商店</button>
+        <button class="admin-only" type="button" role="tab" data-tab="booth" aria-selected="false">BOOTH</button>
+        <button class="admin-only" type="button" role="tab" data-tab="fit" aria-selected="false">适配识别</button>
+        <button class="admin-only" type="button" role="tab" data-tab="merge" aria-selected="false">整体识别</button>
+        <button type="button" role="tab" data-tab="moves" aria-selected="false">移动记录</button>
+        <button class="admin-only" type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
+        <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
+        <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
+        <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
+        <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">机器人接入</button>
+        <button class="admin-only" type="button" role="tab" data-tab="assistant" aria-selected="false">AI 助手</button>
+        <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
+        <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
+      </nav>
+      <div class="settings-body">
+
+        <section class="set-page" data-page="general" role="tabpanel">
+          <div class="set-block">
+            <div class="set-line">
+              <div><h3>入门引导</h3><p class="set-help">设置常用选项，了解素材库和当前客户端的用法。</p></div>
+              <button class="btn" id="startGuideBtn" type="button">打开引导</button>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>外观</h3>
+            <div class="set-line">
+              <div><span>Live2D 看板娘</span><p class="set-help">选择 VTube Studio 模型的 ZIP 或已解压的文件夹。模型保存在当前设备的浏览器里。</p></div>
+              <label class="switch" for="companionToggle"><input id="companionToggle" type="checkbox" disabled><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示 Live2D 看板娘</span></label>
+            </div>
+            <div class="set-line companion-model-row">
+              <span id="companionModelStatus" role="status">正在读取本机模型…</span>
+              <div class="companion-model-actions">
+                <button class="btn" id="companionPickZip" type="button" disabled>选择模型 ZIP…</button>
+                <button class="btn" id="companionPickFolder" type="button" disabled>选择文件夹…</button>
+                <button class="btn" id="companionRemove" type="button" hidden>移除模型</button>
+              </div>
+              <input type="file" id="companionZip" accept=".zip" hidden>
+              <input type="file" id="companionFolder" webkitdirectory multiple hidden>
+            </div>
+            <div class="set-line companion-model-actions" id="companionModelChoice" hidden>
+              <select id="companionModelList" aria-label="选择要使用的 Live2D 模型"></select>
+              <button class="btn" id="companionUseModel" type="button">使用模型</button>
+            </div>
+            <div class="set-line">
+              <label for="themeSelect">主题</label>
+              <select id="themeSelect" aria-label="主题">
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+                <option value="glass-light">毛玻璃浅色</option>
+                <option value="glass-dark">毛玻璃深色</option>
+                <option value="">跟随系统</option>
+              </select>
+            </div>
+            <p class="set-help">毛玻璃主题在新版桌面版中透出窗口后的背景，浏览器中显示玻璃质感配色。</p>
+            <div class="set-line">
+              <div><label for="streamerToggle">直播模式</label><p class="set-help">直播或录屏时隐藏 18+ 素材和所选分类，仅对当前账号生效。</p></div>
+              <label class="switch" for="streamerToggle"><input id="streamerToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">直播模式</span></label>
+            </div>
+            <div class="set-line">
+              <span id="streamDirsSummary">已选 0 个屏蔽分类</span>
+              <button class="btn category-picker-trigger" id="streamDirsBtn" type="button">选择屏蔽分类</button>
+            </div>
+            <div class="set-line">
+              <span>切换图片时左右滑动</span>
+              <label class="switch" for="slideToggle"><input id="slideToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">切换图片时左右滑动</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>显示精简标题</span>
+                <p class="set-help">卡片和详情只显示商品名，去掉「✨セール中✨」「【19アバター対応】」「FULL SET」、商品号和装饰符号；详情里同时显示原名。只影响显示，不改文件名。</p>
+              </div>
+              <label class="switch" for="cleanTitleToggle"><input id="cleanTitleToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示精简标题</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>卡片显示整理建议</span>
+                <p class="set-help">还没分到子分类的素材，如果能判断该放哪个子分类，卡片下方显示「→ 女仆服」，点一下直接移过去。文件夹上方的「按建议整理」可以一次确认多个。判断依据：在你已经分好的素材里找最像的几个（标题、BOOTH 标签、店铺、购买选项、商品介绍、压缩包里的文件名），再参考子分类名里的关键词。「单模型适配」里不给建议。</p>
+                <p class="set-status" id="suggestStatsText"></p>
+              </div>
+              <label class="switch" for="showSuggestToggle"><input id="showSuggestToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示整理建议</span></label>
+            </div>
+            <div class="set-line admin-only">
+              <div>
+                <span>不参与整理建议的分类</span>
+                <p class="set-help">勾选的分类及其子分类会从整理建议和 AI 分类中排除。</p>
+                <p class="set-status" id="noSuggestDirsText"></p>
+              </div>
+              <button type="button" class="btn category-picker-trigger" id="noSuggestDirsPick" aria-label="编辑不参与整理建议的分类">编辑分类…</button>
+            </div>
+            <div class="set-line admin-only">
+              <div>
+                <span>推荐力度</span>
+                <p class="set-help">保守：用已分好的素材回测，猜对率能到 80% 才给建议，建议少但准。平衡：65%，大约每 3 个建议错 1 个。积极：50%，建议最多，也最常错。建议只是提示，点了才移动，移错了可以撤销。</p>
+              </div>
+              <select id="suggestLevelSelect" aria-label="推荐力度">
+                <option value="">保守</option>
+                <option value="balanced">平衡</option>
+                <option value="bold">积极</option>
+              </select>
+            </div>
+            <div class="set-line admin-only">
+              <div>
+                <span>导出整理数据</span>
+                <p class="set-help">评估、改进整理建议用：素材所在的分类、文件名、压缩包里的路径和商品介绍，下载成一个文件。只读，不改任何东西；BOOTH 资料在「备份」里另外导出。</p>
+              </div>
+              <a class="btn" id="suggestExport" href="api/suggest-export" download>导出</a>
+            </div>
+            <div class="set-line">
+              <span>卡片显示所在文件夹路径</span>
+              <label class="switch" for="showDirToggle"><input id="showDirToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示所在文件夹路径</span></label>
+            </div>
+            <div class="set-line">
+              <span>卡片显示适配模型数</span>
+              <label class="switch" for="showFitToggle"><input id="showFitToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示适配模型数</span></label>
+            </div>
+            <div class="set-line">
+              <span>卡片显示素材类型与模型标签</span>
+              <label class="switch" for="showTagsToggle"><input id="showTagsToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">卡片显示素材类型与模型标签</span></label>
+            </div>
+            <p class="set-help">外观设置跟着账号走，换设备登录也一样。</p>
+          </div>
+          <div class="set-block">
+            <h3>文件操作</h3>
+            <div class="set-line">
+              <div>
+                <span>移动时只列出分类文件夹</span>
+                <p class="set-help">选择目标时不列出素材自己的文件夹（解压开的商品、带说明的素材文件夹等），只列分类树里的文件夹。移动窗口里也可以临时切换。</p>
+              </div>
+              <label class="switch" for="moveCatToggle"><input id="moveCatToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">移动时只列出分类文件夹</span></label>
+            </div>
+          </div>
+          <div class="set-block" id="libraryScanSettings">
+            <h3>资源库</h3>
+            <p class="set-status" id="scanInfo"></p>
+            <div class="set-line admin-only">
+              <div>
+                <span>自动同步文件管理里的改动</span>
+                <p class="set-help">切回应用窗口时、以及应用开着时每 2 分钟比对分类文件夹，有新建、移入、移出、改名就自动重新扫描。30 分钟没人用就停，避免一直唤醒硬盘。</p>
+              </div>
+              <label class="switch" for="autoSyncToggle"><input id="autoSyncToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">自动同步文件管理里的改动</span></label>
+            </div>
+            <div class="set-actions start"><button class="btn" id="rescanNow" type="button">立即重新扫描</button></div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="booth" role="tabpanel" hidden>
+          <div class="set-block">
+            <div class="set-row">
+              <div>
+                <h3>从 BOOTH 补充</h3>
+                <p class="set-help">给有 Booth 商品号的素材从 BOOTH 补适配模型（标签、购买选项、说明里的模型名）和商品介绍。打开后 NAS 会访问 booth.pm，每 3 秒最多 1 次；商品已下架时跳过。下面的选项都需要先打开这一项。</p>
+              </div>
+              <label class="switch" for="boothToggle"><input id="boothToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">从 BOOTH 补充</span></label>
+            </div>
+            <div class="progress-rows" id="boothProgress"></div>
+            <p class="set-status" id="boothStatus"></p>
+          </div>
+          <div class="set-block">
+            <h3>访问 BOOTH 的代理</h3>
+            <p class="set-help">填了以后，从 BOOTH 补资料、「在 BOOTH 上找」、批量找 Booth 号、下载商品图都先走这个代理。代理不可用时自动直连，5 分钟后再试。先保存地址，再点测试。素材库原生运行在 NAS 上，且 Mihomo 已映射到 NAS 回环端口 7890 时，填 <code>http://127.0.0.1:7890</code>。其他部署请填素材库后端能访问的代理地址，留空则始终直连。其他商店的商品页始终直连（为了拦住指向 NAS 内网的链接）。</p>
+            <div class="net-proxy-row">
+              <input id="netProxy" placeholder="http://127.0.0.1:7890" autocomplete="off" spellcheck="false" aria-label="代理地址">
+              <button class="btn primary" id="netProxySave" type="button">保存</button>
+              <button class="btn" id="netProxyTest" type="button">测试</button>
+            </div>
+            <p class="set-status" id="netProxyStatus"></p>
+          </div>
+          <div class="set-block booth-sub">
+            <div class="set-line">
+              <div>
+                <span>写回下载说明</span>
+                <p class="set-help" id="boothStore"></p>
+              </div>
+              <label class="switch" for="noteWriteToggle"><input id="noteWriteToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">写回下载说明</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>没有预览图时补一张</span>
+                <p class="set-help">只有一个包的存成与包同名的图，多个包存成 Booth-商品号-01.jpg 起。</p>
+              </div>
+              <label class="switch" for="coverFillToggle"><input id="coverFillToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">没有预览图时补一张</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>下载全部商品图（不含视频）</span>
+                <p class="set-help">把商品页上的全部商品图存进素材文件夹：同名配对存成「包名 [BOOTH-02].jpg」起，素材文件夹接着 Booth-商品号-01.jpg 编号，已有的跳过。下载的是 BOOTH 的压缩版（通常几百 KB），超过 2 MB 的转成宽 1600 像素的 JPEG。每秒最多 1 张；素材多时全部下完需要较长时间和较多空间。</p>
+                <p class="set-status" id="galleryStatus"></p>
+              </div>
+              <label class="switch" for="galleryToggle"><input id="galleryToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">下载全部商品图</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>定期检查商品更新与下架</span>
+                <p class="set-help">新商品都抓完后，慢慢重新查看超过 30 天没看过的商品（每 10 秒最多 1 个）：介绍里出现更新的版本号、或新增了购买选项时标为「BOOTH 有更新」；商品页已删除时标为「已下架」，之前抓到的资料保留。</p>
+              </div>
+              <label class="switch" for="recheckToggle"><input id="recheckToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">定期检查商品更新与下架</span></label>
+            </div>
+            <p class="set-help">这些写入都需要授权目录为「读写」。</p>
+          </div>
+          <div class="set-block">
+            <h3>不需要 Booth 号的分类</h3>
+            <p class="set-help">勾选的分类及其子分类会跳过 BOOTH 号检查和批量查找。纯 .vrca / .vrcw 素材自动跳过检查。在素材详情里可以手动查找商品。</p>
+            <div class="set-line"><span class="no-booth-summary" id="noBoothDirs"></span><button type="button" class="btn category-picker-trigger" id="noBoothPick" aria-label="编辑不需要 Booth 号的分类">编辑分类…</button></div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="fit" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>识别进度</h3>
+            <div class="progress-rows" id="progressRows"></div>
+            <table class="coverage" id="coverageTable"></table>
+          </div>
+          <div class="set-block">
+            <h3>未识别的候选名</h3>
+            <p class="set-help">压缩包里成组出现、或 BOOTH 购买选项里出现，但不在模型名单里的名称，可能是模型的其他写法。归入模型后会写进下方别名表；不是模型名的点「忽略」。</p>
+            <ul class="candidates" id="candidateList"></ul>
+          </div>
+          <div class="set-block">
+            <h3>模型别名</h3>
+            <p class="set-help">每行一个模型：<code>模型名 | 别名 | 别名</code>。模型名单自动取自「<span id="singleDirName">单模型适配 Single</span>」下的文件夹，这里补充日文、英文等其他写法；也可以新增不在文件夹里的模型。</p>
+            <textarea id="aliasText" rows="10" spellcheck="false" aria-label="模型别名"></textarea>
+            <div class="set-actions">
+              <button class="btn" id="aliasReset" type="button">恢复内置别名</button>
+              <button class="btn primary" id="aliasSave" type="button">保存并重新匹配</button>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>共通素体</h3>
+            <p class="set-help">有些模型共用一个身体，衣服往往能互穿，只是大小不同。选模型时，同素体模型的衣服排在正式适配后面，标上缩放倍率。作者写明的组默认开启；第三方整理的没有逐个核对，确认后再打开。素材库里少于两个模型的组开了也没有效果。</p>
+            <div class="body-table" id="bodyTable"></div>
+            <p class="set-help">内置表里没有的组写在这里：<code>组名 | 模型 | 模型=大小 | !说明</code>，大小是相对值，不知道就不写。</p>
+            <textarea id="bodyGroupText" rows="4" spellcheck="false" aria-label="自己加的共通素体组"></textarea>
+            <div class="set-actions">
+              <button class="btn primary" id="bodyGroupSave" type="button">保存</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="merge" role="tabpanel" hidden>
+          <div class="set-block">
+            <div class="set-row">
+              <div>
+                <h3>整体识别解压文件夹（测试）</h3>
+                <p class="set-help">解压开的商品文件夹（里面有 Texture、Prefab、.fbx 等）整个算一个素材，不再把里面的贴图拆成一张张「仅图片」；带 Booth 商品号或下载说明的图片文件夹算一个「图片素材包」。关闭时只计算、不生效，可以先看下面的对比。</p>
+              </div>
+              <label class="switch" for="mergeToggle"><input id="mergeToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">启用整体识别解压文件夹</span></label>
+            </div>
+            <div class="merge-preview" id="mergePreview"></div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="moves" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>移动记录</h3>
+            <p class="set-help">最近 50 批移动<span class="member-only">（只有你自己做的）</span>。撤销会把素材搬回原位置；原位置已有同名文件或原文件夹已不在时不会撤销。</p>
+            <ul class="merge-list" id="moveLog"></ul>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="trash" role="tabpanel" hidden>
+          <div class="set-block">
+            <div class="set-line">
+              <div>
+                <span>允许删除</span>
+                <p class="set-help">打开后，详情页、多选、空文件夹列表里会出现「删除」，详情里也可以按 Delete 键。删除只是把素材（连同预览图、下载说明）移进资源库里的隐藏文件夹 <code>.vrc-回收站</code>，随时可以在下面恢复；回收站不会自动清理。这个应用其他 NAS 账号也能打开，不用时建议关上。</p>
+              </div>
+              <label class="switch" for="allowDeleteToggle"><input id="allowDeleteToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">允许删除</span></label>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>回收站</h3>
+            <p class="set-status" id="trashSummary"></p>
+            <ul class="trash-list" id="trashList"></ul>
+            <div class="set-actions start"><button class="btn danger" id="trashPurgeAll" type="button" hidden>清空回收站</button></div>
+          </div>
+        </section>
+
+        <section class="set-page plan-page" data-page="plan" role="tabpanel" hidden>
+          <div class="plan-views" role="tablist" aria-label="分类方案">
+            <button type="button" data-plan-view="cloth" aria-pressed="true">按文件夹分类</button>
+            <button type="button" data-plan-view="sub" aria-pressed="false">模型子分类</button>
+          </div>
+
+          <div data-plan-pane="cloth">
+            <div class="set-block">
+              <div class="plan-head">
+                <h3>分类指南</h3>
+                <span class="plan-head-btns">
+                  <button class="btn admin-only" id="planOpenTemplate" type="button">使用分类模板</button>
+                  <button class="btn" id="planCreate" type="button" hidden title="方案里有、文件夹里还没有的分类，建成空文件夹；之后用整理建议、「让 AI 分剩下的」往里分">建出缺的分类文件夹</button>
+                  <button class="btn" id="planEditToggle" type="button">编辑方案</button>
+                </span>
+              </div>
+              <p class="set-help">从上往下看，<b>第一个符合的就放进去</b>（衣服是：职业 / 角色 → 奇幻、节日 → 鲜明风格 → 贴身与场景 → 日常）。发型、着色器、模型插件也有内置方案，上方「作用于」换文件夹。「放什么」会显示在分类标签、分类树和移动窗口里，「关键词」用在整理建议里。</p>
+              <p class="set-status" id="planUnused"></p>
+              <div class="plan-guide" id="planGuide"></div>
+              <div class="plan-editor" id="planEditor" hidden>
+                <div class="plan-bar">
+                  <label>作用于 <select id="planParent"></select></label>
+                  <span class="plan-spacer"></span>
+                  <button class="btn" id="planAdd" type="button">添加一行</button>
+                  <button class="btn" id="planReset" type="button">恢复默认方案</button>
+                  <button class="btn primary" id="planSave" type="button">保存方案</button>
+                </div>
+                <div class="plan-rows" id="planRows"></div>
+              </div>
+            </div>
+            <div class="set-block" id="planMergeBlock" hidden>
+              <h3>按方案合并</h3>
+              <p class="set-help">把「合并自」里的旧分类并入对应的分类：目标还不存在时，把素材最多的那个旧分类直接改名；其余的逐个移进去，同名子文件夹会继续往里合并，只有同名文件才算冲突、那一行整行不动。只移动、不删除，移空的旧文件夹会保留；每一行都能在「移动记录」里撤销。</p>
+              <div class="set-actions start">
+                <button class="btn" id="planPreview" type="button">预览全部</button>
+                <button class="btn primary" id="planMergeAll" type="button">按方案合并全部</button>
+              </div>
+            </div>
+            <p class="set-status" id="planStatus"></p>
+            <div class="set-block" id="planEmptyBlock" hidden>
+              <h3>空的分类文件夹</h3>
+              <p class="set-help">合并后留下、已经没有任何素材的文件夹。打开「允许删除」（设置 → 回收站）后可以直接删掉；也可以复制位置到飞牛文件管理里删。</p>
+              <ul class="plan-empty" id="planEmpty"></ul>
+              <div class="set-actions start"><button class="btn" id="planEmptyCopy" type="button">复制全部位置</button><button class="btn danger" id="planEmptyDelete" type="button" hidden>全部删除</button></div>
+            </div>
+          </div>
+
+          <div data-plan-pane="sub" hidden>
+            <div class="set-block">
+              <h3>模型子分类</h3>
+              <p class="set-help">统一「单模型适配」下每个模型里的类型文件夹名。左边是标准名，右边是会被认作同一类的其他写法（用 | 分隔，不区分大小写和全半角）。统一时，写法不同的子文件夹会改名成标准名；已经有标准名文件夹的，就把内容并进去，同名子文件夹继续往里合并，只有同名文件算冲突、那个文件夹不动。认不出的子文件夹（多半是直接放在模型下的商品）只列出来，不动。</p>
+              <div class="plan-bar">
+                <span class="set-status" id="subSingle"></span>
+                <span class="plan-spacer"></span>
+                <button class="btn" id="subAdd" type="button">添加一行</button>
+                <button class="btn" id="subReset" type="button">恢复默认</button>
+                <button class="btn primary" id="subSave" type="button">保存</button>
+              </div>
+              <div class="sub-rows" id="subRows"></div>
+            </div>
+            <div class="set-block">
+              <h3>统一子文件夹</h3>
+              <div class="set-actions start">
+                <button class="btn" id="subPreview" type="button">预览</button>
+                <button class="btn primary" id="subApply" type="button">全部统一</button>
+              </div>
+              <p class="set-status" id="subStatus"></p>
+              <div class="sub-preview" id="subPreviewList"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="backup" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>备份应用数据</h3>
+            <p class="set-help">备份包括：设置（模型别名、我的模型、手动指定的文件夹、忽略的更新等）、每个素材的入库时间、移动记录、BOOTH 资料缓存。素材文件本身不在备份里，也不会被改动。</p>
+            <div class="set-line">
+              <div>
+                <span>每天自动备份到资源库</span>
+                <p class="set-help" id="backupWhere"></p>
+                <p class="set-status" id="backupStatus"></p>
+              </div>
+              <label class="switch" for="autoBackupToggle"><input id="autoBackupToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">每天自动备份到资源库</span></label>
+            </div>
+            <div class="set-actions start">
+              <button class="btn" id="backupNow" type="button">立即备份到资源库</button>
+              <a class="btn" id="backupExport" href="api/backup" download>导出备份文件</a>
+              <label class="btn" for="backupImport">从文件导入…</label>
+              <input id="backupImport" type="file" accept=".gz,.json,application/gzip,application/json" hidden>
+            </div>
+          </div>
+          <div class="set-block" id="libraryBackupBlock" hidden>
+            <h3>资源库里的备份</h3>
+            <p class="set-help" id="libraryBackupInfo"></p>
+            <div class="set-actions start"><button class="btn" id="restoreLibrary" type="button">从这份恢复</button></div>
+          </div>
+        </section>
+
+        <section class="set-page point-shop" data-page="pointshop" role="tabpanel" hidden>
+          <div class="set-block">
+            <div class="shop-heading"><div><h3>积分商店</h3><p class="set-help" id="pointShopBalance">正在加载…</p></div><button type="button" class="btn admin-only" id="pointShopNew">上架商品</button></div>
+            <p class="set-help">用可用积分兑换称号或商品，累计贡献不受影响。</p>
+            <div class="shop-toolbar" id="pointShopTabs" role="group" aria-label="商店内容">
+              <button class="btn" type="button" data-shop-view="all" aria-pressed="true">全部商品</button>
+              <button class="btn" type="button" data-shop-view="title" aria-pressed="false">称号</button>
+              <button class="btn" type="button" data-shop-view="custom" aria-pressed="false">自定义商品</button>
+              <button class="btn no-guest" type="button" data-shop-view="owned" aria-pressed="false">我的称号</button>
+              <button class="btn no-guest" type="button" data-shop-view="orders" aria-pressed="false">我的兑换</button>
+              <button class="btn admin-only" type="button" data-shop-view="manage" aria-pressed="false">商品管理</button>
+              <button class="btn admin-only" type="button" data-shop-view="fulfill" aria-pressed="false">发放管理</button>
+            </div>
+            <p class="set-help" id="pointShopStatus" role="status"></p>
+            <div id="pointShopRetry" hidden><p class="set-help">上次兑换尚未确认，重试会核对原订单。</p><button class="btn" type="button" id="pointShopRetryBtn">核对并重试上次兑换</button></div>
+          </div>
+          <form id="pointShopEditor" class="shop-editor" hidden>
+            <h3 id="shopEditorHeading">上架商品</h3>
+            <fieldset id="shopEditorFields">
+              <div class="shop-form-grid">
+                <label>商品名称<input id="shopName" maxlength="80" required></label>
+                <label>商品类型<select id="shopKind"><option value="title">称号</option><option value="custom">自定义商品</option></select></label>
+                <label>价格（积分）<input id="shopPrice" type="number" min="1" max="1000000" step="1" required></label>
+                <label>剩余库存<input id="shopStock" type="number" min="-1" max="1000000" step="1" value="-1" required><small>-1 表示不限库存</small></label>
+              </div>
+              <label>商品说明<textarea id="shopDescription" maxlength="2000" rows="3" placeholder="介绍商品内容、兑换条件或发放方式"></textarea></label>
+              <div id="shopTitleFields" class="shop-form-grid">
+                <label>称号文字<input id="shopTitleText" maxlength="24" placeholder="兑换后显示在账号旁"></label>
+                <label>有效天数<input id="shopDays" type="number" min="0" max="3650" step="1" value="0"><small>0 表示永久；限时称号再次兑换会续期</small></label>
+              </div>
+              <div id="titleStyleFields" class="title-style-editor">
+                <h4>称号样式</h4>
+                <div class="title-style-previews" aria-label="称号实时预览"><div id="titleStylePreviewLight" class="title-preview-light"></div><div id="titleStylePreviewDark" class="title-preview-dark"></div></div>
+                <p class="set-help">样式调整会同步到已购买的同款称号，有效期不变。所有效果均为静态。</p>
+                <div class="shop-form-grid">
+                  <label>样式预设<select id="titleStylePreset"><option value="classic">经典蓝</option><option value="ice">冰蓝</option><option value="rose">玫瑰</option><option value="amethyst">紫晶</option><option value="gold">鎏金</option><option value="custom">自定义</option></select></label>
+                  <label>底牌样式<select id="titleStyleFrame"><option value="soft">柔和底牌</option><option value="outline">仅描边框</option><option value="plain">无底色</option><option value="solid">实色底牌</option></select></label>
+                </div>
+                <div class="title-color-fields">
+                  <label>文字颜色<input id="titleStyleColor" type="color" value="#1167a4"></label>
+                  <label id="titleStyleColor2Field">渐变末端<input id="titleStyleColor2" type="color" value="#1167a4"></label>
+                  <label id="titleStyleBackgroundField">底色<input id="titleStyleBackground" type="color" value="#dcecf9"></label>
+                  <label id="titleStyleBorderField">边框颜色<input id="titleStyleBorder" type="color" value="#9ebed6"></label>
+                  <label id="titleStyleOutlineColorField">文字描边<input id="titleStyleOutlineColor" type="color" value="#ffffff"></label>
+                </div>
+                <div class="title-style-options">
+                  <label class="shop-check"><input id="titleStyleGradient" type="checkbox">双色渐变</label>
+                  <label class="shop-check"><input id="titleStyleBold" type="checkbox" checked>加粗</label>
+                  <label class="shop-check"><input id="titleStyleOutline" type="checkbox">文字描边</label>
+                  <label class="shop-check"><input id="titleStyleGlow" type="checkbox">微光</label>
+                </div>
+                <p class="set-help" id="titleStyleContrast" role="status"></p>
+                <label>前置图标<select id="titleStyleIcon"><option value="">无图标</option><option value="star">星星</option><option value="crown">皇冠</option><option value="gem">宝石</option><option value="spark">星芒</option><option value="heart">爱心</option><option value="custom">上传自定义图标</option></select></label>
+                <div id="titleStyleIconUpload" hidden>
+                  <label>图标图片<input id="titleIconFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                  <div id="titleIconTools" hidden><canvas id="titleIconCanvas" width="128" height="128" tabindex="0" aria-label="称号图标裁剪区域，可拖动或按方向键调整"></canvas><label>图标缩放<input id="titleIconZoom" type="range" min="1" max="4" step="0.01" value="1"></label><button id="titleIconReset" class="btn" type="button">居中重置</button></div>
+                  <p id="titleIconStatus" class="set-help" role="status"></p><button id="titleIconRemove" class="text-btn" type="button">移除自定义图标</button>
+                </div>
+              </div>
+              <div id="shopCustomFields" hidden>
+                <label>交付方式<select id="shopDelivery"><option value="auto">自动交付文字／链接</option><option value="manual">手动发放</option></select></label>
+                <label id="shopContentField">兑换后可见的内容<textarea id="shopContent" rows="4" maxlength="10000" placeholder="填写文字、领取链接或使用说明，仅购买者可见"></textarea></label>
+              </div>
+              <div class="shop-image-editor">
+                <label>商品图片（可选）<input id="shopImageFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                <p class="set-help">选择图片后，拖动调整取景，滑块缩放。保存为 640×640 的压缩 JPG，不保留原图。</p>
+                <img id="shopExistingImage" alt="当前商品图片" hidden>
+                <div id="shopCropTools" hidden>
+                  <canvas id="shopCropCanvas" width="640" height="640" tabindex="0" aria-label="商品图片裁剪区域，可拖动或按方向键移动图片"></canvas>
+                  <label>缩放<input id="shopCropZoom" type="range" min="1" max="4" step="0.01" value="1"></label>
+                  <div class="shop-toolbar"><button class="btn" type="button" id="shopCropReset">居中重置</button><span class="set-help">方向键也可调整位置</span></div>
+                </div>
+                <button class="text-btn" type="button" id="shopImageRemove" hidden>移除图片</button>
+                <p id="shopImageStatus" class="set-help" role="status"></p>
+              </div>
+              <label class="shop-check"><input id="shopActive" type="checkbox" checked>上架，允许兑换</label>
+            </fieldset>
+            <p id="shopEditorStatus" class="set-help" role="status"></p>
+            <div class="set-actions"><button class="btn" id="shopEditCancel" type="button">取消</button><button class="btn primary" id="pointShopSave" type="submit">保存商品</button></div>
+          </form>
+          <div id="pointShopContent" class="set-block"></div>
+          <dialog id="shopBuyDialog" class="shop-confirm" aria-labelledby="shopBuyHeading">
+            <h3 id="shopBuyHeading">确认兑换</h3><div id="shopBuySummary"></div>
+            <p id="shopBuyStatus" class="set-help" role="status"></p>
+            <div class="set-actions"><button class="btn" id="shopBuyCancel" type="button">取消</button><button class="btn primary" id="shopBuyConfirm" type="button">确认兑换</button></div>
+          </dialog>
+        </section>
+
+        <section class="set-page" data-page="contrib" role="tabpanel" hidden>
+          <div class="set-block no-guest">
+            <h3>我的贡献</h3>
+            <div class="contrib-me" id="contribMe"></div>
+            <p class="set-help contrib-upkeep" id="contribUpkeepNote" hidden></p>
+            <div class="contrib-redeem" id="contribRedeem" hidden>
+              <label for="contribGB">兑换当日下载额度</label>
+              <div class="contrib-redeem-row">
+                <select id="contribGB"><option value="1">1 GB</option><option value="2">2 GB</option><option value="5">5 GB</option><option value="10">10 GB</option></select>
+                <button class="btn primary" id="contribRedeemBtn" type="button">兑换</button>
+              </div>
+              <p class="set-help" id="contribRedeemHelp"></p>
+            </div>
+          </div>
+          <div class="set-block">
+            <div class="contrib-gift no-guest" id="contribGiftBlock">
+              <h3>赠送积分</h3>
+              <p class="set-help">从你的可用积分中赠送给其他成员，双方都能在记录里查看。排行榜按实际贡献计算。</p>
+              <form class="account-form" id="contribGift" autocomplete="off">
+                <label>赠送给<select id="contribGiftUser" required><option value="">选择成员</option></select></label>
+                <label>积分数量<input id="contribGiftPoints" type="number" min="1" step="1" required placeholder="填写赠送积分"></label>
+                <button class="btn primary" id="contribGiftBtn" type="submit">赠送</button>
+              </form>
+              <p class="set-help" id="contribGiftStatus" role="status"></p>
+            </div>
+            <div class="contrib-trend-head">
+              <h3 id="contribTrendTitle">贡献趋势</h3>
+              <select id="contribMetric" aria-label="趋势统计口径"><option value="earned">贡献得分</option><option value="balance">可用积分</option></select>
+              <select id="contribTrendWho" aria-label="看谁的贡献趋势"></select>
+              <div class="segmented contrib-range" id="contribRange" role="group" aria-label="时间范围">
+                <button type="button" data-days="30" aria-pressed="true">30 天</button>
+                <button type="button" data-days="90" aria-pressed="false">90 天</button>
+              </div>
+            </div>
+            <p class="contrib-trend-sum" id="contribTrendSum"></p>
+            <div class="contrib-chart" id="contribChart"></div>
+            <details class="contrib-daily">
+              <summary>查看每天的数据</summary>
+              <div class="contrib-board-wrap"><table class="contrib-board" id="contribDaily"></table></div>
+            </details>
+          </div>
+          <div class="set-block">
+            <h3>排行榜</h3>
+            <div class="contrib-board-wrap"><table class="contrib-board" id="contribBoard"></table></div>
+          </div>
+          <div class="set-block">
+            <h3>计分规则</h3>
+            <ul class="contrib-rules" id="contribRules"></ul>
+            <div class="set-actions start" id="contribRulesActions" hidden>
+              <button class="btn primary" id="contribRulesSave" type="button">保存得分规则</button>
+              <button class="btn" id="contribRulesReset" type="button">恢复默认</button>
+              <span class="set-help">改了只影响之后的操作，已经得的分不变；填 0 就是这项不计分。</span>
+            </div>
+            <p class="set-help">同一个素材的同一类贡献只算一次；整理是 7 天内同一个素材只算一次。撤销移动、统一文件名、合并补全时，那一批得的分会扣回。兑换的额度只在当天有效，过了 0 点作废。</p>
+          </div>
+          <div class="set-block no-guest">
+            <h3 class="contrib-recent-head"><span>记录</span><select class="admin-only" id="contribWho" aria-label="看谁的记录"></select></h3>
+            <ul class="activity-list" id="contribRecent"></ul>
+          </div>
+          <div class="set-block admin-only">
+            <h3>管理员</h3>
+            <div class="set-line">
+              <label for="contribRate">兑换比例（积分 / GB）</label>
+              <input id="contribRate" type="number" min="1" max="10000" step="1" class="contrib-num">
+              <button class="btn" id="contribRateSave" type="button">保存</button>
+            </div>
+            <div class="contrib-upkeep-set">
+              <b>账号维持</b>
+              <label>成员每天扣<input id="upkeepDaily" type="number" min="0" max="1000" step="1" class="contrib-num">分</label>
+              <label>新成员送<input id="upkeepWelcome" type="number" min="0" max="100000" step="1" class="contrib-num">分</label>
+              <label>从没登录过的账号<input id="upkeepExpire" type="number" min="0" max="3650" step="1" class="contrib-num">天后删除</label>
+              <button class="btn" id="upkeepSave" type="button">保存</button>
+              <p class="set-help">可用积分扣到 0 的成员会自动停用，给他加分后自动恢复（你手动停用的不会被自动恢复）。从没登录过的成员 / 访客账号创建满天数后自动删除。管理员不受影响；每日扣分和赠送只动可用积分，不进排行和趋势。填 0 关闭对应规则。</p>
+            </div>
+            <form class="account-form" id="contribAdjust" autocomplete="off">
+              <label>账号<select id="contribAdjustUser"></select></label>
+              <label>分数调整<input id="contribAdjustPoints" type="number" step="1" required placeholder="如 20 或 -10"></label>
+              <label>原因<input id="contribAdjustReason" maxlength="100" required placeholder="如 帮忙整理了旧素材"></label>
+              <button class="btn" type="submit">调整</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="account" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>我的账号</h3>
+            <p class="set-help" id="accountSelf"></p>
+            <form class="account-form" id="passwordForm" autocomplete="on">
+              <input type="text" name="username" autocomplete="username" hidden>
+              <label>原密码<input id="pwOld" type="password" autocomplete="current-password" required></label>
+              <label>新密码<input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
+              <label>再输一次<input id="pwAgain" type="password" autocomplete="new-password" minlength="6" required></label>
+              <button class="btn" type="submit">修改密码</button>
+            </form>
+            <p class="set-help guest-only">访客账号不能自己修改密码，需要时请找管理员重置。</p>
+            <p class="set-help" id="passwordHelp">修改后，其他设备上的登录会退出。收藏、我的模型和显示偏好（主题、卡片大小、精简标题等）都跟着账号走，换设备登录也一样。</p>
+            <div class="set-actions start"><button class="btn" id="logoutBtn" type="button">退出登录</button></div>
+          </div>
+          <div class="set-block no-guest" id="matchTokenBlock" hidden>
+            <h3>桌面版素材清单凭证</h3>
+            <p class="set-help">在桌面版里打开素材库时，会自动交给桌面版一张凭证，桌面版「改模信息 → 素材清单」用它来查工程用了哪些素材，桌面版的 AI 用它查素材库。它只能查清单、封面和素材资料，不能下载文件、不能改任何东西；30 天过期，改密码后全部失效。撤销后，下次在桌面版里打开素材库会换一张新的。</p>
+            <ul class="account-list" id="matchTokenList"></ul>
+          </div>
+          <div class="set-block admin-only">
+            <h3>账号管理</h3>
+            <p class="set-help">管理员能做所有事。成员能浏览、搜索、收藏，另外可以逐项勾选：<b>整理</b>（移动、新建文件夹、撤销、合并补全、统一文件名）、<b>BOOTH 绑定</b>（在 BOOTH 上找、绑定 / 批量找 Booth 号、从 BOOTH 重新获取）、<b>删除</b>（进回收站；还要「回收站」页的总开关打开）、<b>下载原文件</b>（下载压缩包、查看原图）、<b>上传</b>（默认关）。成员不能改全局设置、不能管账号、不能恢复或清空回收站。<b>访客</b>只能浏览、搜索、收藏（可以单独开「下载原文件」），看不到成人内容，还可以给每个访客设置看不到哪些分类。改了权限，对方刷新页面后生效。忘了管理员密码时，可以在飞牛「应用设置」里换一个新密码来重置。</p>
+            <p class="set-help"><strong>成员默认可以下载原文件。</strong> 仅供浏览时，请关闭原件下载并检查对方可见的内容。只向获准接收的人开放素材。 <a href="docs/usage-notice.md" target="_blank" rel="noopener">使用边界与免责声明</a></p>
+            <ul class="account-list" id="accountList"></ul>
+            <form class="account-form" id="accountCreate" autocomplete="off">
+              <label>用户名<input id="newAccountName" maxlength="32" required></label>
+              <label>密码<input id="newAccountPassword" type="password" autocomplete="new-password" minlength="6" required></label>
+              <label>角色<select id="newAccountRole"><option value="member">成员</option><option value="guest">访客</option><option value="admin">管理员</option></select></label>
+              <button class="btn" type="submit">新建账号</button>
+            </form>
+          </div>
+          <div class="set-block admin-only">
+            <h3>成人内容</h3>
+            <p class="set-help">成人内容的卡片上标「18+」，访客看不到。BOOTH 上标了 R-18 的商品自动算；不在 BOOTH 上的，可以把整个分类标为成人内容，也可以在素材上右键「标为成人内容 / 非成人内容」单独改（单独改的优先）。</p>
+            <div class="set-line">
+              <div>
+                <span>成人内容的分类</span>
+                <p class="set-help" id="adultDirsText"></p>
+              </div>
+              <button class="btn category-picker-trigger" id="adultDirsBtn" type="button" aria-label="编辑成人内容的分类">编辑分类…</button>
+            </div>
+          </div>
+          <div class="set-block" id="activityBlock">
+            <h3><span class="admin-only">操作记录</span><span class="member-only">我的操作记录</span></h3>
+            <p class="set-help"><span class="admin-only">各账号的</span>登录、下载、上传、移动、删除、绑定 Booth 号等操作，最新的在前（最多保留最近 5000 条）。</p>
+            <div class="activity-filters">
+              <select class="admin-only" id="activityUser" aria-label="账号"><option value="">所有账号</option></select>
+              <select id="activityKind" aria-label="类型">
+                <option value="">全部类型</option>
+                <option value="login">登录</option>
+                <option value="download">下载</option>
+                <option value="upload">上传</option>
+                <option value="move">移动</option>
+                <option value="undo">撤销</option>
+                <option value="delete">删除 / 回收站</option>
+                <option value="merge">合并补全</option>
+                <option value="rename">改名</option>
+                <option value="bind">绑定 Booth 号</option>
+                <option value="organize" class="admin-only">按方案整理</option>
+                <option value="account" class="admin-only">账号管理</option>
+              </select>
+            </div>
+            <ul class="activity-list" id="activityList"></ul>
+            <div class="set-actions start"><button class="btn" id="activityMore" type="button" hidden>更早的记录</button></div>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="https" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>HTTPS 加密访问</h3>
+            <p class="set-help">没有公网 IP、用 FRP 之类的内网穿透从外面访问时打开。素材库会另开一个 HTTPS 端口，加解密只在 NAS 上做：穿透服务器只转发加密后的数据，看不到你浏览的内容、上传下载的文件和登录密码（只能看到连接的 IP、流量大小和时间）。原来的端口不变，飞牛桌面和局域网照常用。</p>
+            <div class="set-line">
+              <div>
+                <span>开启 HTTPS 端口</span>
+                <p class="set-status" id="httpsStatus"></p>
+              </div>
+              <label class="switch" for="httpsToggle"><input id="httpsToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">开启 HTTPS 端口</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>端口</span>
+                <p class="set-help">穿透的本地端口填这个。</p>
+              </div>
+              <input class="https-port" id="httpsPort" type="number" min="1024" max="65535" inputmode="numeric">
+            </div>
+            <div class="set-line">
+              <div>
+                <span>代理协议（获取访客真实 IP）</span>
+                <p class="set-help">在 frpc 里给这个隧道加上 <code>transport.proxyProtocolVersion = "v2"</code> 后再打开。打开后登录锁定、操作记录才能分清每个访客的 IP；不打开时所有经穿透来的访客都算同一个来源。<b>打开后这个端口只接受带代理协议的连接</b>，frpc 没配好会连不上。</p>
+              </div>
+              <label class="switch" for="httpsProxyToggle"><input id="httpsProxyToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">代理协议</span></label>
+            </div>
+            <label class="upload-field">外网访问地址（每行一个：穿透服务器的 IP 或你的域名，会写进证书）
+              <textarea class="https-hosts" id="httpsHosts" rows="3" spellcheck="false" placeholder="103.40.14.91"></textarea>
+            </label>
+            <div class="set-actions start"><button class="btn primary" id="httpsSave" type="button">保存</button></div>
+          </div>
+          <div class="set-block">
+            <h3>自动申请免费证书（Let's Encrypt）</h3>
+            <p class="set-help">有域名、并且域名的 DNS 托管在 Cloudflare 时推荐：申请到的证书所有浏览器都直接认，任何设备都不用装根证书。用 DNS 验证，不需要公网 IP 和 80 端口；证书 90 天有效，剩 30 天时自动续期。</p>
+            <div class="https-acme">
+              <label class="upload-field">域名<input id="acmeDomain" type="text" placeholder="vrclab.example.com" autocomplete="off" spellcheck="false"></label>
+              <label class="upload-field">邮箱（选填，证书快过期又没续上时 Let's Encrypt 会提醒）<input id="acmeEmail" type="email" placeholder="you@example.com" autocomplete="off"></label>
+              <label class="upload-field">Cloudflare API 令牌<input id="acmeToken" type="password" autocomplete="new-password" spellcheck="false"></label>
+            </div>
+            <div class="set-actions start">
+              <button class="btn primary" id="acmeStart" type="button">申请证书</button>
+              <button class="text-btn" id="acmeClearToken" type="button" hidden>删除保存的令牌</button>
+            </div>
+            <p class="set-status" id="acmeStatus"></p>
+            <details class="https-guide">
+              <summary>怎么创建 Cloudflare API 令牌</summary>
+              <ol class="set-help">
+                <li>登录 Cloudflare → 右上角头像 →「我的个人资料」→「API 令牌」→「创建令牌」。</li>
+                <li>选「编辑区域 DNS」模板（Edit zone DNS）。</li>
+                <li>「区域资源」选「包括 → 特定区域 → 你的域名」（如 hazyshore.com），只给这一个域名的权限。</li>
+                <li>「继续以显示摘要」→「创建令牌」，复制令牌粘贴到上面。令牌只显示一次。</li>
+              </ol>
+              <p class="set-help">令牌只保存在 NAS 的应用数据里，不会显示回页面；素材库只用它在申请时临时添加、验证后删除一条 <code>_acme-challenge</code> TXT 记录。</p>
+            </details>
+          </div>
+          <div class="set-block">
+            <h3>证书</h3>
+            <div class="https-cert" id="httpsCert"></div>
+            <div class="set-actions start">
+              <a class="btn" id="httpsCA" href="api/https/ca.crt" download>下载根证书</a>
+              <button class="btn" id="httpsUploadToggle" type="button">换成自己的证书…</button>
+              <button class="btn" id="httpsSelfSigned" type="button" hidden>换回自动生成的证书</button>
+            </div>
+            <div class="https-upload" id="httpsUpload" hidden>
+              <p class="set-help">有域名时可以用正式证书（如 Let's Encrypt，用 DNS 验证申请，不需要公网 IP 和 80 端口），浏览器不会有任何提示。粘贴 PEM 格式的完整证书链（fullchain）和未加密的私钥：</p>
+              <textarea class="https-pem" id="httpsCertPem" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+              <textarea class="https-pem" id="httpsKeyPem" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+              <div class="set-actions start"><button class="btn primary" id="httpsUploadSave" type="button">使用这个证书</button></div>
+            </div>
+            <details class="https-guide">
+              <summary>在设备上信任根证书（用自动生成的证书时，每台设备做一次）</summary>
+              <ul class="set-help">
+                <li><b>Windows</b>：双击下载的 .crt →「安装证书」→ 存储位置选「当前用户」→「将所有的证书都放入下列存储」选「受信任的根证书颁发机构」→ 完成。重新打开浏览器。</li>
+                <li><b>macOS</b>：双击导入「钥匙串访问」→ 找到「VRC 素材库 本地根证书」→ 双击 →「信任」里选「始终信任」。</li>
+                <li><b>iPhone / iPad</b>：用 Safari 打开下载 → 设置里「已下载描述文件」安装 → 再到「通用 → 关于本机 → 证书信任设置」里打开它。</li>
+                <li><b>Android</b>：设置 →「安全」→「加密与凭据」→「安装证书」→「CA 证书」→ 选下载的文件。</li>
+              </ul>
+              <p class="set-help">装好后打开 https://地址:端口，浏览器不再提示。也可以不装，直接在警告页选「继续访问」——同样是加密的，只是浏览器认不出证书；第一次时可以核对浏览器「证书详情」里的 SHA-256 指纹和上面显示的一致。</p>
+            </details>
+          </div>
+          <div class="set-block">
+            <h3>FRP 怎么配</h3>
+            <p class="set-help">隧道类型用 <b>TCP</b>，本地端口指向上面的 HTTPS 端口。<b>不要用服务商的「HTTPS 隧道」或在服务商面板上传证书</b>——那样解密在他们的服务器上，等于没加密。frpc 的 FRP 自带「加密传输」只管 NAS 到穿透服务器这一段，不能代替这里的 HTTPS。</p>
+            <pre class="https-frpc" id="httpsFrpc"></pre>
+            <p class="set-help">启用后，管理员和成员的密码都换一次（之前用 http 访问时，密码是明文经过穿透服务器的）。</p>
+          </div>
+        </section>
+
+        <section class="set-page" data-page="extension" role="tabpanel" hidden>
+          <div class="set-block">
+            <div class="set-row">
+              <div>
+                <h3>允许浏览器扩展查询</h3>
+                <p class="set-help">RipperStore 等浏览器扩展可以在商品页上查「素材库里有没有」：按商品链接和名称查本地索引，只读，不联网、不改绑定、不下载。沿用素材库的登录，每个人只能查到自己看得到的素材。关掉后扩展会显示「管理员关闭了查询」。</p>
+              </div>
+              <label class="switch" for="extEnabled"><input id="extEnabled" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">允许浏览器扩展查询</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>访客也能用</span>
+                <p class="set-help">访客查到的同样会过滤掉成人内容和屏蔽的分类。</p>
+              </div>
+              <label class="switch" for="extGuests"><input id="extGuests" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">访客也能用</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <label for="extNameMatch">没有准确来源时按名称找</label>
+                <p class="set-help">商品链接对不上时，按商品名找名字像的素材，标为「疑似已有，待核对」。嫌误报多就调严格；只想看准确匹配就关掉。已确认是别的商品的素材，名字再像也不会算进去。</p>
+              </div>
+              <select id="extNameMatch" aria-label="名称匹配">
+                <option value="normal">正常（容忍少量拼写差异）</option>
+                <option value="strict">严格（名字一样或整段包含）</option>
+                <option value="off">关闭（只看商品链接）</option>
+              </select>
+            </div>
+            <p class="set-status" id="extStatus"></p>
+          </div>
+          <div class="set-block">
+            <h3>最近谁在用</h3>
+            <p class="set-help">只记在内存里，应用重启后从头算。「查询」按查了几个商品算（批量查询里的每一个都算一次）。</p>
+            <div id="extUsage" class="ext-usage"></div>
+          </div>
+          <div class="set-block">
+            <h3>接入信息</h3>
+            <p class="set-help">在扩展里填这个素材库地址，并在同一个浏览器里登录素材库。</p>
+            <div class="net-proxy-row">
+              <input id="extBase" readonly aria-label="素材库地址">
+              <button class="btn" id="extCopy" type="button">复制</button>
+            </div>
+            <p class="set-help" id="extInfo"></p>
+          </div>
+        </section>
+        <section class="set-page" data-page="assistant" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>素材库的 AI 助手</h3>
+            <p class="set-help">填好 DeepSeek 的 Key 后，打开素材库的人都能和看板娘聊天、让她查素材，用的是这里的 Key，费用算在这个 Key 上。桌面版窗口里，填了自己 Key 的人用自己的；AI 改模只用桌面版设置的 Key，不用这里的。Key 只存在 NAS 上，不进备份，保存后也不会再显示。</p>
+            <p class="set-help" id="assistantState"></p>
+            <div class="net-proxy-row"><input id="assistantKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="DeepSeek API Key（不改就留空）" aria-label="DeepSeek API Key"><button class="btn" id="assistantClear" type="button">清除 Key</button></div>
+            <form class="bot-create" id="assistantForm" autocomplete="off">
+              <label>模型<input id="assistantModel" maxlength="100" spellcheck="false"></label>
+              <label>每人每天次数<input id="assistantDaily" type="number" min="0" max="1000" step="1"></label>
+              <label class="bot-adult"><input type="checkbox" id="assistantGuests">访客账号也能用</label>
+              <button class="btn primary" type="submit">保存</button>
+            </form>
+            <p class="set-help">次数上限防止共用的 Key 被用光，管理员不限；服务重启后当天的计数会重新开始。聊天内容和勾选后的最近操作会发给 DeepSeek。</p>
+          </div>
+        </section>
+        <section class="set-page" data-page="bot" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>机器人 Token</h3>
+            <p class="set-help">QQ、Discord、Telegram 等机器人都可以使用专用 Token 接入。可用功能取决于勾选的权限，素材可见范围沿用绑定账号，成人内容默认排除。Token 只在创建时显示一次，撤销或账号停用后立即失效。</p>
+            <p class="set-help"><strong>只做查询时，仅勾选「查素材」。</strong> 向群聊或频道发送预览图、原件、票据或咒语前，请确认作者允许分享给目标会话中的接收者。 <a href="docs/usage-notice.md" target="_blank" rel="noopener">使用边界与免责声明</a></p>
+            <div class="bot-tokens" id="botTokens"></div>
+            <form class="bot-create" id="botCreate" autocomplete="off">
+              <label>名称<input id="botName" maxlength="40" required placeholder="如 肥鱼"></label>
+              <label>绑定账号<select id="botUser"></select></label>
+              <label>有效期<select id="botDays"><option value="0">不过期</option><option value="30">30 天</option><option value="90">90 天</option><option value="365">1 年</option></select></label>
+              <fieldset class="bot-scopes" id="botScopes"><legend>能做什么</legend></fieldset>
+              <label class="bot-adult"><input type="checkbox" id="botAdult">也能看到成人内容</label>
+              <button class="btn primary" type="submit">创建 Token</button>
+            </form>
+            <div class="bot-secret" id="botSecret" hidden>
+              <p><b>新 Token（只显示这一次，关掉就看不到了）：</b>填进机器人的「素材库 Token」，不要发到群里。</p>
+              <div class="net-proxy-row"><input id="botSecretValue" readonly aria-label="新 Token"><button class="btn" id="botSecretCopy" type="button">复制</button><button class="btn" id="botSecretHide" type="button">我已保存</button></div>
+            </div>
+          </div>
+          <div class="set-block">
+            <h3>接入信息</h3>
+            <p class="set-help">在机器人的连接页填写它能访问的素材库服务地址。下方提供本机内网地址，同一可信局域网可按需允许 HTTP。跨网络接入请使用 HTTPS。</p>
+            <div class="set-actions start">
+              <a class="btn" href="docs/robot-integrations.md" target="_blank" rel="noopener">机器人接入指南</a>
+              <a class="btn" href="docs/bot-api.md" target="_blank" rel="noopener">HTTP API 文档</a>
+            </div>
+            <div class="net-proxy-row"><input id="botBase" readonly aria-label="内网服务地址"><button class="btn" id="botBaseCopy" type="button">复制</button></div>
+            <p class="set-help" id="botLanMore"></p>
+            <p class="set-help" id="botInfo"></p>
+            <h3>MCP（给 AI 客户端用）</h3>
+            <p class="set-help">Claude Code 这类支持 MCP 的 AI 客户端可以用它查询素材库：搜索素材、看详情、列分类、模型和店铺，只读。用上面新建的 Token，要有「查素材」权限（统计要「查数量和容量」）；能看到的范围和 Token 绑定的账号一样，不能下载文件，也不能改东西。</p>
+            <div class="net-proxy-row"><input id="mcpUrl" readonly aria-label="MCP 地址"><button class="btn" id="mcpUrlCopy" type="button">复制</button></div>
+            <p class="set-help">在素材库外面用时要走 HTTPS，否则 Token 是明文传的。</p>
+          </div>
+          <div class="set-block">
+            <h3>最近发出的文件、咒语和免费鸡蛋下载</h3>
+            <p class="set-help">文件票据须在 2 分钟内开始下载。撤销票据会停止素材库继续提供文件，已发出的平台附件由该平台管理。这里显示咒语编号。机器人那边显示「结果未知」时，可以按幂等键查记录。</p>
+            <div class="net-proxy-row"><input id="botIdem" placeholder="幂等键（可以只填开头几位）" aria-label="按幂等键查"><button class="btn" id="botIdemGo" type="button">查</button></div>
+            <div id="botIdemResult"></div>
+            <div class="bot-records" id="botRecords"></div>
+          </div>
+          <div class="set-block">
+            <h3>最近被拒绝的请求</h3>
+            <p class="set-help">机器人说「库那边拒绝了」时看这里：是哪个 Token、哪个接口、为什么。只记在内存里（最近 50 条，重启清空），不记 Token 和咒语。</p>
+            <div class="bot-records" id="botRejects"></div>
+          </div>
+        </section>
+        <section class="set-page" id="aboutPage" data-page="about" role="tabpanel" hidden>
+          <div class="set-block">
+            <h3>VRC 素材库</h3>
+            <dl class="about-list" id="aboutVersions"></dl>
+            <dl class="about-list">
+              <dt>开发者</dt><dd><a href="https://github.com/hazyshore" target="_blank" rel="noopener noreferrer">GitHub · @hazyshore</a></dd>
+            </dl>
+            <details class="about-releases" id="aboutReleases">
+              <summary>查看更新日志</summary>
+              <div id="aboutReleaseList"></div>
+            </details>
+            <div class="set-actions start">
+              <button class="btn" type="button" id="appUpdateCheck">检查更新</button>
+              <a class="btn" href="docs/usage-notice.md" target="_blank" rel="noopener">使用边界与免责声明</a>
+            </div>
+            <p class="set-status" id="appUpdateStatus" role="status"></p>
+            <a class="about-sponsor" href="https://afdian.com/a/hazyshore" target="_blank" rel="noopener noreferrer">
+              <img src="docs/afdian-support.png" width="184" height="64" loading="lazy" alt="在爱发电支持 hazyshore">
+            </a>
+          </div>
+          <div class="set-block">
+            <h3>素材库状态</h3>
+            <dl class="about-list" id="aboutInfo"></dl>
+            <div class="member-only" id="aboutMember"></div>
+          </div>
+          <div class="set-block admin-only">
+            <h3>诊断与支持</h3>
+            <p class="set-help">复制脱敏报告可分享版本、运行环境、最近扫描和备份状态，以及错误摘要。</p>
+            <div class="set-actions start">
+              <button class="btn" type="button" id="aboutCopySupport" disabled>复制诊断信息</button>
+              <a class="btn" href="diag">查看请求转发诊断</a>
+            </div>
+            <p class="set-status" id="aboutSupportStatus" role="status"></p>
+            <textarea id="aboutSupportText" class="about-support-text" rows="8" aria-label="脱敏诊断信息" readonly hidden></textarea>
+            <details class="about-releases">
+              <summary>文件写入与回收站</summary>
+              <p class="set-help">上传、移动、新建文件夹、补预览图与写回 BOOTH 资料需要目录读写权限。删除素材会移进回收站，确认「彻底删除」后才释放文件占用的空间。</p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="detail" id="spellDialog" hidden role="dialog" aria-modal="true" aria-labelledby="spellTitle">
+  <div class="detail-backdrop" data-close-spell></div>
+  <article class="move-panel spell-panel">
+    <header class="settings-head">
+      <h2 id="spellTitle">✨ 魔法咒语</h2>
+      <button class="icon-btn" type="button" data-close-spell aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <div id="spellMake" hidden>
+        <p class="set-help" id="spellMakeFor"></p>
+        <p class="spell-words" id="spellWords"></p>
+        <p class="set-help">把咒语发给访客，访客在顶栏「✨ 念咒语」里粘贴，这个素材就能下载了。咒语 7 天内有效，可以给好几个人用；念对后能下载 7 天。访客看不到的素材（成人内容、屏蔽的分类），咒语不起作用。</p>
+        <p class="set-help"><strong>分享咒语会开放素材下载。</strong> 请只发给获准接收的人。 <a href="docs/usage-notice.md" target="_blank" rel="noopener">使用边界与免责声明</a></p>
+      </div>
+      <div class="spell-done" id="spellDone" hidden>
+        <div class="spell-ring"><img id="spellDoneCover" alt=""></div>
+        <b>✨ 咒语生效</b>
+        <span id="spellDoneTitle"></span>
+        <small>7 天内可以下载，马上为你打开</small>
+      </div>
+      <form id="spellCastForm" hidden>
+        <p class="set-help">把收到的魔法咒语整段粘贴进来（带不带前后的文字都行）。</p>
+        <textarea class="spell-input" id="spellInput" rows="3" spellcheck="false" placeholder="星光·猫耳·奶茶·流星"></textarea>
+      </form>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-spell>关闭</button>
+      <button class="btn primary" id="spellCopy" type="button" hidden>复制咒语</button>
+      <button class="btn primary" id="spellCast" type="button" hidden>✨ 念咒语</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="dirPickDialog" hidden role="dialog" aria-modal="true" aria-labelledby="dirPickTitle">
+  <div class="detail-backdrop" data-close-dirpick></div>
+  <article class="move-panel dirpick-panel">
+    <header class="settings-head">
+      <h2 id="dirPickTitle">选择分类</h2>
+      <button class="icon-btn" type="button" data-close-dirpick aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <p class="set-help" id="dirPickHelp"></p>
+      <div class="dirpick-fold" id="dirPickFold" hidden>
+        <button type="button" class="text-btn" id="dirPickExpandAll">全部展开</button>
+        <button type="button" class="text-btn" id="dirPickCollapseAll">全部收起</button>
+      </div>
+      <ul class="dirpick-list" id="dirPickList"></ul>
+    </div>
+    <footer class="move-foot">
+      <span class="dirpick-count" id="dirPickCount"></span>
+      <button class="btn" id="dirPickClear" type="button">清空选择</button>
+      <button class="btn" type="button" data-close-dirpick>取消</button>
+      <button class="btn primary" id="dirPickSave" type="button">保存</button>
+    </footer>
+  </article>
+</div>
+
+<div class="select-bar" id="selectBar" hidden>
+  <span id="selectCount"></span>
+  <div class="select-actions">
+    <button class="btn" id="selectAll" type="button">全选当前页</button>
+    <button class="btn" id="selectCancel" type="button">取消</button>
+    <button class="btn" id="selectNoSource" type="button" title="自制、他人制作未公开发售、商店已下架、来源未知的素材">标记为无公开来源…</button>
+    <button class="btn danger" id="selectDelete" type="button" hidden>删除</button>
+    <button class="btn primary" id="selectMove" type="button">移动到…</button>
+  </div>
+</div>
+
+<div class="detail" id="suggestDialog" hidden role="dialog" aria-modal="true" aria-labelledby="suggestTitle">
+  <div class="detail-backdrop" data-close-suggest></div>
+  <article class="move-panel suggest-panel">
+    <header class="settings-head">
+      <h2 id="suggestTitle">按建议整理</h2>
+      <button class="icon-btn" type="button" data-close-suggest aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <p class="set-help">根据素材名、BOOTH 商品名与标签，以及各子分类里已有的素材推荐。取消勾选不对的，再点「移动」。移动后可以撤销。</p>
+      <div class="suggest-groups" id="suggestGroups"></div>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-suggest>取消</button>
+      <button class="btn primary" id="suggestApply" type="button">移动</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="noticeDialog" hidden role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+  <div class="detail-backdrop" data-close-notice></div>
+  <article class="move-panel notice-panel">
+    <header class="settings-head">
+      <h2 id="noticeTitle">公告板</h2>
+      <button class="icon-btn" type="button" data-close-notice aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="notice-scroll">
+      <button class="btn primary" id="noticeNew" type="button" hidden>发布公告</button>
+      <div class="notice-form" id="noticeForm" hidden>
+        <input id="noticeTitleInput" type="text" maxlength="80" placeholder="标题" aria-label="公告标题">
+        <textarea id="noticeBodyInput" rows="6" maxlength="5000" placeholder="内容（可以不写；网址会变成链接）" aria-label="公告内容"></textarea>
+        <label class="notice-pin"><input id="noticePinned" type="checkbox">置顶</label>
+        <div class="notice-acts"><button class="btn primary" id="noticeSave" type="button">保存</button><button class="btn" id="noticeCancel" type="button">取消</button></div>
+      </div>
+      <ul class="notice-list" id="noticeList"></ul>
+    </div>
+  </article>
+</div>
+
+<div class="detail" id="uploadDialog" hidden role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+  <div class="detail-backdrop" data-close-upload></div>
+  <article class="move-panel upload-panel">
+    <header class="settings-head">
+      <h2 id="uploadTitle">上传素材</h2>
+      <button class="icon-btn" type="button" data-close-upload aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <div class="upload-field">传到
+        <div class="upload-target">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+          <span class="path" id="uploadTargetPath"></span>
+          <button class="text-btn" id="uploadTargetChange" type="button">更改</button>
+        </div>
+        <div class="upload-picker" id="uploadPicker" hidden>
+          <nav class="move-crumbs" id="uploadCrumbs" aria-label="选择上传位置"></nav>
+          <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+          <ul class="move-list" id="uploadDirList"></ul>
+          <div class="upload-picker-actions">
+            <button class="btn" id="uploadPickCancel" type="button">取消</button>
+            <button class="btn primary" id="uploadPickHere" type="button">确认上传位置</button>
+          </div>
+        </div>
+      </div>
+      <div class="upload-file-pane" id="uploadFilePane">
+        <div class="upload-zone" id="uploadZone">
+          <p><span class="full">把文件或文件夹拖到这里，或 </span><button class="text-btn" id="uploadPick" type="button"><span class="full">选择文件</span><span class="short">＋ 添加文件</span></button> · <button class="text-btn" id="uploadPickFolder" type="button"><span class="full">选择文件夹</span><span class="short">＋ 添加文件夹</span></button><span class="short">（也可以拖到这里，传的时候也能接着加）</span></p>
+          <div class="upload-help">
+            <div><b>传一个素材</b>：「选择文件」选它的压缩包（.zip / .rar / .7z / .unitypackage 等），预览图和下载说明想带上就一起选。</div>
+            <div><b>一次传好几个素材</b>：「选择文件」时按住 Ctrl 多选，或框选一片。按<b>文件名</b>分：名字一样的压缩包、预览图、下载说明算同一个素材（如 <code>Hair.zip</code> + <code>Hair.png</code>），名字不一样的各算一个。</div>
+            <div><b>传一个文件夹</b>：「选择文件夹」，或把文件夹拖进来。<b>整个文件夹算一个素材</b>，文件夹名就是素材名，里面的子文件夹原样保留；解压开的商品、带 .prefab / .fbx 的就用这种。拖进来好几个文件夹就是好几个素材。</div>
+            <div class="upload-help-warn">注意：一个文件夹里放了好几个商品的压缩包时，别选这个文件夹（会变成一个大素材），点进去用「选择文件」把压缩包全选上。</div>
+            <div class="upload-help-foot">选好后下面会列出分成了几个素材，开始前可以检查、删掉不要的，也可以给每个填 BOOTH 链接。NAS 上同一位置已经有一模一样的文件会跳过。</div>
+          </div>
+          <input id="uploadInput" type="file" multiple hidden>
+          <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
+          <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
+        </div>
+        <button class="btn upload-mode-btn" id="netdiskOpen" type="button">从百度网盘导入</button>
+        <ul class="upload-list" id="uploadList"></ul>
+      </div>
+      <div class="netdisk-pane" id="netdiskPanel" hidden>
+        <form id="netdiskForm">
+          <label class="upload-field" for="netdiskText">
+            分享链接或分享文字
+            <textarea id="netdiskText" rows="3" maxlength="6000" required
+              placeholder="粘贴百度网盘分享链接，可带提取码"></textarea>
+          </label>
+          <div class="netdisk-fields">
+            <label class="upload-field" for="netdiskCode">
+              提取码
+              <input id="netdiskCode" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="选填">
+            </label>
+            <label class="upload-field" id="netdiskOptions" for="netdiskName" hidden>
+              入库文件夹名
+              <input id="netdiskName" type="text" maxlength="120" placeholder="选填，默认用素材名">
+            </label>
+          </div>
+        </form>
+        <div class="netdisk-actions">
+          <button class="text-btn" id="netdiskCheck" type="button" hidden>检查百度授权</button>
+          <button class="text-btn" id="netdiskRecognize" type="button">识别分享链接</button>
+          <a class="text-btn" id="netdiskOfficial" target="_blank" rel="noopener noreferrer" hidden>打开百度分享 ↗</a>
+        </div>
+        <p class="set-help" role="status" id="netdiskMessage"></p>
+        <form class="upload-picker" id="netdiskAuth" hidden>
+          <h3>百度网盘授权</h3>
+          <p class="set-help">请在百度官网登录并授权。转存会占用百度网盘空间，授权状态由这个素材库实例的下载工具保存。<a class="text-btn" href="https://github.com/baidu-netdisk/bdpan-storage#安全设计" target="_blank" rel="noopener noreferrer">百度工具说明 ↗</a></p>
+          <label class="rename-opt"><input id="netdiskAccept" type="checkbox"> 同意百度网盘命令行工具的使用声明</label>
+          <div class="netdisk-actions">
+            <button class="btn" id="netdiskAuthStart" type="button">生成授权链接</button>
+            <a class="btn" id="netdiskAuthLink" target="_blank" rel="noopener noreferrer" hidden>打开百度官方授权页 ↗</a>
+          </div>
+          <div id="netdiskExchange" hidden>
+            <label class="upload-field" for="netdiskAuthCode">
+              百度授权码
+              <input id="netdiskAuthCode" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="粘贴百度页面显示的授权码">
+            </label>
+            <div class="upload-picker-actions"><button class="btn primary" id="netdiskAuthFinish" type="submit">完成授权</button></div>
+          </div>
+        </form>
+        <section id="netdiskTasks" hidden aria-labelledby="netdiskTaskTitle">
+          <h3 id="netdiskTaskTitle">网盘导入任务</h3>
+          <ul class="upload-list" id="netdiskJobList"></ul>
+        </section>
+      </div>
+    </div>
+    <footer class="move-foot" id="uploadFileActions">
+      <button class="btn" id="uploadCancel" type="button">全部取消</button>
+      <button class="btn" type="button" data-close-upload>关闭</button>
+      <button class="btn primary" id="uploadStart" type="button" disabled>开始上传</button>
+    </footer>
+    <footer class="move-foot" id="netdiskFooter" hidden>
+      <button class="btn" id="netdiskUpload" type="button">返回上传</button>
+      <button class="btn primary" id="netdiskSetup" type="button" hidden>启用自动导入</button>
+      <button class="btn primary" id="netdiskSubmit" type="submit" form="netdiskForm" hidden>下载并入库</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="batchDialog" hidden role="dialog" aria-modal="true" aria-labelledby="batchTitle">
+  <div class="detail-backdrop" data-close-batch></div>
+  <article class="move-panel batch-panel">
+    <header class="settings-head">
+      <h2 id="batchTitle">批量找 Booth 号</h2>
+      <button class="icon-btn" type="button" data-close-batch aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <p class="set-help">逐个按精简标题搜 BOOTH（每 3 秒一个，关掉这个窗口也会继续；BOOTH 暂时拒绝访问时会等一会儿自动接着找；找到的结果存在应用里，重启、升级后还在），把商品图和本地预览图一致的列在下面；标题也相符的默认勾选。没有预览图的素材比对不了，会跳过。点商品名可以打开 BOOTH 页面确认，勾好后点「绑定」。</p>
+      <div class="batch-status">
+        <p id="batchStatus"></p>
+        <button class="btn" id="batchStart" type="button">开始</button>
+        <button class="btn" id="batchRestart" type="button" hidden>全部重找</button>
+        <button class="btn" id="batchStop" type="button" hidden>停止</button>
+      </div>
+      <ul class="batch-results" id="batchResults"></ul>
+    </div>
+    <footer class="move-foot">
+      <label class="rename-opt needs-organize" title="把勾选的素材的压缩包、预览图和下载说明改成「商品号 商品名」（素材文件夹就改文件夹名），在文件管理里也一样；记在移动记录里，可以撤销。"><input type="checkbox" id="batchRename" checked>绑定后重命名：把文件改成「商品号 商品名」</label>
+      <button class="btn" type="button" data-close-batch>关闭</button>
+      <button class="btn primary" id="batchBind" type="button" disabled>绑定</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="mergeDialog" hidden role="dialog" aria-modal="true" aria-labelledby="mergeTitle">
+  <div class="detail-backdrop" data-close-merge></div>
+  <article class="move-panel merge-panel">
+    <header class="settings-head">
+      <h2 id="mergeTitle">合并补全</h2>
+      <button class="icon-btn" type="button" data-close-merge aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body" id="mergeBody"></div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-merge>取消</button>
+      <button class="btn primary" id="mergeApply" type="button" disabled>合并</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="dupReviewDialog" hidden role="dialog" aria-modal="true" aria-labelledby="dupReviewTitle">
+  <div class="detail-backdrop" data-close-dup-review></div>
+  <article class="move-panel dup-review-panel">
+    <header class="settings-head">
+      <h2 id="dupReviewTitle">重复整理</h2>
+      <button class="icon-btn" type="button" data-close-dup-review aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="dup-review-tools">
+      <input id="dupReviewSearch" type="search" placeholder="搜索素材名称、BOOTH 号或路径" aria-label="搜索重复组">
+      <select id="dupReviewView" aria-label="核对状态"><option value="pending">待核对</option><option value="selected">已选待删除</option><option value="kept">已标记保留</option><option value="skipped">本轮跳过</option></select>
+      <select id="dupReviewKind" aria-label="判重依据"><option value="">全部判定</option><option value="file">同名同大小的文件</option><option value="booth">同一 BOOTH 商品</option><option value="unzip">压缩包与解压文件夹</option></select>
+      <button class="btn" id="dupReviewRefresh" type="button">刷新</button>
+      <label id="dupReviewScopeLabel"><input id="dupReviewScope" type="checkbox"> <span></span></label>
+    </div>
+    <p class="move-error" id="dupReviewStatus" role="status" hidden></p>
+    <div class="dup-review-body" id="dupReviewBody" data-mobile-view="list">
+      <section class="dup-review-sidebar" aria-label="重复组列表">
+        <p class="dup-review-list-head">重复组 <span id="dupReviewCount"></span></p>
+        <div class="dup-review-queue-scroll" id="dupReviewQueueScroll"><ul id="dupReviewQueue"></ul></div>
+      </section>
+      <section class="dup-review-detail" aria-label="当前组核对详情">
+        <div class="dup-review-mobile-back"><button class="btn" id="dupReviewBack" type="button">返回组列表</button></div>
+        <div id="dupReviewGroups"></div>
+      </section>
+    </div>
+    <footer class="move-foot dup-review-foot">
+      <form class="dup-review-pages" id="dupReviewPagination" aria-label="重复组分页">
+        <select id="dupReviewPageSize" aria-label="每页组数"><option value="20">20 组／页</option><option value="50">50 组／页</option><option value="100">100 组／页</option></select>
+        <button class="btn" id="dupReviewPrev" type="button" aria-label="上一页" title="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+        <input id="dupReviewPageInput" type="number" min="1" value="1" required aria-label="页码，按回车跳页">
+        <span id="dupReviewPage"></span>
+        <button class="btn" id="dupReviewNext" type="button" aria-label="下一页" title="下一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button class="btn" type="submit">跳页</button>
+      </form>
+      <div class="dup-review-batch">
+        <span id="dupReviewSelection" role="status"></span>
+        <button class="text-btn" id="dupReviewClear" type="button">清空选择</button>
+        <button class="btn" id="dupReviewUndo" type="button" hidden>恢复上次删除</button>
+        <button class="btn danger" id="dupReviewDelete" type="button">移入回收站</button>
+      </div>
+    </footer>
+  </article>
+</div>
+<div class="detail" id="deleteDialog" hidden role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+  <div class="detail-backdrop" data-close-delete></div>
+  <article class="move-panel delete-panel">
+    <header class="settings-head">
+      <h2 id="deleteTitle">删除</h2>
+      <button class="icon-btn" type="button" data-close-delete aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <p class="set-help" id="deleteIntro"></p>
+      <ul class="delete-list" id="deleteList"></ul>
+      <!-- 两步确认：先点右下角的按钮，再点这里（位置不同，连点两下不会误删） -->
+      <div class="delete-arm" id="deleteArm" hidden>
+        <button class="btn danger-fill" id="deleteArmBtn" type="button"></button>
+        <span class="delete-arm-hint" id="deleteArmHint"></span>
+      </div>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-delete>取消</button>
+      <button class="btn danger-fill" id="deleteConfirm" type="button">删除</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="boothFindDialog" hidden role="dialog" aria-modal="true" aria-labelledby="findTitle">
+  <div class="detail-backdrop" data-close-find></div>
+  <article class="move-panel find-panel">
+    <header class="settings-head">
+      <h2 id="findTitle">在 BOOTH 上找</h2>
+      <button class="icon-btn" type="button" data-close-find aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body find-body">
+      <aside class="find-local" id="findLocal">
+        <figure class="find-fig">
+          <div class="find-fig-img" id="findLocalImg"></div>
+          <figcaption>本地预览图</figcaption>
+        </figure>
+        <div class="find-local-thumbs" id="findLocalThumbs"></div>
+        <figure class="find-fig" id="findCompare" hidden>
+          <div class="find-fig-img"><img id="findCompareImg" alt="" referrerpolicy="no-referrer"></div>
+          <figcaption id="findCompareCap">BOOTH 商品图</figcaption>
+        </figure>
+        <p class="find-local-tip" id="findCompareTip">把鼠标移到（或点一下）右边的商品图，会放大显示在这里对比。</p>
+      </aside>
+      <div class="find-main">
+      <form class="find-form" id="findForm">
+        <input id="findQuery" type="search" placeholder="搜索词" autocomplete="off" spellcheck="false">
+        <button class="btn" id="findSplit" type="button" title="把连在一起的词拆开，如 LeatherSetup → Leather Setup">拆分词语</button>
+        <button class="btn primary" id="findSearch" type="submit">搜索</button>
+      </form>
+      <p class="find-rebind" id="findRebind" hidden></p>
+      <p class="set-help" id="findStatus"></p>
+      <ul class="find-results" id="findResults"></ul>
+      <label class="rename-opt needs-organize" title="把这个素材的压缩包、预览图和下载说明改成「商品号 商品名」（素材文件夹就改文件夹名），在文件管理里也一样；记在移动记录里，可以撤销。"><input type="checkbox" id="findRename" checked>绑定后重命名为「商品号 商品名」</label>
+      <div class="find-nosource" id="findNoSourceRow">
+        <span>BOOTH 和其他商店都找不到？自制或未公开发售的素材可以标记为无公开来源，之后不再出现在待查找列表里。</span>
+        <button class="btn" id="findNoSource" type="button">标记为无公开来源…</button>
+      </div>
+      <form class="find-form find-ref" id="findRefForm">
+        <input id="findRef" type="text" placeholder="或者粘贴 BOOTH 商品链接 / 商品号" autocomplete="off" spellcheck="false">
+        <button class="btn" type="submit">绑定</button>
+      </form>
+      <form class="find-form find-ref" id="findOtherForm" title="Payhip、Gumroad、Jinxxy、itch.io 等其他商店：只记录商品链接和名称，不下载商品图、不写下载说明、不参与标签整理">
+        <input id="findOther" type="text" placeholder="其他商店商品链接：Payhip / Gumroad / Jinxxy / itch.io 等" autocomplete="off" spellcheck="false">
+        <button class="btn" type="submit">保存来源</button>
+      </form>
+      <p class="set-help">「封面一致」是把本地预览图和 BOOTH 商品图做相似度比对的结果，一般就是同一个商品；没有封面一致的，请点商品名打开 BOOTH 页面确认。绑定记在应用设置里（移动、改名后仍有效），并写进下载说明。绑错了就点详情里 Booth 号旁边的「更换」，选对的那个重新绑定：按旧商品号下载的商品图和写进下载说明的旧资料会删掉，再按新的重新补（自己放的图片、自己写的说明不动）。</p>
+      </div>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-find>关闭</button>
+    </footer>
+  </article>
+</div>
+
+<div class="detail" id="moveDialog" hidden role="dialog" aria-modal="true" aria-labelledby="moveTitle">
+  <div class="detail-backdrop" data-close-move></div>
+  <article class="move-panel">
+    <header class="settings-head">
+      <h2 id="moveTitle">移动素材</h2>
+      <button class="icon-btn" type="button" data-close-move aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <p class="set-help">选择目标文件夹。只移动、不删除；目标里有同名文件时整批都不会移动；移动后可以撤销。</p>
+      <div class="move-recent" id="moveRecent" hidden></div>
+      <nav class="crumbs move-crumbs" id="moveCrumbs" aria-label="目标位置"></nav>
+      <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+          <ul class="move-list" id="moveList"></ul>
+      <p class="move-hidden" id="moveHidden" hidden></p>
+      <div class="new-folder" id="newFolderRow">
+        <input id="newFolderName" type="text" placeholder="在这里新建文件夹，如：泳装 Swimwear" autocomplete="off" aria-label="新文件夹名">
+        <button class="btn" id="newFolderBtn" type="button">新建文件夹</button>
+      </div>
+      <p class="move-error" id="moveError" role="alert" hidden></p>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" data-close-move>取消</button>
+      <button class="btn primary" id="moveHere" type="button">移动到这里</button>
+    </footer>
+  </article>
+</div>
+
+<ul class="ctx-menu" id="ctxMenu" role="menu" aria-label="素材操作" hidden></ul>
+<dialog class="start-guide" id="startGuide" aria-labelledby="guideTitle">
+  <header class="guide-head">
+    <img src="icon.svg" alt="" width="36" height="36">
+    <div><h2 id="guideTitle">开始使用 VRC 素材库</h2><p id="guidePlatform"></p></div>
+  </header>
+  <ol class="guide-steps" id="guideSteps" aria-label="引导步骤"></ol>
+  <div class="guide-body" id="guideBody">
+    <section data-guide="display">
+      <h3 tabindex="-1">素材卡片怎么显示</h3>
+      <p class="guide-help">这些显示偏好跟着你的账号走。</p>
+      <div class="guide-display">
+        <div>
+          <label class="guide-option" for="guideCleanTitle">
+            <span><strong>显示精简标题</strong><small id="guideTitleHelp">卡片优先显示商品名，详情里仍可查看原名。</small></span>
+            <input id="guideCleanTitle" type="checkbox" role="switch" aria-label="显示精简标题" aria-describedby="guideTitleHelp">
+            <span class="guide-switch" aria-hidden="true"></span>
+          </label>
+          <label class="guide-option" for="guideShowDir">
+            <span><strong>卡片显示所在文件夹路径</strong><small id="guideDirHelp">在标题下方显示路径，方便知道素材放在哪。</small></span>
+            <input id="guideShowDir" type="checkbox" role="switch" aria-label="卡片显示所在文件夹路径" aria-describedby="guideDirHelp">
+            <span class="guide-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+        <figure class="guide-preview" id="guideExample" data-title="{{guideExampleTitle}}" data-display="{{guideExampleDisplay}}">
+          <figcaption>卡片预览 · Starqu</figcaption>
+          <a class="guide-preview-cover" href="https://booth.pm/ja/items/9101675" target="_blank" rel="noopener noreferrer" aria-label="在 BOOTH 查看 Foxfire Grace">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="15" cy="9" r="1"/></svg>
+            <img id="guideExampleImage" data-src="https://booth.pximg.net/f08245dc-e513-439e-89e9-0c51c5bba3f6/i/9101675/18d9f963-86c4-4807-86d7-5f8a888866ce_base_resized.jpg" alt="" decoding="async" referrerpolicy="no-referrer" hidden>
+          </a>
+          <div class="card-title" id="guidePreviewTitle" aria-live="polite"></div>
+          <div class="card-dir" id="guidePreviewDir">服装 / 多模型适配 / Foxfire Grace</div>
+        </figure>
+      </div>
+    </section>
+    <section data-guide="library" hidden>
+      <h3 tabindex="-1">选择素材库的工作方式</h3>
+      <p class="guide-help">这些选项由管理员设置，对整个素材库生效。</p>
+      <fieldset class="guide-library-options" id="guideLibraryOptions" disabled>
+        <label class="guide-option" for="guideBooth">
+          <span><strong>从 BOOTH 补充</strong><small id="guideBoothHelp">后台访问 BOOTH，为有商品号的素材补充商品介绍和适配信息。目录可写时，按 BOOTH 设置写回说明或补预览图。</small></span>
+          <input id="guideBooth" type="checkbox" role="switch" aria-label="从 BOOTH 补充" aria-describedby="guideBoothHelp">
+          <span class="guide-switch" aria-hidden="true"></span>
+        </label>
+        <label class="guide-option" for="guideDelete">
+          <span><strong>允许删除（移入回收站）</strong><small id="guideDeleteHelp">有删除权限的账号可将素材移入回收站。恢复由管理员操作，需要素材目录可写。</small></span>
+          <input id="guideDelete" type="checkbox" role="switch" aria-label="允许删除（移入回收站）" aria-describedby="guideDeleteHelp">
+          <span class="guide-switch" aria-hidden="true"></span>
+        </label>
+      </fieldset>
+      <p class="guide-help" id="guideMountHint"></p>
+      <div class="guide-load" id="guideLoad" hidden>
+        <span id="guideLoadStatus" role="status"></span><button class="btn" id="guideRetry" type="button" hidden>重试读取</button>
+      </div>
+    </section>
+    <section data-guide="categories" hidden>
+      <h3 tabindex="-1">选择素材库的分类方式</h3>
+      <p class="guide-help">素材库会按文件夹显示分类。可按自己的习惯整理，也可以从内置模板开始。</p>
+      <div class="guide-load" id="guideCategoryLoad" hidden>
+        <span id="guideCategoryLoadStatus" role="status"></span><button class="btn" id="guideCategoryRetry" type="button" hidden>重试读取</button>
+      </div>
+      <div id="guideCategoryContent" hidden>
+        <label class="guide-category-root" id="guideCategoryRootLabel">授权目录 <select id="guideCategoryRoot"></select></label>
+        <p class="guide-help" id="guideCategoryRootStatus"></p>
+        <fieldset class="guide-category-modes">
+          <legend class="sr-only">分类方式</legend>
+          <label><input type="radio" name="guideCategoryMode" value="existing"><span id="guideCategoryExisting">自己建分类</span></label>
+          <label><input type="radio" name="guideCategoryMode" value="template"><span>使用分类模板</span></label>
+        </fieldset>
+        <div id="guideCategoryPreview" hidden>
+          <div class="guide-category-preview-head">
+            <p class="guide-help">勾选要创建的空文件夹。展开分类可选择更细的目录。</p>
+            <p class="guide-help" id="guideCategorySelection" role="status"></p>
+          </div>
+          <div class="guide-category-tree" id="guideCategoryTree"></div>
+        </div>
+      </div>
+    </section>
+    <section data-guide="basics" hidden>
+      <h3 tabindex="-1">找到素材，开始搭配</h3>
+      <ul class="guide-tips">
+        <li><span class="guide-tip-icon" data-guide-icon="search" aria-hidden="true"></span><div><strong>搜索与筛选</strong><p>用顶部搜索框找素材，或从分类树和「适配模型」缩小范围。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="favorite" aria-hidden="true"></span><div><strong>打开详情和收藏</strong><p>点卡片看预览、介绍和文件。点卡片右上角的星标，在「收藏」里就能再找到它。</p></div></li>
+        <li id="guideBoard"><span class="guide-tip-icon" data-guide-icon="image" aria-hidden="true"></span><div><strong>制作搭配图</strong><p>从侧栏打开「搭配图」，导入模型照片，再把用到的素材标在图上。</p></div></li>
+      </ul>
+      <p class="guide-help" id="guideLibraryHint"></p>
+    </section>
+    <section data-guide="desktop" hidden>
+      <h3 tabindex="-1">认识桌面版工具</h3>
+      <ul class="guide-tips">
+        <li><span class="guide-tip-icon" data-guide-icon="open" aria-hidden="true"></span><div><strong>工具轮盘与切换素材库</strong><p>按住 <kbd>Alt</kbd> + <kbd>Q</kbd> 打开工具轮盘。按 <kbd>Ctrl</kbd> + <kbd>L</kbd> 返回起始页，切换本地素材库或服务器。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="stack" aria-hidden="true"></span><div><strong>Unity 工程与 AI 改模</strong><p>在 Windows 托盘右键打开「Unity 工程」或「AI 改模」。有下载权限时，素材详情也会提供导入 Unity 的入口。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="image" aria-hidden="true"></span><div><strong>托盘快捷入口</strong><p>托盘右键也可以打开「搭配图」，或切换「关闭时留在后台」。</p></div></li>
+      </ul>
+    </section>
+  </div>
+  <p class="guide-error" id="guideError" role="alert" hidden></p>
+  <footer class="guide-foot">
+    <button class="text-btn" id="guideSkip" type="button">跳过引导</button>
+    <div>
+      <button class="btn" id="guideBack" type="button" hidden>上一步</button>
+      <button class="btn primary" id="guideNext" type="button">下一步</button>
+    </div>
+  </footer>
+</dialog>
+
+<dialog class="move-panel app-update-dialog" id="appUpdateDialog" aria-labelledby="appUpdateTitle">
+  <form method="dialog">
+    <header class="settings-head"><h2 id="appUpdateTitle">有新版本可用</h2></header>
+    <div class="move-body" id="appUpdateReleases"></div>
+    <p class="set-status app-update-status" id="appUpdateInstallStatus" role="status"></p>
+    <footer class="move-foot"><button class="btn" autofocus>稍后再说</button></footer>
+  </form>
+</dialog>
+
+<dialog class="document-view" id="documentViewer" aria-labelledby="documentTitle">
+  <header class="settings-head">
+    <h2 id="documentTitle"></h2>
+    <div class="document-header-actions">
+      <a class="btn" id="documentDownload" download>下载原文件</a>
+      <button class="icon-btn" id="documentClose" type="button" aria-label="关闭文档" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="document-tools" id="documentTextTools" hidden>
+    <label>编码 <select id="documentEncoding">
+      <option value="auto">自动</option><option value="utf-8">UTF-8</option><option value="gb18030">GB18030</option>
+      <option value="shift_jis">Shift_JIS</option><option value="big5">Big5</option>
+      <option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option>
+    </select></label>
+  </div>
+  <div class="document-tools" id="documentPdfTools" hidden>
+    <button class="btn" id="documentPrev" type="button">上一页</button>
+    <label><span class="sr-only">页码</span><input id="documentPageNumber" type="number" min="1" step="1" inputmode="numeric"> <span id="documentPageTotal"></span></label>
+    <button class="btn" id="documentNext" type="button">下一页</button>
+    <label>缩放 <select id="documentZoom">
+      <option value="fit">适合宽度</option><option value="0.75">75%</option><option value="1">100%</option>
+      <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+    </select></label>
+  </div>
+  <div class="document-body" id="documentBody">
+    <p id="documentStatus" class="document-status" role="status"></p>
+    <form id="documentPassword" class="document-password" hidden>
+      <label>PDF 密码 <input id="documentPasswordInput" type="password" required autocomplete="off"></label>
+      <button class="btn primary" type="submit">打开</button>
+    </form>
+    <pre id="documentText" class="document-text" hidden></pre>
+    <div id="documentPdfPage" class="document-pdf-page" hidden></div>
+  </div>
+</dialog>
+<dialog class="move-panel item-name-dialog" id="itemNameDialog" aria-labelledby="itemNameTitle" aria-describedby="itemNameHelp">
+  <form id="itemNameForm">
+    <header class="settings-head"><h2 id="itemNameTitle">修改素材名称</h2></header>
+    <div class="move-body">
+      <label class="category-fields">
+        <span>显示名称</span>
+        <span class="new-folder"><input id="itemNameInput" type="text" autocomplete="off" autofocus required></span>
+      </label>
+      <p class="set-help" id="itemNameHelp">用于素材库的卡片、详情和搜索。NAS 文件名和 BOOTH 绑定保持原样。</p>
+      <p id="itemNameStatus" class="set-help" role="alert"></p>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" id="itemNameReset" type="button" hidden>恢复自动名称</button>
+      <button class="btn" id="itemNameCancel" type="button">取消</button>
+      <button class="btn primary" id="itemNameSave" type="submit">保存</button>
+    </footer>
+  </form>
+</dialog>
+<dialog class="move-panel model-category" id="modelCategoryDialog" aria-labelledby="modelCategoryTitle" aria-describedby="modelCategoryParent">
+  <form method="dialog" id="modelCategoryForm">
+    <header class="settings-head">
+      <h2 id="modelCategoryTitle" tabindex="-1" autofocus>新建子分类</h2>
+    </header>
+    <div class="move-body">
+      <p class="set-help" id="modelCategoryParent"></p>
+      <label class="category-fields">
+        <span>分类名称</span>
+        <span class="new-folder"><input id="modelCategoryName" type="text" autocomplete="off" required></span>
+      </label>
+      <div class="category-fields" role="group" aria-labelledby="modelCategoryPresetLabel">
+        <span id="modelCategoryPresetLabel">分类预设</span>
+        <p class="set-help" id="modelCategoryStatus" role="status"></p>
+        <div class="move-recent" id="modelCategoryPresets"></div>
+      </div>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" id="modelCategoryCancel" type="button">取消</button>
+      <button class="btn primary" type="submit" value="create">创建</button>
+    </footer>
+  </form>
+</dialog>
+<div class="spotlight" id="spotlight" role="dialog" aria-modal="true" aria-label="快速跳转" hidden>
+  <div class="spot-backdrop" data-spot-close></div>
+  <div class="spot-panel">
+    <div class="spot-input"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="spotInput" type="text" placeholder="搜素材、分类，或去 BOOTH 商店搜…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="spotList" aria-label="快速跳转"><kbd>Esc</kbd></div>
+    <ul class="spot-list" id="spotList" role="listbox" aria-label="跳转结果"></ul>
+    <p class="spot-hint"><kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 打开 · <kbd>Esc</kbd> 关闭</p>
+  </div>
+</div>
+<div class="dup-pop" id="dupPop" role="dialog" aria-label="重复素材的其他位置" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<aside class="desk-downloads" id="deskDownloads" aria-label="正在下载" hidden></aside>
+<!-- 点详情预览图全屏看：点图在「适应屏幕」和「原始大小」之间切换，点空白处 / Esc 关闭，← → 换图 -->
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="查看大图">
+  <img id="viewerImg" alt="">
+  <button class="viewer-btn viewer-close" id="viewerClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <button class="viewer-btn viewer-prev" id="viewerPrev" type="button" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+  <button class="viewer-btn viewer-next" id="viewerNext" type="button" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  <span class="viewer-index" id="viewerIndex"></span>
+</div>
+<button class="upload-float" id="uploadFloat" type="button" hidden><span class="upload-float-ring" aria-hidden="true"></span><span id="uploadFloatText"></span></button>
+<!-- 搭配图（board.js）：拍照图 + 素材卡片 + 连线，在浏览器里画，导出 PNG -->
+<div class="detail" id="partFindDialog" hidden role="dialog" aria-modal="true" aria-labelledby="partFindTitle">
+  <div class="detail-backdrop" data-close-partfind></div>
+  <article class="move-panel pf-panel">
+    <header class="settings-head"><h2 id="partFindTitle">照图找件</h2>
+      <span class="pf-head-btns">
+        <span class="pf-prof" id="pfProfile"></span>
+        <button class="btn needs-organize" id="pfProfileBtn" type="button" title="让 AI 看库里每个发型、衣服的封面和资料，记下各部位的特征、是否分件。做过的不重做，之后找件又快又准">建部位档案</button>
+        <button class="btn" data-close-partfind type="button">关闭</button>
+      </span>
+    </header>
+    <div class="pf-body">
+      <section class="pf-side" aria-label="参考图">
+        <label class="pf-drop" id="pfDrop" tabindex="0" title="点这里选图，也可以把图拖进来、Ctrl+V 粘贴">
+          <img id="pfRef" alt="参考图" hidden>
+          <span class="pf-drop-tip" id="pfDropTip">选一张参考图<br><small>动漫角色、别人的模型截图都行<br>拖进来或 Ctrl+V 粘贴也可以</small></span>
+          <input type="file" id="pfFile" accept="image/*" hidden>
+        </label>
+        <div class="pf-scope" id="pfScope" role="group" aria-label="找什么">
+          <button type="button" data-pf-scope="" aria-pressed="true">头发和衣服</button><button type="button" data-pf-scope="hair" aria-pressed="false">只找头发</button><button type="button" data-pf-scope="clothes" aria-pressed="false">只找衣服</button>
+        </div>
+        <textarea id="pfNote" rows="2" maxlength="300" placeholder="补充说明（可不填）：比如「双马尾要低一点的」「前发要空气刘海」"></textarea>
+        <button class="btn primary" id="pfGo" type="button" disabled>开始找</button>
+        <p class="pf-step" id="pfStep" aria-live="polite"></p>
+        <div class="pf-sum" id="pfSum" hidden></div>
+        <section class="pf-plan" id="pfPlan" hidden aria-label="拼装清单">
+          <div class="pf-plan-head"><b>拼装清单</b><button class="btn" id="pfPlanCopy" type="button" title="复制成文字，可以贴给 AI 改模">复制清单</button></div>
+          <ol id="pfPlanList"></ol>
+        </section>
+      </section>
+      <section class="pf-results" id="pfResults" aria-label="找到的素材">
+        <div class="pf-empty" id="pfEmpty">AI 会把参考图拆成前发、后发、马尾、侧发、上衣、下装等部位，<br>每个部位分别在素材库和 BOOTH 商店里找像的，再对着参考图挑一遍。<br><small>每个部位点「选这个」，左边会排出一张拼装清单。</small></div>
+      </section>
+    </div>
+  </article>
+</div>
+<div class="detail" id="boardDialog" hidden role="dialog" aria-modal="true" aria-labelledby="boardTitle">
+  <div class="detail-backdrop" data-close-board></div>
+  <article class="move-panel board-panel">
+    <header class="settings-head"><h2 id="boardTitle">搭配图</h2>
+      <span class="board-head-name no-guest">
+        <input type="text" id="boardName" placeholder="给这套搭配起个名字" maxlength="60" aria-label="搭配名称">
+        <span class="board-state" id="boardState"></span>
+      </span>
+      <span class="board-head-btns">
+        <button class="btn primary no-guest" id="boardSave" type="button">保存</button>
+        <button class="btn" id="boardPhotoBtn" type="button">选择照片…</button>
+        <button class="btn" id="boardExport" type="button">导出 PNG</button>
+        <button class="btn" data-close-board type="button">关闭</button>
+      </span>
+      <input type="file" id="boardPhotoInput" accept="image/*" hidden>
+    </header>
+    <div class="board-body">
+      <!-- 左：找素材（分类树 + 结果），中：画布，右：我的搭配 / 样式 / 图上的素材 -->
+      <section class="board-finder" aria-label="添加素材">
+        <button class="board-finder-rail" id="boardFinderFold" type="button" aria-controls="boardFinderBody" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span>添加素材</span></button>
+        <div class="board-finder-body" id="boardFinderBody">
+        <div class="board-sec-head"><b>添加素材</b>
+          <span class="board-tabs" id="boardTabs" role="group" aria-label="从哪里找"><button type="button" data-board-tab="fav">★ 收藏</button><button type="button" data-board-tab="all">全部</button></span>
+        </div>
+        <input class="board-q" type="search" id="boardQ" placeholder="搜索素材名，或贴 BOOTH 链接 / 商品号">
+        <div class="board-finder-cols">
+          <nav class="board-tree" id="boardTree" aria-label="按分类找">
+            <div class="dirpick-fold" id="boardDirFold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+            <ul id="boardDirList"></ul>
+          </nav>
+          <div class="board-results" id="boardResults"></div>
+        </div>
+        </div>
+      </section>
+      <div class="board-stage" id="boardStage">
+        <canvas id="boardCanvas" aria-label="搭配图预览：拖卡片换位置，拖线头的圆点指到对应部位，滚轮缩放，放大后拖空白处移动"></canvas>
+        <div class="board-empty" id="boardEmpty">点「选择照片…」或把模型的拍照图拖到这里<br><small>点「保存」之前照片只在这台设备的浏览器里</small></div>
+        <button class="board-zoom" id="boardZoom" type="button" hidden title="回到整张（双击空白处也可以）"></button>
+      </div>
+      <aside class="board-side">
+        <section class="board-sec no-guest">
+          <div class="board-sec-head"><button class="board-fold" type="button" data-board-fold="saves" aria-controls="boardSaves" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>我的搭配 <span id="boardSaveCount"></span></b></button>
+            <span><button class="text-btn" id="boardSaveAs" type="button">另存为新的</button> · <button class="text-btn" id="boardNew" type="button">新建</button></span>
+          </div>
+          <div class="board-saves" id="boardSaves"></div>
+        </section>
+        <section class="board-sec">
+          <div class="board-sec-head"><button class="board-fold" type="button" data-board-fold="themes" aria-controls="boardThemes" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>风格 <span id="boardThemeName"></span></b></button><span class="board-fold-hint">颜色和大小还能再调</span></div>
+          <div class="board-themes" id="boardThemes" role="group" aria-label="风格预设"></div>
+          <div class="board-colors" id="boardColors"></div>
+          <label class="board-size">卡片大小<input type="range" id="boardSize" min="12" max="30" step="1"></label>
+          <label class="board-size" title="卡片里的字放大缩小；极简署名里卡片大小只管字能写多宽">文字大小<input type="range" id="boardText" min="60" max="160" step="5"></label>
+          <div class="board-sign">
+            <label class="board-size" title="照片不是自己拍的时候标一下来源，比如「📷 小明」「Photo by xxx」；空着就不印">署名<input type="text" id="boardSignText" maxlength="60" placeholder="照片来源，如 📷 小明，空着不印"></label>
+            <div class="board-sign-opts" id="boardSignOpts" hidden>
+              <div class="board-sign-fonts" id="boardSignFont" role="group" aria-label="署名字体"></div>
+              <div class="board-qr-row"><span>样式</span><span class="board-tabs" id="boardSignDeco" role="group" aria-label="署名样式"><button type="button" data-board-sign-deco="plain">普通</button><button type="button" data-board-sign-deco="outline" title="字外面描一圈边，花哨的背景上也看得清">描边</button><button type="button" data-board-sign-deco="seal" title="红色方章，两三个字的名字最好看">印章</button><button type="button" data-board-sign-deco="dash" title="—— 名字 ——">横线</button><button type="button" data-board-sign-deco="vert" title="一字一行，竖着写">竖排</button></span></div>
+              <div class="board-qr-row"><span title="在图上直接拖署名就能放到任何位置；点这几个按钮放回底部">位置（可在图上拖）</span><span class="board-tabs" id="boardSignPos" role="group" aria-label="把署名放到"><button type="button" data-board-sign-pos="bl">左下</button><button type="button" data-board-sign-pos="bc">下中</button><button type="button" data-board-sign-pos="br">右下</button></span></div>
+              <div class="board-qr-row"><span>颜色</span><span class="board-colors board-sign-colors" id="boardSignColors" role="group" aria-label="署名颜色"></span></div>
+              <label class="board-size">署名大小<input type="range" id="boardSignSize" min="50" max="250" step="5"></label>
+            </div>
+          </div>
+          <div class="board-qr">
+            <div class="board-qr-row"><span>二维码</span>
+              <span class="board-tabs" id="boardQRMode" role="group" aria-label="二维码"><button type="button" data-board-qr="" title="不印二维码">不印</button><button type="button" data-board-qr="each" title="每件素材旁边一个，扫码打开它的商品页">每件一个</button><button type="button" data-board-qr="one" title="整张图一个，扫码打开你填的链接；可以拖到图上任意位置">整张一个</button></span>
+            </div>
+            <div class="board-qr-one" id="boardQROne" hidden>
+              <div class="board-qr-row"><span>扫出来是</span>
+                <span class="board-tabs" id="boardQRContent" role="group" aria-label="二维码内容"><button type="button" data-board-qrc="list" title="部位、素材名和 BOOTH 链接，一扫就看到整份清单">素材清单</button><button type="button" data-board-qrc="link" title="扫码打开一个链接，比如发这张图的帖子">一个链接</button></span>
+              </div>
+              <input type="url" id="boardQRLink" placeholder="扫码打开的链接，如发这张图的帖子" maxlength="300">
+              <p class="board-qr-info" id="boardQRInfo" hidden></p>
+              <label class="board-size">大小<input type="range" id="boardQRSize" min="8" max="30" step="1"></label>
+            </div>
+            <div class="board-qr-row" id="boardQRBgRow" hidden><span>背景</span>
+              <span class="board-tabs" id="boardQRBg" role="group" aria-label="二维码背景"><button type="button" data-board-qrbg="white">白底</button><button type="button" data-board-qrbg="glass">半透明</button><button type="button" data-board-qrbg="none">透明</button></span>
+            </div>
+            <label class="board-check" title="卡片上（编号清单样式在清单里）显示 #商品号，别人可以照着去 BOOTH 搜"><input type="checkbox" id="boardShowId"> 显示 BOOTH 号</label>
+            <p class="board-qr-hint" id="boardQRHint" hidden>透明背景压在花哨的地方可能扫不出来，最好放在颜色浅、干净的位置，导出后先用手机扫一下。</p>
+          </div>
+          <div class="board-anim">
+            <button class="btn" id="boardPlay" type="button" title="卡片依次弹出、连线画出来">▶ 播放动效</button>
+            <button class="btn" id="boardVideo" type="button" title="导出高清动效视频，最长边 3840 像素">导出视频</button>
+          </div>
+        </section>
+        <section class="board-sec board-sec-grow">
+          <div class="board-sec-head"><b>图上的素材 <span id="boardCount"></span></b><span><button class="text-btn" id="boardCopyList" type="button" title="复制「部位｜素材名 + 链接」的文字清单，发帖时贴进正文或回复">复制清单</button> · <button class="text-btn" id="boardClear" type="button">全部去掉</button></span></div>
+          <div class="board-cards" id="boardCards"></div>
+        </section>
+      </aside>
+    </div>
+  </article>
+</div>
+<div class="detail" id="ownedDialog" hidden role="dialog" aria-modal="true" aria-labelledby="ownedTitle">
+  <div class="detail-backdrop" data-close-owned></div>
+  <article class="move-panel owned-panel">
+    <header class="settings-head"><h2 id="ownedTitle">BOOTH 已购与免费鸡蛋</h2><button class="btn" data-close-owned type="button">关闭</button></header>
+    <!-- 已连上：状态、筛选、下载位置。放在滚动区外面，列表滚动时它不动，也不会从上面漏出内容 -->
+    <section class="owned-head" id="ownedHead" hidden>
+      <div class="owned-row">
+        <span class="owned-state" id="ownedState"></span>
+        <button class="text-btn" id="ownedCookieChange" type="button">更换 Cookie</button>
+        <button class="text-btn owned-danger" id="ownedCookieClear" type="button">断开</button>
+        <button class="btn" id="ownedSync" type="button">重新读取</button>
+      </div>
+      <div class="owned-row" id="ownedFilterRow">
+        <div class="owned-filter" id="ownedFilter" role="tablist"></div>
+        <input id="ownedQuery" type="search" placeholder="商品名、店铺或文件名" aria-label="筛选已购商品">
+        <button class="btn primary" id="ownedBulk" type="button" hidden></button>
+        <button class="owned-target" id="ownedTargetChange" type="button" title="每次点「下载」都会先选放到哪个分类；这里是默认打开的位置（上次选的）。每个商品放在「所选分类 / 商品名 /」里，入库后自动绑定 BOOTH 号、补资料；已经有同名同大小的文件就跳过">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>上次下载到：<b id="ownedTargetPath">还没选</b></span>
+        </button>
+        <span class="owned-target-note" id="ownedTargetNote" hidden></span>
+      </div>
+      <form class="owned-row owned-free-row" id="ownedFreeForm">
+        <svg class="owned-free-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 7h18v4H3zM12 7v14M12 7S10.5 3 8 3.5 6.5 7 12 7zm0 0s1.5-4 4-3.5S17.5 7 12 7z"/></svg>
+        <input id="ownedFreeURL" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="免费鸡蛋 / 限时免费鸡蛋：贴 BOOTH 商品链接，直接下载到 NAS" aria-label="BOOTH 免费鸡蛋链接">
+        <button class="btn" id="ownedFreeGo" type="submit">读取</button>
+        <button class="btn primary" id="ownedBrowseBtn" type="button" title="列出 BOOTH 上 VRChat 标签、价格为 0 的免费鸡蛋（含限时免费）">浏览免费鸡蛋</button>
+      </form>
+      <div class="owned-picker" id="ownedPicker" hidden>
+        <p class="owned-pick-note" id="ownedPickNote"></p>
+        <div class="move-crumbs" id="ownedCrumbs"></div>
+        <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+          <ul class="move-list" id="ownedDirList"></ul>
+        <div class="owned-actions"><button class="btn primary" id="ownedPickHere" type="button">下载到这里</button><button class="btn" id="ownedPickCancel" type="button">取消</button></div>
+      </div>
+    </section>
+    <div class="owned-body">
+      <!-- 还没填 Cookie：说明怎么拿 -->
+      <section class="owned-setup" id="ownedSetup" hidden>
+        <h3>先连上你的 BOOTH 账号</h3>
+        <p class="set-help">素材库需要用你的 BOOTH 登录状态读「已购资料库」「礼物」「免费下载」，并把文件下载到 NAS。每个素材库账号各连各的：你的 Cookie、已购清单和下载记录只有你自己能看到和使用，别的账号（包括管理员）看不到。Cookie 存在 NAS 的数据目录，不进备份，也不会再显示出来。它相当于你的 BOOTH 登录，<b>不要发给别人</b>。</p>
+        <ol class="owned-steps">
+          <li>用电脑浏览器（Chrome / Edge）打开 <a href="https://accounts.booth.pm/library" target="_blank" rel="noopener noreferrer">accounts.booth.pm/library</a>，确认已经登录。</li>
+          <li>按 <kbd>F12</kbd> 打开开发者工具 →「应用」（Application）→ 左边「Cookie」→ 选 <code>https://accounts.booth.pm</code>。</li>
+          <li>在列表里找到 <code>_plaza_session_nktz7u</code>，双击它的「值」，全选复制。</li>
+          <li>粘贴到下面，点「保存并读取」。过期了（大约几周到几个月）再照这样换一次。</li>
+        </ol>
+        <div class="net-proxy-row">
+          <input id="ownedCookie" type="password" autocomplete="off" spellcheck="false" placeholder="_plaza_session_nktz7u 的值" aria-label="BOOTH 登录 Cookie">
+          <button class="btn primary" id="ownedCookieSave" type="button">保存并读取</button>
+          <button class="btn" id="ownedCookieCancel" type="button" hidden>取消</button>
+        </div>
+      </section>
+      <section class="owned-free" id="ownedFree" hidden></section>
+      <div class="owned-downloads" id="ownedDownloads" hidden></div>
+      <div class="owned-list" id="ownedList"></div>
+      <!-- 浏览 BOOTH 上的免费商品：点卡片读出文件（显示在上面的免费卡片里） -->
+      <section class="owned-browse" id="ownedBrowse" hidden>
+        <div class="owned-browse-bar">
+          <select id="ownedBrowseCat" aria-label="分类"><option value="">全部分类</option></select>
+          <input id="ownedBrowseQ" type="search" placeholder="关键词（可空）" aria-label="关键词">
+          <select id="ownedBrowseMode" aria-label="范围" title="有的商品只有一个版本免费（比如某个模型版限时免费），BOOTH 显示的价格是「¥ 300~」，只看 ¥0 时找不到；「含部分免费」改搜标题写着無料 / Free 的商品，点开确认有没有免费版本">
+            <option value="">只看 ¥0</option><option value="muryo">含部分免费（無料）</option><option value="free">含部分免费（Free）</option>
+          </select>
+          <select id="ownedBrowseSort" aria-label="排序"><option value="new">最新</option><option value="">人气</option></select>
+          <span class="owned-browse-total" id="ownedBrowseTotal"></span>
+          <button class="btn" id="ownedBrowseBack" type="button">返回已购</button>
+        </div>
+        <div class="owned-browse-main">
+          <div class="owned-browse-left" id="ownedBrowseLeft">
+            <div class="owned-browse-grid" id="ownedBrowseGrid"></div>
+            <div class="owned-browse-pager" id="ownedBrowsePager"></div>
+          </div>
+          <!-- 选中的免费鸡蛋详情和下载记录（placeFreeSide 移进来） -->
+          <aside class="owned-browse-side" id="ownedBrowseSide" hidden></aside>
+        </div>
+      </section>
+    </div>
+  </article>
+</div>
+
+<div class="detail" id="sourceDialog" hidden role="dialog" aria-modal="true" aria-labelledby="sourceTitle">
+  <div class="detail-backdrop" data-close-source></div>
+  <article class="move-panel source-panel">
+    <header class="settings-head"><h2 id="sourceTitle">以图搜源</h2><button class="btn" data-close-source type="button">关闭</button></header>
+    <div class="source-tools">
+      <select id="sourceFilter" aria-label="核对状态"><option value="pending">没有来源</option><option value="candidates">已有候选</option><option value="unsearched" data-auto>尚未自动搜索</option><option value="failed" data-auto>自动搜索失败</option><option value="confirmed">已确认来源</option><option value="all">全部素材</option></select>
+      <input id="sourceQuery" type="search" placeholder="素材名或路径" aria-label="查找待核对素材">
+      <button class="btn" id="sourceSearch" type="button">查找</button>
+      <button class="btn" id="sourceExport" type="button">导出清单</button>
+      <button class="btn" id="sourceImport" type="button">导入候选</button><input id="sourceImportFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="sourceStatus" class="set-help" role="status"></p>
+    <details class="source-auto" id="sourceAutoPanel">
+      <summary><b>自动搜图</b><span id="sourceJobStatus" role="status">正在读取搜索进度…</span></summary>
+      <div class="source-actions" id="sourceAutoControls">
+        <select id="sourceEngine" aria-label="自动搜图引擎"><option value="gpt">AI 搜源（OpenAI 兼容接口）</option><option value="vision">Google 识图 API</option></select>
+        <button class="btn" id="sourceAutoStart" type="button" hidden title="按左边当前的范围（筛选、分类、搜索词）一个个搜；没有封面的自动跳过，已搜过的不重搜">批量搜索此范围</button>
+        <button class="btn" id="sourceAutoStop" type="button" hidden>停止</button>
+        <button class="btn" id="sourceAutoResume" type="button" hidden>继续</button>
+        <button class="btn" id="sourceAutoRetry" type="button" hidden>重试失败项</button>
+        <button class="btn" id="sourceAutoRefresh" type="button">刷新候选</button>
+      </div>
+      <details id="sourceGPTSetup"><summary>AI 搜源设置</summary>
+        <div class="source-actions">
+          <label for="sourceGPTBase">Base URL</label>
+          <input id="sourceGPTBase" maxlength="300" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://api.example.com/v1" aria-describedby="sourceGPTBaseHelp" style="flex:1;min-width:min(220px,100%)">
+        </div>
+        <div class="source-actions"><input id="sourceGPTModel" maxlength="100" autocomplete="off" spellcheck="false" aria-label="模型名称" placeholder="模型名称（按服务商提供的填写）"><input id="sourceGPTKey" type="password" autocomplete="off" placeholder="API Key" aria-label="API Key"><button class="btn" id="sourceGPTSave" type="button">保存设置</button><button class="btn" id="sourceGPTClear" type="button">清除密钥</button></div>
+        <p class="set-help" id="sourceGPTBaseHelp">填写服务商提供的 Base URL。接口须支持 <code>POST {Base URL}/responses</code>，模型须支持图片输入、联网搜索和 <code>json_schema</code> 结构化输出。</p>
+        <div class="source-actions">
+          <select id="sourceGPTMode" aria-label="请求模式"><option value="standard">标准 Responses</option><option value="codex">兼容模式（不设输出长度上限）</option></select>
+          <select id="sourceGPTTool" aria-label="联网工具"><option value="auto">联网工具：自动</option><option value="web_search">web_search</option><option value="web_search_preview">web_search_preview（旧版）</option><option value="openrouter:web_search">openrouter:web_search</option></select>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="sourceGPTProxy"> 使用「访问 BOOTH 的代理」</label>
+        </div>
+        <p class="set-help">每项最多两次模型请求，按服务商实际用量计费。封面缩略图、素材名、文件名和相对分类线索会发往所填地址，候选由你核对确认。密钥保存在应用的私有配置中。</p>
+      </details>
+      <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
+        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
+        <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
+      </details>
+    </details>
+    <div class="source-workspace">
+      <aside class="source-queue"><p id="sourceCount" class="set-help"></p><div id="sourceItems"></div><div class="source-pagination"><button class="btn" id="sourcePrev" type="button">上一页</button><button class="btn" id="sourceNext" type="button">下一页</button></div></aside>
+      <section class="source-editor" id="sourceEditor" hidden>
+        <div class="source-preview" id="sourcePreviewPane">
+        <h3 id="sourceItemTitle"></h3><p id="sourceItemPath" class="set-help"></p>
+        <p id="sourceItemSearch" class="set-help"></p>
+        <div class="source-compare">
+          <figure><div id="sourceLocalImage" class="source-image"></div><figcaption>本地封面</figcaption><select id="sourceLocalSelect" aria-label="选择本地预览图"></select></figure>
+          <figure><div id="sourceRemoteImage" class="source-image"></div><figcaption id="sourceRemoteCaption">选择候选查看商品图</figcaption><a id="sourceOpen" target="_blank" rel="noopener noreferrer" hidden>打开商品页核对 ↗</a></figure>
+        </div>
+        <div id="sourceDecision" hidden>
+          <label class="source-reviewed"><input id="sourceReviewed" type="checkbox">我已核对商品图、作者和适配版本</label>
+          <div class="source-actions"><button class="btn primary" id="sourceConfirm" type="button" disabled>确认来源</button><button class="btn" id="sourceReject" type="button">排除此候选</button><button class="btn" id="sourceUnconfirm" type="button" hidden>撤销来源确认</button></div>
+          <p class="set-help" id="sourceConfirmHelp"></p>
+        </div>
+        </div>
+        <div class="source-picks" id="sourcePicksPane">
+        <div class="source-actions"><button class="btn primary" id="sourceAutoOne" type="button">图搜这个素材</button></div>
+        <label class="source-paste" id="sourcePaste" tabindex="0" title="截图后直接 Ctrl+V，或把图拖进来、点这里选图片">
+          <img id="sourcePasteImg" alt="要搜的图" hidden>
+          <span id="sourcePasteTip"><b>用截图搜</b>：截图后按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图拖进来、点这里选图，马上用这张图搜当前素材（代替封面）</span>
+          <input type="file" id="sourcePasteFile" accept="image/*" hidden>
+        </label>
+        <div class="source-actions"><input id="sourceBoothQuery" placeholder="输入商品名或封面上的文字" aria-label="BOOTH 候选搜索词"><button class="btn" id="sourceBoothSearch" type="button">搜索 BOOTH 候选</button></div>
+        <div id="sourceCandidates" class="source-candidates"></div>
+        <p class="set-help">点候选，左边就换成它的商品图。请核对作者和适配版本后再确认；实在找不到的，点下面「标记为无公开来源…」，会自动跳到下一个。</p>
+        <div class="source-actions"><a class="btn" id="sourceDownload" download="cover.jpg">下载当前封面</a><button class="btn" id="sourceNoSource" type="button" title="自制、未公开发售、商店已下架、来源未知：标好后不再出现在这个清单里，自动跳到下一个">标记为无公开来源…</button></div>
+        <!-- 手动添加候选的入口按用户要求去掉（表单保留给前端测试和以后需要时用） -->
+        <details id="sourceAddDetails" hidden><summary>添加商品候选（BOOTH / Gumroad / 其他商店）</summary>
+          <form id="sourceAddForm" class="source-add">
+            <label>商品链接<input id="sourceURL" type="text" required placeholder="https://作者.gumroad.com/l/商品标识"></label>
+            <button class="btn" id="sourcePreview" type="button">读取名称和封面</button>
+            <label>商品名<input id="sourceName" maxlength="500"></label><label>作者 / 店铺<input id="sourceShop" maxlength="500"></label>
+            <label>商品图片链接<input id="sourceThumb" type="url" placeholder="https://…（可留空，打开商品页核对）"></label>
+            <label>线索备注<input id="sourceEvidence" maxlength="500" placeholder="如：Lens 找到相同封面，需确认适配版本"></label>
+            <button class="btn" type="submit">保存为候选</button>
+          </form>
+        </details>
+        </div>
+      </section>
+    </div>
+  </article>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/list.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/document-view.js"></script>
+<script src="js/status.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/category-picker.js"></script>
+<script src="js/move.js"></script>
+<script src="js/merge.js"></script>
+<script src="js/trash.js"></script>
+<script src="js/dup-review.js"></script>
+<script src="js/booth.js"></script>
+<script src="js/sources.js"></script>
+<script src="js/source-auto.js"></script>
+<script src="js/toolbar.js"></script>
+<script src="js/select.js"></script>
+<script src="js/organize.js"></script>
+<script src="js/drag.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/radial.js"></script>
+<script src="js/prefs.js"></script>
+<script src="js/about.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/account.js"></script>
+<script src="js/upload.js"></script>
+<script src="js/netdisk.js"></script>
+<script src="js/tags.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/contrib.js"></script>
+<script src="js/point-shop.js"></script>
+<script src="js/title-style.js"></script>
+<script src="js/https.js"></script>
+<script src="js/extension.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/owned.js"></script>
+<script src="js/guest.js"></script>
+<script src="js/spell.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/board.js"></script>
+<script src="js/partfind.js"></script>
+<script src="js/notice.js"></script>
+  <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
+    <section class="store-panel">
+      <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn" id="shopClose" type="button">关闭</button></header>
+      <form id="shopSearch" class="store-tools"><input id="shopQuery" maxlength="500" placeholder="商品名、作者或商品号" aria-label="商店搜索关键词"><button class="btn primary" type="submit">搜索</button><select id="shopViewport" aria-label="网页布局"><option value="desktop">电脑网页</option><option value="mobile">手机网页</option></select></form>
+      <div class="store-tools" id="shopNavigation"><button class="btn" id="shop-back" title="后退" type="button">←</button><button class="btn" id="shop-forward" title="前进" type="button">→</button><button class="btn" id="shop-reload" type="button">重新加载</button><form id="shopNavigate"><input id="shopAddress" aria-label="网页地址" placeholder="https://booth.pm/ja" autocomplete="off"><button class="btn" type="submit">前往</button></form><button class="btn" id="shop-new" type="button">新标签</button><button class="btn" id="shop-close" type="button">关闭标签</button><a class="btn" id="shopExternal" href="https://booth.pm/ja" target="_blank" rel="noopener noreferrer">本机打开 ↗</a></div>
+      <nav class="store-tabs" id="shopTabs" aria-label="浏览器标签页"></nav>
+      <div class="store-state"><span id="shopStatus" role="status">正在连接浏览器…</span><span id="shopBusy" aria-live="polite"></span></div>
+      <div class="store-screen"><img id="shopImage" alt="NAS 浏览器当前网页，可点击和滚动" tabindex="0" draggable="false" hidden></div>
+      <div id="shopFnosView" hidden><iframe id="shopFnosFrame" title="NAS Chrome 完整浏览器" allow="fullscreen" allowfullscreen></iframe><p class="set-help">使用 NAS Chrome 的完整界面，登录资料由它管理；仅管理员可用。若嵌入画面被飞牛拦截，请<a id="shopFnosExternal" target="_blank" rel="noopener noreferrer">在新窗口打开 Chrome ↗</a>。下载目录在 Chrome 应用里设置。</p></div>
+      <form id="shopTextSend" class="store-tools"><input id="shopText" type="password" autocomplete="off" maxlength="4096" aria-label="发送到网页的文字" placeholder="先点击网页输入框，再在这里输入文字（可用于中文或密码）"><button class="btn" type="submit">发送文字</button><button class="btn" id="shop-selection" type="button">复制网页选中文字</button><button class="btn" id="shopRefresh" type="button">刷新画面</button><button class="btn" id="shopLookup" type="button" disabled>查此商品是否在库里</button></form>
+      <div id="shopLookupResult" class="store-lookup"></div>
+      <details id="shopDownloadBox" hidden><summary>浏览器下载</summary><p class="set-help">文件先保存在 NAS 浏览器组件的个人下载目录；可转存电脑。它们尚未自动归入素材库。</p><ul id="shopDownloads" class="store-downloads"></ul></details>
+      <details id="shopSetup" hidden><summary>浏览器连接设置</summary><p class="set-help">可复用飞牛 Chrome（仅管理员，共享该 Chrome 的登录资料），或使用按账号隔离的独立组件。CDP 地址仅由 NAS 后端访问，不开放到公网。</p><div class="store-tools"><select id="shopMode" aria-label="浏览器接入方式"><option value="worker">独立浏览器组件</option><option value="fnos">飞牛 Chrome 应用</option></select></div><div id="shopFnosFields" class="store-tools" hidden><input id="shopCDPURL" value="http://127.0.0.1:16002" aria-label="NAS Chrome CDP 地址"><input id="shopViewURL" aria-label="NAS Chrome 完整界面地址" placeholder="https://你的NAS地址/app/fygo-browser/browser.html"></div><div class="store-tools" id="shopWorkerFields"><input id="shopWorkerURL" aria-label="完整浏览器组件地址" value="http://127.0.0.1:18894"><input id="shopToken" type="password" autocomplete="off" aria-label="浏览器组件密钥" placeholder="组件专用密钥（已保存时留空不改）"></div><button id="shopSave" class="btn" type="button">连接并保存</button></details>
+    </section>
+  </div>
+
+<div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="BOOTH 商店" hidden>
+  <section class="store-panel catalog-panel">
+    <header class="catalog-heading"><div class="catalog-brand"><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div>
+      <form id="catalogSearch" class="catalog-search"><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit" data-magnet>搜索</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer" data-magnet>原站搜索 ↗</a></form>
+      <button class="btn" id="catalogClose" type="button" data-magnet>关闭</button></header>
+    <div class="catalog-body"><button class="btn catalog-filter-toggle" id="catalogFilterToggle" type="button" aria-expanded="false" aria-controls="catalogFilters">展开商品筛选</button>
+      <form id="catalogFilters" class="catalog-filters" aria-label="BOOTH 筛选">
+        <div class="catalog-filter-heading"><strong>筛选商品</strong><button class="text-btn" id="catalogReset" type="button">清空</button></div>
+        <label>商品分类<select id="catalogCategory" aria-label="商品分类"><option value="">全部分类</option><option value="3Dモデル">3D 模型 · 全部</option><option value="3Dキャラクター">角色 / Avatar</option><option value="3D衣装">衣装</option><option value="3D装飾品">饰品</option><option value="3D髪型">发型</option><option value="3D靴">鞋子</option><option value="3Dテクスチャ">贴图</option><option value="3D小道具">小道具</option><option value="3Dツール・システム">工具 / 系统</option><option value="3Dモーション・アニメーション">动作 / 动画</option><option value="3D環境・ワールド">场景 / 世界</option><option value="3Dモデル（その他）">其他 3D 模型</option></select></label>
+        <label class="catalog-check"><input type="checkbox" id="catalogVRChat" checked>仅 VRChat 标签</label>
+        <div class="catalog-owned-box" id="catalogOwnedBox" aria-live="polite"></div>
+        <div class="catalog-tag-groups" id="catalogTagGroups"></div>
+        <label>其他标签<input id="catalogTag" maxlength="80" placeholder="自己填，如 ルーシュカ" aria-label="其他标签"></label>
+        <fieldset><legend>价格（日元）</legend><div class="catalog-price-range"><input id="catalogMin" type="number" min="0" max="10000000" step="1" placeholder="最低" aria-label="最低价格"><span>—</span><input id="catalogMax" type="number" min="0" max="10000000" step="1" placeholder="最高" aria-label="最高价格"></div><button class="text-btn" id="catalogFree" type="button">只看免费（¥ 0）</button></fieldset>
+        <label>商品形式<select id="catalogType" aria-label="商品形式"><option value="">所有形式</option><option value="digital">下载商品</option></select></label>
+        <label class="catalog-check"><input id="catalogStock" type="checkbox">仅有货商品</label>
+        <label class="catalog-check"><input id="catalogAdult" type="checkbox">包含 R18 商品</label>
+        <button class="btn primary" type="submit">应用筛选</button><p class="catalog-filter-note">筛选整个 BOOTH 搜索范围。库内标记按你可见的素材核对。</p>
+      </form>
+      <div class="catalog-main">
+        <div class="catalog-toolbar"><div class="catalog-summary"><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p><div id="catalogActiveFilters" class="catalog-active-filters"></div></div><div class="catalog-toolbar-end"><div class="catalog-feeds" role="group" aria-label="看哪些商品"><button type="button" data-catalog-feed="" aria-pressed="true">全部商品</button><button type="button" data-catalog-feed="follow" aria-pressed="false">关注新品</button><button type="button" data-catalog-feed="wish" aria-pressed="false">愿望单<span class="catalog-feed-badge" id="catalogWishBadge" hidden></span></button></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div></div>
+        <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button><button class="text-btn" id="catalogWishRefresh" type="button" hidden>重新读取愿望单</button></div>
+        <section id="catalogRecent" class="catalog-recent" aria-label="最近浏览" hidden><strong>最近浏览</strong><div id="catalogRecentRow" class="catalog-recent-row"></div><button class="text-btn" id="catalogRecentClear" type="button">清空</button></section>
+        <div class="catalog-workspace"><div class="catalog-list"><div id="catalogResults" class="catalog-grid"></div><nav class="catalog-pagination" aria-label="商品翻页"><button class="btn" id="catalogPrev" type="button" disabled>上一页</button><span id="catalogPage">第 1 页</span><button class="btn" id="catalogNext" type="button" disabled>下一页</button></nav></div><aside id="catalogDetail" class="catalog-detail" aria-label="商品详情"></aside></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="js/store-browser.js"></script>
+<script src="js/store-catalog.js"></script>
+<script src="js/spotlight.js"></script>
+<script src="js/desktop.js"></script>
+<script src="js/assistant-admin.js"></script>
+<script src="js/companion-model.js"></script>
+<script src="js/companion-hotkeys.js"></script>
+<script src="js/companion.js"></script>
+<script src="js/category-template.js"></script>
+<script src="js/start-guide.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

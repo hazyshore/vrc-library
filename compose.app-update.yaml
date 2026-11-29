@@ -1,0 +1,11 @@
+services:
+  vrc-library:
+    restart: unless-stopped
+    environment:
+      VRC_DOCKER_APP_UPDATES: "1"
+      VRC_DOCKER_UPDATE_PUBLIC_KEY: "${VRC_DOCKER_UPDATE_PUBLIC_KEY:-}"
+    volumes:
+      - ./docker-app:/opt/vrc-app:ro
+      - ./scripts/docker-app-start.sh:/opt/vrc-app-start.sh:ro
+    entrypoint: ["/bin/sh", "/opt/vrc-app-start.sh"]
+    command: ["-listen", ":18891", "-data", "/data", "-roots", "/library"]

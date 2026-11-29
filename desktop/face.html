@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>捏脸工作台</title>
+<style>
+  /* 和 AI 改模（ai.html）同一套样子：窗口是 Mica 背景，页面底色透明 */
+  :root { --ink: #1d2128; --muted: #6b7280; --line: rgba(29, 33, 40, .12); --card: rgba(255, 255, 255, .62); --field: rgba(255, 255, 255, .8);
+    --accent: #2f7fe0; --accent-ink: #fff; --good: #2ea567; --warn: #c99a1c; --bad: #d64545; --code: rgba(0, 0, 0, .05); --mark: #e08a1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececef; --muted: #a4a7b0; --line: rgba(236, 236, 239, .14); --card: rgba(30, 31, 36, .6); --field: rgba(20, 21, 24, .7);
+      --accent: #6db0fb; --accent-ink: #10131a; --good: #5fd08f; --warn: #f0c75a; --bad: #f07272; --code: rgba(255, 255, 255, .06); --mark: #f0b45a; }
+  }
+  html, body { margin: 0; min-height: 100%; }
+  [hidden] { display: none !important; }
+  body { background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .wrap { box-sizing: border-box; display: flex; flex-direction: column; width: min(1320px, 100%); height: 100vh; margin: 0 auto; padding: 24px 24px 18px; }
+  .wrap > * { flex-shrink: 0; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .sp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; transform: none; }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+  .btn.small { padding: 4px 10px; font-size: 12.5px; }
+  select, input, textarea { box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; min-width: 0; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .note { padding: 8px 12px; border-radius: 10px; background: rgba(47, 127, 224, .12); margin-bottom: 12px; font-size: 13px; }
+  .note.warn { background: rgba(224, 150, 40, .16); }
+
+  /* 左右两栏占满剩下的高度，各自在里面滚动 */
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; flex: 1 1 0; min-height: 0; }
+  .stage, .panel { display: flex; flex-direction: column; min-height: 0; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1 1 0; min-height: 0; }
+  .shot { position: relative; display: flex; flex-direction: column; min-height: 0; margin: 0; }
+  .shot figcaption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 600; }
+  .shot figcaption span { font-weight: 400; }
+  .frame { position: relative; flex: 1 1 0; min-height: 160px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 12px; background: var(--code); overflow: hidden; }
+  .frame img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; }
+  .frame .hint { padding: 16px; color: var(--muted); font-size: 13px; text-align: center; }
+  #refFrame { cursor: pointer; }
+  #refFrame.drop { border-color: var(--accent); background: rgba(47, 127, 224, .1); }
+  #refFrame img { cursor: pointer; }
+  .x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; cursor: pointer; }
+  .rounds { display: flex; gap: 8px; margin-top: 12px; padding-bottom: 4px; overflow-x: auto; }
+  .rounds:empty { display: none; }
+  .round { position: relative; flex: none; width: 76px; padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .round img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+  .round span { display: block; font-size: 11.5px; color: var(--muted); text-align: center; }
+  .round.on { border-color: var(--accent); }
+  .round.ai::after { content: 'AI'; position: absolute; top: 4px; left: 4px; padding: 0 5px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 700; }
+  .viewing { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+
+  .tools { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .tools input[type=search] { flex: 1; }
+  .tools label { display: flex; align-items: center; gap: 4px; font-size: 12.5px; white-space: nowrap; }
+  .sliders { flex: 1 1 0; min-height: 0; overflow: auto; margin: 0 -8px; padding: 0 8px; }
+  .grp { margin-bottom: 6px; }
+  .grp summary { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-weight: 600; cursor: pointer; list-style: none; }
+  .grp summary::-webkit-details-marker { display: none; }
+  .grp summary::before { content: '›'; display: inline-block; width: 10px; transition: transform .15s; }
+  .grp[open] summary::before { transform: rotate(90deg); }
+  .grp summary small { color: var(--muted); font-weight: 400; }
+  .grp summary b { margin-left: auto; padding: 0 7px; border-radius: 999px; background: var(--mark); color: #fff; font-size: 11px; }
+  .sl { display: grid; grid-template-columns: minmax(0, 1fr) 140px 38px; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 8px; }
+  .sl .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .sl input { width: 100%; padding: 0; accent-color: var(--accent); }
+  .sl output { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  /* 拖滑条时数字弹一下；退回、AI 改过后滑条滑到新位置（脚本里逐帧改值） */
+  .sl output.pop { animation: pop .22s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes pop { 0% { transform: scale(1.25); color: var(--accent); } 100% { transform: none; } }
+  .sl.moving { background: color-mix(in srgb, var(--accent) 10%, transparent); transition: background .3s; }
+  /* 新的一轮：截图从「现在」框飞进下面那排 */
+  .fly { position: fixed; z-index: 40; object-fit: contain; border-radius: 10px; pointer-events: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+  .round.landed { animation: landed .45s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes landed { 0% { transform: scale(.7); } 100% { transform: none; } }
+  .sl.changed { background: color-mix(in srgb, var(--mark) 14%, transparent); }
+  .sl.changed .nm, .sl.changed output { color: var(--ink); font-weight: 600; }
+  .sl.changed input { accent-color: var(--mark); }
+  .panel-empty { margin: auto; padding: 24px; color: var(--muted); text-align: center; }
+
+  .dock { margin-top: 12px; }
+  .ask { margin-bottom: 8px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--warn); background: rgba(224, 150, 40, .12); }
+  .status { display: flex; align-items: center; gap: 8px; min-height: 22px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+  .status i { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  .status b { color: var(--ink); font-weight: 500; }
+  .status .said { color: var(--ink); white-space: pre-wrap; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .compose { display: flex; gap: 8px; align-items: flex-end; }
+  .compose textarea { flex: 1; min-height: 40px; max-height: 120px; resize: vertical; }
+  #zoom { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, .7); cursor: zoom-out; }
+  #zoom img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--field); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  #toast.on { opacity: 1; }
+  @media (max-width: 860px) { .wrap { height: auto; } .board { grid-template-columns: 1fr; } .pair { min-height: 320px; } .sliders { max-height: 60vh; } }
+  @media (prefers-reduced-motion: reduce) { #toast, .grp summary::before { transition: none; } .btn:active { transform: none; } .status i { animation-duration: 3s; } .sl output.pop, .round.landed { animation: none; } }
+  /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
+  @property --float-bar { syntax: "<color>"; inherits: true; initial-value: transparent; }
+  html { --float-bar: transparent; transition: --float-bar .25s; }
+  html.scrolling { --float-bar: rgba(128, 128, 128, .5); transition-duration: .08s; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-thumb { background: var(--float-bar) padding-box; border: 3px solid transparent; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(128, 128, 128, .75); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <h1>捏脸工作台</h1><span class="muted" id="who"></span><span class="sp"></span>
+    <select id="proj" aria-label="Unity 工程" hidden></select>
+    <select id="model" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
+    <button class="btn" id="refresh" type="button" title="重新读一遍模型的滑条">刷新</button>
+    <a class="btn" id="back" href="/ai">返回 AI 改模</a>
+  </div>
+  <div class="note warn" id="err" hidden></div>
+  <div class="board">
+    <section class="card stage">
+      <div class="pair">
+        <figure class="shot"><figcaption>参考图 <span class="muted">AI 照着它捏</span></figcaption>
+          <div class="frame" id="refFrame" tabindex="0" role="button" aria-label="选一张参考图"><div class="hint">点这里选图，或直接粘贴、拖进来<br>动漫风格的图效果最好</div></div>
+          <input type="file" id="refFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden></figure>
+        <figure class="shot"><figcaption><span id="nowTitle">现在</span></figcaption>
+          <div class="frame" id="nowFrame"><div class="hint">点下面的「拍一张」看看模型现在的样子</div></div></figure>
+      </div>
+      <div class="viewing" id="viewing" hidden><span id="viewingText"></span><span class="sp"></span><button class="btn small" type="button" id="useRound">退回这一轮</button><button class="btn small" type="button" id="latest">看最新</button></div>
+      <div class="rounds" id="rounds" aria-label="每一轮的截图"></div>
+    </section>
+    <section class="card panel">
+      <div class="tools"><input type="search" id="find" placeholder="搜滑条名" aria-label="搜滑条名"><label><input type="checkbox" id="onlyChanged">只看改过的</label></div>
+      <div class="sliders" id="sliders"><p class="panel-empty">正在读取模型的滑条…</p></div>
+    </section>
+  </div>
+  <div class="dock">
+    <div class="ask" id="ask" hidden><b>AI 要做的这一步要你确认：</b><span id="askText"></span>
+      <span class="sp"></span><button class="btn primary small" type="button" id="askYes">允许</button> <button class="btn small" type="button" id="askNo">不允许</button></div>
+    <div class="status" id="status"></div>
+    <div class="compose">
+      <textarea id="say" rows="1" placeholder="说说要怎么捏，比如「眼睛再圆一点，下巴别动」（不填就照参考图捏，Enter 发送）" aria-label="捏脸要求"></textarea>
+      <select id="angle" aria-label="拍的角度"><option value="front">正面</option><option value="three_quarter">斜侧</option><option value="side">侧面</option></select>
+      <button class="btn" type="button" id="snap">拍一张</button>
+      <button class="btn primary" type="button" id="aiGo">AI 照图捏</button>
+      <button class="btn" type="button" id="stop" hidden>停止</button>
+      <button class="btn" type="button" id="reset" title="把所有滑条退回到捏之前">全部退回</button>
+    </div>
+  </div>
+</div>
+<div id="zoom" hidden><img alt="放大的图片"></div>
+<div id="toast" role="status"></div>
+<script src="/ai-drafts.js"></script>
+<script>
+{ // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
+  let timer;
+  const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
+  addEventListener('scroll', show, { capture: true, passive: true });
+  addEventListener('mousemove', (e) => { if (innerWidth - e.clientX < 28) show(); }, { passive: true });
+  show();
+}
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function get(path) {
+  const res = await fetch(path, { cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  return data;
+}
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  return data;
+}
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2800);
+}
+
+// 分组的名字和顺序；表情由 VRChat 的动画控制，默认收起
+const GROUPS = [['eye', '眼睛'], ['brow', '眉毛'], ['nose', '鼻子'], ['mouth', '嘴'], ['shape', '脸型'], ['ear', '耳朵'], ['other', '其他'], ['expression', '表情', '动画会用，一般不调']];
+const st = { path: new URLSearchParams(location.search).get('path') || '', shapes: [], rounds: [], reference: '', changed: false, viewing: 0, job: 'idle', seen: -1, providers: {}, open: { expression: false } };
+const q = () => 'path=' + encodeURIComponent(st.path);
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- 读取 ---------- */
+
+async function loadProjects() {
+  const list = (await get('/api/mod/projects')).projects || [];
+  const s = await get('/api/mod/state').catch(() => ({}));
+  st.path = aiDrafts.project(list, s.current?.path, st.path);
+  aiDrafts.rememberProject(st.path);
+  restoreDraft();
+  $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}</option>`).join('');
+  $('proj').hidden = !list.length;
+  $('back').href = '/ai';
+}
+async function loadProviders() {
+  st.providers = (await get('/api/ai/config')).providers || {};
+  const has = Object.keys(st.providers).filter((id) => st.providers[id].hasKey);
+  if (has.length && !has.includes($('model').value)) $('model').value = has[0];
+}
+async function loadState() {
+  if (!st.path) { showErr('还没有 Unity 工程。先在「Unity 工程」里添加。'); return; }
+  let d;
+  try { d = await get('/api/face/state?' + q()); } catch (error) { showErr(error.message); return; }
+  const before = Object.fromEntries(st.shapes.map((s) => [s.name, s.weight])), hadRounds = st.rounds.length;
+  st.shapes = d.shapes || []; st.rounds = d.rounds || []; st.reference = d.reference || ''; st.changed = !!d.changed;
+  if (!st.rounds.some((r) => r.id === st.viewing)) st.viewing = 0;
+  $('who').textContent = d.avatar ? `${d.avatar} · ${st.shapes.length} 个滑条` : '';
+  showErr(d.error || '');
+  renderRef(); renderRounds(); renderSliders(); renderButtons();
+  if (hadRounds && st.rounds.length > hadRounds) flyToStrip();
+  slideSliders(before);
+}
+
+// slideSliders：数值变了的滑条（退回、AI 改过）从原来的位置滑到新位置
+function slideSliders(before) {
+  const moved = st.shapes.filter((s) => before[s.name] !== undefined && Math.abs(before[s.name] - s.weight) > 0.5);
+  if (!moved.length || calm()) return;
+  const inputs = moved.map((s) => [s, $('sliders').querySelector(`input[data-shape="${CSS.escape(s.name)}"]`)]).filter(([, i]) => i);
+  const start = performance.now(), dur = 480;
+  inputs.forEach(([, input]) => input.closest('.sl').classList.add('moving'));
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - k, 3);
+    for (const [s, input] of inputs) {
+      const v = before[s.name] + (s.weight - before[s.name]) * e;
+      input.value = v;
+      input.closest('.sl').querySelector('output').textContent = Math.round(v);
+    }
+    if (k < 1) requestAnimationFrame(step);
+    else inputs.forEach(([, input]) => input.closest('.sl').classList.remove('moving'));
+  };
+  requestAnimationFrame(step);
+}
+
+// flyToStrip：最新一轮的截图从「现在」框飞到下面那排的最后一格
+function flyToStrip() {
+  const from = $('nowFrame').querySelector('img'), to = $('rounds').lastElementChild;
+  if (!from || !to || calm()) return;
+  const a = from.getBoundingClientRect(), b = to.querySelector('img').getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const ghost = from.cloneNode();
+  ghost.className = 'fly';
+  Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px', transformOrigin: '0 0' });
+  document.body.append(ghost);
+  to.style.visibility = 'hidden';
+  ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})`, opacity: .9 }],
+    { duration: 520, easing: 'cubic-bezier(.3, .9, .3, 1)' }).finished.catch(() => {}).finally(() => {
+    ghost.remove();
+    to.style.visibility = '';
+    to.classList.add('landed');
+  });
+}
+function showErr(text) { $('err').hidden = !text; $('err').textContent = text; }
+
+/* ---------- 参考图 ---------- */
+
+function renderRef() {
+  $('refFrame').innerHTML = st.reference
+    ? `<img src="${st.reference}" alt="参考图"><button class="x" type="button" id="refDrop" aria-label="去掉参考图" title="去掉参考图">×</button>`
+    : '<div class="hint">点这里选图，或直接粘贴、拖进来<br>动漫风格的图效果最好</div>';
+}
+// 缩到 1280 像素以内的 JPEG 再存，不用传原图
+async function setRef(file) {
+  if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { toast('只能用 PNG、JPEG、WebP 或 GIF 图片'); return; }
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const image = canvas.toDataURL('image/jpeg', 0.9);
+    await post('/api/face/reference', { path: st.path, image });
+    st.reference = image; renderRef(); renderButtons();
+  } catch (error) { toast(error.message || '这张图读不出来'); }
+}
+$('refFrame').addEventListener('click', async (e) => {
+  if (e.target.closest('#refDrop')) {
+    e.stopPropagation();
+    try { await post('/api/face/reference', { path: st.path, image: '' }); st.reference = ''; renderRef(); renderButtons(); } catch (error) { toast(error.message); }
+    return;
+  }
+  $('refFile').click();
+});
+$('refFrame').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('refFile').click(); } });
+$('refFile').onchange = () => { setRef($('refFile').files[0]); $('refFile').value = ''; };
+addEventListener('paste', (e) => {
+  const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+  if (file) { e.preventDefault(); setRef(file); }
+});
+$('refFrame').addEventListener('dragover', (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) { e.preventDefault(); $('refFrame').classList.add('drop'); } });
+$('refFrame').addEventListener('dragleave', () => $('refFrame').classList.remove('drop'));
+$('refFrame').addEventListener('drop', (e) => { $('refFrame').classList.remove('drop'); const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); setRef(f); } });
+
+/* ---------- 每一轮 ---------- */
+
+function renderRounds() {
+  const latest = st.rounds[st.rounds.length - 1];
+  const shown = st.rounds.find((r) => r.id === st.viewing) || latest;
+  $('nowFrame').innerHTML = shown ? `<img src="${shown.image}" alt="第 ${st.rounds.indexOf(shown) + 1} 轮的截图">` : '<div class="hint">点下面的「拍一张」看看模型现在的样子</div>';
+  $('nowTitle').textContent = !shown ? '现在' : shown === latest && !st.viewing ? `现在（第 ${st.rounds.length} 轮）` : `第 ${st.rounds.indexOf(shown) + 1} 轮`;
+  $('rounds').innerHTML = st.rounds.map((r, i) => `<button type="button" class="round${r.by === 'ai' ? ' ai' : ''}${r === shown ? ' on' : ''}" data-round="${r.id}" title="第 ${i + 1} 轮 · ${r.by === 'ai' ? 'AI 拍的' : '你拍的'}"><img src="${r.image}" alt=""><span>第 ${i + 1} 轮</span></button>`).join('');
+  const old = st.viewing && shown !== latest;
+  $('viewing').hidden = !old;
+  if (old) $('viewingText').textContent = `正在看第 ${st.rounds.indexOf(shown) + 1} 轮（${shown.by === 'ai' ? 'AI 捏的' : '你拍的'}）`;
+  $('rounds').lastElementChild?.scrollIntoView({ inline: 'end', block: 'nearest' });
+}
+$('rounds').onclick = (e) => {
+  const b = e.target.closest('[data-round]');
+  if (!b) return;
+  const id = Number(b.dataset.round);
+  st.viewing = id === st.rounds[st.rounds.length - 1]?.id ? 0 : id;
+  renderRounds();
+};
+$('latest').onclick = () => { st.viewing = 0; renderRounds(); };
+$('useRound').onclick = async () => {
+  try { await post('/api/face/round', { path: st.path, id: st.viewing }); toast('已退回这一轮的数值'); st.viewing = 0; await loadState(); }
+  catch (error) { toast(error.message); }
+};
+
+/* ---------- 滑条 ---------- */
+
+const isChanged = (s) => Math.abs(s.weight - s.before) > 0.05;
+function renderSliders() {
+  const box = $('sliders');
+  if (!st.shapes.length) { box.innerHTML = `<p class="panel-empty">${$('err').hidden ? '这个模型没有能调的滑条' : '读不到滑条'}</p>`; return; }
+  const word = $('find').value.trim().toLowerCase(), only = $('onlyChanged').checked;
+  const keep = box.scrollTop;
+  box.innerHTML = GROUPS.map(([id, name, note]) => {
+    const all = st.shapes.filter((s) => s.group === id);
+    const list = all.filter((s) => (!word || s.name.toLowerCase().includes(word)) && (!only || isChanged(s)));
+    if (!list.length) return '';
+    const changed = all.filter(isChanged).length;
+    const open = word || only ? true : st.open[id] ?? true;
+    return `<details class="grp" data-grp="${id}"${open ? ' open' : ''}><summary>${name} <small>${all.length}${note ? ' · ' + note : ''}</small>${changed ? `<b title="和捏之前不一样的">${changed} 改过</b>` : ''}</summary>
+      ${list.map((s) => `<label class="sl${isChanged(s) ? ' changed' : ''}" title="${esc(s.name)}（捏之前 ${s.before}，双击退回）"><span class="nm">${esc(s.name)}</span><input type="range" min="0" max="100" step="1" value="${s.weight}" data-shape="${esc(s.name)}"${st.job !== 'idle' ? ' disabled' : ''}><output>${Math.round(s.weight)}</output></label>`).join('')}</details>`;
+  }).join('') || '<p class="panel-empty">没有符合的滑条</p>';
+  box.scrollTop = keep;
+}
+$('find').oninput = renderSliders;
+$('onlyChanged').onchange = renderSliders;
+$('sliders').addEventListener('toggle', (e) => { const g = e.target.closest?.('[data-grp]'); if (g && !$('find').value && !$('onlyChanged').checked) st.open[g.dataset.grp] = g.open; }, true);
+
+// 拖滑条：攒一小会儿再发给 Unity，不用每个像素都发
+const pending = {};
+let sendTimer = 0, sending = Promise.resolve();
+function queueSet(name, value) {
+  pending[name] = value;
+  clearTimeout(sendTimer);
+  sendTimer = setTimeout(flushSet, 160);
+}
+function flushSet() {
+  const weights = { ...pending };
+  for (const k of Object.keys(pending)) delete pending[k];
+  if (!Object.keys(weights).length) return;
+  sending = sending.then(() => post('/api/face/set', { path: st.path, weights }).then(() => { st.changed = true; renderButtons(); }).catch((error) => toast(error.message)));
+}
+function setShape(input, value) {
+  const s = st.shapes.find((x) => x.name === input.dataset.shape);
+  if (!s) return;
+  s.weight = value; input.value = value;
+  const row = input.closest('.sl');
+  const out = row.querySelector('output');
+  if (out.textContent !== String(Math.round(value)) && !calm()) { out.classList.remove('pop'); void out.offsetWidth; out.classList.add('pop'); }
+  out.textContent = Math.round(value);
+  row.classList.toggle('changed', isChanged(s));
+  queueSet(s.name, value);
+}
+$('sliders').addEventListener('input', (e) => { if (e.target.matches('input[type=range]')) setShape(e.target, Number(e.target.value)); });
+$('sliders').addEventListener('change', (e) => { if (e.target.matches('input[type=range]')) renderSlidersSoon(); });
+$('sliders').addEventListener('dblclick', (e) => {
+  const row = e.target.closest('.sl');
+  if (!row || st.job !== 'idle') return;
+  const input = row.querySelector('input'), s = st.shapes.find((x) => x.name === input.dataset.shape);
+  if (s) { setShape(input, s.before); renderSlidersSoon(); }
+});
+function renderSlidersSoon() { clearTimeout(renderSlidersSoon.t); renderSlidersSoon.t = setTimeout(renderSliders, 400); } // 更新「几处改过」
+
+/* ---------- 拍一张、全部退回 ---------- */
+
+$('snap').onclick = async () => {
+  $('snap').disabled = true;
+  try { await sending; const r = await post('/api/face/capture', { path: st.path, angle: $('angle').value }); st.rounds.push(r); st.viewing = 0; renderRounds(); flyToStrip(); }
+  catch (error) { toast(error.message); }
+  $('snap').disabled = false;
+};
+$('reset').onclick = async () => {
+  try { await sending; await post('/api/face/reset', { path: st.path }); toast('已全部退回到捏之前'); await loadState(); }
+  catch (error) { toast(error.message); }
+};
+function renderButtons() {
+  const idle = st.job === 'idle';
+  $('aiGo').hidden = !idle; $('stop').hidden = idle;
+  $('snap').disabled = !idle; $('reset').disabled = !idle || !st.changed;
+  $('aiGo').title = st.reference ? '' : '先放一张参考图，或在左边输入框说说要怎么捏';
+}
+
+/* ---------- AI 照图捏：用的是 AI 改模的对话，这里只看进度和它说的话 ---------- */
+
+async function aiGo() {
+  const provider = $('model').value;
+  if (!st.providers[provider]?.hasKey) { toast('先在 AI 改模页的「AI 设置」里填这个服务商的 Key'); return; }
+  const path = st.path, key = aiDrafts.key(path), original = $('say').value;
+  const text = original.trim();
+  if (!text && !st.reference) { toast('先放一张参考图，或说说要怎么捏'); return; }
+  try {
+    await sending;
+    await post('/api/face/ai', { path, provider, text });
+    if (aiDrafts.text(key) === original) {
+      aiDrafts.setText(key, '');
+      if (path === st.path) $('say').value = '';
+    }
+    if (path === st.path) { st.job = 'running'; renderButtons(); renderSliders(); pollJob(); }
+  } catch (error) { toast(error.message); }
+}
+$('aiGo').onclick = aiGo;
+$('say').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (st.job === 'idle') aiGo(); } });
+$('stop').onclick = () => post('/api/ai/stop', { path: st.path }).catch((error) => toast(error.message));
+const decide = (allow) => async () => { $('ask').hidden = true; try { await post('/api/ai/decide', { path: st.path, allow }); pollJob(); } catch (error) { toast(error.message); } };
+$('askYes').onclick = decide(true);
+$('askNo').onclick = decide(false);
+
+async function pollJob() {
+  clearTimeout(pollJob.t);
+  if (!st.path) return;
+  let d;
+  try { d = await get('/api/ai/job?' + q() + '&after=' + Math.max(0, st.seen)); } catch { pollJob.t = setTimeout(pollJob, 2000); return; }
+  const first = st.seen < 0;
+  let said = '', shots = 0;
+  for (const e of d.events) {
+    st.seen = e.seq;
+    if (e.kind === 'text' || e.kind === 'error') said = e.text;
+    if (e.kind === 'shot') shots++;
+  }
+  const was = st.job;
+  st.job = d.status;
+  if (first && st.job === 'idle') said = ''; // 打开页面时不翻旧对话
+  if (said) $('status').dataset.said = said;
+  const box = $('status');
+  box.innerHTML = st.job !== 'idle'
+    ? `<i></i><b>${esc(d.doing || 'AI 正在捏')}</b>${d.seconds >= 3 ? `<span>${d.seconds} 秒</span>` : ''}`
+    : box.dataset.said ? `<span class="said">AI：${esc(box.dataset.said)}</span>` : '';
+  $('ask').hidden = !d.pending;
+  if (d.pending) $('askText').textContent = d.pending.summary;
+  if (shots || (was !== 'idle' && st.job === 'idle')) await loadState();
+  if (was !== st.job) { renderButtons(); renderSliders(); }
+  if (st.job !== 'idle') pollJob.t = setTimeout(pollJob, 800);
+}
+
+/* ---------- 其他 ---------- */
+
+$('say').disabled = true;
+function restoreDraft() {
+  $('say').value = aiDrafts.text(aiDrafts.key(st.path));
+  $('say').disabled = false;
+}
+$('say').oninput = () => aiDrafts.setText(aiDrafts.key(st.path), $('say').value);
+$('proj').onchange = async () => { st.path = $('proj').value; aiDrafts.rememberProject(st.path); restoreDraft(); st.seen = -1; st.viewing = 0; delete $('status').dataset.said; await loadState(); pollJob(); };
+$('refresh').onclick = loadState;
+document.addEventListener('click', (e) => { const img = e.target.closest('#nowFrame img'); if (img) { $('zoom').querySelector('img').src = img.src; $('zoom').hidden = false; } });
+$('zoom').onclick = () => { $('zoom').hidden = true; };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('zoom').hidden = true; });
+
+Promise.all([loadProjects(), loadProviders().catch(() => {})]).then(() => { loadState(); pollJob(); }).catch((error) => showErr(error.message));
+</script>
+</body>
+</html>

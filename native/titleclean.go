@@ -13,9 +13,20 @@ import (
 //   「✨OPEN SALE✨ 【PB】 🌴Beach Maid Cafe💗 【19Avatars】」→「Beach Maid Cafe」
 //   「『16アバター対応』 Reverie 【3D衣装モデル】_ [FULL SET GIFT]」→「Reverie」
 
+const (
+	discountPercent = `\d{1,3}(?:\.\d+)?(?:\s*%?\s*[-~〜–]\s*\d{1,3}(?:\.\d+)?)?\s*%`
+	discountLabel   = `(?:off\b(?:\s+sale\b)?|sale\b|割引)`
+)
+
 var (
+	// 有折扣标记或 SALE 的黑五促销。单独的百分号可以是商品名的一部分。
+	titleSale = regexp.MustCompile(`(?i)(?:\bblack[\s_-]+friday\b[\s:|]*` +
+		`(?:` + discountPercent + `(?:\s*` + discountLabel + `)?|(?:(?:special|flash|limited(?:\s+time)?)\s+)?sale\b)` +
+		`|\b` + discountPercent + `\s*` + discountLabel + `)(?:\s*!+)?`)
+	// 明确标出的新增适配，例「[25Avatars] +SiuSiu [UPDATE]」。
+	avatarUpdateSuffix = regexp.MustCompile(`(?i)\[\s*\d+\s*avatars?\s*\]\s*\+[\p{L}\p{N}_-]+\s*\[\s*update\s*\]\s*$`)
 	// 括号对：内容整段判断是不是噪声
-	bracketGroup = regexp.MustCompile(`【[^【】]*】|『[^『』]*』|「[^「」]*」|〔[^〔〕]*〕|〈[^〈〉]*〉|《[^《》]*》|\[[^\[\]]*\]|\([^()]*\)`)
+	bracketGroup = regexp.MustCompile(`【[^【】]*】|『[^『』]*』|「[^「」]*」|〔[^〔〕]*〕|〖[^〖〗]*〗|〘[^〘〙]*〙|〈[^〈〉]*〉|《[^《》]*》|\[[^\[\]]*\]|\([^()]*\)`)
 	// 括号里出现这些就整段去掉
 	noiseInBracket = regexp.MustCompile(`(?i)アバター|avatar|対応|full\s*set|full\s*pack|fullpack|gift|sale|セール|限定|発売|新作|3d\s*衣装|衣装モデル|3d\s*モデル|vrc|update|アップデート|ギミック|付き|^\s*id\s*\d+\s*$|^\s*\d{5,8}\s*$|^\s*[a-z]{1,3}\s*$|^\s*\d{1,2}\s*$`)
 	// 括号外的噪声词
@@ -26,13 +37,15 @@ var (
 		regexp.MustCompile(`(?i)\d{4}[./-]\d{1,2}[./-]\d{1,2}\s*(update\s*(ver(sion)?)?)?`),
 		regexp.MustCompile(`(?i)\bupdate\s*ver(sion)?\b`),
 		regexp.MustCompile(`(?i)\d+\s*(アバター|avatars?)\s*(対応)?`),
-		regexp.MustCompile(`(?i)(open|big)?\s*sale\s*!*|(ビッグ|big)?\s*セール中?\s*!*|\d*日間限定|三日間限定|期間限定|発売間近|新作`),
+		regexp.MustCompile(`(?i)(?:(?:発売(?:開始)?|販売(?:開始|再開)?|リリース|オープン)記念|初日限定|(?:^|[\s|/])[\p{Han}\p{Hiragana}\p{Katakana}ー・]{1,24}記念)\s*(?:セール|sale\b)(?:\s*を)?\s*(?:開催中|実施中|開催|実施|中)?[!！]*`),
+		regexp.MustCompile(`^\s*[\p{Katakana}ー]+(?:・[\p{Katakana}ー]+)+\s*セール(?:開催中|実施中|中)`), // 多模型促销前缀
+		regexp.MustCompile(`(?i)\b(?:(?:open|big)\s*)?sale\b\s*!*|(?:(?:限定|ビッグ|big)\s*)?セール(?:を?(?:開催|実施))?中?\s*!*|\d*日間限定|三日間限定|期間限定|発売間近|新作`),
 		regexp.MustCompile(`(?i)full\s*set|fullset|full\s*package|full\s*pack|fullpack|\bgift\b`),
 		regexp.MustCompile(`(?i)\bid\s*\d{5,8}\b`),
 		regexp.MustCompile(`^\s*\d{5,8}(\s|_|-|$)`), // 开头的商品号
 		regexp.MustCompile(`(\s|_|-)\d{6,8}(\s|_|$)`),
 	}
-	strayBrackets = regexp.MustCompile(`[【】『』「」〔〕〈〉《》\[\]()]`)
+	strayBrackets = regexp.MustCompile(`[【】『』「」〔〕〖〗〘〙〈〉《》\[\]()]`)
 	underscoreGap = regexp.MustCompile(`\s+_+\s*|\s*_+\s+`)
 	spaces        = regexp.MustCompile(`\s{2,}`)
 	edgeJunk      = " \t_-–—|/:：・~〜,、.。!！"
@@ -41,6 +54,8 @@ var (
 func cleanTitle(title string) string {
 	s := norm.NFKC.String(title)
 	s = stripSymbols(s)
+	s = titleSale.ReplaceAllString(s, " ")
+	s = avatarUpdateSuffix.ReplaceAllString(s, " ")
 
 	// 括号整段：噪声去掉；其余先摘出来
 	var kept []string

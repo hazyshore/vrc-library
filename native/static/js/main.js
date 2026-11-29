@@ -161,7 +161,7 @@ function bind() {
   bindSpotlight();
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
-    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open || $('appUpdateDialog').open) return;
+    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open || $('appUpdateDialog').open || $('startGuide').open) return;
     if (!$('uploadDialog').hidden && !$('netdiskPanel').hidden) {
       netdiskKey(event);
       return;
@@ -310,6 +310,7 @@ async function init() {
   bindMover();
   bindContextMenu();
   bindSettingsPages();
+  bindStartGuide();
   bindDragMove();
   bindTouchDrag();
   bindAccount();
@@ -391,8 +392,10 @@ async function init() {
   const boardIds = new URLSearchParams(location.search).getAll('board');
   if (!me.streamer && boardIds.length) await addBoardFromLink(boardIds);
   // 桌面版 AI 改模页的「照图找件」
-  if (!me.streamer && new URLSearchParams(location.search).get('partfind') === '1') openPartFind();
+  const linkedPartFind = new URLSearchParams(location.search).get('partfind') === '1';
+  if (!me.streamer && linkedPartFind) openPartFind();
   bindNetdiskClipboard();
+  if (!linkedItem && !view?.detail && !boardIds.length && !linkedPartFind) void maybeOpenStartGuide();
   startAppUpdateChecks();
 }
 

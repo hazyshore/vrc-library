@@ -54,10 +54,11 @@ const homeURL = "http://wails.localhost/"
 
 // config：桌面版的设置（数据目录下的 desktop.json）。
 type config struct {
-	Mode        string `json:"mode"`                  // server | local；空：还没选过
-	Server      string `json:"server"`                // 连接的素材库地址
-	Root        string `json:"root"`                  // 本地素材库的文件夹
-	ExitOnClose bool   `json:"exitOnClose,omitempty"` // Windows 窗口关闭时退出，默认留在托盘
+	Mode         string `json:"mode"`                  // server | local；空：还没选过
+	Server       string `json:"server"`                // 连接的素材库地址
+	Root         string `json:"root"`                  // 本地素材库的文件夹
+	ExitOnClose  bool   `json:"exitOnClose,omitempty"` // Windows 窗口关闭时退出，默认留在托盘
+	GuidePending bool   `json:"guidePending,omitempty"`
 	// 连过的服务器（servers.go），起始页列出来快速切换
 	Servers []savedServer `json:"servers,omitempty"`
 
@@ -104,6 +105,8 @@ func main() {
 	aiSkillsDir = filepath.Join(dataDir, "skills") // AI 改模的用户技能（aiskills.go）
 	if data, err := os.ReadFile(app.cfgPath()); err == nil {
 		_ = json.Unmarshal(data, &app.cfg)
+	} else if os.IsNotExist(err) {
+		app.cfg.GuidePending = true
 	}
 
 	err := wails.Run(&options.App{
@@ -167,7 +170,14 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	fn(&a.cfg)
-	data, _ := json.MarshalIndent(a.cfg, "", "  ")
+	return a.writeConfig(a.cfg)
+}
+
+func (a *desktopApp) writeConfig(cfg config) error {
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
 	return os.WriteFile(a.cfgPath(), data, 0o600)
 }
 
@@ -193,8 +203,7 @@ func (a *desktopApp) saveConfig(fn func(c *config)) error {
 //	POST /local/pick  弹系统的选文件夹窗口，返回 {root}（取消时为空）
 //	POST /local       {root, admin, password}：保存并启动本地素材库，返回 {url}；第一次建库要填管理员用户名和密码
 func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// 素材库页面（窗口里打开的那个）替改模步骤页（flow.html，iframe）转发请求：iframe 里发出的请求 WebView2 不交给这里。
-	// 只给窗口里打开的素材库、只开放改模要用的接口；别的来源一律拒绝
+	// 只向窗口内的素材库开放下方列出的桌面接口和改模接口。
 	if o := r.Header.Get("Origin"); o != "" && o != strings.TrimSuffix(homeURL, "/") {
 		if !corsPaths[r.URL.Path] && !strings.HasPrefix(r.URL.Path, "/api/mod/") || !a.libraryOrigins()[o] {
 			writeJSON(w, 403, map[string]string{"error": "不接受这个来源的请求"})
@@ -214,6 +223,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// （带自定义头要先过 CORS 预检，这里从不放行）
 	if r.Method != http.MethodGet && r.Header.Get("X-VRC-Desktop") != "1" {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
+		return
+	}
+	if r.URL.Path == "/api/start-guide" {
+		a.handleStartGuide(w, r)
 		return
 	}
 	if a.handleNetdiskClipboard(w, r) || a.handleWindowTheme(w, r) || handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleAIAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleTextureCleanupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
@@ -357,8 +370,31 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// corsPaths：改模步骤页经素材库页面转发时能用的接口（另外还有 /api/mod/ 下的全部）。
+func (a *desktopApp) handleStartGuide(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if a.cfg.GuidePending {
+			next := a.cfg
+			next.GuidePending = false
+			if err := a.writeConfig(next); err != nil {
+				writeJSON(w, 500, map[string]string{"error": "无法保存桌面版引导状态：" + err.Error()})
+				return
+			}
+			a.cfg = next
+		}
+	default:
+		writeJSON(w, 405, map[string]string{"error": "请求方式不支持"})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"pending": a.cfg.GuidePending})
+}
+
+// corsPaths：素材库页面可访问的桌面接口（另外还有 /api/mod/ 下的全部）。
 var corsPaths = map[string]bool{
+	"/api/start-guide":       true,
 	"/api/netdisk-clipboard": true,
 	"/api/create/options":    true, "/api/create/pick-folder": true, "/api/create": true,
 	"/api/project/op": true, "/api/repos/add": true, "/api/backup": true, "/api/backup/status": true, "/api/plugin/install": true,

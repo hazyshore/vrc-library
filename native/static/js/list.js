@@ -176,12 +176,12 @@ function shortName(name) {
 
 const PERSON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
 
-// 自定义名称优先，其次是关联的 BOOTH 商品名；原始文件名留在详情和提示里。
-function shownTitle(item, boothName) {
+// 自定义名称优先。BOOTH 商品名和本地标题各有自己的精简版本。
+function shownTitle(item, clean = prefs.cleanTitle) {
   if (item.customName) return item.customName;
-  const name = item.booth ? (boothName?.trim() || item.boothName?.trim()) : '';
-  if (name) return name;
-  return prefs.cleanTitle && item.display ? item.display : item.title;
+  const name = item.booth && item.boothName?.trim();
+  if (name) return clean && item.boothDisplay ? item.boothDisplay : name;
+  return clean && item.display ? item.display : item.title;
 }
 
 function retryCardThumbnail(img) {

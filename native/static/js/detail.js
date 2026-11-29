@@ -183,8 +183,8 @@ async function setFolderMode(folderPath, mode) {
   }
 }
 
-function renderDetailTitle(item, boothName) {
-  const title = shownTitle(item, boothName);
+function renderDetailTitle(item) {
+  const title = shownTitle(item);
   $('detailTitle').textContent = title;
   if (item.adult) $('detailTitle').insertAdjacentHTML('afterbegin', adultBadge(item));
   const raw = title !== item.title;
@@ -255,7 +255,7 @@ function bindItemName() {
 
 function renderDetail(item, data) {
   const booth = data && data.booth;
-  const title = renderDetailTitle(item, booth?.name);
+  const title = renderDetailTitle(item);
   $('detail').classList.toggle('unlocked', Boolean(item.unlocked)); // 念咒语解锁了：下载按钮照常显示
   $('detailPath').textContent = data ? data.nasPath : '读取中…';
 

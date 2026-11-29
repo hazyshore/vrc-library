@@ -37,7 +37,7 @@ type settings struct {
 	Plans          map[string]*categoryPlan `json:"plans,omitempty"`          // 分类方案：父文件夹（树路径）→ 方案，每个文件夹各一份
 	PlanParent     string                   `json:"planParent,omitempty"`     // 分类方案页上次看的文件夹
 	SubPlan        *subPlan                 `json:"subPlan,omitempty"`        // 模型子分类（单模型适配下各模型的类型文件夹名）
-	AllowDelete    bool                     `json:"allowDelete,omitempty"`    // 允许删除（移进回收站），默认关闭
+	AllowDelete    bool                     `json:"allowDelete,omitempty"`    // 允许删除（移进回收站）
 	BoothBinds     map[string]string        `json:"boothBinds,omitempty"`     // 手动绑定的 BOOTH 商品号：第一个压缩包名 + 大小（或素材 ID）→ 商品号
 	NoSource       map[string]string        `json:"noSource,omitempty"`       // 无公开来源（自制 / 未公开发售 / 商店已下架 / 来源未知）：bindKey → 原因 self | private | delisted | unknown
 	SuggestLevel   string                   `json:"suggestLevel,omitempty"`
@@ -74,6 +74,9 @@ func (lib *library) loadAnalysisState() {
 		_ = json.Unmarshal(data, &lib.settings)
 	} else {
 		lib.freshInstall = true // 新装或应用数据丢失：可以从资源库里的备份恢复
+		if os.IsNotExist(err) {
+			lib.initNewLibrarySettings()
+		}
 	}
 	if data, err := os.ReadFile(lib.dataPath("booth.json")); err == nil {
 		_ = json.Unmarshal(data, &lib.boothCache)
@@ -90,6 +93,25 @@ func (lib *library) loadAnalysisState() {
 	if lib.boothCache == nil {
 		lib.boothCache = map[string]*boothInfo{}
 	}
+}
+
+func (lib *library) initNewLibrarySettings() {
+	// 旧安装即使没有设置文件也可能已有账号、索引、缓存或待恢复的备份。
+	previous := []string{lib.dataPath("accounts.json"), lib.indexPath(), lib.dataPath("booth.json"), lib.dataPath("listings.json.gz")}
+	if dir := lib.backupDir(); dir != "" {
+		previous = append(previous, filepath.Join(dir, backupLatest))
+	}
+	for _, path := range previous {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			return
+		}
+	}
+	initial := settings{BoothEnabled: true, AllowDelete: true}
+	if err := writeJSONAtomic(lib.dataPath("settings.json"), initial); err != nil {
+		log.Printf("初始化素材库设置失败：%v", err)
+		return
+	}
+	lib.settings = initial
 }
 
 func (lib *library) saveListings() {
@@ -519,6 +541,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		lib.mu.Lock()
+		prevAllowDelete, prevBoothEnabled, prevBoothPause := lib.settings.AllowDelete, lib.settings.BoothEnabled, lib.boothPausedUntil
 		if body.AutoBackup != nil {
 			lib.settings.NoAutoBackup = !*body.AutoBackup
 		}
@@ -614,6 +637,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			lib.settings.NoSuggestDirs = noSuggestDirs
 		}
 		if err := writeJSONAtomic(lib.dataPath("settings.json"), lib.settings); err != nil {
+			lib.settings.AllowDelete, lib.settings.BoothEnabled, lib.boothPausedUntil = prevAllowDelete, prevBoothEnabled, prevBoothPause
 			lib.settings.NoSuggestDirs = prevSuggestDirs
 			lib.settings.NoBoothDirs, lib.settings.NoBoothFolderPaths = prevNoBoothDirs, prevNoBoothPaths
 			lib.mu.Unlock()

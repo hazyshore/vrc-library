@@ -745,6 +745,7 @@ type itemView struct {
 	UnlockEnd int64         `json:"unlockEnd,omitempty"` // 解锁到期时间（卡片角标显示还剩几天）
 	Shop      string        `json:"shop,omitempty"`      // BOOTH 店铺名（搭配图的素材清单用）
 	BoothName string        `json:"boothName,omitempty"` // BOOTH 商品名
+	BoothDisplay string     `json:"boothDisplay,omitempty"` // 精简后的 BOOTH 商品名（与商品名不同时才有）
 	BoothPurchase string    `json:"boothPurchase,omitempty"` // self | member
 	SameBody  *sameBody     `json:"sameBody,omitempty"`  // 按共通素体找到的，不是正式适配（bodygroups.go）
 }
@@ -784,6 +785,14 @@ func (lib *library) view(item *Item) itemView {
 	view.AdultMark = lib.settings.AdultMarks[bindKey(item)]
 	if info := lib.boothCache[item.Booth]; item.Booth != "" && info != nil {
 		view.Shop, view.BoothName = info.Shop, info.Name
+		name := strings.TrimSpace(info.Name)
+		if name == item.Title {
+			view.BoothDisplay = view.Display
+		} else if name != "" {
+			if clean := cleanTitle(name); clean != name {
+				view.BoothDisplay = clean
+			}
+		}
 	}
 	if ref, ok := lib.strays[item.ID]; ok {
 		if host := lib.item(ref.Partner); host != nil {

@@ -411,6 +411,12 @@
 
         <section class="set-page" data-page="general" role="tabpanel">
           <div class="set-block">
+            <div class="set-line">
+              <div><h3>入门引导</h3><p class="set-help">设置常用选项，了解素材库和当前客户端的用法。</p></div>
+              <button class="btn" id="startGuideBtn" type="button">打开引导</button>
+            </div>
+          </div>
+          <div class="set-block">
             <h3>外观</h3>
             <div class="set-line">
               <div><span>Live2D 看板娘</span><p class="set-help">选择 VTube Studio 模型的 ZIP 或已解压的文件夹。模型保存在当前设备的浏览器里。</p></div>
@@ -1649,6 +1655,88 @@
 </div>
 
 <ul class="ctx-menu" id="ctxMenu" role="menu" aria-label="素材操作" hidden></ul>
+<dialog class="start-guide" id="startGuide" aria-labelledby="guideTitle">
+  <header class="guide-head">
+    <img src="icon.svg" alt="" width="36" height="36">
+    <div><h2 id="guideTitle">开始使用 VRC 素材库</h2><p id="guidePlatform"></p></div>
+  </header>
+  <ol class="guide-steps" id="guideSteps" aria-label="引导步骤"></ol>
+  <div class="guide-body" id="guideBody">
+    <section data-guide="display">
+      <h3 tabindex="-1">素材卡片怎么显示</h3>
+      <p class="guide-help">这些显示偏好跟着你的账号走。</p>
+      <div class="guide-display">
+        <div>
+          <label class="guide-option" for="guideCleanTitle">
+            <span><strong>显示精简标题</strong><small id="guideTitleHelp">卡片优先显示商品名，详情里仍可查看原名。</small></span>
+            <input id="guideCleanTitle" type="checkbox" role="switch" aria-label="显示精简标题" aria-describedby="guideTitleHelp">
+            <span class="guide-switch" aria-hidden="true"></span>
+          </label>
+          <label class="guide-option" for="guideShowDir">
+            <span><strong>卡片显示所在文件夹路径</strong><small id="guideDirHelp">在标题下方显示路径，方便知道素材放在哪。</small></span>
+            <input id="guideShowDir" type="checkbox" role="switch" aria-label="卡片显示所在文件夹路径" aria-describedby="guideDirHelp">
+            <span class="guide-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+        <figure class="guide-preview" id="guideExample" data-title="{{guideExampleTitle}}" data-display="{{guideExampleDisplay}}">
+          <figcaption>卡片预览 · Starqu</figcaption>
+          <a class="guide-preview-cover" href="https://booth.pm/ja/items/9101675" target="_blank" rel="noopener noreferrer" aria-label="在 BOOTH 查看 Foxfire Grace">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="15" cy="9" r="1"/></svg>
+            <img id="guideExampleImage" data-src="https://booth.pximg.net/f08245dc-e513-439e-89e9-0c51c5bba3f6/i/9101675/18d9f963-86c4-4807-86d7-5f8a888866ce_base_resized.jpg" alt="" decoding="async" referrerpolicy="no-referrer" hidden>
+          </a>
+          <div class="card-title" id="guidePreviewTitle" aria-live="polite"></div>
+          <div class="card-dir" id="guidePreviewDir">服装 / 多模型适配 / Foxfire Grace</div>
+        </figure>
+      </div>
+    </section>
+    <section data-guide="library" hidden>
+      <h3 tabindex="-1">选择素材库的工作方式</h3>
+      <p class="guide-help">这些选项由管理员设置，对整个素材库生效。</p>
+      <fieldset class="guide-library-options" id="guideLibraryOptions" disabled>
+        <label class="guide-option" for="guideBooth">
+          <span><strong>从 BOOTH 补充</strong><small id="guideBoothHelp">后台访问 BOOTH，为有商品号的素材补充商品介绍和适配信息。目录可写时，按 BOOTH 设置写回说明或补预览图。</small></span>
+          <input id="guideBooth" type="checkbox" role="switch" aria-label="从 BOOTH 补充" aria-describedby="guideBoothHelp">
+          <span class="guide-switch" aria-hidden="true"></span>
+        </label>
+        <label class="guide-option" for="guideDelete">
+          <span><strong>允许删除（移入回收站）</strong><small id="guideDeleteHelp">有删除权限的账号可将素材移入回收站。恢复由管理员操作，需要素材目录可写。</small></span>
+          <input id="guideDelete" type="checkbox" role="switch" aria-label="允许删除（移入回收站）" aria-describedby="guideDeleteHelp">
+          <span class="guide-switch" aria-hidden="true"></span>
+        </label>
+      </fieldset>
+      <p class="guide-help" id="guideMountHint"></p>
+      <div class="guide-load" id="guideLoad" hidden>
+        <span id="guideLoadStatus" role="status"></span><button class="btn" id="guideRetry" type="button" hidden>重试读取</button>
+      </div>
+    </section>
+    <section data-guide="basics" hidden>
+      <h3 tabindex="-1">找到素材，开始搭配</h3>
+      <ul class="guide-tips">
+        <li><span class="guide-tip-icon" data-guide-icon="search" aria-hidden="true"></span><div><strong>搜索与筛选</strong><p>用顶部搜索框找素材，或从分类树和「适配模型」缩小范围。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="favorite" aria-hidden="true"></span><div><strong>打开详情和收藏</strong><p>点卡片看预览、介绍和文件。点卡片右上角的星标，在「收藏」里就能再找到它。</p></div></li>
+        <li id="guideBoard"><span class="guide-tip-icon" data-guide-icon="image" aria-hidden="true"></span><div><strong>制作搭配图</strong><p>从侧栏打开「搭配图」，导入模型照片，再把用到的素材标在图上。</p></div></li>
+      </ul>
+      <p class="guide-help" id="guideLibraryHint"></p>
+    </section>
+    <section data-guide="desktop" hidden>
+      <h3 tabindex="-1">认识桌面版工具</h3>
+      <ul class="guide-tips">
+        <li><span class="guide-tip-icon" data-guide-icon="open" aria-hidden="true"></span><div><strong>工具轮盘与切换素材库</strong><p>按住 <kbd>Alt</kbd> + <kbd>Q</kbd> 打开工具轮盘。按 <kbd>Ctrl</kbd> + <kbd>L</kbd> 返回起始页，切换本地素材库或服务器。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="stack" aria-hidden="true"></span><div><strong>Unity 工程与 AI 改模</strong><p>在 Windows 托盘右键打开「Unity 工程」或「AI 改模」。有下载权限时，素材详情也会提供导入 Unity 的入口。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="image" aria-hidden="true"></span><div><strong>托盘快捷入口</strong><p>托盘右键也可以打开「搭配图」，或切换「关闭时留在后台」。</p></div></li>
+      </ul>
+    </section>
+  </div>
+  <p class="guide-error" id="guideError" role="alert" hidden></p>
+  <footer class="guide-foot">
+    <button class="text-btn" id="guideSkip" type="button">跳过引导</button>
+    <div>
+      <button class="btn" id="guideBack" type="button" hidden>上一步</button>
+      <button class="btn primary" id="guideNext" type="button">下一步</button>
+    </div>
+  </footer>
+</dialog>
+
 <dialog class="move-panel app-update-dialog" id="appUpdateDialog" aria-labelledby="appUpdateTitle">
   <form method="dialog">
     <header class="settings-head"><h2 id="appUpdateTitle">有新版本可用</h2></header>
@@ -2143,6 +2231,7 @@
 <script src="js/companion-model.js"></script>
 <script src="js/companion-hotkeys.js"></script>
 <script src="js/companion.js"></script>
+<script src="js/start-guide.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

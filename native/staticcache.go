@@ -6,14 +6,18 @@ package main
 // 指纹是所有页面文件内容的摘要：升级后指纹变了，浏览器自然拿新的（飞牛小窗里也一样立即用上新界面）。
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"html"
 	"io/fs"
 	"net/http"
 	"regexp"
 	"sort"
 	"sync"
 )
+
+const guideExampleTitle = "⭐発売記念セール開催中⭐ Foxfire Grace 『22アバター対応』"
 
 var (
 	assetOnce  sync.Once
@@ -41,6 +45,8 @@ func loadAssets(static fs.FS) {
 		}
 		assetTag = hex.EncodeToString(h.Sum(nil))[:12]
 		page, _ := fs.ReadFile(static, "index.html")
+		page = bytes.ReplaceAll(page, []byte("{{guideExampleTitle}}"), []byte(html.EscapeString(guideExampleTitle)))
+		page = bytes.ReplaceAll(page, []byte("{{guideExampleDisplay}}"), []byte(html.EscapeString(cleanTitle(guideExampleTitle))))
 		indexBytes = assetRef.ReplaceAll(page, []byte(`$1="$2?v=`+assetTag+`"`))
 	})
 }

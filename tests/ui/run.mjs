@@ -157,6 +157,82 @@ try {
       for (let i = 0; i < 50 && !me.name; i++) await new Promise((r) => setTimeout(r, 100)); return { path: location.pathname, name: me.name, role: me.role }`);
     expect(ok.path === '/' && ok.name === ADMIN.name && ok.role === 'admin', '登录后应进入素材库：' + JSON.stringify(ok));
   });
+  await test('管理员首次登录：BOOTH 补充与回收站默认开启，能关闭并保存', async () => {
+    await load(page);
+    const result = await page.eval(`
+      await __t.until(() => $('startGuide').open, 5000, '首次使用引导');
+      if ($('guideSteps').children.length !== 3 || $('guidePreviewTitle').textContent !== 'Foxfire Grace') throw Error('浏览器版应显示三个入门步骤和精简后的 Foxfire Grace');
+      $('guideCleanTitle').click();
+      $('guideShowDir').click();
+      const preview = $('guidePreviewTitle').textContent === '⭐発売記念セール開催中⭐ Foxfire Grace 『22アバター対応』' && $('guidePreviewDir').hidden;
+      $('guideNext').click();
+      await __t.until(() => !$('guideLibraryOptions').disabled, 5000, '素材库设置');
+      const defaultsOn = $('guideBooth').checked && $('guideDelete').checked;
+      $('guideBooth').click();
+      $('guideDelete').click();
+      $('guideBack').click();
+      const retained = !$('guideCleanTitle').checked && !$('guideShowDir').checked;
+      $('guideNext').click();
+      if ($('guideBooth').checked || $('guideDelete').checked) throw Error('返回上一步后应保留全库选项');
+      $('guideNext').click();
+      $('guideNext').click();
+      await __t.until(() => !$('startGuide').open, 5000, '保存引导设置');
+      const account = await api('api/me'), library = await api('api/settings');
+      return { preview, retained, defaultsOn, account, library: { allowDelete: library.allowDelete, boothEnabled: library.boothEnabled },
+        hiddenDir: $('app').classList.contains('hide-dir') };
+    `);
+    expect(result.preview && result.retained && result.defaultsOn && result.hiddenDir && !result.account.guidePending &&
+      result.account.prefs.cleanTitle === false && result.account.prefs.showDir === false &&
+      !result.library.allowDelete && !result.library.boothEnabled, JSON.stringify(result));
+    await load(page, '?after-guide=1', true);
+    const persisted = await page.eval(`
+      const closed = !$('startGuide').open && $('app').classList.contains('hide-dir');
+      await openSettings(); showSettingsTab('general');
+      $('startGuideBtn').click();
+      await __t.until(() => $('startGuide').open, 5000, '重新打开引导');
+      $('guideCleanTitle').click();
+      $('guideShowDir').click();
+      $('guideNext').click();
+      await __t.until(() => !$('guideLibraryOptions').disabled);
+      if ($('guideBooth').checked || $('guideDelete').checked) throw Error('重新打开引导应读取已保存的全库选项');
+      $('guideNext').click(); $('guideNext').click();
+      await __t.until(() => !$('startGuide').open, 5000, '保存重新打开的引导');
+      const account = await api('api/me'), library = await api('api/settings');
+      return closed && account.prefs.cleanTitle && account.prefs.showDir && !library.allowDelete;
+    `);
+    expect(persisted, '清空此浏览器存储后仍应记住设置，可回到常规再次打开并修改');
+  });
+  await test('绑定 BOOTH 的素材也按精简标题开关显示，详情保留本地原名和原始商品名', async () => {
+    const result = await page.eval(`
+      const raw = '⭐発売記念セール開催中⭐ Foxfire Grace 『22アバター対応』';
+      const item = { ...state.items[0], title: 'FoxfireGrace_v1.0', display: '本地精简名', customName: '',
+        booth: '9101675', boothName: raw, boothDisplay: 'Foxfire Grace' };
+      const cardTitle = () => {
+        const card = document.createElement('template');
+        card.innerHTML = cardHTML(item, 0);
+        return card.content.querySelector('.card-title').textContent;
+      };
+      const previous = { cleanTitle: prefs.cleanTitle, item: state.detail, index: state.imageIndex };
+      try {
+        prefs.cleanTitle = true;
+        state.detail = item;
+        state.imageIndex = 0;
+        renderDetail(item, { booth: { name: raw } });
+        const concise = cardTitle() === 'Foxfire Grace' && $('detailTitle').textContent === 'Foxfire Grace';
+        const keepsOriginals = $('detailRaw').textContent === item.title && $('boothName').textContent.includes(raw);
+        prefs.cleanTitle = false;
+        const full = cardTitle() === raw && renderDetailTitle(item) === raw;
+        item.customName = '我的自定义名称';
+        prefs.cleanTitle = true;
+        return concise && keepsOriginals && full && cardTitle() === item.customName;
+      } finally {
+        prefs.cleanTitle = previous.cleanTitle;
+        state.detail = previous.item;
+        state.imageIndex = previous.index;
+      }
+    `);
+    expect(result, '卡片和详情应接受精简设置，且手动名称优先');
+  });
   await test('桌面版：地址带 #vrc-desktop 才显示「切换素材库」和半透明底色，浏览器里不显示', async () => {
     const plain = await page.eval(`return { btn: document.getElementById('desktopSwitchBtn').hidden, cls: document.documentElement.classList.contains('desktop') }`);
     await logout(); // A signed-in login page redirects home; exercise the actual signed-out page.
@@ -251,6 +327,30 @@ try {
   await page.eval(`const r = await fetch('api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Request': '1' },
     body: JSON.stringify({ action: 'create', name: ${JSON.stringify(MEMBER.name)}, password: ${JSON.stringify(MEMBER.password)}, role: 'member' }) });
     if (!r.ok) throw new Error('新建成员失败 ' + r.status); return true`);
+  await test('成员引导：没有全库开关，跳过会丢弃草稿并记住选择', async () => {
+    await login(MEMBER);
+    await page.device({ width: 390, height: 720, mobile: true });
+    try {
+      await load(page, '?member-guide=1');
+      const result = await page.eval(`
+        await __t.until(() => $('startGuide').open, 5000, '成员引导');
+        const steps = [...$('guideSteps').children].map(el => el.textContent);
+        const preview = $('guidePreviewTitle').textContent;
+        const fits = $('startGuide').getBoundingClientRect().width < innerWidth;
+        $('guideCleanTitle').click();
+        const changed = preview !== $('guidePreviewTitle').textContent;
+        $('guideSkip').click();
+        await __t.until(() => !$('startGuide').open);
+        return { steps, fits, changed, account: await api('api/me') };
+      `);
+      expect(result.fits && result.changed && result.steps.length === 2 && !result.steps.some(step => step.includes('素材库设置')) &&
+        !result.account.guidePending && result.account.prefs.cleanTitle === undefined, JSON.stringify(result));
+      await load(page, '?member-guide=2', true);
+      expect(await page.eval("return !$('startGuide').open"), '清空浏览器存储后仍应记得已跳过');
+    } finally {
+      await login(ADMIN);
+    }
+  });
 
   console.log('电脑（1280×800，鼠标）');
   await page.device({ width: 1280, height: 800 });

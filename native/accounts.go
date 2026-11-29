@@ -51,19 +51,20 @@ const (
 var pbkdfIter = 310000 // 测试里调小
 
 type account struct {
-	Name      string          `json:"name"`
-	Role      string          `json:"role"`
-	Salt      string          `json:"salt"`
-	Hash      string          `json:"hash"`
-	Iter      int             `json:"iter"`
-	Created   int64           `json:"created"`
-	Disabled  bool            `json:"disabled,omitempty"`
-	AutoOff   string          `json:"autoOff,omitempty"` // 系统自动停用的原因（upkeep.go：points = 贡献分扣光）；管理员手动停用 / 启用时清掉
-	LastSeen  int64           `json:"lastSeen,omitempty"`
-	MyAvatars []string        `json:"myAvatars,omitempty"`
-	Favorites []string        `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
-	Prefs     map[string]any  `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
-	Perms     map[string]bool `json:"perms,omitempty"`     // 成员的逐项权限（见 permNames）；没设过的项按 defaultPerms
+	Name         string          `json:"name"`
+	Role         string          `json:"role"`
+	Salt         string          `json:"salt"`
+	Hash         string          `json:"hash"`
+	Iter         int             `json:"iter"`
+	Created      int64           `json:"created"`
+	GuidePending bool            `json:"guidePending,omitempty"`
+	Disabled     bool            `json:"disabled,omitempty"`
+	AutoOff      string          `json:"autoOff,omitempty"` // 系统自动停用的原因（upkeep.go：points = 贡献分扣光）；管理员手动停用 / 启用时清掉
+	LastSeen     int64           `json:"lastSeen,omitempty"`
+	MyAvatars    []string        `json:"myAvatars,omitempty"`
+	Favorites    []string        `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
+	Prefs        map[string]any  `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
+	Perms        map[string]bool `json:"perms,omitempty"`     // 成员的逐项权限（见 permNames）；没设过的项按 defaultPerms
 	// 每日下载限量（quota.go）：上限（字节，0 不限）、今天的日期、今天已用、今天开始下载过的文件
 	DailyLimit int64            `json:"dailyLimit,omitempty"`
 	DLDay      string           `json:"dlDay,omitempty"`
@@ -284,7 +285,7 @@ func (s *accountStore) bootstrap(name, password string, migrateAvatars []string)
 	created := false
 	a := s.findLocked(name)
 	if a == nil {
-		a = &account{Name: name, Created: time.Now().Unix(), MyAvatars: migrateAvatars}
+		a = &account{Name: name, Created: time.Now().Unix(), MyAvatars: migrateAvatars, GuidePending: true}
 		s.Accounts = append(s.Accounts, a)
 		created = true
 	} else {
@@ -455,10 +456,16 @@ func (s *accountStore) update(name string, fn func(a *account) error) error {
 	if a == nil {
 		return errors.New("账号不存在")
 	}
+	before := a.snapshot()
 	if err := fn(a); err != nil {
+		*a = *before
 		return err
 	}
-	return s.saveLocked()
+	if err := s.saveLocked(); err != nil {
+		*a = *before
+		return err
+	}
+	return nil
 }
 
 /* ---------- 请求里的当前账号 ---------- */
@@ -686,6 +693,7 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 			MyAvatars   *[]string      `json:"myAvatars"`
 			Streamer    *bool          `json:"streamer"`
 			StreamDirs  *[]string      `json:"streamDirs"`
+			GuideDone   bool           `json:"guideDone"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -715,6 +723,9 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		err := lib.accounts.update(user.Name, func(a *account) error {
+			if body.GuideDone {
+				a.GuidePending = false
+			}
 			if body.StreamDirs != nil {
 				a.StreamDirs = streamDirs
 			}
@@ -729,7 +740,7 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 					a.Prefs = map[string]any{}
 				}
 				for k, v := range body.Prefs {
-					if len(k) <= 40 && len(a.Prefs) < 100 {
+					if _, exists := a.Prefs[k]; len(k) <= 40 && (exists || len(a.Prefs) < 100) {
 						a.Prefs[k] = v
 					}
 				}
@@ -760,7 +771,8 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites), "perms": user.effectivePerms(),
-		"quota": lib.accounts.quota(user.Name), "streamer": user.Streamer, "streamDirs": user.StreamDirs})
+		"quota": lib.accounts.quota(user.Name), "streamer": user.Streamer, "streamDirs": user.StreamDirs,
+		"guidePending": user.GuidePending, "deployment": appUpdateChannel()})
 }
 
 func nonNilMap(m map[string]any) map[string]any {
@@ -984,7 +996,7 @@ func (s *accountStore) adminAction(me, action, name, password, role string) erro
 		if role != roleAdmin && role != roleGuest {
 			role = roleMember
 		}
-		a = &account{Name: name, Role: role, Created: time.Now().Unix()}
+		a = &account{Name: name, Role: role, Created: time.Now().Unix(), GuidePending: role != roleGuest}
 		a.setPassword(password)
 		s.Accounts = append(s.Accounts, a)
 	case "reset":

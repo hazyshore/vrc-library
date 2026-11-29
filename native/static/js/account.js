@@ -20,6 +20,7 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5
 
 // 跟着账号走、换设备登录也一样的显示偏好（其余如当前分类、展开的分类只记在这台设备上）
 const SYNC_KEYS = ['theme', 'slide', 'showDir', 'showFit', 'showTags', 'moveCategories', 'cleanTitle', 'showSuggest', 'density', 'sort', 'subdirSort', 'noticeSeen'];
+let flushAccountPrefs = () => Promise.resolve();
 
 const ROLE_LABEL = { admin: '管理员', member: '成员', guest: '访客' };
 
@@ -40,6 +41,8 @@ function applyAccountAccess(data) {
   if (changed && state.started) reloadStreamerPage();
   me.name = data.name;
   me.role = data.role;
+  me.guidePending = Boolean(data.guidePending);
+  me.deployment = data.deployment || '';
   me.perms = data.perms || {};
   me.quota = data.quota || { limit: 0, used: 0 };
   document.body.classList.toggle('is-admin', isAdminUser());
@@ -59,15 +62,23 @@ async function loadMe() {
   }
   const pending = {};
   let timer = 0;
+  let writing = Promise.resolve();
+  flushAccountPrefs = () => {
+    clearTimeout(timer);
+    const keys = Object.keys(pending);
+    if (!keys.length) return writing;
+    const body = JSON.stringify({ prefs: { ...pending } });
+    for (const key of keys) delete pending[key];
+    writing = writing.then(() => fetch('api/me', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout?.(8000),
+    })).catch(() => {});
+    return writing;
+  };
   store.onSet = (key, value) => {
     if (!SYNC_KEYS.includes(key)) return;
     pending[key] = value;
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      const body = JSON.stringify({ prefs: { ...pending } });
-      for (const k of Object.keys(pending)) delete pending[k];
-      fetch('api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
-    }, 800);
+    timer = setTimeout(flushAccountPrefs, 800);
   };
   $('accountName').textContent = me.name;
 }

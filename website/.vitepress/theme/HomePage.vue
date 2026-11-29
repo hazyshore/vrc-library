@@ -6,7 +6,7 @@ import desktopImage from './assets/library-desktop.webp'
 import webLightImage from '../../../docs/readme/library-light.webp'
 import webDarkImage from '../../../docs/readme/library-dark.webp'
 
-const { isDark } = useData()
+const { isDark, theme } = useData<{ productVersion: string }>()
 const preview = ref<'desktop' | 'web'>('desktop')
 const previewOptions = [
   { id: 'desktop', label: 'Windows 桌面版' },
@@ -83,7 +83,12 @@ const platforms = [
     <section class="library-hero" aria-labelledby="library-title">
       <div class="library-shell hero-grid">
         <div class="hero-copy">
-          <p class="product-name">VRC 素材库</p>
+          <p class="product-name">
+            <span>VRC 素材库</span>
+            <a class="product-version" :href="withBase('/changelog.html')" :aria-label="'查看 ' + theme.productVersion + ' 的更新历史'">
+              {{ theme.productVersion }}
+            </a>
+          </p>
           <h1 id="library-title">VRChat 素材，<br class="hero-break">从收藏到改模</h1>
           <p class="hero-description">
             在电脑或 NAS 上浏览模型、衣装和贴图，核对 BOOTH 商品来源，再从 Windows 桌面版把选好的素材导入 Unity。

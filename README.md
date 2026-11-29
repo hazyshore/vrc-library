@@ -22,9 +22,11 @@
 </p>
 
 <p align="center">
+  <a href="https://vrclib.hazyshore.com/changelog.html"><img src="https://vrclib.hazyshore.com/version.svg" alt="当前版本" height="20"></a>&nbsp;
   <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
   <a href="#fnos"><img src="docs/readme/badge-fnos-zh.png" alt="飞牛 fnOS" width="74" height="20"></a>&nbsp;
-  <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>
+  <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
+  <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord 服务器" height="20"></a>
 </p>
 
 <p align="center">

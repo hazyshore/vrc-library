@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { posix } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
 const repository = 'https://github.com/hazyshore/vrc-library'
+const productVersion = 'v' + readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()
 const icon = readFileSync(new URL('../../native/static/icon.svg', import.meta.url), 'utf8')
 const logo = 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64')
 const sourcePages = {
@@ -104,7 +105,27 @@ export default defineConfig({
       }
     },
   },
+  buildEnd({ outDir }) {
+    const versionText = productVersion.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    const labelWidth = 52
+    const valueWidth = productVersion.length * 7 + 12
+    const width = labelWidth + valueWidth
+    const badge = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20" role="img">
+  <title>Version ${versionText}</title>
+  <defs><clipPath id="badge"><rect width="${width}" height="20" rx="3"/></clipPath></defs>
+  <g clip-path="url(#badge)">
+    <rect width="${labelWidth}" height="20" fill="#555"/>
+    <rect x="${labelWidth}" width="${valueWidth}" height="20" fill="#b72c47"/>
+    <g fill="#fff" text-anchor="middle" font-family="Verdana, sans-serif" font-size="11">
+      <text x="${labelWidth / 2}" y="14">Version</text>
+      <text x="${labelWidth + valueWidth / 2}" y="14">${versionText}</text>
+    </g>
+  </g>
+</svg>`
+    writeFileSync(join(outDir, 'version.svg'), badge)
+  },
   themeConfig: {
+    productVersion,
     logo,
     nav: [
       { text: '首页', link: '/', activeMatch: '^/$' },

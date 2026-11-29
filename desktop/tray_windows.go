@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"log"
 	"runtime"
 	"sync/atomic"
@@ -35,8 +36,10 @@ const (
 	trayMenuOptions     = 0x0002 | 0x0008 | 0x0080 | 0x0100 // RIGHTBUTTON | RIGHTALIGN | NONOTIFY | RETURNCMD
 	trayOpenWindow      = 1
 	trayOpenProjects    = 2
-	trayToggleRetention = 3
-	trayExit            = 4
+	trayOpenBoard       = 3
+	trayOpenAI          = 4
+	trayToggleRetention = 5
+	trayExit            = 6
 )
 
 var (
@@ -59,6 +62,9 @@ var (
 	procDestroyTrayMenu      = user32.NewProc("DestroyMenu")
 	procTrackTrayMenu        = user32.NewProc("TrackPopupMenu")
 )
+
+//go:embed tray-board.js
+var trayBoardScript string
 
 // The tray owns a hidden top-level window on its own Win32 message thread.
 // A message-only window would miss the Explorer TaskbarCreated broadcast.
@@ -267,6 +273,8 @@ func (a *desktopApp) trayMenu(ctx context.Context, hwnd uintptr) {
 	}
 	add(trayOpenWindow, 0, "打开 VRC 素材库")
 	add(trayOpenProjects, 0, "Unity 工程")
+	add(trayOpenBoard, 0, "搭配图")
+	add(trayOpenAI, 0, "AI 改模")
 	add(trayToggleRetention, checked, "关闭时留在后台")
 	procAppendTrayMenu.Call(menu, trayMenuSeparator, 0, 0)
 	add(trayExit, 0, "退出 VRC 素材库")
@@ -278,10 +286,11 @@ func (a *desktopApp) trayMenu(ctx context.Context, hwnd uintptr) {
 	case trayOpenWindow:
 		go wailsruntime.WindowShow(ctx)
 	case trayOpenProjects:
-		go func() {
-			wailsruntime.WindowShow(ctx)
-			wailsruntime.WindowExecJS(ctx, "location.href = "+jsString(homeURL+"projects"))
-		}()
+		go a.openTrayPage(ctx, homeURL+"projects")
+	case trayOpenBoard:
+		go openTrayTool(ctx, trayBoardScript+"(true)")
+	case trayOpenAI:
+		go a.openTrayPage(ctx, homeURL+"ai")
 	case trayToggleRetention:
 		if err := a.saveConfig(func(c *config) { c.ExitOnClose = keep }); err != nil {
 			log.Printf("保存托盘设置失败：%v", err)
@@ -293,4 +302,16 @@ func (a *desktopApp) trayMenu(ctx context.Context, hwnd uintptr) {
 	case trayExit:
 		go a.quitFromTray(ctx)
 	}
+}
+
+func openTrayTool(ctx context.Context, script string) {
+	wailsruntime.WindowUnminimise(ctx)
+	wailsruntime.WindowShow(ctx)
+	wailsruntime.WindowExecJS(ctx, script)
+}
+
+func (a *desktopApp) openTrayPage(ctx context.Context, target string) {
+	wailsruntime.WindowUnminimise(ctx)
+	wailsruntime.WindowShow(ctx)
+	a.navigateDesktop(ctx, target)
 }

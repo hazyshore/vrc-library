@@ -34,6 +34,9 @@ var version = "dev"
 //go:embed home.html
 var homePage []byte
 
+//go:embed connection.html
+var connectionPage []byte
+
 //go:embed ai.html
 var aiPage []byte
 
@@ -81,6 +84,7 @@ type desktopApp struct {
 	downloads        saveDownloads
 	netdiskClipboard netdiskClipboard
 	tray             desktopTray
+	connection       desktopConnection
 }
 
 func main() {
@@ -112,9 +116,13 @@ func main() {
 		AssetServer:      &assetserver.Options{Handler: app},
 		OnStartup: func(ctx context.Context) {
 			app.ctx = ctx
+			app.installConnectionRecovery(ctx)
 			go app.runTray(ctx)
 			app.startHotkeys()
 			go app.sourcesLoop(ctx)
+		},
+		OnDomReady: func(ctx context.Context) {
+			runtime.WindowExecJS(ctx, trayBoardScript+"(false)")
 		},
 		OnBeforeClose: app.closeToTray,
 		OnShutdown: func(context.Context) {
@@ -221,6 +229,12 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = w.Write(aiDraftScript)
+		case "/connection":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(connectionPage)
+		case "/api/connection":
+			writeJSON(w, 200, a.currentConnectionIssue(r.URL.Query().Get("open") == "board"))
 		case "/", "/projects":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")

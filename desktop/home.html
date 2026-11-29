@@ -151,22 +151,26 @@
 }
 'use strict';
 const $ = (id) => document.getElementById(id);
-const switching = new URLSearchParams(location.search).has('switch');
+const launchParams = new URLSearchParams(location.search);
+const switching = launchParams.has('switch');
+const boardShortcut = launchParams.get('open') === 'board';
 let cfg = {};
 let servers = []; // 保存的服务器（servers.go）
 let pending = '';
 // 打开素材库时在地址后面带上 #vrc-desktop：素材库的页面靠它认出是在桌面窗口里（显示「切换」、半透明底色）
 const MARK = '#vrc-desktop';
 
-// 这个窗口里已经连上过：从工具轮盘「回到素材库」、Unity 工程页等回来时直接跳过去，不再试连一次
-// （外网转发的 NAS 试连要一两秒）。刚打开桌面版、或从「切换素材库」进来时照旧检查。
+// 记住当前窗口用过的素材库，返回时可直接重连。
 const LAST = 'vrc-last-library';
 const lastLibrary = (() => { try { return switching ? '' : sessionStorage.getItem(LAST) || ''; } catch { return ''; } })();
-if (lastLibrary) {
-  document.documentElement.style.visibility = 'hidden'; // 不闪一下起始页
-  location.replace(lastLibrary);
-}
 function remember(url) { try { sessionStorage.setItem(LAST, url); } catch { /* 记不住就每次检查 */ } }
+function openLibrary(url) {
+  const target = new URL(url);
+  target.hash = MARK;
+  remember(target.href);
+  if (boardShortcut) target.hash += '&open=board';
+  location.replace(target.href);
+}
 
 function status(text, bad, busy) {
   $('status').className = 'status' + (bad ? ' bad' : '');
@@ -200,7 +204,7 @@ async function reachable(server) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 6000);
   try {
-    await fetch(server + 'healthz', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+    await fetch(new URL('healthz', server), { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
     return true;
   } catch {
     return false;
@@ -209,12 +213,16 @@ async function reachable(server) {
   }
 }
 
-async function openServer(server) {
+async function openServer(server, automatic = false) {
   pending = server;
   busy(true);
   $('serverAnyway').hidden = true;
   status('正在连接 ' + server + ' …', false, true);
-  if (await reachable(server)) { remember(server + MARK); location.replace(server + MARK); return; }
+  if (await reachable(server)) { openLibrary(server); return; }
+  if (automatic) {
+    location.replace(boardShortcut ? '/connection?open=board' : '/connection');
+    return;
+  }
   busy(false);
   $('serverAnyway').hidden = false;
   status('连不上 ' + server + '。请确认地址、NAS 是否开机、电脑和 NAS 是否在同一网络（外网要用 https 地址）。', true);
@@ -226,8 +234,7 @@ async function openLocal() {
   status(cfg.created ? '正在启动本地素材库…' : '正在创建本地素材库…', false, true);
   try {
     const data = await post('/local', { root: $('root').value, admin: $('admin').value, password: $('password').value });
-    remember(data.url + MARK);
-    location.replace(data.url + MARK);
+    openLibrary(data.url);
   } catch (error) {
     busy(false);
     status(error.message, true);
@@ -325,7 +332,7 @@ addEventListener('keydown', (e) => {
   const n = Number(e.key);
   if (n >= 1 && n <= 9 && servers[n - 1] && !$('serverGo').disabled) { e.preventDefault(); $('server').value = servers[n - 1].url; connect(servers[n - 1].url); }
 });
-$('serverAnyway').addEventListener('click', () => { if (pending) { remember(pending + MARK); location.replace(pending + MARK); } });
+$('serverAnyway').addEventListener('click', () => { if (pending) openLibrary(pending); });
 $('pick').addEventListener('click', async () => {
   try {
     const data = await post('/local/pick');
@@ -335,7 +342,10 @@ $('pick').addEventListener('click', async () => {
 $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); openLocal(); });
 
 (async () => {
-  if (lastLibrary) return; // 已经在跳了
+  if (lastLibrary) {
+    await openServer(lastLibrary, true);
+    return;
+  }
   cfg = await (await fetch('/config')).json();
   $('ver').textContent = '桌面版 ' + cfg.version;
   servers = cfg.servers || [];
@@ -344,7 +354,7 @@ $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); 
   $('root').value = cfg.root || '';
   choose(cfg.mode || 'server');
   // 记过用哪种方式：直接进去（从菜单「切换素材库」进来时不自动）
-  if (!switching && cfg.mode === 'server' && cfg.server) openServer(cfg.server);
+  if (!switching && cfg.mode === 'server' && cfg.server) openServer(cfg.server, true);
   else if (!switching && cfg.mode === 'local' && cfg.root && cfg.created) openLocal();
 })();
 </script>

@@ -126,7 +126,7 @@ func (a *desktopApp) handleKey(wParam uintptr, k *kbdHook) bool {
 		wheelOpen.Store(false)
 		go wailsruntime.WindowExecJS(a.ctx, "window.__vrcWheel&&window.__vrcWheel.release();")
 	case k.VKCode == vkL && down && keyHeld(vkControl) && !keyHeld(vkMenu) && ourWindowInFront():
-		go wailsruntime.WindowExecJS(a.ctx, "location.href = "+jsString(homeURL+"?switch=1"))
+		go a.navigateDesktop(a.ctx, homeURL+"?switch=1")
 		return true
 	}
 	return false

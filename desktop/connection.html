@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>连接已中断 · VRC 素材库</title>
+<style>
+  :root { color-scheme: light; --surface: #fff; --ink: #1d2128; --muted: #515c6b; --line: #dae1e9; --soft: #edf3f9; --accent: #1769ad; --accent-ink: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --surface: #1e242d; --ink: #edf2f7; --muted: #aeb9c6; --line: #35404f; --soft: #242d39; --accent: #76bafd; --accent-ink: #081520; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { min-height: 100vh; margin: 0; padding: clamp(16px, 4vw, 48px); display: grid; place-items: center; background: transparent; color: var(--ink); font: 16px/1.55 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .panel { width: min(100%, 620px); padding: clamp(20px, 5vw, 40px); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .app { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-size: 14px; font-weight: 600; }
+  .app svg { flex: none; width: 32px; height: 32px; }
+  h1 { margin: 0 0 8px; font-size: clamp(24px, 4vw, 32px); line-height: 1.25; }
+  p { margin: 0; }
+  .hint, footer p { color: var(--muted); }
+  .address { display: grid; gap: 4px; margin: 22px 0; padding: 12px 14px; background: var(--soft); border-radius: 8px; }
+  dt { color: var(--muted); font-size: 13px; }
+  dd { margin: 0; overflow-wrap: anywhere; font: 14px/1.45 Consolas, "Microsoft YaHei UI", monospace; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .button:not(:disabled):hover { filter: brightness(.94); }
+  .button:disabled { opacity: .65; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #status { min-height: 1.5em; margin-top: 10px; color: var(--muted); font-size: 14px; }
+  footer { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
+  footer nav { display: flex; gap: 16px; flex-wrap: wrap; }
+  footer a { color: var(--accent); text-underline-offset: .2em; }
+  kbd { font: inherit; font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="panel">
+  <div class="app"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#fc4d50"/><path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><rect x="14" y="22" width="36" height="30" rx="5" fill="#fff"/><path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/><circle cx="41" cy="30" r="3.2" fill="#ffb84d"/></svg>VRC 素材库</div>
+  <h1>素材库连接中断</h1>
+  <p class="hint" id="reason">正在读取连接信息…</p>
+  <dl class="address" id="serverInfo" hidden><dt>素材库地址</dt><dd id="serverAddress"></dd></dl>
+  <div class="actions">
+    <button class="button primary" id="retry" type="button" disabled>重试连接</button>
+    <a class="button" href="/?switch=1">切换素材库</a>
+  </div>
+  <p id="status" role="status"></p>
+  <footer>
+    <nav aria-label="桌面工具"><a href="/projects">Unity 工程</a><a href="/ai">AI 改模</a></nav>
+    <p>按住 <kbd>Alt+Q</kbd> 打开工具轮盘</p>
+  </footer>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const errorText = '暂时无法连接，请检查网络和素材库服务。';
+  let connection;
+  const fromBoard = new URLSearchParams(location.search).get('open') === 'board';
+  fetch(fromBoard ? '/api/connection?open=board' : '/api/connection', { cache: 'no-store' })
+    .then(response => { if (!response.ok) throw new Error(); return response.json(); })
+    .then(data => {
+      connection = data;
+      $('reason').textContent = data.reason ? data.reason + '。' : '请先选择要连接的素材库。';
+      $('serverInfo').hidden = !data.server;
+      $('serverAddress').textContent = data.server || '';
+      $('retry').disabled = !data.retry;
+    }).catch(() => { $('reason').textContent = '暂时无法读取连接信息，请切换素材库。'; });
+
+  $('retry').addEventListener('click', async () => {
+    if (!connection?.retry || $('retry').disabled) return;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 6000);
+    $('retry').disabled = true;
+    $('status').textContent = '正在重试连接…';
+    try {
+      await fetch(new URL('healthz', connection.server), {mode: 'no-cors', cache: 'no-store', signal: abort.signal});
+      location.replace(connection.retry);
+    } catch {
+      $('status').textContent = errorText;
+      $('retry').disabled = false;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+</script>
+</body>
+</html>

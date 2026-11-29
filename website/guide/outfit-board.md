@@ -1,3 +1,10 @@
+<script setup>
+import GuideScreenshot from '../.vitepress/theme/components/GuideScreenshot.vue'
+import addAssetsImage from './assets/outfit-board/add-assets.webp'
+import signatureImage from './assets/outfit-board/signature-and-links.webp'
+import savedLayoutImage from './assets/outfit-board/saved-layout.webp'
+</script>
+
 # 搭配图
 
 用一张 VRChat 模型截图标出这身搭配用了哪些素材。卡片可以显示素材名、部位和商品来源，连线指到照片上的对应位置。完成后可以导出 PNG、导出动效视频，或复制一份带商品链接的文字清单。
@@ -8,6 +15,14 @@
 2. 点上方「选择照片…」，也可以直接把照片拖到中间的画布。
 3. 在左侧「添加素材」切换「收藏」或「全部」，按分类或素材名查找。点一下搜索结果，就会把素材放到画布上。
 4. 需要标注库里没有的 BOOTH 商品时，在同一个搜索框粘贴商品链接或输入商品号，选中查到的商品。
+
+<GuideScreenshot
+  :src="addAssetsImage"
+  :width="2142"
+  :height="1341"
+  alt="搭配图工作台左侧是素材分类与搜索结果，中间是照片画布，右侧是已添加的素材"
+  caption="展开左侧「添加素材」，可以按分类或关键词找素材，同时在中间看排版效果。"
+/>
 
 **从 Unity 工程带入素材**。在 Windows 桌面版打开「改模信息 → 素材清单」，选中已经用到的素材，点击「发送到搭配图」。素材会加入当前正在编辑的草稿。已放进去的素材会跳过，当前账号看不到的素材也会跳过。[查看 Unity 工程教程](./unity-workflows.md#从素材库导入)
 
@@ -26,6 +41,14 @@
 - **整张一个二维码**。选择「素材清单」时，扫码可看到部位、素材名和清单中的链接。选择「一个链接」时，可填发布搭配图的帖子地址。二维码的位置和大小可以调整。
 - **显示 BOOTH 号**。勾选后，有 BOOTH 商品号的卡片会显示编号。用「编号清单」风格时，商品号显示在清单里。
 
+<GuideScreenshot
+  :src="signatureImage"
+  :width="2142"
+  :height="1341"
+  alt="挂有素材卡片和连线的搭配照片，右侧面板选中了竖排署名和显示 BOOTH 号"
+  caption="图中署名沿照片右边竖排，素材卡片上显示了对应的 BOOTH 商品号。"
+/>
+
 清单较长时，可以放大二维码、使用白底，或改用「复制清单」。导出后用手机扫一次，确认分享出去的图还能识别。
 
 ## 保存和导出
@@ -36,6 +59,14 @@
 | **导出 PNG** | 下载一张静态图片，适合发帖或留档。 |
 | **播放动效 / 导出视频** | 预览或下载卡片依次出现、连线逐条展开的动画。导出格式取决于浏览器支持，可以是 MP4 或 WebM。 |
 | **复制清单** | 复制按顺序列出的部位、素材名和可用的商品链接，可以贴到帖子正文或评论里。 |
+
+<GuideScreenshot
+  :src="savedLayoutImage"
+  :width="2142"
+  :height="1341"
+  alt="已保存的搭配图使用手账拍立得风格，右上方显示我的搭配，顶栏有导出 PNG 按钮"
+  caption="图中采用「手账拍立得」风格。保存后，可从右上方的「我的搭配」重新打开，再从顶栏导出 PNG。"
+/>
 
 正在编辑的草稿和照片留在当前设备的浏览器里，点击「保存」后才会上传到素材库。访客可以制作和导出搭配图，使用的库内素材受账号可见范围限制。「保存」和「我的搭配」对访客不开放。
 

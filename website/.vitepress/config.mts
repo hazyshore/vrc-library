@@ -148,7 +148,10 @@ export default defineConfig({
         },
       },
     },
-    socialLinks: [{ icon: 'github', link: repository }],
+    socialLinks: [
+      { icon: 'github', link: repository },
+      { icon: 'discord', link: 'https://discord.gg/YyeZAypWxG', ariaLabel: 'Discord 社区' },
+    ],
     footer: {
       message: '<a href="' + repository + '">GitHub</a>',
       copyright: 'VRC 素材库由 hazyshore 维护',

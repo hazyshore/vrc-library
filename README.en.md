@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="https://vrclib.hazyshore.com/changelog.html"><img src="https://vrclib.hazyshore.com/version.svg" alt="Current version" height="20"></a>&nbsp;
+  <a href="https://vrclib.hazyshore.com/changelog.html"><img src="https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fvrclib.hazyshore.com%2Fversion.svg&amp;query=string%28%28%2F%2F%2A%5Blocal-name%28%29%3D%27text%27%5D%29%5Blast%28%29%5D%29&amp;label=Version&amp;color=b72c47" alt="Current version" height="20"></a>&nbsp;
   <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
   <a href="#fnos"><img src="docs/readme/badge-fnos.png" alt="fnOS x86-64" width="91" height="20"></a>&nbsp;
   <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;

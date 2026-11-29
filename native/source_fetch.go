@@ -243,6 +243,13 @@ func (lib *library) handleSourcePreview(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 502, map[string]string{"error": "无法解析商品资料"})
 		return
 	}
+	lib.mu.RLock()
+	visible := lib.visibilityFor(r).streamBoothVisible(lib, parseBoothRef(c.URL), c.Name+" "+c.Evidence)
+	lib.mu.RUnlock()
+	if !visible {
+		writeJSON(w, 404, map[string]string{"error": "这个商品当前不可见"})
+		return
+	}
 	writeJSON(w, 200, c)
 }
 func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
@@ -251,14 +258,15 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib.mu.RLock()
+	vis := lib.visibilityFor(r)
 	item := lib.item(r.URL.Query().Get("id"))
 	src := ""
 	preview := ""
 	key, cid := "", r.URL.Query().Get("candidate")
-	if item != nil {
+	if item != nil && vis.allows(lib, item) {
 		key = bindKey(item)
 		for _, c := range lib.settings.SourceReviews[bindKey(item)].Candidates {
-			if c.ID == r.URL.Query().Get("candidate") {
+			if c.ID == r.URL.Query().Get("candidate") && vis.streamBoothVisible(lib, parseBoothRef(c.URL), c.Name+" "+c.Evidence) {
 				src = c.Thumb
 				preview = c.Preview
 				break

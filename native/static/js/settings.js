@@ -12,7 +12,7 @@ async function openSettings() {
   document.body.style.overflow = 'hidden';
   const guest = isGuestUser();
   try {
-    [settingsData, insightsData] = await Promise.all([api('api/settings'), guest || me.streamer ? Promise.resolve(null) : api('api/insights')]);
+    [settingsData, insightsData] = await Promise.all([api('api/settings'), guest ? Promise.resolve(null) : api('api/insights')]);
   } catch (error) {
     toast(error.message);
     return;
@@ -27,7 +27,7 @@ async function openSettings() {
   renderSettingsExtras();
   const saved = store.get('settingsTab', 'general');
   showSettingsTab(guest && !['general', 'account', 'contrib', 'pointshop', 'about'].includes(saved) ? 'general' : saved);
-  if (guest || me.streamer) return;
+  if (guest) return;
   renderInsights();
   renderProgress();
   loadMergePreview();

@@ -359,6 +359,7 @@ function pointsAnchor(url) {
 
 let pointsStack = 0;
 function showPoints(n, url) {
+  if (me.streamer) return;
   const at = pointsAnchor(url);
   const el = document.createElement('div');
   el.className = 'pts-float';

@@ -129,8 +129,24 @@ func sourceAttemptKey(engine, key string) string { return engine + "\x00" + key 
 func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	lib.initSourceSearch()
 	j := &lib.sourceSearch
+	vis := lib.visibilityFor(r)
+	snapshot := func() map[string]any {
+		data := lib.sourceJobSnapshot()
+		if vis != nil && vis.streamer {
+			lib.mu.RLock()
+			failures := []sourceAttempt{}
+			for _, failure := range data["failures"].([]sourceAttempt) {
+				if vis.allows(lib, lib.item(failure.ID)) {
+					failures = append(failures, failure)
+				}
+			}
+			lib.mu.RUnlock()
+			data["failures"], data["current"] = failures, ""
+		}
+		return data
+	}
 	if r.Method == http.MethodGet {
-		writeJSON(w, 200, lib.sourceJobSnapshot())
+		writeJSON(w, 200, snapshot())
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -212,7 +228,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 			noCover = 0
 			for _, item := range lib.byID {
 				p := treePath(item.Root, item.Dir)
-				if !needsBooth(item) || (b.ID != "" && item.ID != b.ID) || (b.Dir != "" && p != b.Dir && !strings.HasPrefix(p, b.Dir+"/")) {
+				if !vis.allows(lib, item) || !needsBooth(item) || (b.ID != "" && item.ID != b.ID) || (b.Dir != "" && p != b.Dir && !strings.HasPrefix(p, b.Dir+"/")) {
 					continue
 				}
 				if b.Q != "" && !strings.Contains(strings.ToLower(item.Title+" "+p), strings.ToLower(b.Q)) {
@@ -295,7 +311,7 @@ func (lib *library) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, 200, lib.sourceJobSnapshot())
+	writeJSON(w, 200, snapshot())
 }
 
 const sourceUploadMax = 10 << 20

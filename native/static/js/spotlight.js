@@ -66,7 +66,7 @@ function renderSpot(q) {
   }
   const dirs = spotCategories(q).map((n) => ({ kind: 'dir', label: n.name, sub: pathLabel(n.path), count: n.count, run: () => go(n.path) }));
   const actions = [{ kind: 'search', label: `在素材库里搜「${q}」`, run: () => { $('searchInput').value = q; state.q = q; reload(); } }];
-  if (can('booth') && !isGuestUser() && !me.streamer) {
+  if (can('booth') && !isGuestUser()) {
     actions.push({ kind: 'booth', label: `在 BOOTH 商店搜「${q}」`, run: async () => { await openStoreBrowser(); $('catalogQuery').value = q; searchCatalog(); } });
   }
   const draw = (items, loading) => {

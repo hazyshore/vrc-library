@@ -448,8 +448,8 @@
             </div>
             <p class="set-help">毛玻璃主题在新版桌面版中透出窗口后的背景，浏览器中显示玻璃质感配色。</p>
             <div class="set-line">
-              <div><label for="streamerToggle">主播模式</label><p class="set-help">隐藏 R18 素材和选定分类下的全部内容，仅对当前账号生效。</p></div>
-              <label class="switch" for="streamerToggle"><input id="streamerToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">主播模式</span></label>
+              <div><label for="streamerToggle">直播模式</label><p class="set-help">直播或录屏时隐藏 18+ 素材和所选分类，仅对当前账号生效。</p></div>
+              <label class="switch" for="streamerToggle"><input id="streamerToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">直播模式</span></label>
             </div>
             <div class="set-line">
               <span id="streamDirsSummary">已选 0 个屏蔽分类</span>
@@ -681,6 +681,7 @@
               <div class="plan-head">
                 <h3>分类指南</h3>
                 <span class="plan-head-btns">
+                  <button class="btn admin-only" id="planOpenTemplate" type="button">使用分类模板</button>
                   <button class="btn" id="planCreate" type="button" hidden title="方案里有、文件夹里还没有的分类，建成空文件夹；之后用整理建议、「让 AI 分剩下的」往里分">建出缺的分类文件夹</button>
                   <button class="btn" id="planEditToggle" type="button">编辑方案</button>
                 </span>
@@ -1709,6 +1710,29 @@
         <span id="guideLoadStatus" role="status"></span><button class="btn" id="guideRetry" type="button" hidden>重试读取</button>
       </div>
     </section>
+    <section data-guide="categories" hidden>
+      <h3 tabindex="-1">选择素材库的分类方式</h3>
+      <p class="guide-help">素材库会按文件夹显示分类。可按自己的习惯整理，也可以从内置模板开始。</p>
+      <div class="guide-load" id="guideCategoryLoad" hidden>
+        <span id="guideCategoryLoadStatus" role="status"></span><button class="btn" id="guideCategoryRetry" type="button" hidden>重试读取</button>
+      </div>
+      <div id="guideCategoryContent" hidden>
+        <label class="guide-category-root" id="guideCategoryRootLabel">授权目录 <select id="guideCategoryRoot"></select></label>
+        <p class="guide-help" id="guideCategoryRootStatus"></p>
+        <fieldset class="guide-category-modes">
+          <legend class="sr-only">分类方式</legend>
+          <label><input type="radio" name="guideCategoryMode" value="existing"><span id="guideCategoryExisting">自己建分类</span></label>
+          <label><input type="radio" name="guideCategoryMode" value="template"><span>使用分类模板</span></label>
+        </fieldset>
+        <div id="guideCategoryPreview" hidden>
+          <div class="guide-category-preview-head">
+            <p class="guide-help">勾选要创建的空文件夹。展开分类可选择更细的目录。</p>
+            <p class="guide-help" id="guideCategorySelection" role="status"></p>
+          </div>
+          <div class="guide-category-tree" id="guideCategoryTree"></div>
+        </div>
+      </div>
+    </section>
     <section data-guide="basics" hidden>
       <h3 tabindex="-1">找到素材，开始搭配</h3>
       <ul class="guide-tips">
@@ -2231,6 +2255,7 @@
 <script src="js/companion-model.js"></script>
 <script src="js/companion-hotkeys.js"></script>
 <script src="js/companion.js"></script>
+<script src="js/category-template.js"></script>
 <script src="js/start-guide.js"></script>
 <script src="js/main.js"></script>
 </body>

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // 访客账号与成人内容：
@@ -23,6 +25,7 @@ import (
 type visibility struct {
 	blocked  []string // 屏蔽的分类（树路径）
 	streamer bool
+	guest    bool
 }
 
 func (lib *library) visibilityFor(r *http.Request) *visibility {
@@ -33,7 +36,7 @@ func accountVisibility(a *account) *visibility {
 	if a == nil || (!a.Streamer && a.Role != roleGuest) {
 		return nil
 	}
-	v := &visibility{streamer: a.Streamer}
+	v := &visibility{streamer: a.Streamer, guest: a.Role == roleGuest}
 	if a.Role == roleGuest {
 		v.blocked = a.Blocked
 	}
@@ -43,7 +46,11 @@ func accountVisibility(a *account) *visibility {
 	return v
 }
 
-var streamAdultLabel = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:r[-_ ]?18g?|nsfw|18\+)(?:$|[^a-z0-9])`)
+var streamAdultLabel = regexp.MustCompile(`(?i)nsfw|成人向|成人内容|成人限定|18禁|(?:^|[^a-z0-9])(?:r[-_ ]?18g?|18\+)(?:$|[^a-z0-9])`)
+
+func streamAdultText(text string) bool {
+	return streamAdultLabel.MatchString(norm.NFKC.String(text))
+}
 
 func underPath(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+"/")
@@ -77,21 +84,61 @@ func (v *visibility) allows(lib *library, item *Item) bool {
 	if item == nil || lib.isAdultLocked(item) {
 		return false
 	}
+	if !v.streamPathVisible(lib, treePath(item.Root, item.Dir)) {
+		return false
+	}
 	if v.streamer && lib.settings.AdultMarks[bindKey(item)] != "safe" {
-		if streamAdultLabel.MatchString(item.Title) || streamAdultLabel.MatchString(item.Base) ||
-			streamAdultLabel.MatchString(lib.settings.ItemNames[bindKey(item)]) {
+		if streamAdultText(item.Title) || streamAdultText(item.Base) ||
+			streamAdultText(lib.settings.ItemNames[bindKey(item)]) {
 			return false
 		}
 		for _, f := range item.Files {
-			if streamAdultLabel.MatchString(f.Name) {
+			if streamAdultText(f.Name) {
 				return false
 			}
 		}
-		if b := lib.boothCache[item.Booth]; b != nil && (streamAdultLabel.MatchString(b.Name) || streamAdultLabel.MatchString(strings.Join(b.Tags, " "))) {
+		if b := lib.boothCache[item.Booth]; b != nil && (streamAdultText(b.Name) || streamAdultText(strings.Join(b.Tags, " "))) {
 			return false
 		}
 	}
 	return !v.blockedPath(treePath(item.Root, item.Dir)) && !v.blockedPath(treePath(item.Root, item.Base))
+}
+
+// streamPathVisible covers filesystem paths which do not have an indexed item.
+// The caller holds lib.mu.
+func (v *visibility) streamPathVisible(lib *library, p string) bool {
+	if v == nil || !v.streamer {
+		return true
+	}
+	return !v.blockedPath(p) && !streamAdultText(p) &&
+		!slices.ContainsFunc(lib.settings.AdultDirs, func(dir string) bool { return underPath(p, dir) })
+}
+
+// streamBoothVisible also checks products with cached adult metadata or matching local materials.
+// The caller holds lib.mu.
+func (v *visibility) streamBoothVisible(lib *library, id, title string) bool {
+	if v == nil || !v.streamer {
+		return true
+	}
+	if streamAdultText(title) {
+		return false
+	}
+	if info := lib.boothCache[id]; info != nil && (info.Adult || streamAdultText(info.Name) || streamAdultText(strings.Join(info.Tags, " "))) {
+		return false
+	}
+	if id == "" || lib.index == nil {
+		return true
+	}
+	linked := false
+	for _, item := range lib.index.Items {
+		if item.Booth == id {
+			if v.allows(lib, item) {
+				return true
+			}
+			linked = true
+		}
+	}
+	return !linked
 }
 
 func (v *visibility) blockedPath(p string) bool {
@@ -113,7 +160,7 @@ func (lib *library) guestTree(v *visibility) *treeNode {
 	}
 	view := &Index{Roots: lib.index.Roots}
 	for _, p := range lib.index.EmptyDirs {
-		if v.blockedPath(p) || (v.streamer && streamAdultLabel.MatchString(p)) {
+		if v.blockedPath(p) || !v.streamPathVisible(lib, p) {
 			continue
 		}
 		if !slices.ContainsFunc(lib.settings.AdultDirs, func(dir string) bool { return underPath(p, dir) }) {
@@ -152,10 +199,37 @@ func pickerTree(n *treeNode, exclude map[string]bool, counts bool) *treeNode {
 	return out
 }
 
-func filterStreamLinks(view *itemView, vis *visibility) {
-	if vis != nil && vis.streamer {
-		// These cross-item hints can carry another material's name or category.
-		view.Dup, view.Stray, view.Suggest = nil, nil, nil
+func streamSuggestions(options []suggestion, vis *visibility, tree *treeNode) []suggestion {
+	if vis == nil || !vis.streamer {
+		return options
+	}
+	var visible []suggestion
+	for _, option := range options {
+		if findNode(tree, option.Path) != nil {
+			// The evidence can name other training examples, including hidden materials.
+			option.Why = nil
+			visible = append(visible, option)
+		}
+	}
+	return visible
+}
+
+func (lib *library) filterStreamLinks(view *itemView, vis *visibility, tree *treeNode) {
+	if vis == nil || !vis.streamer {
+		return
+	}
+	view.Suggest = streamSuggestions(view.Suggest, vis, tree)
+	if view.Stray != nil && !vis.allows(lib, lib.item(lib.strays[view.ID].Partner)) {
+		view.Stray = nil
+	}
+	if view.Dup != nil {
+		view.Dup.Others = slices.DeleteFunc(view.Dup.Others, func(other dupOther) bool {
+			return !vis.allows(lib, lib.item(other.ID))
+		})
+		view.Dup.Count = 1 + len(view.Dup.Others)
+		if len(view.Dup.Others) == 0 {
+			view.Dup = nil
+		}
 	}
 }
 

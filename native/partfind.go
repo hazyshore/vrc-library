@@ -1093,6 +1093,27 @@ func (lib *library) handlePartFind(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 404, map[string]string{"error": "这次找件的结果已经过期了，重新找一次"})
 			return
 		}
+		if vis := lib.visibilityFor(r); vis != nil && vis.streamer {
+			lib.mu.RLock()
+			keep := func(hits []partHit) []partHit {
+				out := []partHit{}
+				for _, hit := range hits {
+					if hit.ID != "" && !vis.allows(lib, lib.item(hit.ID)) || !vis.streamBoothVisible(lib, hit.Booth, hit.Title) {
+						continue
+					}
+					if hit.InLib != "" && !vis.allows(lib, lib.item(hit.InLib)) {
+						hit.InLib = ""
+					}
+					out = append(out, hit)
+				}
+				return out
+			}
+			for i := range job.Results {
+				job.Results[i].Items = keep(job.Results[i].Items)
+				job.Results[i].Store = keep(job.Results[i].Store)
+			}
+			lib.mu.RUnlock()
+		}
 		if job.Status == "done" && a.can(permBooth) {
 			lib.partMarkOwned(a.Name, job.Results)
 		}

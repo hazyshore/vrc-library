@@ -102,7 +102,7 @@ function renderBoardFold() {
 function saveBoardDraft(clean) {
   board.dirty = !clean;
   try {
-    localStorage.setItem(BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, text: board.text, color: board.color, style: board.style, theme: board.theme, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg, showId: board.showId, sign: board.sign,
+    localStorage.setItem(board.draftKey || BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, text: board.text, color: board.color, style: board.style, theme: board.theme, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg, showId: board.showId, sign: board.sign,
       savedId: board.savedId, name: board.name, photoDirty: board.photoDirty, dirty: board.dirty }));
   } catch { /* 本机存不了就算了，不影响编辑 */ }
   renderBoardState();
@@ -117,7 +117,7 @@ function renderBoardState() {
 
 function boardDB() {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(BOARD_KEY, 1);
+    const open = indexedDB.open(board.draftKey || BOARD_KEY, 1);
     open.onupgradeneeded = () => open.result.createObjectStore('photo');
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
@@ -135,8 +135,23 @@ async function boardPhotoStore(blob) {
 }
 
 async function loadBoardDraft() {
+  let saved;
   try {
-    const saved = JSON.parse(localStorage.getItem(BOARD_KEY) || 'null');
+    saved = JSON.parse(localStorage.getItem(BOARD_KEY) || 'null');
+  } catch { /* 草稿坏了就从空白开始 */ }
+  if (me.streamer && saved) {
+    const safe = draft => api('api/boards?checkDraft=1', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: draft.name, cards: draft.cards }) }).then(data => data.visible, () => false);
+    // A hidden draft stays in its original slot; edits in live mode start from a separate slot.
+    board.draftKey = BOARD_KEY + '-live-' + me.name;
+    if (await safe(saved)) {
+      board.draftKey = BOARD_KEY;
+    } else {
+      try { saved = JSON.parse(localStorage.getItem(board.draftKey) || 'null'); } catch { return; }
+      if (saved && !await safe(saved)) return;
+    }
+  }
+  try {
     if (saved && Array.isArray(saved.cards)) {
       board.cards = saved.cards.filter((c) => c && c.id);
       board.size = Number(saved.size) || board.size;

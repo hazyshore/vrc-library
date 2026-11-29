@@ -34,6 +34,7 @@ type trashEntry struct {
 
 type trashRecord struct {
 	Title   string       `json:"title"`
+	Adult   bool         `json:"adult,omitempty"`
 	Cover   string       `json:"cover,omitempty"` // 回收站里的预览图（相对授权根目录）
 	Entries []trashEntry `json:"entries"`
 }
@@ -79,6 +80,7 @@ func (lib *library) deleteAllowed() bool {
 type trashTarget struct {
 	title, cover string
 	paths        []string // 相对授权根目录
+	adult        bool
 }
 
 // moveToTrash 把一批路径移进回收站（同一个授权根目录）。调用方持有 fileOpsMu。
@@ -109,7 +111,7 @@ func (lib *library) moveToTrashAs(root int, targets []trashTarget, rescan bool, 
 	base := trashBatchDir(batch.ID)
 	// 先检查整批
 	for _, t := range targets {
-		rec := trashRecord{Title: t.title}
+		rec := trashRecord{Title: t.title, Adult: t.adult}
 		for _, p := range t.paths {
 			if p == "" || p == trashDirName || strings.HasPrefix(p, trashDirName+"/") {
 				return nil, fmt.Errorf("「%s」不能删除", t.title)
@@ -277,9 +279,12 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	var items []*Item
+	adult := map[string]bool{}
+	vis := lib.visibilityFor(r)
 	for _, id := range ids {
-		if item := lib.item(id); item != nil {
+		if item := lib.item(id); item != nil && vis.allows(lib, item) {
 			items = append(items, item)
+			adult[id] = lib.isAdultLocked(item)
 		}
 	}
 	lib.mu.RUnlock()
@@ -304,7 +309,7 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, 400, map[string]string{"error": "这个素材只有这一个压缩包，请删除整个素材"})
 				return
 			}
-			targets = append(targets, trashTarget{title: item.Title + " · " + path.Base(body.File), paths: []string{path.Join(item.Base, body.File)}})
+			targets = append(targets, trashTarget{title: item.Title + " · " + path.Base(body.File), paths: []string{path.Join(item.Base, body.File)}, adult: adult[item.ID]})
 			continue
 		}
 		paths, err := itemPaths(item)
@@ -312,7 +317,7 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
-		targets = append(targets, trashTarget{title: item.Title, cover: itemCoverRel(item), paths: paths})
+		targets = append(targets, trashTarget{title: item.Title, cover: itemCoverRel(item), paths: paths, adult: adult[item.ID]})
 	}
 	batch, err := lib.moveToTrash(root, targets)
 	if batch != nil && len(batch.Items) > 0 {
@@ -531,10 +536,34 @@ func (lib *library) purgeTrash(id string) (int, error) {
 	return purged, nil
 }
 
+func (lib *library) visibleTrash(vis *visibility) []*trashBatch {
+	batches := lib.listTrash()
+	if vis == nil || !vis.streamer {
+		return batches
+	}
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	visible := batches[:0]
+	for _, batch := range batches {
+		show := true
+		for _, item := range batch.Items {
+			show = show && !item.Adult && !streamAdultText(item.Title)
+			for _, entry := range item.Entries {
+				show = show && vis.streamPathVisible(lib, treePath(batch.Root, entry.From))
+			}
+		}
+		if show {
+			visible = append(visible, batch)
+		}
+	}
+	return visible
+}
+
 // handleTrash：GET 列表；POST {action: restore | purge | purgeAll, id}
 func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
+	vis := lib.visibilityFor(r)
 	if r.Method == http.MethodGet {
-		batches := lib.listTrash()
+		batches := lib.visibleTrash(vis)
 		var total int64
 		for _, b := range batches {
 			total += b.Size
@@ -559,6 +588,20 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 	}
 	fileOpsMu.Lock()
 	defer fileOpsMu.Unlock()
+	var batches []*trashBatch
+	if vis != nil && vis.streamer {
+		batches = lib.visibleTrash(vis)
+		if body.Action != "purgeAll" {
+			visible := false
+			for _, batch := range batches {
+				visible = visible || batch.ID == body.ID
+			}
+			if !visible {
+				writeJSON(w, 404, map[string]string{"error": "这个回收批次当前不可见"})
+				return
+			}
+		}
+	}
 	switch body.Action {
 	case "restore":
 		n, err := lib.restoreTrash(body.ID)
@@ -580,7 +623,20 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "缺少批次"})
 			return
 		}
-		n, err := lib.purgeTrash(id)
+		var n int
+		var err error
+		if id == "" && vis != nil && vis.streamer {
+			for _, batch := range batches {
+				var count int
+				count, err = lib.purgeTrash(batch.ID)
+				n += count
+				if err != nil {
+					break
+				}
+			}
+		} else {
+			n, err = lib.purgeTrash(id)
+		}
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"error": err.Error(), "purged": n})
 			return
@@ -616,6 +672,21 @@ func (lib *library) handleTrashFile(w http.ResponseWriter, r *http.Request) {
 	if !imageExts[strings.ToLower(path.Ext(p))] {
 		http.NotFound(w, r)
 		return
+	}
+	if vis := lib.visibilityFor(r); vis != nil && vis.streamer {
+		visible := false
+		for _, batch := range lib.visibleTrash(vis) {
+			if batch.Root != root {
+				continue
+			}
+			for _, item := range batch.Items {
+				visible = visible || item.Cover == p
+			}
+		}
+		if !visible {
+			http.NotFound(w, r)
+			return
+		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	http.ServeFile(w, r, displayPath(rootDir, p))

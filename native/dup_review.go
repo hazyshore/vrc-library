@@ -40,6 +40,18 @@ type dupReviewGroup struct {
 	Members []dupReviewMember `json:"members"`
 }
 
+func (lib *library) streamDupGroupVisible(g dupReviewGroup, vis *visibility) bool {
+	if vis == nil || !vis.streamer {
+		return true
+	}
+	for _, member := range g.Members {
+		if !vis.allows(lib, lib.item(member.ID)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (lib *library) refreshKeptDupsLocked() {
 	lib.keptDups = map[string]bool{}
 	if len(lib.settings.KeptDuplicates) == 0 {
@@ -138,8 +150,10 @@ func (lib *library) dupReviewInventory(ctx context.Context, key string) (any, er
 	defer fileOpsMu.Unlock()
 	lib.mu.RLock()
 	var items []*Item
+	user, _ := ctx.Value(ctxKey{}).(*account)
+	vis := accountVisibility(user)
 	for _, g := range lib.dupReviewGroups() {
-		if g.Key == key {
+		if g.Key == key && lib.streamDupGroupVisible(g, vis) {
 			for _, m := range g.Members {
 				copy := *lib.byID[m.ID]
 				copy.Files = append([]FileEntry(nil), copy.Files...)
@@ -281,9 +295,16 @@ func (lib *library) handleDupReview(w http.ResponseWriter, r *http.Request) {
 		}
 		lib.mu.RLock()
 		groups := lib.dupReviewGroups()
+		vis := lib.visibilityFor(r)
+		visible := groups[:0]
+		for _, group := range groups {
+			if lib.streamDupGroupVisible(group, vis) {
+				visible = append(visible, group)
+			}
+		}
 		allowed := lib.settings.AllowDelete
 		lib.mu.RUnlock()
-		writeJSON(w, 200, map[string]any{"groups": groups, "allowDelete": allowed})
+		writeJSON(w, 200, map[string]any{"groups": visible, "allowDelete": allowed})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -336,7 +357,7 @@ func (lib *library) handleDupReview(w http.ResponseWriter, r *http.Request) {
 		byKey[g.Key] = g
 	}
 	if body.Action == "keep" || body.Action == "unkeep" {
-		if _, ok := byKey[body.Group]; !ok {
+		if group, ok := byKey[body.Group]; !ok || !lib.streamDupGroupVisible(group, lib.visibilityFor(r)) {
 			lib.mu.Unlock()
 			writeJSON(w, 409, map[string]string{"error": "分组已变化，请刷新后核对"})
 			return
@@ -397,7 +418,7 @@ func (lib *library) handleDupReview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		item := lib.byID[choice.ID]
-		if !ok || !member || item == nil || g.Kept {
+		if !ok || !member || item == nil || g.Kept || !lib.streamDupGroupVisible(g, lib.visibilityFor(r)) {
 			validation = errors.New("已选分组发生变化或被标记保留，请刷新后重新核对")
 			break
 		}
@@ -410,7 +431,7 @@ func (lib *library) handleDupReview(w http.ResponseWriter, r *http.Request) {
 			validation = errors.New("素材没有可删除的文件，请刷新后重新核对")
 			break
 		}
-		byRoot[item.Root] = append(byRoot[item.Root], trashTarget{title: item.Title, cover: itemCoverRel(item), paths: paths})
+		byRoot[item.Root] = append(byRoot[item.Root], trashTarget{title: item.Title, cover: itemCoverRel(item), paths: paths, adult: lib.isAdultLocked(item)})
 		idsByRoot[item.Root] = append(idsByRoot[item.Root], item.ID)
 	}
 	type ownedPath struct {

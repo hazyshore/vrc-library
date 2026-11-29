@@ -68,7 +68,7 @@ func (b *batchFind) snapshot() map[string]any {
 
 // batchQueue：dir 下（空为全部）有压缩包、没有商品号、还没找过的素材，按最近入库排在前；
 // prior 是因为以前找过而跳过的个数（界面上说明，并可「全部重找」）。
-func (lib *library) batchQueue(dir string, done map[string]bool) (ids []string, prior int) {
+func (lib *library) batchQueue(dir string, done map[string]bool, vis *visibility) (ids []string, prior int) {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
 	if lib.index == nil {
@@ -76,7 +76,7 @@ func (lib *library) batchQueue(dir string, done map[string]bool) (ids []string, 
 	}
 	var items []*Item
 	for _, item := range lib.index.Items {
-		if !needsBooth(item) {
+		if !needsBooth(item) || !vis.allows(lib, item) {
 			continue
 		}
 		if dir != "" {
@@ -368,8 +368,25 @@ func (lib *library) loadBatch() {
 //	POST /api/booth-batch {action:"bind", ids}  绑定所选结果，随后在后台逐个补资料和商品图
 func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 	b := &lib.batch
+	vis := lib.visibilityFor(r)
+	snapshot := func() map[string]any {
+		out := b.snapshot()
+		if vis == nil || !vis.streamer {
+			return out
+		}
+		lib.mu.RLock()
+		defer lib.mu.RUnlock()
+		hits := []batchHit{}
+		for _, hit := range out["hits"].([]batchHit) {
+			if vis.allows(lib, lib.item(hit.ID)) && vis.streamBoothVisible(lib, hit.Cand.ID, hit.Cand.Name) {
+				hits = append(hits, hit)
+			}
+		}
+		out["hits"], out["current"], out["message"] = hits, "", ""
+		return out
+	}
 	if r.Method == http.MethodGet {
-		writeJSON(w, 200, b.snapshot())
+		writeJSON(w, 200, snapshot())
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -391,7 +408,7 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		if b.running {
 			b.mu.Unlock()
-			writeJSON(w, 200, b.snapshot())
+			writeJSON(w, 200, snapshot())
 			return
 		}
 		if b.done == nil || body.Action == "restart" {
@@ -402,7 +419,7 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		done := b.done
 		b.mu.Unlock()
-		queue, prior := lib.batchQueue(strings.Trim(body.Dir, "/"), done)
+		queue, prior := lib.batchQueue(strings.Trim(body.Dir, "/"), done, vis)
 		b.mu.Lock()
 		b.queue, b.pos, b.misses, b.skipped, b.errors, b.message, b.prior = queue, 0, 0, 0, 0, "", prior
 		b.running, b.started = true, time.Now()
@@ -410,7 +427,7 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 		stop := b.stop
 		b.mu.Unlock()
 		go lib.runBatchFind(b, stop)
-		writeJSON(w, 200, b.snapshot())
+		writeJSON(w, 200, snapshot())
 	case "stop":
 		b.mu.Lock()
 		if b.running && b.stop != nil {
@@ -418,7 +435,7 @@ func (lib *library) handleBoothBatch(w http.ResponseWriter, r *http.Request) {
 			b.stop = nil
 		}
 		b.mu.Unlock()
-		writeJSON(w, 200, b.snapshot())
+		writeJSON(w, 200, snapshot())
 	case "bind":
 		lib.batchBind(w, r, body.IDs, body.Rename && lib.canOrganize(r))
 	default:

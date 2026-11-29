@@ -518,6 +518,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/moves", lib.handleMoves)
 	mux.HandleFunc("/api/dirs", lib.handleDirs)
 	mux.HandleFunc("/api/mkdir", lib.handleMkdir)
+	mux.HandleFunc("/api/category-template", lib.handleCategoryTemplate)
 	mux.HandleFunc("/api/rmdir", lib.handleRmdir)
 	mux.HandleFunc("/api/folder-mode", lib.handleFolderMode)
 	mux.HandleFunc("/api/item-name", lib.handleItemName)
@@ -610,11 +611,9 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"unchanged": true})
 		return
 	}
-	if v := lib.visibilityFor(r); v != nil {
+	vis := lib.visibilityFor(r)
+	if v := vis; v != nil && v.guest {
 		state := lib.guestState(v)
-		if a := currentUser(r); a != nil && a.Role != roleGuest {
-			state["allowDelete"] = lib.settings.AllowDelete
-		}
 		state["revision"] = revision
 		writeJSON(w, 200, state)
 		return
@@ -634,11 +633,15 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 		"noticeAt":    lib.noticeLatest(),
 	}
 	if lib.index != nil {
-		state["count"] = len(lib.index.Items)
+		count := 0
 		var totalSize int64
 		for _, item := range lib.index.Items {
-			totalSize += item.Size
+			if vis.allows(lib, item) {
+				count++
+				totalSize += item.Size
+			}
 		}
+		state["count"] = count
 		state["totalSize"] = totalSize
 		state["scanTime"] = lib.index.ScanTime
 		state["took"] = lib.index.Took
@@ -666,6 +669,16 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	if lib.lastScan != nil {
 		state["lastScan"] = lib.lastScan
+	}
+	if vis != nil && vis.streamer {
+		delete(state, "error")
+		delete(state, "errors")
+		if analysis, ok := state["analysis"].(map[string]any); ok {
+			if booth, ok := analysis["booth"].(map[string]any); ok {
+				delete(booth, "error")
+				delete(booth, "noteError")
+			}
+		}
 	}
 	writeJSON(w, 200, state)
 }
@@ -849,6 +862,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	}
 	mine, favs := lib.myAvatars(r), favSet(r) // 当前账号的「我的模型」和收藏
 	vis := lib.visibilityFor(r) // 访客：成人内容和屏蔽的分类不出现
+	visibleTree := lib.treeFor(vis)
 	var ctagSet map[string]bool
 	if len(ctags) > 0 {
 		ctagSet = lib.canonSet(ctags)
@@ -978,7 +992,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	views := []itemView{}
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
 		v := lib.view(matched[i])
-		filterStreamLinks(&v, vis)
+		lib.filterStreamLinks(&v, vis, visibleTree)
 		v.Fav = favs[bindKey(matched[i])]
 		v.SameBody = sameBodies[matched[i].ID]
 		v.BoothPurchase = purchases.status(v.Booth)
@@ -999,17 +1013,17 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 		f.Types = lib.categoryCounts(pool, 10)
 		result["facets"] = f
 	}
-	if kind == "problem" && offset == 0 && vis == nil {
+	if kind == "problem" && offset == 0 && (vis == nil || !vis.guest) {
 		// 未下载完的临时文件（不是素材，单独列出）
 		temps := []tempFile{}
 		for _, t := range lib.index.TempFiles {
-			if dir == "" || strings.HasPrefix(t.Path, dir+"/") {
+			if (dir == "" || strings.HasPrefix(t.Path, dir+"/")) && vis.streamPathVisible(lib, t.Path) {
 				temps = append(temps, t)
 			}
 		}
 		result["temps"] = temps
 	}
-	if node := findNode(lib.treeFor(vis), dir); node != nil {
+	if node := findNode(visibleTree, dir); node != nil {
 		result["subdirs"] = node.Children
 		result["name"] = node.Name
 	}
@@ -1100,7 +1114,11 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := lib.view(item)
-	filterStreamLinks(&view, vis)
+	var visibleTree *treeNode
+	if vis != nil && vis.streamer {
+		visibleTree = lib.treeFor(vis)
+		lib.filterStreamLinks(&view, vis, visibleTree)
+	}
 	if lib.canDelete(r) {
 		view.DeletableImages = deletablePreviews(item)
 		view.ConfirmableCover = confirmablePreviewCover(item)
@@ -1116,9 +1134,11 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	tagCards := []tagCard{}
 	shopViews, shopTotal := []itemView{}, 0
 	if info := lib.boothCache[item.Booth]; info != nil {
-		tagCards = lib.tagCards(item, info.Tags)
+		if vis == nil || !vis.guest {
+			tagCards = lib.tagCards(item, info.Tags, vis)
+		}
 		if info.Shop != "" {
-			shopViews, shopTotal = lib.shopOthers(item, info.Shop)
+			shopViews, shopTotal = lib.shopOthers(item, info.Shop, vis)
 		}
 		shop = map[string]any{"status": info.Status, "name": info.Name, "shop": info.Shop, "shopUrl": info.ShopURL, "price": info.Price,
 			"published": info.Published, "category": info.Category, "tags": info.Tags, "options": info.Options, "adult": info.Adult}
@@ -1127,8 +1147,10 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	dupViews := []itemView{}
 	if d := lib.dups[item.ID]; d != nil && !lib.keptDups[item.ID] {
 		for _, id := range lib.dupMembers[d.group] {
-			if other := lib.item(id); other != nil && id != item.ID {
-				dupViews = append(dupViews, lib.view(other))
+			if other := lib.item(id); other != nil && id != item.ID && vis.allows(lib, other) {
+				otherView := lib.view(other)
+				lib.filterStreamLinks(&otherView, vis, visibleTree)
+				dupViews = append(dupViews, otherView)
 			}
 		}
 	}
@@ -1139,21 +1161,11 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		"basePath": treePath(item.Root, item.Base),
 		"dirPath":  treePath(item.Root, item.Dir),
 	}
-	if vis != nil {
-		// 访客：同店其他商品、重复的另一份只留能看到的；不给 NAS 路径、标签卡片（封面来自别的素材）和手动纠正
-		keep := func(views []itemView) []itemView {
-			out := []itemView{}
-			for _, v := range views {
-				if vis.allows(lib, lib.item(v.ID)) {
-					filterStreamLinks(&v, vis)
-					out = append(out, v)
-				}
-			}
-			return out
-		}
-		shopViews, dupViews = keep(shopViews), keep(dupViews)
-		shopTotal = len(shopViews)
-		tagCards, nasPath, modes = []tagCard{}, "", map[string]string{}
+	if vis != nil && vis.guest {
+		nasPath, modes = "", map[string]string{}
+	}
+	for i := range shopViews {
+		lib.filterStreamLinks(&shopViews[i], vis, visibleTree)
 	}
 	lib.mu.RUnlock()
 	writeJSON(w, 200, map[string]any{"item": view, "nasPath": filepath.ToSlash(nasPath), "intros": extras.Intros,

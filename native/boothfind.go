@@ -439,8 +439,16 @@ func smallBoothImage(src string) string {
 }
 
 func searchBooth(query string) ([]boothCandidate, error) {
+	return searchBoothForAudience(query, true)
+}
+
+func searchBoothForAudience(query string, includeAdult bool) ([]boothCandidate, error) {
 	// adult=include：BOOTH 搜索默认隐藏成人商品（光有 adult=t 的 Cookie 不够），不加就永远搜不到 R18 素材
-	response, err := boothGet("https://booth.pm/ja/search/" + url.PathEscape(query) + "?adult=include")
+	raw := "https://booth.pm/ja/search/" + url.PathEscape(query)
+	if includeAdult {
+		raw += "?adult=include"
+	}
+	response, err := boothGet(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -460,10 +468,12 @@ func searchBooth(query string) ([]boothCandidate, error) {
 
 // handleBoothSearch：GET /api/booth-search?id=素材&q=搜索词（可省略）
 func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
+	vis := lib.visibilityFor(r)
 	lib.mu.RLock()
 	item := lib.item(r.URL.Query().Get("id"))
+	visible := vis.allows(lib, item)
 	lib.mu.RUnlock()
-	if item == nil {
+	if item == nil || !visible {
 		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
 		return
 	}
@@ -495,8 +505,9 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	var cands []boothCandidate
 	var err error
+	includeAdult := vis == nil || !vis.streamer
 	for _, q := range tries {
-		if cands, err = searchBooth(q); err != nil || len(cands) > 0 {
+		if cands, err = searchBoothForAudience(q, includeAdult); err != nil || len(cands) > 0 {
 			query = q
 			break
 		}
@@ -505,7 +516,7 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 		// 标题太长搜不到时，用前三个词再搜一次
 		if words := strings.Fields(query); len(words) > 3 {
 			query = strings.Join(words[:3], " ")
-			cands, err = searchBooth(query)
+			cands, err = searchBoothForAudience(query, includeAdult)
 		}
 	}
 	cands = rankCands(title, cands)
@@ -527,6 +538,17 @@ func (lib *library) handleBoothSearch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
+	}
+	if vis != nil && vis.streamer {
+		lib.mu.RLock()
+		visible := cands[:0]
+		for _, candidate := range cands {
+			if vis.streamBoothVisible(lib, candidate.ID, candidate.Name) {
+				visible = append(visible, candidate)
+			}
+		}
+		cands = visible
+		lib.mu.RUnlock()
 	}
 	compareCovers(local, cands)
 	if err := deepCovers(local, cands, title); err != nil {

@@ -589,6 +589,25 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .guide-preview .card-dir { color: var(--muted); margin: 2px 0 0; }
 .guide-library-options { margin: 8px 0 12px; padding: 0; border: 0; min-inline-size: 0; }
 .guide-load { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); }
+.guide-category-root { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 15px; font-weight: 600; }
+.guide-category-root select { min-width: 0; max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.guide-category-modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 0; border: 0; }
+.guide-category-modes label { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.guide-category-modes label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.guide-category-modes input, .guide-category-tree input { accent-color: var(--accent); }
+.guide-category-preview-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; }
+.guide-category-tree { margin-top: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.guide-category-group { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-bottom: 1px solid var(--line); }
+.guide-category-group:last-child { border-bottom: 0; }
+.guide-category-group label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; overflow-wrap: anywhere; cursor: pointer; }
+.guide-category-group > label { font-weight: 600; }
+.guide-category-group details { display: contents; }
+.guide-category-group summary { grid-column: 2; justify-self: end; margin-right: 10px; padding: 8px 0; color: var(--muted); cursor: pointer; font-size: 12px; }
+.guide-category-group details:not([open]) > :not(summary) { display: none; }
+.guide-category-children { grid-column: 1 / -1; margin: 0 10px 9px 20px; padding-left: 5px; border-left: 1px solid var(--line); }
+.guide-category-children label { padding-block: 5px; }
+.guide-category-children small { display: block; color: var(--muted); }
+.guide-category-children p { margin: 6px 8px; color: var(--muted); }
 .guide-tips { display: grid; gap: 13px; margin: 14px 0; padding: 0; list-style: none; }
 .guide-tips li { display: flex; align-items: flex-start; gap: 11px; }
 .guide-tip-icon { flex: none; display: grid; place-items: center; width: 33px; height: 33px; border-radius: 8px; color: var(--shop-accent); background: var(--accent-soft); }
@@ -2030,6 +2049,7 @@ textarea.spell-input { min-height: 0; font-size: 15px; }
 /* 得分飘字 */
 .pts-float { position: fixed; z-index: 210; pointer-events: none; display: flex; align-items: baseline; gap: 3px; font-size: 18px; font-weight: 800; color: #e0a100; text-shadow: 0 1px 0 var(--surface), 0 0 10px rgba(245, 197, 66, .55); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translate(-50%, -50%); animation: pts-float 1.5s cubic-bezier(.2, .7, .3, 1) forwards; }
 .pts-float small { font-size: 11px; font-weight: 700; opacity: .85; }
+body.streamer .pts-float { display: none; }
 :root[data-theme="dark"] .pts-float { color: #ffcc4d; text-shadow: 0 0 10px rgba(255, 204, 77, .45); }
 @keyframes pts-float { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 18% { opacity: 1; transform: translate(-50%, -70%) scale(1.15); } 30% { transform: translate(-50%, -80%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -260%) scale(.95); } }
 /* 左上角吉祥物 */
@@ -3138,7 +3158,3 @@ body.rw-dim .grid .card:not(.rw-focus) { opacity: .45; filter: saturate(.6); tra
 .streamer-transition body { display: none !important; }
 html.streamer-transition { background: var(--bg, #f3f5f8); }
 html.streamer-transition::after { content: attr(data-stream-wait); position: fixed; inset: 0; display: grid; place-items: center; }
-body.streamer :is(#sourceQueueBtn, #partFindBtn, #boardBtn, #ownedBtn, #storeBrowserBtn,
-  #companion, #noticeBtn, #noticeBar, #activityBlock, #dupReviewBtn, #suggestAllBtn, #suggestAiBtn,
-  #renameBar, #strayBar, #batchBar, [data-source-find], [data-booth-find], [data-shop-search],
-  [data-page="account"] .admin-only, .settings-nav [data-tab]:not([data-tab="general"], [data-tab="account"], [data-tab="about"])) { display: none !important; }

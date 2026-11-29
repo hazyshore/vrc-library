@@ -341,13 +341,13 @@ func (lib *library) canonSet(keys []string) map[string]bool {
 }
 
 // tagCards：这个素材每个标签的本地情况。调用方需持有读锁。
-func (lib *library) tagCards(item *Item, tags []string) []tagCard {
+func (lib *library) tagCards(item *Item, tags []string, vis *visibility) []tagCard {
 	cards := []tagCard{}
 	for _, t := range tags {
 		c := tagCard{Tag: t}
 		for _, id := range lib.tagItems[foldText(t)] {
 			other := lib.item(id)
-			if other == nil || id == item.ID || other.Booth == item.Booth {
+			if other == nil || id == item.ID || other.Booth == item.Booth || !vis.allows(lib, other) {
 				continue
 			}
 			c.Count++
@@ -363,12 +363,12 @@ func (lib *library) tagCards(item *Item, tags []string) []tagCard {
 }
 
 // shopOthers：同一店铺的其他商品，每个商品取一个素材，最多 12 个。调用方需持有读锁。
-func (lib *library) shopOthers(item *Item, shop string) (views []itemView, total int) {
+func (lib *library) shopOthers(item *Item, shop string, vis *visibility) (views []itemView, total int) {
 	views = []itemView{}
 	seen := map[string]bool{item.Booth: true}
 	for _, id := range lib.shopItems[shop] {
 		other := lib.item(id)
-		if other == nil || seen[other.Booth] {
+		if other == nil || seen[other.Booth] || !vis.allows(lib, other) {
 			continue
 		}
 		seen[other.Booth] = true

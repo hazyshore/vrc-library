@@ -43,7 +43,7 @@ func TestSuggestionFolderExclusions(t *testing.T) {
 	if err := os.WriteFile(lib.dataPath("assistant.json"), []byte(`{"key":"fixture"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.startAISuggest(child, "fixture"); err == nil || err.Error() != "这个文件夹已排除在整理建议之外" {
+	if _, err := lib.startAISuggest(child, "fixture", nil); err == nil || err.Error() != "这个文件夹已排除在整理建议之外" {
 		t.Fatalf("excluded source must not launch AI classification: %v", err)
 	}
 	rec := httptest.NewRecorder()

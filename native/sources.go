@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -291,9 +292,17 @@ func (lib *library) handleSources(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
+	vis := lib.visibilityFor(r)
+	var tree *treeNode
+	if vis != nil && vis.streamer {
+		tree = lib.treeFor(vis)
+	}
 	rows := []sourceQueueRow{}
 	if lib.index != nil {
 		for _, item := range lib.index.Items {
+			if !vis.allows(lib, item) {
+				continue
+			}
 			if id := q.Get("id"); id != "" && item.ID != id {
 				continue
 			}
@@ -304,6 +313,11 @@ func (lib *library) handleSources(w http.ResponseWriter, r *http.Request) {
 			key := bindKey(item)
 			attempt, searched := attempts[key]
 			rev := lib.settings.SourceReviews[key]
+			if vis != nil && vis.streamer {
+				rev.Candidates = slices.DeleteFunc(slices.Clone(rev.Candidates), func(c sourceCandidate) bool {
+					return !vis.streamBoothVisible(lib, parseBoothRef(c.URL), c.Name+" "+c.Evidence)
+				})
+			}
 			source := lib.confirmedSource(item)
 			pending := 0
 			for _, c := range rev.Candidates {
@@ -343,6 +357,7 @@ func (lib *library) handleSources(w http.ResponseWriter, r *http.Request) {
 				rev.Candidates = []sourceCandidate{}
 			}
 			row := sourceQueueRow{Item: lib.view(item), Key: key, Review: rev}
+			lib.filterStreamLinks(&row.Item, vis, tree)
 			if searched {
 				row.Search = &attempt
 			}

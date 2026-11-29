@@ -563,6 +563,9 @@ func (lib *library) boothOwnedViews(items []boothOwned, m *matcher, vis *visibil
 	}
 	out := make([]boothOwnedView, 0, len(items))
 	for _, it := range items {
+		if !vis.streamBoothVisible(lib, it.ID, it.Title) {
+			continue
+		}
 		v := boothOwnedView{boothOwned: it}
 		v.DownloadDir = ownedProductDir(byBooth[it.ID])
 		v.Files = []struct {

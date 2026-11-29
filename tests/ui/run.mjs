@@ -161,7 +161,7 @@ try {
     await load(page);
     const result = await page.eval(`
       await __t.until(() => $('startGuide').open, 5000, '首次使用引导');
-      if ($('guideSteps').children.length !== 3 || $('guidePreviewTitle').textContent !== 'Foxfire Grace') throw Error('浏览器版应显示三个入门步骤和精简后的 Foxfire Grace');
+      if ($('guideSteps').children.length !== 4 || $('guidePreviewTitle').textContent !== 'Foxfire Grace') throw Error('新建素材库应显示四个入门步骤和精简后的 Foxfire Grace');
       $('guideCleanTitle').click();
       $('guideShowDir').click();
       const preview = $('guidePreviewTitle').textContent === '⭐発売記念セール開催中⭐ Foxfire Grace 『22アバター対応』' && $('guidePreviewDir').hidden;
@@ -175,13 +175,17 @@ try {
       $('guideNext').click();
       if ($('guideBooth').checked || $('guideDelete').checked) throw Error('返回上一步后应保留全库选项');
       $('guideNext').click();
+      await __t.until(() => !$('guideCategoryContent').hidden && !$('guideNext').disabled, 5000, '授权目录分类方式');
+      const keep = $('guideCategoryContent').querySelector('[name="guideCategoryMode"]:checked')?.value === 'existing';
+      if (!keep || !$('guideCategoryPreview').hidden) throw Error('有现有分类的目录应默认沿用');
+      $('guideNext').click();
       $('guideNext').click();
       await __t.until(() => !$('startGuide').open, 5000, '保存引导设置');
       const account = await api('api/me'), library = await api('api/settings');
       return { preview, retained, defaultsOn, account, library: { allowDelete: library.allowDelete, boothEnabled: library.boothEnabled },
         hiddenDir: $('app').classList.contains('hide-dir') };
     `);
-    expect(result.preview && result.retained && result.defaultsOn && result.hiddenDir && !result.account.guidePending &&
+    expect(result.preview && result.retained && result.defaultsOn && result.hiddenDir && !result.account.guidePending && !result.account.categorySetupPending &&
       result.account.prefs.cleanTitle === false && result.account.prefs.showDir === false &&
       !result.library.allowDelete && !result.library.boothEnabled, JSON.stringify(result));
     await load(page, '?after-guide=1', true);
@@ -3247,7 +3251,7 @@ try {
     expect(ok,'分类选择器应区分折叠、勾选和选择目标');
   });
 
-  await test('主播模式：屏蔽子树和成人素材，重开后仍生效，关闭后恢复', async () => {
+  await test('直播模式：屏蔽子树和成人素材，重开后仍生效，关闭后恢复', async () => {
     await login(ADMIN);
     await load(page, '', true);
     const ids = await page.eval(`
@@ -3282,16 +3286,36 @@ try {
         if (await page.eval(`return typeof state !== 'undefined' && state.started && me.streamer === ${enabled} && !document.documentElement.classList.contains('streamer-transition')`).catch(()=>false)) return;
         await sleep(100);
       }
-      throw Error('切换主播模式超时');
+      throw Error('切换直播模式超时');
     };
     await waitMode(true);
+    await page.eval(HELPERS + ' return true');
     const hidden = await page.eval(`
       const ids=${JSON.stringify(ids)};
-      return $('libraryBrandText').textContent==='主播模式' && $('detail').hidden && !findNode('0/单模型适配 Single/Airi') &&
+      return $('libraryBrandText').textContent==='直播模式' && $('detail').hidden && !findNode('0/单模型适配 Single/Airi') &&
         (await Promise.all(ids.map(id=>fetch('api/item?id='+id).then(r=>r.status)))).every(s=>s===404)
         && !(await api('api/items?q=Ring')).items.some(i=>ids.includes(i.id));
     `);
     expect(hidden, '旧详情、分类或素材仍然可见');
+    const tools = await page.eval(`
+      const visible = el => el && el.getClientRects().length > 0;
+      const entries = ['noticeBtn', 'tagPageBtn', 'sourceQueueBtn', 'partFindBtn', 'boardBtn', 'ownedBtn'];
+      if (!entries.every(id => visible($(id)))) return false;
+      $('sourceQueueBtn').click();
+      await __t.until(() => !$('sourceDialog').hidden, 5000, '直播模式来源工具');
+      closeSources();
+      $('boardBtn').click();
+      await __t.until(() => !$('boardDialog').hidden, 5000, '直播模式搭配图');
+      closeBoard();
+      await openSettings();
+      if (!['booth', 'trash', 'plan'].every(tab => visible(document.querySelector('.settings-nav [data-tab="' + tab + '"]')))) return false;
+      showSettingsTab('plan');
+      const options = !document.querySelector('[data-page="plan"]').hidden;
+      closeSettings();
+      return options;
+    `);
+    expect(tools, '直播模式应保留侧栏工具和常规设置');
+
     await load(page);
     await page.eval(`await openSettings(); showSettingsTab('general'); $('streamDirsBtn').click(); await __t.until(()=>!$('dirPickDialog').hidden);
       if (!$('dirPickList').querySelector('[data-dir-pick="0/单模型适配 Single/Airi"]').checked) throw Error('已屏蔽的分类应可修改');

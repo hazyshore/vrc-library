@@ -37,11 +37,12 @@ function applyAccountAccess(data) {
   document.body.classList.toggle('streamer', enabled);
   $('streamerToggle').checked = enabled;
   $('streamDirsSummary').textContent = `已选 ${dirs.length} 个屏蔽分类`;
-  $('libraryBrandText').textContent = enabled ? '主播模式' : '素材库';
+  $('libraryBrandText').textContent = enabled ? '直播模式' : '素材库';
   if (changed && state.started) reloadStreamerPage();
   me.name = data.name;
   me.role = data.role;
   me.guidePending = Boolean(data.guidePending);
+  me.categorySetupPending = Boolean(data.categorySetupPending);
   me.deployment = data.deployment || '';
   me.perms = data.perms || {};
   me.quota = data.quota || { limit: 0, used: 0 };
@@ -131,7 +132,6 @@ async function loadMatchTokens() {
 async function renderAccountPage() {
   try { me.quota = (await api('api/me')).quota || me.quota; } catch { /* 用上次的 */ }
   $('accountSelf').innerHTML = `<b>${esc(me.name)}</b> · ${ROLE_LABEL[me.role] || '成员'}${me.quota.limit ? ` · ${quotaText()}` : ''}`;
-  if (me.streamer) return;
   if (!isGuestUser()) { loadActivity(); loadMatchTokens(); }
   if (!isAdminUser()) return;
   loadAdultDirs();

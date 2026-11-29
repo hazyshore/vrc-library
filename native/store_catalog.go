@@ -188,6 +188,10 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	vis := lib.visibilityFor(r)
+	if vis != nil && vis.streamer {
+		q.Del("adult")
+	}
 	if a.Role == roleAdmin {
 		lib.claimLegacyOwned(a.Name)
 	}
@@ -250,6 +254,20 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		if card.URL == "" {
 			continue
 		}
+		id := card.ID
+		if id == "" {
+			if m := boothURL.FindStringSubmatch(card.URL); m != nil {
+				id = m[1]
+			}
+		}
+		if vis != nil && vis.streamer {
+			lib.mu.RLock()
+			visible := vis.streamBoothVisible(lib, id, card.Name+" "+strings.Join(card.Tags, " "))
+			lib.mu.RUnlock()
+			if !visible {
+				continue
+			}
+		}
 		card.Name = sourceGPTClip(card.Name, 500)
 		card.Desc = sourceGPTClip(card.Desc, 6000)
 		card.Shop = sourceGPTClip(card.Shop, 150)
@@ -280,19 +298,13 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 			lib.mu.RUnlock()
 		}
-		id := card.ID
-		if id == "" {
-			if m := boothURL.FindStringSubmatch(card.URL); m != nil {
-				id = m[1]
-			}
-		}
 		card.Owned = ownedIDs[id]
 		cards = append(cards, card)
 		if len(cards) >= 60 {
 			break
 		}
 	}
-	if len(out.Cards) > 0 && len(cards) == 0 {
+	if len(out.Cards) > 0 && len(cards) == 0 && (vis == nil || !vis.streamer) {
 		out.Status = "unavailable"
 		out.Notice = "网页结果无法识别，请到原站检查"
 	}

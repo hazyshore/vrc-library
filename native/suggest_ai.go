@@ -92,7 +92,7 @@ type aiCandidate struct {
 }
 
 // startAISuggest：开始给 dir 里没建议的素材跑 AI。已经有在跑的就不开新的。
-func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
+func (lib *library) startAISuggest(dir, user string, vis *visibility) (*aiSuggestJob, error) {
 	lib.assistant.Lock()
 	lib.assistantLoad()
 	conf := lib.assistant.conf
@@ -123,6 +123,11 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 		return nil, errors.New("没有可用的分类目录")
 	}
 	lib.mu.RLock()
+	tree := lib.treeFor(vis)
+	if findNode(tree, dir) == nil {
+		lib.mu.RUnlock()
+		return nil, errors.New("找不到可见的分类")
+	}
 	plan, _ := lib.planFor(dir)
 	rules := map[string]string{}
 	for _, r := range plan.Rows {
@@ -130,6 +135,9 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 	}
 	var targets []aiTarget
 	for _, c := range nodes {
+		if findNode(tree, c.Path) == nil {
+			continue
+		}
 		t := aiTarget{node: c, rule: rules[c.Name]}
 		if inbox {
 			copy := *c
@@ -141,7 +149,7 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 				continue
 			}
 			for _, item := range items {
-				if len(t.examples) < aiSuggestExamples {
+				if len(t.examples) < aiSuggestExamples && vis.allows(lib, item) {
 					t.examples = append(t.examples, shortTitle(item.Title))
 				}
 			}
@@ -151,7 +159,7 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 	var cands []aiCandidate
 	dirs := lib.settings.NoSuggestDirs
 	for _, item := range in.byPath[dir] {
-		if suggestionItemExcluded(item, dirs) || len(filterSuggestionPaths(lib.suggestions[item.ID], dirs)) > 0 || len(cands) >= aiSuggestMax {
+		if !vis.allows(lib, item) || suggestionItemExcluded(item, dirs) || len(streamSuggestions(filterSuggestionPaths(lib.suggestions[item.ID], dirs), vis, tree)) > 0 || len(cands) >= aiSuggestMax {
 			continue
 		}
 		c := aiCandidate{item: item, info: lib.boothCache[item.Booth]}
@@ -172,6 +180,9 @@ func (lib *library) startAISuggest(dir, user string) (*aiSuggestJob, error) {
 		cands = append(cands, c)
 	}
 	lib.mu.RUnlock()
+	if len(targets) == 0 {
+		return nil, errors.New("没有可用的分类目录")
+	}
 	if len(cands) == 0 {
 		return nil, errors.New("这一层没有需要 AI 看的素材")
 	}
@@ -457,7 +468,7 @@ func (lib *library) handleSuggestAI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "请先打开要整理的分类"})
 		return
 	}
-	job, err := lib.startAISuggest(strings.Trim(body.Dir, "/"), currentUserName(r))
+	job, err := lib.startAISuggest(strings.Trim(body.Dir, "/"), currentUserName(r), lib.visibilityFor(r))
 	if err != nil {
 		writeJSON(w, 409, map[string]string{"error": err.Error()})
 		return

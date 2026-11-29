@@ -12,7 +12,6 @@ const noticeAt = (n) => Math.max(n.created, n.updated || 0);
 
 // noticeTick：refreshState 拿到新状态后调用。公告的标题要另外取，同一条只取一次。
 async function noticeTick(s) {
-  if (me.streamer) return;
   const at = Number(s.noticeAt) || 0;
   const first = !noticeBoard.ticked; // 这次打开页面后的第一次
   noticeBoard.ticked = true;

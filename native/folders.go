@@ -11,22 +11,30 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 )
 
 // noteEmptyDir：新建的文件夹马上出现在分类树里（素材数 0），不用等下次扫描。
 func (lib *library) noteEmptyDir(p string) {
+	lib.noteEmptyDirs(p)
+}
+
+func (lib *library) noteEmptyDirs(paths ...string) {
 	lib.mu.Lock()
 	defer lib.mu.Unlock()
 	if lib.index == nil {
 		return
 	}
-	for _, d := range lib.index.EmptyDirs {
-		if d == p {
-			return
+	before := len(lib.index.EmptyDirs)
+	for _, p := range paths {
+		if !slices.Contains(lib.index.EmptyDirs, p) {
+			lib.index.EmptyDirs = append(lib.index.EmptyDirs, p)
 		}
 	}
-	lib.index.EmptyDirs = append(lib.index.EmptyDirs, p)
+	if len(lib.index.EmptyDirs) == before {
+		return
+	}
 	lib.tree = buildTree(lib.index)
 	lib.catalogRevision.Add(1)
 }

@@ -1,12 +1,52 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestLiveModeFiltersToolResults(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "未整理/Hoodie.zip", "未整理/lewdNSFW.zip", "未整理/全角Ｒ１８.zip",
+		"常服/Coat.zip", "屏蔽/Special.zip")
+	lib := newTestLibrary(t, root)
+	item := findItem(t, lib, "Hoodie")
+	lib.suggestions = map[string][]suggestion{item.ID: {
+		{Path: "0/屏蔽", Name: "屏蔽"},
+		{Path: "0/常服", Name: "常服", Why: []string{"像「Special」"}},
+	}}
+	admin := &account{Role: roleAdmin, Streamer: true, StreamDirs: []string{"0/屏蔽"}}
+	get := func(handler http.HandlerFunc, path string) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, admin))
+		w := httptest.NewRecorder()
+		handler(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	for _, result := range []string{
+		get(lib.handleItems, "/api/items"),
+		get(lib.handleItem, "/api/item?passive=1&id="+item.ID),
+		get(lib.handleSuggestions, "/api/suggestions?dir=0/未整理"),
+		get(lib.handleSources, "/api/sources?status=all"),
+	} {
+		if !strings.Contains(result, "Hoodie") || !strings.Contains(result, "0/常服") {
+			t.Fatalf("visible material and suggestion missing: %s", result)
+		}
+		for _, hidden := range []string{"lewdNSFW", "全角Ｒ１８", "0/屏蔽", "Special"} {
+			if strings.Contains(result, hidden) {
+				t.Fatalf("live mode exposed %s: %s", hidden, result)
+			}
+		}
+	}
+}
 
 // 访客：看不到成人内容（BOOTH R-18、标为成人内容的分类、手动标记）和屏蔽的分类；只能用浏览相关的接口。
 func TestGuestVisibility(t *testing.T) {

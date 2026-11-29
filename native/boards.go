@@ -260,6 +260,26 @@ type errBoard string
 
 func (e errBoard) Error() string { return string(e) }
 
+func (lib *library) streamBoardVisible(vis *visibility, b *savedBoard) bool {
+	if vis == nil || !vis.streamer {
+		return true
+	}
+	if streamAdultText(b.Name) {
+		return false
+	}
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	for _, card := range b.Cards {
+		if item := lib.item(card.ID); item != nil && !vis.allows(lib, item) {
+			return false
+		}
+		if !vis.streamBoothVisible(lib, parseBoothRef(card.Link), card.Title+" "+card.Caption+" "+card.Label) {
+			return false
+		}
+	}
+	return true
+}
+
 // handleBoards：
 //
 //	GET    /api/boards                  我的搭配列表
@@ -279,15 +299,25 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "搭配编号不对"})
 		return
 	}
+	if r.Method == http.MethodPost && r.URL.Query().Get("checkDraft") == "1" {
+		var draft savedBoard
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&draft) != nil {
+			writeJSON(w, 400, map[string]string{"error": "草稿格式错误"})
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"visible": lib.streamBoardVisible(lib.visibilityFor(r), &draft)})
+		return
+	}
 	boardsMu.Lock()
 	defer boardsMu.Unlock()
 	switch r.Method {
 	case http.MethodGet:
+		vis := lib.visibilityFor(r)
 		if id == "" {
 			entries, _ := os.ReadDir(root)
 			list := []map[string]any{}
 			for _, e := range entries {
-				if b, err := readBoard(filepath.Join(root, e.Name())); err == nil && e.Name() == b.ID {
+				if b, err := readBoard(filepath.Join(root, e.Name())); err == nil && e.Name() == b.ID && lib.streamBoardVisible(vis, b) {
 					list = append(list, map[string]any{"id": b.ID, "name": b.Name, "updated": b.Updated, "cards": len(b.Cards)})
 				}
 			}
@@ -296,6 +326,11 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dir := filepath.Join(root, id)
+		b, err := readBoard(dir)
+		if err != nil || !lib.streamBoardVisible(vis, b) {
+			writeJSON(w, 404, map[string]string{"error": "这个搭配当前不可见"})
+			return
+		}
 		switch f := r.URL.Query().Get("f"); f {
 		case "photo", "thumb":
 			data, err := os.ReadFile(filepath.Join(dir, f))
@@ -308,11 +343,6 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, max-age=31536000") // 地址里带更新时间，改了就换地址
 			w.Write(data)
 		default:
-			b, err := readBoard(dir)
-			if err != nil {
-				writeJSON(w, 404, map[string]string{"error": "这个搭配已经不在了"})
-				return
-			}
 			writeJSON(w, 200, b)
 		}
 	case http.MethodPost:

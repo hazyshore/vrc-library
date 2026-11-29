@@ -6,7 +6,6 @@
 const findState = { item: null, seq: 0 };
 
 function openBoothFind() {
-  if (me.streamer) return;
   const item = state.detail;
   if (!item) return;
   findState.item = item;

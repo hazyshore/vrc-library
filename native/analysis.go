@@ -49,6 +49,8 @@ type settings struct {
 
 	NoBoothDirs        *[]string `json:"noBoothDirs,omitempty"`        // 旧设置的顶层分类名；nil = 默认 VRCA、VRCW
 	NoBoothFolderPaths []string  `json:"noBoothFolderPaths,omitempty"` // 按分类树路径保存的 BOOTH 免检查目录
+
+	CategorySetupPending bool `json:"categorySetupPending,omitempty"`
 }
 
 type coverageRow struct {
@@ -106,7 +108,7 @@ func (lib *library) initNewLibrarySettings() {
 			return
 		}
 	}
-	initial := settings{BoothEnabled: true, AllowDelete: true}
+	initial := settings{BoothEnabled: true, AllowDelete: true, CategorySetupPending: true}
 	if err := writeJSONAtomic(lib.dataPath("settings.json"), initial); err != nil {
 		log.Printf("初始化素材库设置失败：%v", err)
 		return

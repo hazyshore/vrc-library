@@ -694,6 +694,25 @@ func (lib *library) handleMoves(w http.ResponseWriter, r *http.Request) {
 		}
 		batches = mine
 	}
+	if vis := lib.visibilityFor(r); vis != nil && vis.streamer {
+		lib.mu.RLock()
+		visible := batches[:0]
+		for _, batch := range batches {
+			show := vis.streamPathVisible(lib, treePath(batch.Root, batch.Target))
+			for _, item := range batch.Items {
+				show = show && !streamAdultText(item.Title)
+				for _, entry := range item.Entries {
+					show = show && vis.streamPathVisible(lib, treePath(batch.Root, entry.From)) &&
+						vis.streamPathVisible(lib, treePath(batch.Root, entry.To))
+				}
+			}
+			if show {
+				visible = append(visible, batch)
+			}
+		}
+		batches = visible
+		lib.mu.RUnlock()
+	}
 	sort.Slice(batches, func(i, j int) bool { return batches[i].Time.After(batches[j].Time) })
 	if len(batches) > 50 {
 		batches = batches[:50]

@@ -1,6 +1,6 @@
 'use strict';
 
-const guideSteps = { display: '卡片显示', library: '素材库设置', basics: '浏览与搭配', desktop: '桌面工具' };
+const guideSteps = { display: '卡片显示', library: '素材库设置', categories: '分类方式', basics: '浏览与搭配', desktop: '桌面工具' };
 const guideDisplayInputs = { cleanTitle: 'guideCleanTitle', showDir: 'guideShowDir' };
 const guideLibraryInputs = { boothEnabled: 'guideBooth', allowDelete: 'guideDelete' };
 const guideDesktopPath = '/api/start-guide';
@@ -25,7 +25,7 @@ function readDesktopGuide() {
 }
 
 async function maybeOpenStartGuide() {
-  if (me.streamer || isGuestUser() || (!me.guidePending && !inDesktop)) return;
+  if (isGuestUser() || (!me.guidePending && !inDesktop)) return;
   const desktopPending = await readDesktopGuide();
   if (!me.guidePending && !desktopPending) return;
   try {
@@ -35,17 +35,22 @@ async function maybeOpenStartGuide() {
   openStartGuide(desktopPending);
 }
 
-function openStartGuide(desktopPending) {
+function openStartGuide(desktopPending, onlyCategories = false) {
   const dialog = $('startGuide');
   if (dialog.open) return;
-  const admin = isAdminUser() && !me.streamer;
-  const desktop = inDesktop && !me.streamer;
-  const steps = ['display', ...(admin ? ['library'] : []), 'basics', ...(desktop ? ['desktop'] : [])];
-  startGuide = { steps, index: 0, desktopPending, display: {}, library: null, loading: false, busy: false, saved: new Set() };
+  const admin = isAdminUser();
+  if (onlyCategories && !admin) return;
+  const desktop = inDesktop;
+  const categorySetup = admin && me.categorySetupPending;
+  const steps = onlyCategories ? ['categories'] : [
+    'display', ...(admin ? ['library'] : []), ...(categorySetup ? ['categories'] : []), 'basics', ...(desktop ? ['desktop'] : []),
+  ];
+  startGuide = { steps, index: 0, desktopPending, onlyCategories, categorySetup, display: {}, library: null, loading: false, busy: false, saved: new Set() };
+  $('guideTitle').textContent = onlyCategories ? '使用分类模板' : '开始使用 VRC 素材库';
   for (const [key, id] of Object.entries(guideDisplayInputs)) {
     $(id).checked = startGuide.display[key] = Boolean(prefs[key]);
   }
-  $('guideBoard').hidden = isGuestUser() || me.streamer;
+  $('guideBoard').hidden = isGuestUser();
   const server = { docker: 'Docker 素材库', fnos: '飞牛素材库' }[me.deployment];
   $('guidePlatform').textContent = inDesktop ? (server ? 'Windows 桌面版 · ' + server : 'Windows 桌面版') : server || '浏览器版';
   $('guideMountHint').textContent = me.deployment === 'docker' ? 'Docker 中要整理或删除素材，请确保素材挂载可写，容器用户对该目录有写入权限。' : '';
@@ -65,26 +70,46 @@ function openStartGuide(desktopPending) {
   renderGuideStep();
   dialog.showModal();
   const image = $('guideExampleImage');
-  if (image.hidden) image.src = image.dataset.src;
+  if (!onlyCategories && image.hidden) image.src = image.dataset.src;
   $('guideBody').querySelector('section:not([hidden]) h3').focus({ preventScroll: true });
 }
 
+function renderGuideButtons() {
+  const { steps, index, busy, desktopPending, onlyCategories } = startGuide;
+  const last = index === steps.length - 1;
+  const creating = selectedGuideCategories(startGuide).length > 0;
+  let label = '下一步';
+  if (last) {
+    label = onlyCategories ? '完成' : '完成并进入素材库';
+    if (creating) label = onlyCategories ? '创建所选文件夹' : '创建分类并进入素材库';
+  }
+  $('guideBack').hidden = index === 0;
+  $('guideNext').textContent = busy ? '正在保存…' : label;
+  $('guideSkip').textContent = !onlyCategories && (me.guidePending || desktopPending) ? '跳过引导' : '关闭';
+  for (const id of ['guideBack', 'guideNext', 'guideSkip']) $(id).disabled = busy;
+  if (steps[index] === 'categories' && (startGuide.categoryLoading || categoryDraft(startGuide)?.mode === 'template' && !creating)) {
+    $('guideNext').disabled = true;
+  }
+}
+
 function renderGuideStep() {
-  const { steps, index, busy, desktopPending } = startGuide;
+  const { steps, index, busy } = startGuide;
   const step = steps[index];
   for (const panel of $('guideBody').children) panel.hidden = panel.dataset.guide !== step;
   [...$('guideSteps').children].forEach((item, i) => {
     if (i === index) item.setAttribute('aria-current', 'step');
     else item.removeAttribute('aria-current');
   });
-  $('guideBack').hidden = index === 0;
-  $('guideNext').textContent = busy ? '正在保存…' : index === steps.length - 1 ? '完成并进入素材库' : '下一步';
-  $('guideSkip').textContent = me.guidePending || desktopPending ? '跳过引导' : '关闭';
-  for (const id of ['guideBack', 'guideNext', 'guideSkip']) $(id).disabled = busy;
+  renderGuideButtons();
   $('guideLibraryOptions').disabled = busy || !startGuide.library;
+  $('guideCategoryContent').inert = busy;
   $('guideBody').scrollTop = 0;
   if ($('startGuide').open) $('guideBody').querySelector('section:not([hidden]) h3').focus({ preventScroll: true });
   if (step === 'library' && !startGuide.library && !startGuide.loading) void loadGuideLibrary(startGuide);
+  if (step === 'categories' && !startGuide.category && !startGuide.categoryLoading) {
+    void loadGuideCategories(startGuide);
+    renderGuideButtons();
+  }
 }
 
 function renderGuidePreview() {
@@ -118,13 +143,32 @@ async function loadGuideLibrary(run) {
 async function finishStartGuide(save) {
   const run = startGuide;
   if (!run || run.busy) return;
-  const jsonPost = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: guideTimeout(12000) });
+  const jsonPost = (body, timeout = 12000) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: guideTimeout(timeout) });
   run.busy = true;
   $('guideError').hidden = true;
   renderGuideStep();
   let stage = '素材库设置';
   try {
-    if (save && run.library && isAdminUser() && !me.streamer) {
+    const paths = save ? selectedGuideCategories(run) : [];
+    const finishCategories = run.categorySetup && (!run.onlyCategories || save);
+    if (paths.length || finishCategories) {
+      stage = '分类模板';
+      const body = { root: run.category?.root, paths, finish: finishCategories };
+      const data = await api('api/category-template', jsonPost(body, 45000));
+      if (finishCategories) run.categorySetup = me.categorySetupPending = false;
+      if (data.created.length) {
+        run.saved.add('分类模板');
+        await loadTree().catch(() => {});
+        renderTree();
+        toast(`已创建 ${data.created.length} 个分类文件夹`);
+      }
+    }
+    if (run.onlyCategories) {
+      $('startGuide').close();
+      return;
+    }
+    stage = '素材库设置';
+    if (save && run.library && isAdminUser()) {
       const patch = {};
       for (const [key, id] of Object.entries(guideLibraryInputs)) {
         if ($(id).checked !== run.library[key]) patch[key] = $(id).checked;
@@ -174,6 +218,7 @@ async function finishStartGuide(save) {
       $('searchInput').focus({ preventScroll: true });
     }
   } catch (error) {
+    if (stage === '分类模板') run.index = run.steps.indexOf('categories');
     const applied = run.saved.size ? ` ${[...run.saved].join('和')}已保存并生效。` : '';
     $('guideError').textContent = `${stage}保存失败，请重试。${applied} ${error.message}`;
     $('guideError').hidden = false;
@@ -184,6 +229,7 @@ async function finishStartGuide(save) {
 }
 
 function bindStartGuide() {
+  bindGuideCategories();
   $('guideExampleImage').addEventListener('load', event => { event.currentTarget.hidden = false; });
   $('startGuideBtn').addEventListener('click', async () => {
     const desktopPending = await readDesktopGuide();

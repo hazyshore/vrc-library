@@ -30,7 +30,7 @@ function radialItems(item) {
     { label: files.length > 1 ? '下载…' : '下载', icon: 'download', why: !canDownload(item) ? '没有下载权限' : !files.length ? '这个素材没有文件' : '', run: () => radialDownload(item) },
     item.booth
       ? { label: '在 BOOTH 打开', icon: 'open', run: () => window.open(boothURL(item.booth), '_blank', 'noopener') }
-      : { label: '在 BOOTH 上找', icon: 'booth', why: me.streamer ? '主播模式下隐藏外部商品图' : !boothOk ? '要有「BOOTH」权限' : item.source ? '已经有来源了' : '', run: async () => { await openDetail(item); openBoothFind(); } },
+      : { label: '在 BOOTH 上找', icon: 'booth', why: !boothOk ? '要有「BOOTH」权限' : item.source ? '已经有来源了' : '', run: async () => { await openDetail(item); openBoothFind(); } },
     item.noSource
       ? { label: '撤销无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : '', run: () => setNoSource([item.id], '') }
       : { label: '标记无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : item.booth || item.source ? '已经有来源了' : '', run: () => noSourceMenu([item.id], radial.x, radial.y) },

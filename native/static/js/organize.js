@@ -264,7 +264,7 @@ async function bindBatch() {
 
 function renderItemSuggestions(item) {
   const list = item.suggest || [];
-  $('suggestBlock').hidden = me.streamer || list.length === 0;
+  $('suggestBlock').hidden = list.length === 0;
   $('suggestOptions').innerHTML = list.map((s) => `<button class="suggest-option" type="button" data-suggest-path="${esc(s.path)}">
     <b>${esc(s.name)}</b><small>${s.why && s.why.length ? '依据：' + esc(s.why.join('、')) : ''}</small><span class="go">移过去</span></button>`).join('');
 }
@@ -278,7 +278,7 @@ async function refreshSuggestAll() {
   const btn = $('suggestAllBtn'), ai = $('suggestAiBtn');
   btn.hidden = true;
   ai.hidden = true;
-  if (me.streamer || !state.dir || state.q || state.avatar) return;
+  if (!state.dir || state.q || state.avatar) return;
   const dir = state.dir;
   try {
     const data = await api('api/suggestions?dir=' + encodeURIComponent(dir));

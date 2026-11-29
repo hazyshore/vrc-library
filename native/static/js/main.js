@@ -233,6 +233,7 @@ function bind() {
 // 这里再把搜索词、标签 / 店铺筛选、列表滚到哪、开着的详情记进这个窗口的 sessionStorage，回来时恢复。
 // 按 F5 刷新时不恢复（刷新就是想回到干净的样子）；超过 12 小时的不用。
 const VIEW_KEY = 'vrc-view';
+const viewKey = () => me.streamer ? VIEW_KEY + '-live' : VIEW_KEY;
 function saveView() {
   try {
     const main = $('main'), top = main.getBoundingClientRect().top;
@@ -241,7 +242,7 @@ function saveView() {
       const r = card.getBoundingClientRect();
       if (r.bottom > top + 1) { anchor = state.items[Number(card.dataset.index)]?.id || ''; offset = r.top - top; break; }
     }
-    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ t: Date.now(), dir: state.dir, q: state.q, ctags: state.ctags, cat: state.cat,
+    sessionStorage.setItem(viewKey(), JSON.stringify({ t: Date.now(), streamDirs: me.streamDirs, dir: state.dir, q: state.q, ctags: state.ctags, cat: state.cat,
       tag: state.tag || '', shop: state.shop || '', direct: !!state.direct, count: state.items.length, anchor, offset,
       detail: !$('detail').hidden && state.detail ? state.detail.id : '' }));
   } catch { /* 存不了就算了，回来时是新的 */ }
@@ -250,7 +251,8 @@ function takeView() {
   try {
     const nav = performance.getEntriesByType('navigation')[0];
     if (nav && nav.type === 'reload') return null;
-    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null');
+    const v = JSON.parse(sessionStorage.getItem(viewKey()) || 'null');
+    if (me.streamer && JSON.stringify(v?.streamDirs) !== JSON.stringify(me.streamDirs)) return null;
     return v && Date.now() - v.t < 12 * 3600e3 ? v : null;
   } catch { return null; }
 }
@@ -289,8 +291,7 @@ async function init() {
   state.kind = store.get('kind', '');
   state.sort = store.get('sort', 'new');
   state.dir = store.get('dir', '');
-  const savedView = takeView();
-  const view = me.streamer ? null : savedView;
+  const view = takeView();
   if (view) {
     if (typeof view.dir === 'string') state.dir = view.dir;
     state.q = String(view.q || '');
@@ -355,7 +356,7 @@ async function init() {
   if (window.ResizeObserver) new ResizeObserver(syncTop).observe(topbar);
   bindTopbarTuck(topbar);
   applyPrefs();
-  const avatar = me.streamer ? '' : store.get('avatar', '');
+  const avatar = store.get('avatar', '');
   if (avatar) {
     state.avatar = avatar;
     $('avatarLabel').textContent = avatarLabel(avatar);
@@ -390,10 +391,10 @@ async function init() {
   }
   // 桌面版素材清单选好发来的素材
   const boardIds = new URLSearchParams(location.search).getAll('board');
-  if (!me.streamer && boardIds.length) await addBoardFromLink(boardIds);
+  if (boardIds.length) await addBoardFromLink(boardIds);
   // 桌面版 AI 改模页的「照图找件」
   const linkedPartFind = new URLSearchParams(location.search).get('partfind') === '1';
-  if (!me.streamer && linkedPartFind) openPartFind();
+  if (linkedPartFind) openPartFind();
   bindNetdiskClipboard();
   if (!linkedItem && !view?.detail && !boardIds.length && !linkedPartFind) void maybeOpenStartGuide();
   startAppUpdateChecks();

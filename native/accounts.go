@@ -500,7 +500,7 @@ func requiredRole(method, path string) string {
 		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin":
+		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin", "/api/category-template":
 		return roleAdmin
 	case "/api/assistant-admin":
 		return roleAdmin // 里面有共用的 AI Key
@@ -770,9 +770,12 @@ func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 			lib.catalogRevision.Add(1)
 		}
 	}
+	lib.mu.RLock()
+	categorySetup := user.Role == roleAdmin && lib.settings.CategorySetupPending
+	lib.mu.RUnlock()
 	writeJSON(w, 200, map[string]any{"name": user.Name, "role": user.Role, "prefs": nonNilMap(user.Prefs), "favorites": len(user.Favorites), "perms": user.effectivePerms(),
 		"quota": lib.accounts.quota(user.Name), "streamer": user.Streamer, "streamDirs": user.StreamDirs,
-		"guidePending": user.GuidePending, "deployment": appUpdateChannel()})
+		"guidePending": user.GuidePending, "categorySetupPending": categorySetup, "deployment": appUpdateChannel()})
 }
 
 func nonNilMap(m map[string]any) map[string]any {

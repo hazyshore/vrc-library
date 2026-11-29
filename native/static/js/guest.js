@@ -62,7 +62,7 @@ function dirsText(list) {
 function reloadStreamerPage() {
   document.documentElement.classList.add('streamer-transition');
   if (upload.running) {
-    document.documentElement.dataset.streamWait = '正在切换主播模式，当前上传结束后自动显示素材库';
+    document.documentElement.dataset.streamWait = '正在切换直播模式，当前上传结束后自动显示素材库';
     clearTimeout(reloadStreamerPage.timer);
     reloadStreamerPage.timer = setTimeout(reloadStreamerPage, 400);
     return;
@@ -90,8 +90,8 @@ function bindStreamer() {
   $('streamDirsBtn').addEventListener('click', async () => {
     try {
       const tree = await api('api/tree?streamerFolders=1');
-      const dirs = await pickDirs({ tree, showCounts: false, title: '主播模式屏蔽分类',
-        help: '勾选后，该分类及其所有子分类会在主播模式下隐藏。', selected: me.streamDirs });
+      const dirs = await pickDirs({ tree, showCounts: false, title: '直播模式屏蔽分类',
+        help: '勾选后，该分类及其所有子分类会在直播模式下隐藏。', selected: me.streamDirs });
       if (dirs) await saveStreamer({ streamDirs: dirs });
     } catch (error) { toast(error.message); }
   });

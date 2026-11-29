@@ -260,7 +260,7 @@ function catalogReadFilters() {
   const out = { category: $('catalogCategory').value, tag: tags.length ? tags : '', sort: $('catalogSort').value, min_price: $('catalogMin').value, max_price: $('catalogMax').value, type: $('catalogType').value };
   if ($('catalogVRChat').checked) out.vrchat = '1';
   if ($('catalogStock').checked) out.in_stock = 'true';
-  if ($('catalogAdult').checked) out.adult = 'include';
+  if ($('catalogAdult').checked && !me.streamer) out.adult = 'include';
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== ''));
 }
 
@@ -634,6 +634,7 @@ async function openStoreBrowser(item = null) {
 }
 
 function bindStoreCatalog() {
+  $('catalogAdult').disabled = me.streamer;
   renderCatalogTagGroups();
   $('catalogModelSearch').addEventListener('input', () => filterCatalogModels(true));
   $('catalogModelSearch').addEventListener('keydown', (event) => {

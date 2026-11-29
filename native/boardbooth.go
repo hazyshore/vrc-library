@@ -67,9 +67,14 @@ func (lib *library) handleBoardBooth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib.mu.RLock()
+	vis := lib.visibilityFor(r)
+	if !vis.streamBoothVisible(lib, id, "") {
+		lib.mu.RUnlock()
+		writeJSON(w, 404, map[string]string{"error": "这个商品当前不可见"})
+		return
+	}
 	var items []map[string]any
 	if lib.index != nil {
-		vis := lib.visibilityFor(r)
 		for _, item := range lib.index.Items {
 			if item.Booth != id || vis != nil && !vis.allows(lib, item) {
 				continue
@@ -80,6 +85,10 @@ func (lib *library) handleBoardBooth(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RUnlock()
 	out := map[string]any{"booth": id, "items": items}
 	ref, err := lib.boardBoothInfo(id)
+	if ref != nil && vis != nil && vis.streamer && streamAdultText(ref.Name) {
+		writeJSON(w, 404, map[string]string{"error": "这个商品当前不可见"})
+		return
+	}
 	switch {
 	case err != nil && len(items) == 0:
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
@@ -103,8 +112,16 @@ func (lib *library) handleBoardImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "商品号不对", 400)
 		return
 	}
+	vis := lib.visibilityFor(r)
+	lib.mu.RLock()
+	visible := vis.streamBoothVisible(lib, id, "")
+	lib.mu.RUnlock()
+	if !visible {
+		http.Error(w, "没有商品图", 404)
+		return
+	}
 	ref, err := lib.boardBoothInfo(id)
-	if err != nil || ref == nil || !strings.HasPrefix(ref.Image, "https://booth.pximg.net/") {
+	if err != nil || ref == nil || !strings.HasPrefix(ref.Image, "https://booth.pximg.net/") || vis != nil && vis.streamer && streamAdultText(ref.Name) {
 		http.Error(w, "没有商品图", 404)
 		return
 	}

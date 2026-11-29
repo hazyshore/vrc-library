@@ -99,7 +99,7 @@ function showAppUpdates(automatic) {
   if (dialog.open || !appUpdate.pending.length) return;
   const seen = store.get('seenAppUpdates', {}) || {};
   const releases = automatic ? appUpdate.pending.filter(({ id, version }) => seen[id] !== version) : appUpdate.pending;
-  if (!releases.length || automatic && (document.hidden || me.streamer)) return;
+  if (!releases.length || automatic && document.hidden) return;
   if (automatic && [...document.querySelectorAll('[role="dialog"]:not([hidden]), dialog[open]')].some(el => el.getClientRects().length)) {
     appUpdate.timer = setTimeout(() => showAppUpdates(true), 8000);
     return;
@@ -190,7 +190,7 @@ async function installDockerUpdate(version) {
 }
 
 async function checkAppUpdate(manual = false) {
-  if (isGuestUser() || !manual && (document.hidden || me.streamer)) return;
+  if (isGuestUser() || !manual && document.hidden) return;
   appUpdate.lastCheck = Date.now();
   const button = $('appUpdateCheck'), status = $('appUpdateStatus');
   if (manual) {

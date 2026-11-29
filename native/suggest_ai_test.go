@@ -73,7 +73,7 @@ func TestInboxAIUsesPathsAndModelConstraint(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"ready":true`) {
 		t.Fatal("未整理的 AI 按钮应可用", w.Body.String())
 	}
-	job, err := lib.startAISuggest("0/未整理", "boss")
+	job, err := lib.startAISuggest("0/未整理", "boss", nil)
 	if err != nil || job.Total != 2 {
 		t.Fatalf("应启动跨目录 AI 整理：%+v %v", job, err)
 	}
@@ -112,14 +112,14 @@ func TestSuggestAI(t *testing.T) {
 	defer func() { assistantBase = old }()
 
 	dir := "0/发型 Hair"
-	if _, err := lib.startAISuggest(dir, "boss"); err == nil || !strings.Contains(err.Error(), "Key") {
+	if _, err := lib.startAISuggest(dir, "boss", nil); err == nil || !strings.Contains(err.Error(), "Key") {
 		t.Fatalf("没填 Key 时不能用：%v", err)
 	}
 	os.WriteFile(lib.dataPath("assistant.json"), []byte(`{"key":"sk-test"}`), 0o600)
 	lib.assistant.Lock()
 	lib.assistant.loaded = false
 	lib.assistant.Unlock()
-	job, err := lib.startAISuggest(dir, "boss")
+	job, err := lib.startAISuggest(dir, "boss", nil)
 	if err != nil || job.Total != 3 {
 		t.Fatalf("三个没分的素材交给 AI：%+v %v", job, err)
 	}

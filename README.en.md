@@ -56,7 +56,7 @@ Install the x86-64 FPK through the fnOS App Center. Grant access to the folder y
 
 ### Docker
 
-On a Linux x86-64 host, import the published image and use its Compose configuration, or build from source with [`compose.yaml`](compose.yaml). The default port is `18891`.
+On a Linux x86-64 host, pull `hazyshore/vrc-library` from Docker Hub or import the image archive from GitHub Releases. The default port is `18891`. [Docker Hub image](https://hub.docker.com/r/hazyshore/vrc-library) · [Installation and updates](website/install/docker.md)
 
 ## Build from source
 

@@ -1,20 +1,20 @@
 {
   "desktop": {
-    "version": "0.165.0",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v0.165.0/vrc-library-desktop_0.165.0_windows-x64.zip"
+    "version": "1.0.0",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-desktop_1.0.0_windows-x64.zip"
   },
   "fnos": {
-    "version": "0.165.0",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v0.165.0/vrc-library_0.165.0_x86.fpk"
+    "version": "1.0.0",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_x86.fpk"
   },
   "docker": {
-    "version": "0.165.0",
+    "version": "1.0.0",
     "artifact": {
       "arch": "amd64",
-      "url": "https://github.com/hazyshore/vrc-library/releases/download/v0.165.0/vrc-library-app_0.165.0_linux-amd64.tar.gz",
-      "sha256": "c0acb0c8e1e575b5860e03c40b3611872ef6736555e03826cd799cebb548f2b5",
-      "signature": "ecc63ca8b372ef34b8c92838ead82024d33ba453afbc9385bcc82f8b7b06e7aa8e5ae23cf336f2923d9202bb90ec05486c2e2b266be3b7fc3d9770181c467a0e"
+      "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-app_1.0.0_linux-amd64.tar.gz",
+      "sha256": "ce557d1a126fa89ac706d34b0be72de39840ee6dacd32b54611c8861b548f5df",
+      "signature": "cf633e89ce1c5ccb05d5bc214e2c9808d7e125298a0906c71e12a7a1d944ba7ba1df1c155811418dc17241288b29a9aef4a1ab4ffd6812ea15bff695bdd6150a"
     },
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v0.165.0/vrc-library_0.165.0_docker-linux-amd64.tar.gz"
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_docker-linux-amd64.tar.gz"
   }
 }

@@ -56,7 +56,7 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 
 ### Docker
 
-在 Linux x86-64 主机上，可导入发布页的镜像并使用其中的 Compose 配置，或用 [`compose.yaml`](compose.yaml) 从源码构建。默认端口是 `18891`。[Docker 安装和更新](https://vrclib.hazyshore.com/install/docker)
+在 Linux x86-64 主机上，可从 Docker Hub 拉取 `hazyshore/vrc-library`，或导入发布页的镜像归档。默认端口是 `18891`。[Docker Hub 镜像](https://hub.docker.com/r/hazyshore/vrc-library) · [安装与更新说明](website/install/docker.md)
 
 ## 从源码构建
 

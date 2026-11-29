@@ -56,7 +56,7 @@ fnOS の App Center から x86-64 版 FPK を手動でインストールしま�
 
 ### Docker
 
-Linux x86-64 ホストで配布イメージを読み込み、同梱の Compose 設定を使用するか、[`compose.yaml`](compose.yaml) でソースからビルドします。既定のポートは `18891` です。
+Linux x86-64 ホストでは、Docker Hub から `hazyshore/vrc-library` を取得するか、GitHub Releases のイメージアーカイブを読み込めます。既定のポートは `18891` です。[Docker Hub イメージ](https://hub.docker.com/r/hazyshore/vrc-library) · [インストールと更新](website/install/docker.md)
 
 ## ソースからビルド
 

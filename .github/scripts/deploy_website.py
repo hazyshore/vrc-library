@@ -16,6 +16,7 @@ REQUIRED_FILES = (
     "index.html",
     "404.html",
     "hashmap.json",
+    "version.svg",
     "guide/index.html",
     "guide/outfit-board.html",
     "install/index.html",

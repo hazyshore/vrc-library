@@ -15,6 +15,7 @@ on:
       - "website/**"
       - "GUIDE.md"
       - "CHANGELOG.md"
+      - "VERSION"
       - "compose.yaml"
       - "docs/**"
       - "native/static/icon.svg"

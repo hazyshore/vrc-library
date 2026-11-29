@@ -64,11 +64,31 @@
 }
 
 .product-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 18px;
   color: var(--library-accent);
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.08em;
+}
+
+.product-version {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--vp-c-brand-soft);
+  color: var(--library-accent);
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+
+.product-version:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .hero-copy h1 {

@@ -111,7 +111,7 @@ const platforms = [
               {{ option.label }}
             </button>
           </div>
-          <div id="app-preview" class="preview-screen">
+          <div id="app-preview" class="preview-screen" :style="preview === 'web' ? { aspectRatio: screenshot.width + ' / ' + screenshot.height } : undefined">
             <img
               :src="screenshot.src"
               :width="screenshot.width"

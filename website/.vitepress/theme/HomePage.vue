@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import afdianImage from '../../../native/static/docs/afdian-support.png'
 import desktopImage from './assets/library-desktop.webp'
-import webImage from './assets/library-web.png'
 
+const webImage = 'https://raw.githubusercontent.com/hazyshore/vrc-library/0e0cba51073cc0f25ccd0f472b3e9e7129324685/website/.vitepress/theme/assets/library-web.png'
 const { theme } = useData<{ productVersion: string }>()
 const preview = ref<'desktop' | 'web'>('desktop')
 const previewOptions = [

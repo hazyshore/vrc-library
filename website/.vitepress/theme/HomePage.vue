@@ -3,10 +3,9 @@ import { computed, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import afdianImage from '../../../native/static/docs/afdian-support.png'
 import desktopImage from './assets/library-desktop.webp'
-import webLightImage from '../../../docs/readme/library-light.webp'
-import webDarkImage from '../../../docs/readme/library-dark.webp'
+import webImage from './assets/library-web.png'
 
-const { isDark, theme } = useData<{ productVersion: string }>()
+const { theme } = useData<{ productVersion: string }>()
 const preview = ref<'desktop' | 'web'>('desktop')
 const previewOptions = [
   { id: 'desktop', label: 'Windows 桌面版' },
@@ -21,11 +20,11 @@ const screenshot = computed(() => preview.value === 'desktop'
       caption: 'Windows 桌面版实机截图',
     }
   : {
-      src: isDark.value ? webDarkImage : webLightImage,
-      width: 1264,
-      height: 822,
-      alt: 'Web 界面示例，按分类展示服装、配件和贴图等素材卡片',
-      caption: 'Web 界面示例',
+      src: webImage,
+      width: 2460,
+      height: 1278,
+      alt: 'Web 界面实机截图，左侧是素材分类，右侧是多模型适配衣服的素材卡片',
+      caption: 'Web 界面实机截图',
     },
 )
 

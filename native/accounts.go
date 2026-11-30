@@ -502,6 +502,8 @@ func requiredRole(method, path string) string {
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin", "/api/category-template":
 		return roleAdmin
+	case "/api/live2d/core":
+		return roleAdmin
 	case "/api/assistant-admin":
 		return roleAdmin // 里面有共用的 AI Key
 	case "/api/assistant/status", "/api/assistant/chat", "/api/assistant/job", "/api/assistant/stop", "/api/assistant/reset":

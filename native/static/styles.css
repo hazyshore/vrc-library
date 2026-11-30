@@ -1158,7 +1158,8 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .companion-model-actions select { min-width: 0; max-width: 100%; }
 .companion-core-help { overflow-wrap: anywhere; }
 .companion-core-help summary { cursor: pointer; font-weight: 600; }
-.companion-core-help :is(summary, a) { color: var(--accent); }
+.companion-core-help summary { color: var(--accent); }
+.companion-core-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .companion-core-help ol { margin: 6px 0 0; padding-inline-start: 20px; }
 .companion-core-help li + li { margin-top: 4px; }
 .no-booth-summary { min-width: 0; overflow-wrap: anywhere; }

@@ -21,7 +21,9 @@ ZIP 用 zip.js 按文件读取，只保存选中模型使用的资源到 Indexed
 - `scripts/live2d/model-zip.ts` 和 `renderer.ts` 构建为 `native/static/live2d/` 下的浏览器模块。Go 构建直接使用已生成的模块。
 - `third_party/live2d/` 保存 Cubism Framework 源码及许可。公开版本包含 Framework，模型和 Cubism Core 由部署者或用户按各自许可提供。
 
-具备适用许可的部署者可从 Live2D 官方 Cubism SDK for Web 5-r.4 取得未修改的 `Core/live2dcubismcore.min.js`，放到素材库应用数据目录的 `live2d/live2dcubismcore.min.js`。Docker 中对应 `/data/live2d/live2dcubismcore.min.js`。重新打开素材库后，应用校验文件再开启模型导入。数据目录可在管理员的「设置 → 关于」查看。
+管理员在「设置 → 常规 → Live2D Core 下载与安装」点击「前往 Live2D 官网下载」。在官网阅读并同意许可协议后，从「下载以前的版本」选择 Cubism 5 SDK for Web R4（5-r.4）。回到素材库点击「选择已下载的 Core」，直接选择 SDK ZIP 或原始的 `Core/live2dcubismcore.min.js`。选择 ZIP 时，浏览器只提取并传送 Core 文件。素材库校验后会保存到当前服务器的应用数据目录，并启用模型导入。连接 NAS 或 Docker 时步骤相同。
+
+已手动放到应用数据目录 `live2d/live2dcubismcore.min.js` 的 Core 也可以继续使用。其他账号在管理员安装后可以点击「重新检测 Core」。
 
 重建渲染和 ZIP 模块时，将同版 SDK 的 `Core/live2dcubismcore.d.ts` 放在 `scripts/live2d/`，供 TypeScript 本地检查使用。
 
@@ -44,7 +46,7 @@ npm run build --prefix scripts/live2d
 ## 验证
 
 ```powershell
-python tests/ui/companion.py --exe build/vrc-library-preview.exe --model <DeepSeek 模型 ZIP> --second <雪女模型 ZIP>
+python tests/ui/companion.py --exe build/vrc-library-preview.exe --core <本地官方 SDK ZIP 或 Core 文件> --model <DeepSeek 模型 ZIP> --second <雪女模型 ZIP>
 ```
 
 用真实 VTS ZIP 在隔离素材库里检查导入、表情和动作、切换、刷新恢复、取消本地读取、重试和窄屏布局。

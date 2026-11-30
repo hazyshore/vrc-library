@@ -423,7 +423,7 @@
               <label class="switch" for="companionToggle"><input id="companionToggle" type="checkbox" disabled><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示 Live2D 看板娘</span></label>
             </div>
             <div class="set-line companion-model-row">
-              <span id="companionModelStatus" role="status">正在读取本机模型…</span>
+              <span id="companionModelStatus" role="status">正在检测 Live2D Core…</span>
               <div class="companion-model-actions">
                 <button class="btn" id="companionPickZip" type="button" disabled>选择模型 ZIP…</button>
                 <button class="btn" id="companionPickFolder" type="button" disabled>选择文件夹…</button>
@@ -438,11 +438,15 @@
             </div>
             <details class="set-help companion-core-help" id="companionCoreHelp">
               <summary>Live2D Core 下载与安装</summary>
-              <ol>
-                <li>打开 <a href="https://www.live2d.com/zh-CHS/sdk/download/web/" target="_blank" rel="noopener noreferrer">Live2D 官方下载页 ↗</a>，阅读并同意协议后，在旧版本列表下载 <strong>Cubism 5 SDK for Web R4（5-r.4）</strong>。</li>
-                <li>解压后取出原始文件 <code>Core/live2dcubismcore.min.js</code>。</li>
-                <li>管理员在「设置 → 关于」查看「应用数据目录」，在该目录下创建 <code>live2d</code> 文件夹并放入 Core 文件。连接远程素材库时，请在服务器上操作。Docker 容器内的路径为 <code>/data/live2d/live2dcubismcore.min.js</code>。</li>
-                <li>刷新或重新打开素材库，再回到这里选择模型。</li>
+              <div class="companion-core-actions">
+                <button class="btn primary" id="companionCorePick" type="button" hidden disabled>选择已下载的 Core…</button>
+                <a class="btn" id="companionCoreDownload" href="https://www.live2d.com/zh-CHS/sdk/download/web/" target="_blank" rel="noopener noreferrer" hidden>前往 Live2D 官网下载 ↗</a>
+                <button class="btn" id="companionCoreCheck" type="button" disabled>重新检测 Core</button>
+              </div>
+              <input type="file" id="companionCoreFile" accept=".js,.zip" hidden>
+              <ol id="companionCoreSteps" hidden>
+                <li>在 Live2D 官网阅读并同意许可协议，然后在「下载以前的版本」选择 <strong>Cubism 5 SDK for Web R4（5-r.4）</strong>。</li>
+                <li>点击「选择已下载的 Core」，选择原始 SDK ZIP 或其中的 <code>Core/live2dcubismcore.min.js</code>。素材库会自动校验并安装到当前服务器。</li>
               </ol>
             </details>
             <div class="set-line">

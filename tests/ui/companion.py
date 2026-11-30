@@ -8,7 +8,7 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def check_reactions(page):
@@ -122,6 +122,8 @@ def check_chat(page):
 
 
 def choose_model(page, archive):
+    if page.locator('#startGuide[open]').count():
+        page.locator('#guideSkip').click()
     page.locator('#settingsBtn').click()
     page.locator('[data-tab="general"]').click()
     page.locator('#companionZip').set_input_files(str(archive.resolve()), timeout=120000)
@@ -138,7 +140,74 @@ def model_moc_size(archive):
         return z.getinfo(entry.rsplit('/', 1)[0] + '/' + moc).file_size
 
 
-def run(base, output, model, second):
+def check_core_setup(page, context, base, output, source, installed):
+    if page.locator('#startGuide[open]').count():
+        page.locator('#guideSkip').click()
+    page.locator('#settingsBtn').click()
+    page.locator('[data-tab="general"]').click()
+    picker = page.locator('#companionPickZip')
+    install = page.locator('#companionCorePick')
+    retry = page.locator('#companionCoreCheck')
+    download = page.locator('#companionCoreDownload')
+    expect(picker).to_be_disabled()
+    expect(retry).to_be_enabled()
+    expect(install).to_be_enabled()
+    official = 'https://www.live2d.com/zh-CHS/sdk/download/web/'
+    context.route(official, lambda route: route.fulfill(body='Live2D download page fixture'))
+    try:
+        with page.expect_popup() as navigation:
+            download.click()
+        popup = navigation.value
+        popup.wait_for_load_state()
+        assert popup.url == official
+        popup.close()
+    finally:
+        context.unroute(official)
+    page.screenshot(path=str(output / 'official-core-settings.png'))
+
+    if source.suffix.lower() == '.zip':
+        with zipfile.ZipFile(source) as sdk:
+            core = sdk.read(next(name for name in sdk.namelist() if name.endswith('/Core/live2dcubismcore.min.js')))
+    else:
+        core = source.read_bytes()
+    endpoint = base + 'api/live2d/core'
+    assert context.request.post(endpoint, data=core).status == 403
+    csrf = {'X-VRC-Request': '1'}
+    member = {'name': 'core-test-member', 'password': 'test-core-pass'}
+    created = context.request.post(base + 'api/accounts', data={**member, 'action': 'create', 'role': 'member'}, headers=csrf)
+    assert created.ok, created.text()
+    with context.browser.new_context() as member_context:
+        logged_in = member_context.request.post(base + 'api/login', data=member, headers=csrf)
+        assert logged_in.ok, logged_in.text()
+        assert member_context.request.post(endpoint, data=core, headers=csrf).status == 403
+    assert not installed.exists()
+
+    installed.parent.mkdir(parents=True)
+    wrong = b'\0' * len(core)
+    installed.write_bytes(wrong)
+    with page.expect_response(lambda response: response.url == endpoint) as rejected:
+        page.locator('#companionCoreFile').set_input_files({
+            'name': 'live2dcubismcore.min.js', 'mimeType': 'application/javascript', 'buffer': wrong,
+        })
+    assert rejected.value.status == 400
+    expect(page.locator('#companionModelStatus')).to_contain_text('Core 文件校验失败')
+    expect(picker).to_be_disabled()
+    assert installed.read_bytes() == wrong
+    with page.expect_file_chooser() as chooser:
+        install.click()
+    with page.expect_response(lambda response: response.url == endpoint) as uploaded:
+        chooser.value.set_files(str(source))
+    assert uploaded.value.status == 200, uploaded.value.text()
+    assert installed.read_bytes() == core
+    assert context.request.head(base + 'live2d/renderer-runtime.js').status == 200
+    expect(picker).to_be_enabled()
+    expect(retry).to_be_hidden()
+    page.locator('#settings:not(.dialog-ghost) button[data-close-settings]').click()
+    page.locator('#settings.dialog-ghost').wait_for(state='detached')
+    print(f'PASS: official download, Core install from {source.suffix}, validation, and admin permissions', flush=True)
+
+
+def run(base, output, model, second, core_setup=None):
     output.mkdir(parents=True, exist_ok=True)
     errors, requests = [], []
     with sync_playwright() as p:
@@ -150,14 +219,17 @@ def run(base, output, model, second):
         context = browser.new_context(viewport={'width': 1440, 'height': 960})
         page = context.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.on('request', lambda r: requests.append(r.url))
+        page.on('request', lambda r: requests.append((r.method, r.url)))
         response = context.request.post(base + 'api/login', data={'name': 'tester', 'password': 'tester-pass'}, headers={'X-VRC-Request': '1'})
         assert response.ok, response.text()
         page.goto(base, wait_until='networkidle')
+        if core_setup:
+            check_core_setup(page, context, base, output, *core_setup)
+            requests.clear()
         page.wait_for_selector('#companion', state='attached')
         assert page.locator('#companion').is_hidden()
         assert page.locator('#companionToggle').is_disabled()
-        assert not any('/live2d/' in url for url in requests), 'Disabled companion downloaded model assets'
+        assert not any(method != 'HEAD' and '/live2d/' in url for method, url in requests), 'Disabled companion downloaded model assets'
         assert context.request.get(base + 'live2d/deepseek-v1/model.model3.json').status == 404
         print('PASS: disabled does not load assets', flush=True)
         choose_model(page, model)
@@ -300,13 +372,13 @@ def run(base, output, model, second):
         assert box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= 390
         page.screenshot(path=str(output / 'companion-narrow.png'))
         assert not errors, errors
-        assert all(url.startswith((base, 'http://wails.localhost')) for url in requests), 'Unexpected external asset request'
+        assert all(url.startswith((base, 'http://wails.localhost')) for _, url in requests), 'Unexpected external asset request'
         # Persisted off really means no model download on the next page load.
         page.locator('#companion .companion-close').click()
         requests.clear()
         page.reload(wait_until='networkidle')
         assert page.locator('#companion').is_hidden()
-        assert not any('/live2d/' in url for url in requests)
+        assert not any(method != 'HEAD' and '/live2d/' in url for method, url in requests)
         if second:
             choose_model(page, second)
             page.wait_for_selector('#companion[data-state="ready"]', timeout=120000)
@@ -391,6 +463,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base')
     parser.add_argument('--exe', type=Path, default=Path('build/live2d/vrc-library-preview.exe'))
+    parser.add_argument('--core', type=Path, help='Local official Cubism Web R4 SDK ZIP or Core file')
     parser.add_argument('--model', type=Path, required=True, help='DeepSeek VTS ZIP for the expression and lifecycle assertions')
     parser.add_argument('--second', type=Path, help='Snow model VTS ZIP for the replacement test')
     parser.add_argument('--output', type=Path, default=Path('build/live2d/screenshots'))
@@ -398,6 +471,8 @@ if __name__ == '__main__':
     if args.base:
         run(args.base, args.output, args.model, args.second)
     else:
+        if not args.core or not args.core.is_file():
+            parser.error('provide the local official Core file with --core, or use --base with a configured server')
         # with_server.py launches through cmd.exe on Windows; terminating that
         # shell can leave its server alive. Own the actual process directly.
         with tempfile.TemporaryDirectory(prefix='vrc-companion-') as work:
@@ -422,7 +497,8 @@ if __name__ == '__main__':
                         time.sleep(.1)
                 else:
                     raise RuntimeError('Temporary server did not start')
-                run(base, args.output, args.model, args.second)
+                run(base, args.output, args.model, args.second,
+                    (args.core.resolve(), directory / 'data/live2d/live2dcubismcore.min.js'))
             finally:
                 server.terminate()
                 server.wait(timeout=15)

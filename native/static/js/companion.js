@@ -45,18 +45,92 @@ function companionBusy(on) { companionHooks?.busy(on); }
 function companionNote(text, key) { companionHooks?.note(text, key); }
 function companionViewing(item) { companionHooks?.viewing(item); }
 
-async function bindCompanion() {
-  const toggle = $('companionToggle');
+async function companionCoreFromFile(file, zipModule) {
+  if (!/\.zip$/i.test(file.name)) return file;
+  if (file.size > 64 * 1024 * 1024) throw new Error('请直接选择 ZIP 中的 live2dcubismcore.min.js');
+  const { openModelZip } = await import(zipModule);
+  const archive = await openModelZip(file);
+  try {
+    const matches = [...archive.entries].filter(([name]) => /(?:^|\/)Core\/live2dcubismcore\.min\.js$/i.test(name));
+    const entry = matches[0]?.[1];
+    if (matches.length !== 1 || entry.size > 1024 * 1024) {
+      throw new Error('ZIP 中没有找到可用的 Core，请选择官方 Web R4（5-r.4）的 SDK ZIP');
+    }
+    return await entry.read();
+  } finally {
+    await archive.close();
+  }
+}
+
+function bindCompanion() {
   const entryScript = document.querySelector('script[src*="js/companion.js"]');
   const version = new URL(entryScript.src).search;
   const base = new URL('live2d/', location.href);
   const renderer = new URL('renderer-runtime.js' + version, base);
-  const available = await fetch(renderer, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(response => response.ok, () => false);
-  if (!available) {
-    $('companionModelStatus').textContent = '此安装尚未配置 Live2D Core';
-    $('companionCoreHelp').open = true;
-    return;
+  const status = $('companionModelStatus');
+  const help = $('companionCoreHelp');
+  const retry = $('companionCoreCheck');
+  const pick = $('companionCorePick');
+  const input = $('companionCoreFile');
+  const admin = isAdminUser();
+  $('companionCoreDownload').hidden = $('companionCoreSteps').hidden = pick.hidden = !admin;
+  let busy = false, ready = false;
+
+  function setBusy(value) {
+    busy = value;
+    retry.disabled = ready || busy;
+    pick.disabled = !admin || ready || busy;
   }
+
+  function enableModels() {
+    ready = true;
+    help.open = false;
+    help.hidden = true;
+    status.textContent = '正在读取本机模型…';
+    bindCompanionRuntime(base, version, renderer);
+  }
+
+  async function checkCore() {
+    if (busy || ready) return;
+    setBusy(true);
+    status.textContent = '正在检测 Live2D Core…';
+    const code = await fetch(renderer, { method: 'HEAD', signal: AbortSignal.timeout(5000) })
+      .then(response => response.status, () => 0);
+    if (code === 200) {
+      enableModels();
+    } else {
+      status.textContent = code !== 404 ? '暂时无法检测 Live2D Core，请重试'
+        : admin ? '未检测到可用的 Live2D Core，请选择下载的文件' : '请联系管理员安装 Live2D Core';
+      help.open = true;
+    }
+    setBusy(false);
+  }
+
+  pick.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    input.value = '';
+    if (!file || !admin || busy || ready) return;
+    setBusy(true);
+    status.textContent = '正在安装 Live2D Core…';
+    try {
+      const core = await companionCoreFromFile(file, new URL('model-zip-v1.js' + version, base).href);
+      await api('api/live2d/core', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: core });
+    } catch (error) {
+      status.textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : '无法安装 Live2D Core，请核对文件后重试';
+      setBusy(false);
+      return;
+    }
+    enableModels();
+    setBusy(false);
+    toast('已安装 Live2D Core，可以选择模型了');
+  });
+  retry.addEventListener('click', checkCore);
+  void checkCore();
+}
+
+function bindCompanionRuntime(base, version, renderer) {
+  const toggle = $('companionToggle');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let enabled = false, selectedModel = null;
   let height = Math.min(COMPANION_SIZE.max, Math.max(COMPANION_SIZE.min, Number(store.get('companion.height', 320)) || 320));

@@ -563,6 +563,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/about/update", lib.handleAppUpdate)
 	mux.HandleFunc("/api/about/docker-update", lib.handleDockerUpdate)
 	mux.HandleFunc("/live2d/renderer-runtime.js", lib.handleLive2DRenderer)
+	mux.HandleFunc("/api/live2d/core", lib.handleInstallLive2DCore)
 	mux.HandleFunc("/api/about/support", lib.handleSupportInfo)
 	mux.HandleFunc("/docs/qq-robot.md", helpDocHandler("qq-robot.md", "QQ 机器人接入"))
 	mux.HandleFunc("/docs/robot-integrations.md", helpDocHandler("robot-integrations.md", "机器人接入指南"))

@@ -41,8 +41,37 @@ try {
     check(warnsBeforeLeaving(), 'unsaved photo does not warn on unload');
     addBoardCard({id:'booth:1234567', title:'素材 🧵', booth:'1234567', shop:'测试店铺', shopUrl:'https://example.booth.pm/', image:canvas.toDataURL()});
     board.name = $('boardName').value = '搭配 🪡'; board.sign.text = '摄影：测试';
-    board.theme = 'magazine'; board.cards[0].more = [{px:0.2,py:0.8}]; board.cards[0].x = 0.23;
+    board.theme = 'magazine';
+    const card = board.cards[0];
+    Object.assign(card, {x:0.23, y:0.24, px:0.78, py:0.26, more:[{px:0.78,py:0.8}, {px:0.78,py:0.53}]});
     board.qr = 'one'; board.qrOne.link = 'https://example.com/look'; board.qrOne.content = 'link';
+    renderBoardSide();
+    const line = index => $('boardCards').querySelector('[data-board-line="' + index + '"]');
+    const sampleLines = (time = null) => {
+      const w = 360, h = 480;
+      const size = boardCanvasSize(w, h), target = document.createElement('canvas');
+      target.width = size.w; target.height = size.h;
+      const ctx = target.getContext('2d');
+      drawBoard(ctx, w, h, false, time);
+      return boardPins(card).map(pin => ctx.getImageData(Math.round(pin.px * w) - 4, Math.round(pin.py * h) - 4, 9, 9).data.join(','));
+    };
+    check(line(0).checked && line(1).checked && line(2).checked && $('boardShowAllLines').disabled, 'old card should start with all lines visible');
+    const allVisible = sampleLines();
+    line(0).click();
+    const partlyHidden = sampleLines();
+    check(partlyHidden[0] !== allVisible[0] && partlyHidden[1] === allVisible[1] && partlyHidden[2] === allVisible[2], 'toggle should affect only the specified line');
+    layoutBoard();
+    const view = boardView(), box = $('boardCanvas').getBoundingClientRect();
+    const hitPin = pin => boardHit({clientX:box.left + view.x + pin.px * view.w, clientY:box.top + view.y + pin.py * view.h, pointerType:'mouse'});
+    check(hitPin(card)?.kind !== 'pin' && hitPin(card.more[0])?.j === 0, 'hidden line should not intercept dragging or shift the other pin index');
+    $('boardHideAllLines').click();
+    check(board.cards[0] === card && [0,1,2].every(i => !line(i).checked) && $('boardHideAllLines').disabled, 'hide all should keep the card and hide every line');
+    check(sampleLines(10).every((value, i) => value !== allVisible[i]), 'animation should respect all line toggles');
+    $('boardShowAllLines').click();
+    check(sampleLines().every((value, i) => value === allVisible[i]), 'show all should restore the original endpoints and rendering');
+    line(0).click(); line(1).click();
+    const draft = JSON.parse(localStorage.getItem(BOARD_KEY)).cards[0];
+    check(draft.lineHidden === true && draft.more[0].lineHidden === true && !draft.more[1].lineHidden, 'draft did not preserve independent line toggles');
     let downloaded;
     document.addEventListener('click', async event => {
       const anchor = event.target.closest('a[download]');
@@ -75,11 +104,13 @@ try {
       && board.photo.naturalWidth === 90 && board.theme === 'magazine' && board.qrOne.link === 'https://example.com/look', 'editable layout or photo lost');
     check(board.cards[0].shop === '测试店铺' && board.cards[0].x === 0.23 && board.cards[0].more[0].py === 0.8
       && board.cards[0].link.endsWith('1234567') && board.cards[0].image.startsWith('data:image/png;base64,'), 'card not portable');
+    check(board.cards[0].lineHidden === true && board.cards[0].more[0].lineHidden === true && line(2).checked, 'PNG import lost line visibility');
     await boardCoversReady();
     check(pixels(await createImageBitmap(await boardBlob())) === pixels(flat), 'round trip changed rendering');
     await saveBoard(false); const id = board.savedId; check(id, 'save failed'); newBoard(); await openSavedBoard(id);
     await boardCoversReady(); check(boardCover(board.cards[0]) && board.sign.text === '摄影：测试'
       && board.cards[0].shopUrl === 'https://example.booth.pm/' && $('boardCards').querySelector('a[href="https://example.booth.pm/"]'), 'saved board lost thumbnail, shop link or signature');
+    check(!line(0).checked && !line(1).checked && line(2).checked && board.cards[0].more[0].py === 0.8, 'saved board lost visibility or pin position');
     newBoard();
     await setBoardPhoto(new File([await boardCanvasPNG(canvas)], '冬日外套.png', {type:'image/png'}), false);
     check($('boardName').value === '冬日外套', 'photo filename was not suggested');
@@ -157,7 +188,7 @@ try {
   await page.goto(base + '?after-save=1');
   if (reloadPrompts !== 1) throw Error('Saved board blocked navigation');
   if (page.errors.length) throw Error(page.errors.join('\n'));
-  console.log('PASS: PNG round trip, save and export, gallery search, paging and renaming, mobile layout, and native unload warning');
+  console.log('PASS: line visibility and rendering, PNG round trip, save and export, gallery search, paging and renaming, mobile layout, and native unload warning');
 } finally {
   page?.close();
   if (browser) await browser.close();

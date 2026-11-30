@@ -8,7 +8,7 @@
 const board = {
   photo: null,      // Image
   photoBlob: null,
-  cards: [],        // { id, cover, title, caption, label, x, y, px, py, more: [{ px, py }] }（more：同一件素材的其他线头）
+  cards: [],        // 主线头用卡片的 px、py、lineHidden，more 保存同一件素材的其他线头
   size: 0.2,        // 卡片边长占画面宽度的比例
   text: 1,          // 文字大小：卡片里的字相对默认的倍数（0.6～1.6）
   color: '#ee8fab',
@@ -619,6 +619,29 @@ async function boardSearch() {
   }
 }
 
+function renderBoardLineActions() {
+  const pins = board.cards.flatMap(boardPins);
+  const hidden = pins.filter(pin => pin.lineHidden === true).length;
+  $('boardLineActions').hidden = !pins.length;
+  $('boardShowAllLines').disabled = !hidden;
+  $('boardHideAllLines').disabled = hidden === pins.length;
+}
+
+function setBoardLinesVisible(pins, visible) {
+  for (const pin of pins) {
+    if (visible) delete pin.lineHidden;
+    else pin.lineHidden = true;
+  }
+  saveBoardDraft();
+  renderBoardLineActions();
+  drawBoardPreview();
+}
+
+function setAllBoardLinesVisible(visible) {
+  for (const input of $('boardCards').querySelectorAll('[data-board-line]')) input.checked = visible;
+  setBoardLinesVisible(board.cards.flatMap(boardPins), visible);
+}
+
 function renderBoardSide() {
   $('boardColors').innerHTML = BOARD_COLORS.map((c) => `<button type="button" class="board-swatch${c === board.color ? ' on' : ''}" data-board-color="${c}" style="background:${c}" aria-label="颜色 ${c}"></button>`).join('')
     + `<input type="color" id="boardColorPick" value="${board.color}" aria-label="自选颜色">`;
@@ -645,6 +668,7 @@ function renderBoardSide() {
   $('boardQRSize').value = Math.round(board.qrOne.size * 100);
   $('boardQRHint').hidden = board.qrBg !== 'none' || !board.qr;
   $('boardCount').textContent = board.cards.length ? `· ${board.cards.length}` : '';
+  renderBoardLineActions();
   $('boardCards').innerHTML = board.cards.length ? board.cards.map((c, i) => `
     <div class="board-row${i === board.sel ? ' on' : ''}" data-board-row="${i}">
       ${boardCardSrc(c, 120) ? `<img src="${esc(boardCardSrc(c, 120))}" alt="">` : '<span class="board-pick-none">无图</span>'}
@@ -656,6 +680,9 @@ function renderBoardSide() {
         <a class="text-btn" data-board-product ${/^https?:\/\//i.test(c.link || '') ? `href="${esc(c.link)}"` : 'hidden'} target="_blank" rel="noopener noreferrer">打开商品页 ↗</a>
         ${/^https:\/\//i.test(c.shopUrl || '') ? `<a class="text-btn" href="${esc(c.shopUrl)}" target="_blank" rel="noopener noreferrer">打开店铺 ↗</a>` : ''}
         <span class="board-row-pins"><button class="text-btn" type="button" data-board-addpin="${i}" title="同一件素材指向图上好几处（比如左右两只袜子）：多拉一条线">＋ 线头</button>${(c.more || []).length ? ` <button class="text-btn" type="button" data-board-delpin="${i}" title="去掉最后加的那条线">－ 线头（${c.more.length + 1} 条）</button>` : ''}</span>
+        <div class="board-row-lines wide" role="group" aria-label="连线">
+          ${boardPins(c).map((pin, k, pins) => `<label class="board-line-option"><input type="checkbox" data-board-line="${k}"${pin.lineHidden === true ? '' : ' checked'}>${pins.length === 1 ? '显示连线' : `连线 ${k + 1}`}</label>`).join('')}
+        </div>
       </div>
       <button class="icon-btn" type="button" data-board-remove="${i}" aria-label="从图上去掉" title="从图上去掉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>`).join('') : '<p class="set-help">还没有素材。在下面搜索，点一下就放到图上；再把卡片和线头拖到对应的位置。</p>';
@@ -803,9 +830,9 @@ function boardGeom(card, W, H) {
   return { side: w, w, h, x: cx - w / 2, y: cy - h / 2, cx, cy, px: card.px * W, py: card.py * H };
 }
 
-// boardPins：一张卡片的全部线头（主线头 + 「＋ 线头」加的），照片上的像素坐标
-function boardPins(card, g, W, H) {
-  return [[g.px, g.py], ...(card.more || []).map((m) => [m.px * W, m.py * H])];
+// 一张卡片的全部线头，主线头保存在卡片本身。
+function boardPins(card) {
+  return [card, ...(card.more || [])];
 }
 
 // edgePoint：从卡片中心指向线头的方向，和卡片边框（圆形卡片是圆周）的交点，线从这里出发
@@ -906,7 +933,7 @@ function drawBoard(ctx, W, H, preview, t = null) {
     const g = boardGeom(card, W, H);
     const a = boardAnimAt(t, i);
     if (film) { // 胶片条：照片上只有编号圆点，没有线和卡片
-      if (a.pin > 0) {
+      if (a.pin > 0 && card.lineHidden !== true) {
         ctx.save();
         ctx.globalAlpha = alphaOf(i);
         drawNumPin(ctx, g.px, g.py, i, Math.max(9, W * 0.02) * easeBack(a.pin) * (1 + 0.25 * focus(i)), color, font, lineW);
@@ -915,7 +942,9 @@ function drawBoard(ctx, W, H, preview, t = null) {
       return;
     }
     if (a.line <= 0) return;
-    for (const [tx, ty] of boardPins(card, g, W, H)) {
+    for (const pin of boardPins(card)) {
+      if (pin.lineHidden === true) continue;
+      const tx = pin.px * W, ty = pin.py * H;
       const gg = { ...g, px: tx, py: ty };
       const from = edgePoint(gg);
       if (!from) continue;
@@ -2216,7 +2245,9 @@ function boardHit(event) {
     if (signHit) return signHit;
     const reach = Math.max(event.pointerType === 'touch' ? 22 : 12, W * 0.022);
     for (let i = board.cards.length - 1; i >= 0; i--) {
-      const g = boardGeom(board.cards[i], W, H);
+      const card = board.cards[i];
+      if (card.lineHidden === true) continue;
+      const g = boardGeom(card, W, H);
       if (Math.hypot(x - g.px, y - g.py) <= reach) return { kind: 'pin', i, dx: g.px - x, dy: g.py - y };
     }
     if (board.qr === 'one') {
@@ -2229,10 +2260,11 @@ function boardHit(event) {
   if (signHit) return signHit;
   const reach = event.pointerType === 'touch' ? 22 : 12;
   for (let i = board.cards.length - 1; i >= 0; i--) {
-    const card = board.cards[i], g = boardGeom(card, W, H);
-    const pins = boardPins(card, g, W, H);
+    const pins = boardPins(board.cards[i]);
     for (let k = pins.length - 1; k >= 0; k--) {
-      const [px, py] = pins[k];
+      const pin = pins[k];
+      if (pin.lineHidden === true) continue;
+      const px = pin.px * W, py = pin.py * H;
       if (Math.hypot(x - px, y - py) <= reach) return k === 0 ? { kind: 'pin', i, dx: px - x, dy: py - y } : { kind: 'pin', i, j: k - 1, dx: px - x, dy: py - y };
     }
   }
@@ -2446,6 +2478,15 @@ function bindBoard() {
   });
   $('boardColors').addEventListener('input', (e) => {
     if (e.target.id === 'boardColorPick') { board.color = e.target.value; saveBoardDraft(); drawBoardPreview(); }
+  });
+  $('boardShowAllLines').addEventListener('click', () => setAllBoardLinesVisible(true));
+  $('boardHideAllLines').addEventListener('click', () => setAllBoardLinesVisible(false));
+  $('boardCards').addEventListener('change', (e) => {
+    const input = e.target;
+    if (input.dataset.boardLine === undefined) return;
+    const card = board.cards[Number(input.closest('[data-board-row]').dataset.boardRow)];
+    const pin = card && boardPins(card)[Number(input.dataset.boardLine)];
+    if (pin) setBoardLinesVisible([pin], input.checked);
   });
   $('boardCards').addEventListener('input', (e) => {
     const t = e.target;

@@ -24,25 +24,27 @@ import (
 // 访客账号常是几个人共用，不能保存。库内卡片按素材编号或商品号读图，从 PNG 导入的卡片可自带缩略图。
 
 type boardCard struct {
-	ID      string     `json:"id"`
-	Cover   string     `json:"cover"`
-	Image   string     `json:"image"`
-	Title   string     `json:"title"`
-	Caption string     `json:"caption"`
-	Label   string     `json:"label"`
-	Shop    string     `json:"shop"`
-	ShopURL string     `json:"shopUrl,omitempty"`
-	Link    string     `json:"link"` // 商品链接
-	X       float64    `json:"x"`
-	Y       float64    `json:"y"`
-	PX      float64    `json:"px"`
-	PY      float64    `json:"py"`
-	More    []boardPin `json:"more,omitempty"` // 同一件素材的其他线头（极简署名里一件指向好几处）
+	ID         string     `json:"id"`
+	Cover      string     `json:"cover"`
+	Image      string     `json:"image"`
+	Title      string     `json:"title"`
+	Caption    string     `json:"caption"`
+	Label      string     `json:"label"`
+	Shop       string     `json:"shop"`
+	ShopURL    string     `json:"shopUrl,omitempty"`
+	Link       string     `json:"link"` // 商品链接
+	X          float64    `json:"x"`
+	Y          float64    `json:"y"`
+	PX         float64    `json:"px"`
+	PY         float64    `json:"py"`
+	LineHidden bool       `json:"lineHidden,omitempty"`
+	More       []boardPin `json:"more,omitempty"` // 同一件素材的其他线头（极简署名里一件指向好几处）
 }
 
 type boardPin struct {
-	PX float64 `json:"px"`
-	PY float64 `json:"py"`
+	PX         float64 `json:"px"`
+	PY         float64 `json:"py"`
+	LineHidden bool    `json:"lineHidden,omitempty"`
 }
 
 type savedBoard struct {

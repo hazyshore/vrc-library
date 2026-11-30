@@ -48,7 +48,7 @@ async function encodePortableBoard(rendered, width, height, name) {
   meta.qrLink = portableURL(meta.qrLink);
   meta.cards = board.cards.map(card => ({
     id: card.id, title: card.title, caption: card.caption, label: card.label, shop: card.shop, shopUrl: portableURL(card.shopUrl), link: portableURL(card.link),
-    x: card.x, y: card.y, px: card.px, py: card.py, more: card.more, image: portableThumbnail(card),
+    x: card.x, y: card.y, px: card.px, py: card.py, lineHidden: card.lineHidden, more: card.more, image: portableThumbnail(card),
   }));
   const json = new TextEncoder().encode(JSON.stringify(meta));
   if (json.length > BOARD_PNG_META_LIMIT) throw new Error('素材卡片数据太大');
@@ -118,7 +118,8 @@ function cleanPortableBoard(meta) {
     if (c.more != null && (!Array.isArray(c.more) || c.more.length > 8)) throw new Error('素材线头数量无效');
     return { id: c.id, cover: '', image, title: text(c.title, 200), caption: text(c.caption, 120), label: text(c.label, 40),
       shop: text(c.shop, 80), shopUrl: portableURL(c.shopUrl), link: portableURL(c.link), x: unit(c.x), y: unit(c.y), px: unit(c.px), py: unit(c.py),
-      more: (c.more || []).map(pin => ({ px: unit(pin.px), py: unit(pin.py) })) };
+      lineHidden: c.lineHidden === true || undefined,
+      more: (c.more || []).map(pin => ({ px: unit(pin?.px), py: unit(pin?.py), lineHidden: pin?.lineHidden === true || undefined })) };
   });
   return { cards, name: text(meta.name, 60), size: Number.isFinite(meta.size) && meta.size >= 0.08 && meta.size <= 0.4 ? meta.size : 0.2,
     textSize: boardTextFrom(meta.textSize), color: /^#[a-f0-9]{6}$/i.test(meta.color) ? meta.color : BOARD_COLORS[0],

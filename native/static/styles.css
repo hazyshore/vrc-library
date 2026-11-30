@@ -2421,6 +2421,11 @@ body.streamer .pts-float { display: none; }
 .board-sec-grow .board-cards { flex: 1; min-height: 0; max-height: none; }
 .board-sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
 .board-sec-head span { color: var(--muted); font-weight: 400; }
+.board-line-actions, .board-row-lines { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.board-line-actions { margin-bottom: 8px; }
+.board-line-actions button:disabled { opacity: .45; cursor: default; }
+.board-line-option { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+.board-line-option input { margin: 0; accent-color: var(--accent); }
 .board-colors { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .board-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; }
 .board-swatch.on { box-shadow: 0 0 0 2px var(--ink); }
@@ -2444,7 +2449,7 @@ body.streamer .pts-float { display: none; }
 .board-qr-info.warn { color: var(--warn); }
 .board-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); cursor: pointer; }
 .board-anim .btn { flex: 1; }
-.board-row-fields input { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; }
+.board-row-fields input:not([type="checkbox"]) { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; }
 .board-row-fields input:first-child { font-weight: 600; }
 .board-row .icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .board-q { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }

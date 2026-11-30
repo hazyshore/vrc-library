@@ -26,7 +26,8 @@
   <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
   <a href="#fnos"><img src="docs/readme/badge-fnos-zh.png" alt="飞牛 fnOS" width="74" height="20"></a>&nbsp;
   <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
-  <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord 服务器" height="20"></a>
+  <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord 服务器" height="20"></a>&nbsp;
+  <a href="#qq-group"><img src="https://img.shields.io/badge/QQ%20Group-1102570050-12B7F5?logo=qq&amp;logoColor=white" alt="QQ 群 1102570050" height="20"></a>
 </p>
 
 <p align="center">
@@ -72,6 +73,10 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 ## 更多资料
 
 [BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
+
+## QQ Group
+
+在 QQ 里搜索群号 `1102570050`。欢迎交流安装和使用，也可以在群里反馈问题。
 
 ## 爱发电
 

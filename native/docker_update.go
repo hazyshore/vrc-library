@@ -53,7 +53,7 @@ func dockerUpdateKey(endpoint string) ed25519.PublicKey {
 		return nil
 	}
 	value := strings.TrimSpace(os.Getenv("VRC_DOCKER_UPDATE_PUBLIC_KEY"))
-	if value == "" && endpoint == officialUpdateEndpoint {
+	if value == "" && isOfficialUpdateEndpoint(endpoint) {
 		value = officialDockerUpdateKey
 	}
 	key, err := hex.DecodeString(value)
@@ -287,7 +287,7 @@ func (lib *library) handleDockerUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (job *dockerUpdateJob) install(root, endpoint, target string, key ed25519.PublicKey) {
 	token := appUpdateToken(endpoint)
-	feed, err := readAppUpdateFeed(appUpdateClient, endpoint, token)
+	feed, err := fetchAppUpdateFeed(appUpdateClient, endpoint)
 	if err == nil && (!verifyDockerUpdate(feed.Docker, key, runtime.GOARCH) || feed.Docker.Version != target) {
 		err = errors.New("版本清单已变化或签名无效，请重新检查更新")
 	}

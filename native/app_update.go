@@ -28,7 +28,8 @@ type appUpdateFeed struct {
 }
 
 const officialReleaseRepo = "hazyshore/vrc-library"
-const officialUpdateEndpoint = "https://raw.githubusercontent.com/" + officialReleaseRepo + "/main/release-feed.json"
+const officialUpdateEndpoint = "https://vrclib.hazyshore.com/release-feed.json"
+const githubUpdateEndpoint = "https://raw.githubusercontent.com/" + officialReleaseRepo + "/main/release-feed.json"
 
 var appReleaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
 
@@ -89,6 +90,34 @@ func readAppUpdateFeed(client *http.Client, endpoint, token string) (appUpdateFe
 	return feed, nil
 }
 
+func isOfficialUpdateEndpoint(endpoint string) bool {
+	return endpoint == officialUpdateEndpoint || endpoint == githubUpdateEndpoint
+}
+
+func fetchAppUpdateFeed(client *http.Client, endpoint string) (appUpdateFeed, error) {
+	if !isOfficialUpdateEndpoint(endpoint) {
+		return readAppUpdateFeed(client, endpoint, appUpdateToken(endpoint))
+	}
+	// Keep two official attempts inside the normal update check time limit.
+	bounded := *client
+	if bounded.Timeout == 0 || bounded.Timeout > 4*time.Second {
+		bounded.Timeout = 4 * time.Second
+	}
+	feed, err := readAppUpdateFeed(&bounded, endpoint, "")
+	if err == nil {
+		return feed, nil
+	}
+	fallback := githubUpdateEndpoint
+	if endpoint == githubUpdateEndpoint {
+		fallback = officialUpdateEndpoint
+	}
+	feed, err = readAppUpdateFeed(&bounded, fallback, "")
+	if err != nil {
+		return appUpdateFeed{}, errors.New("暂时连不上官方版本源，请稍后重试或前往发布页查看")
+	}
+	return feed, nil
+}
+
 func (cache *appUpdateCache) load(endpoint string) (appUpdateFeed, error) {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
@@ -96,7 +125,7 @@ func (cache *appUpdateCache) load(endpoint string) (appUpdateFeed, error) {
 		return cache.feed, cache.err
 	}
 	cache.url = endpoint
-	cache.feed, cache.err = readAppUpdateFeed(appUpdateClient, endpoint, appUpdateToken(endpoint))
+	cache.feed, cache.err = fetchAppUpdateFeed(appUpdateClient, endpoint)
 	ttl := 15 * time.Minute
 	if cache.err != nil {
 		ttl = time.Minute
@@ -124,7 +153,7 @@ func (lib *library) appUpdateEndpoint() string {
 }
 
 func appUpdateToken(endpoint string) string {
-	if endpoint == officialUpdateEndpoint {
+	if isOfficialUpdateEndpoint(endpoint) {
 		return ""
 	}
 	return strings.TrimSpace(os.Getenv("VRC_UPDATE_FEED_TOKEN"))

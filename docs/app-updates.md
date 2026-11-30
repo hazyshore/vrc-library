@@ -1,6 +1,6 @@
 # 应用版本检查
 
-从 0.165.0 起，Windows、飞牛和 Docker 正式版默认读取 [GitHub 官方版本清单](https://raw.githubusercontent.com/hazyshore/vrc-library/main/release-feed.json)。登录后会自动检查，页面打开期间每小时检查，发现新版时弹窗提示。同一浏览器账号对同一平台版本只自动提示一次。「设置 → 关于 → 检查更新」可以随时查看。
+Windows、飞牛和 Docker 正式版会先读取官网版本清单，读取失败时再尝试 [GitHub 官方版本清单](https://raw.githubusercontent.com/hazyshore/vrc-library/main/release-feed.json)。0.165.0 和 1.0.0 默认直接读取 GitHub 清单。登录后会自动检查，页面打开期间每小时检查，发现新版时弹窗提示。同一浏览器账号对同一平台版本只自动提示一次。「设置 → 关于 → 检查更新」可以随时查看。
 
 Windows 桌面版和飞牛从 [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) 下载对应安装包。Windows 起始页底部也能单独检查客户端版本，连接远程素材库时可在应用内分别查看客户端和服务端版本。升级 Windows 时关闭应用，把 ZIP 内的程序一并替换。飞牛从应用中心手动安装新版 FPK。
 
@@ -18,7 +18,7 @@ Windows 桌面版和飞牛从 [GitHub Releases](https://github.com/hazyshore/vrc
 }
 ```
 
-可以在素材库的数据目录创建 `update-feed.url`，内容为一行清单地址。随 Windows ZIP 配发时，也可把该文件放在 `vrc-library-server.exe` 旁。`VRC_UPDATE_FEED_URL` 环境变量优先。留空配置文件可关闭服务端检查。自定义清单需要 Bearer 鉴权时，从服务端环境注入 `VRC_UPDATE_FEED_TOKEN`。版本源应直接返回 JSON。服务端会缓存成功结果 15 分钟，失败结果缓存 1 分钟。桌面起始页独立查询 GitHub 官方清单。
+可以在素材库的数据目录创建 `update-feed.url`，内容为一行清单地址。随 Windows ZIP 配发时，也可把该文件放在 `vrc-library-server.exe` 旁。`VRC_UPDATE_FEED_URL` 环境变量优先。留空配置文件可关闭服务端检查。自定义清单需要 Bearer 鉴权时，从服务端环境注入 `VRC_UPDATE_FEED_TOKEN`。版本源应直接返回 JSON。服务端会缓存成功结果 15 分钟，失败结果缓存 1 分钟。桌面起始页也会独立检查官方版本源。
 
 ## Docker 在线更新
 

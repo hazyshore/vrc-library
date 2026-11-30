@@ -1,12 +1,48 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 )
+
+func TestOfficialAppUpdateFallback(t *testing.T) {
+	t.Setenv("VRC_UPDATE_FEED_TOKEN", "private-token")
+	var requests []string
+	client := &http.Client{Transport: sourceRoundTrip(func(r *http.Request) (*http.Response, error) {
+		url := r.URL.String()
+		requests = append(requests, url)
+		if url == "https://updates.example.com/feed" {
+			if r.Header.Get("Authorization") != "Bearer private-token" {
+				t.Fatal("custom source did not receive its credentials")
+			}
+			return nil, errors.New("offline")
+		}
+		if r.Header.Get("Authorization") != "" {
+			t.Fatal("official source received private credentials")
+		}
+		if len(requests) == 1 {
+			return nil, errors.New("offline")
+		}
+		body := `{"fnos":{"version":"1.0.0"},"docker":{"version":"1.0.0"}}`
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	for _, sources := range [][2]string{{officialUpdateEndpoint, githubUpdateEndpoint}, {githubUpdateEndpoint, officialUpdateEndpoint}} {
+		requests = nil
+		feed, err := fetchAppUpdateFeed(client, sources[0])
+		if err != nil || feed.FnOS == nil || feed.FnOS.Version != "1.0.0" || len(requests) != 2 || requests[0] != sources[0] || requests[1] != sources[1] {
+			t.Fatalf("fallback requests %v: %+v, %v", requests, feed, err)
+		}
+	}
+	requests = nil
+	if _, err := fetchAppUpdateFeed(client, "https://updates.example.com/feed"); err == nil || len(requests) != 1 {
+		t.Fatalf("custom feed must stay independent: %v, %v", requests, err)
+	}
+}
 
 func TestAppUpdateFeed(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

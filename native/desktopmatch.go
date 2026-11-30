@@ -205,6 +205,12 @@ func (lib *library) handleDesktopMatch(w http.ResponseWriter, r *http.Request) {
 	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, a))
 	switch strings.TrimPrefix(r.URL.Path, desktopDLPath) {
+	case "plugins":
+		if r.Method != http.MethodGet {
+			writeJSON(w, 405, map[string]string{"error": "需要 GET"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"items": lib.desktopPlugins(a)})
 	case "match":
 		if r.Method != http.MethodPost {
 			writeJSON(w, 405, map[string]string{"error": "需要 POST"})
@@ -238,4 +244,56 @@ func (lib *library) handleDesktopMatch(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+type desktopPluginItem struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Dir       string `json:"dir"`
+	Kind      string `json:"kind"`
+	CanImport bool   `json:"canImport"`
+}
+
+func pluginCategoryKind(category string) string {
+	n := strings.ToLower(strings.Join(strings.Fields(category), ""))
+	switch {
+	case strings.Contains(n, "模型插件"), strings.Contains(n, "avatarplugin"):
+		return "avatars"
+	case strings.Contains(n, "世界插件"), strings.Contains(n, "地图插件"), strings.Contains(n, "worldplugin"), strings.Contains(n, "mapplugin"):
+		return "worlds"
+	}
+	return ""
+}
+
+func (lib *library) desktopPlugins(user *account) []desktopPluginItem {
+	items := []desktopPluginItem{}
+	lib.mu.RLock()
+	defer lib.mu.RUnlock()
+	if lib.index == nil {
+		return items
+	}
+	vis := accountVisibility(user)
+	for _, item := range lib.index.Items {
+		category, _ := lib.itemCategory(item)
+		kind := pluginCategoryKind(category)
+		if kind == "" || !vis.allows(lib, item) {
+			continue
+		}
+		title := lib.settings.ItemNames[bindKey(item)]
+		if title == "" {
+			title = item.Title
+		}
+		row := desktopPluginItem{ID: item.ID, Title: title, Dir: item.Dir, Kind: kind}
+		if canDownloadItem(user, item) {
+			for _, f := range item.Files {
+				if strings.HasSuffix(strings.ToLower(f.Name), ".unitypackage") || listable(f.Name) {
+					row.CanImport = true
+					break
+				}
+			}
+		}
+		items = append(items, row)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Title < items[j].Title })
+	return items
 }

@@ -742,6 +742,7 @@ type itemView struct {
 	Path      string        `json:"path"`
 	Avatars   []AvatarRef   `json:"avatars,omitempty"`
 	Category  string        `json:"category,omitempty"` // 素材类型：单模型下取模型里的分类文件夹，其余取顶层分类
+	PluginKind string       `json:"pluginKind,omitempty"` // Unity 工程管理使用的插件分类
 	Model     string        `json:"model,omitempty"`    // 单模型适配的模型名
 	Display   string        `json:"display,omitempty"`  // 精简标题（与原名不同时才有）
 	CustomName string       `json:"customName,omitempty"`
@@ -785,6 +786,7 @@ func (lib *library) view(item *Item) itemView {
 	view.PackagePreview, view.ArchiveCover = preview.key, preview.cover
 	view.PreviewWriteDenied = lib.boothWriteIssues[boothWriteKey(boothWriteCover, item)].imagePermission || lib.boothWriteIssues[boothWriteKey(boothWriteGallery, item)].imagePermission
 	view.Category, view.Model = lib.itemCategory(item)
+	view.PluginKind = pluginCategoryKind(view.Category)
 	view.CustomName = lib.settings.ItemNames[bindKey(item)]
 	if clean := cleanTitle(item.Title); clean != item.Title {
 		view.Display = clean

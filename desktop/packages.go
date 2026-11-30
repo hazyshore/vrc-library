@@ -167,6 +167,40 @@ type availablePackage struct {
 	packagePresentation
 }
 
+type recommendedPackage struct {
+	mirrorPackage
+	Repo string `json:"repo"`
+}
+
+// 推荐顺序按用途编排，名称、说明和原始文档沿用内置目录。
+var recommendedPackages = func() map[string][]recommendedPackage {
+	ids := map[string][]string{
+		"avatars": {
+			"nadena.dev.modular-avatar",
+			"jp.lilxyzw.liltoon",
+			"com.anatawa12.avatar-optimizer",
+			"vrchat.blackstartx.gesture-manager",
+			"com.vrcfury.vrcfury",
+		},
+		"worlds": {"com.llealloo.audiolink", "dev.onevr.vrworldtoolkit"},
+	}
+	byName := map[string]recommendedPackage{}
+	for _, repo := range mirrorBuiltin {
+		for _, pkg := range repo.PackageNotes {
+			byName[pkg.Name] = recommendedPackage{mirrorPackage: pkg, Repo: repo.Display}
+		}
+	}
+	out := map[string][]recommendedPackage{}
+	for kind, names := range ids {
+		for _, name := range names {
+			if pkg, ok := byName[name]; ok {
+				out[kind] = append(out[kind], pkg)
+			}
+		}
+	}
+	return out
+}()
+
 // availablePackages：读仓库缓存，每个包取最新的正式版（pre：预览版也算）。同一个包出现在几个仓库里时取版本高的。
 func availablePackages(pre bool) ([]availablePackage, error) {
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "VRChatCreatorCompanion", "Repos")
@@ -362,7 +396,7 @@ func handlePackageAPI(w http.ResponseWriter, r *http.Request) bool {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return true
 		}
-		writeJSON(w, 200, map[string]any{"packages": list})
+		writeJSON(w, 200, map[string]any{"packages": list, "recommendations": recommendedPackages})
 	case r.Method == http.MethodGet && r.URL.Path == "/api/packages/versions":
 		name := r.URL.Query().Get("name")
 		if !packageName.MatchString(name) {

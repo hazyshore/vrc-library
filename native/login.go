@@ -190,7 +190,7 @@ main.shake { animation: shake .45s cubic-bezier(.36, .07, .19, .97); }
 <script>
 const $ = (id) => document.getElementById(id);
 fetch('api/me').then((r) => r.json()).then((d) => {
-  if (d.name) location.replace('./');
+  if (d.name) location.replace('./' + importFragment());
   else if (d.setup) { $('form').hidden = true; $('setup').hidden = false; }
 }).catch(() => {});
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -204,8 +204,10 @@ $('password').addEventListener('input', () => $('password').classList.remove('ba
 
 // 在桌面版窗口里：左上角显示「切换素材库」，回到桌面版的起始页。桌面版打开素材库时地址带 #vrc-desktop
 // （从首页 302 跳到登录页时也带着），记在这个窗口的 sessionStorage 里，登录后进首页（js/desktop.js）也认得
+function importFragment() { return location.hash.startsWith('#vrc-desktop&importItem=') ? location.hash : ''; }
 try {
   const marker = /^#vrc-desktop(?:&netdisk=([0-9a-f]{32}))?$/.exec(location.hash);
+  if (importFragment()) sessionStorage.setItem('vrc-desktop', '1');
   if (marker) {
     sessionStorage.setItem('vrc-desktop', '1');
     if (marker[1]) sessionStorage.setItem('vrc-netdisk-token', marker[1]);
@@ -266,7 +268,7 @@ $('form').addEventListener('submit', async (e) => {
       $('submit').textContent = '✓ 身份确认 · 起飞';
       mascot.classList.remove('cover');
       mascot.classList.add('happy');
-      const go = () => location.replace('./');
+      const go = () => location.replace('./' + importFragment());
       if (window.warpDrive) setTimeout(() => warpDrive.launch(go), calm() ? 0 : 450);
       else setTimeout(go, 150);
       return;

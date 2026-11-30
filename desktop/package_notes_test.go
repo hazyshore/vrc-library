@@ -1,10 +1,39 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestPackageRecommendationsWithoutRepositoryCache(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	w := httptest.NewRecorder()
+	handlePackageAPI(w, httptest.NewRequest(http.MethodGet, "/api/packages", nil))
+	var response struct {
+		Packages        []availablePackage
+		Recommendations map[string][]recommendedPackage
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != http.StatusOK || len(response.Packages) != 0 {
+		t.Fatalf("package catalog: status %d, response %s", w.Code, w.Body.String())
+	}
+	for kind, count := range map[string]int{"avatars": 5, "worlds": 2} {
+		packages := response.Recommendations[kind]
+		if len(packages) != count {
+			t.Fatalf("%s recommendations = %d, want %d", kind, len(packages), count)
+		}
+		seen := map[string]bool{}
+		for _, pkg := range packages {
+			if seen[pkg.Name] || pkg.DisplayName == "" || pkg.Summary == "" || pkg.Repo == "" || packageWebURL(pkg.DocumentationURL) == "" {
+				t.Errorf("%s: invalid recommendation %+v", kind, pkg)
+			}
+			seen[pkg.Name] = true
+		}
+	}
+}
 
 func TestPackagePresentationDocumentation(t *testing.T) {
 	for _, tc := range []struct {

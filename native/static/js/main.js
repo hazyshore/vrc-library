@@ -376,7 +376,8 @@ async function init() {
     restoreView(view);
   } else reload();
   // 扩展返回的素材链接。详情接口仍会检查当前账号可见范围，不依赖当前列表筛选。
-  const linkedItem = new URLSearchParams(location.search).get('item');
+  const importItem = inDesktop && deskImportLink?.get('importItem');
+  const linkedItem = importItem || new URLSearchParams(location.search).get('item');
   if (!linkedItem && view && view.detail) { // 离开时开着的详情
     try {
       const data = await api('api/item?id=' + encodeURIComponent(view.detail));
@@ -387,6 +388,10 @@ async function init() {
     try {
       const data = await api('api/item?id=' + encodeURIComponent(linkedItem));
       await openDetail(data.item);
+      if (importItem) {
+        if (!isGuestUser() && canDownload(data.item)) await deskOpenFlow('import', data.item, deskImportLink.get('project') || '');
+        else toast('当前账号没有这个插件的导入权限');
+      }
     } catch (error) { toast(error.message); }
   }
   // 桌面版素材清单选好发来的素材

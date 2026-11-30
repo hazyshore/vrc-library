@@ -137,6 +137,8 @@ func (a *desktopApp) postMatch(ctx context.Context, project, base string, cred *
 //	POST /api/modinfo/assets/save {name, text, path}   弹「另存为」（默认在工程文件夹里）存署名文本 / CSV；取消时 {saved: ""}
 func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) bool {
 	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/project/library-plugins":
+		a.libraryPlugins(w, r)
 	case r.URL.Path == "/api/mod/match-token":
 		origin := r.Header.Get("Origin")
 		base := r.URL.Query().Get("base")
@@ -316,4 +318,56 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 		return false
 	}
 	return true
+}
+
+func (a *desktopApp) libraryPlugins(w http.ResponseWriter, r *http.Request) {
+	u := a.clipboardLibrary()
+	if u == nil {
+		writeJSON(w, 200, map[string]string{"message": "先在桌面版打开要使用的素材库。"})
+		return
+	}
+	base := strings.TrimRight(u.String(), "/") + "/"
+	a.mu.Lock()
+	cred := a.cfg.MatchTokens[base]
+	a.mu.Unlock()
+	if cred == nil || cred.Expires <= time.Now().Unix() {
+		writeJSON(w, 200, map[string]string{"server": base, "message": "在桌面版登录这个素材库后，再打开工程管理。"})
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, base+"desktop-dl/plugins", nil)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": "素材库地址无效"})
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+cred.Token)
+	res, err := nasClient.Do(req)
+	if err != nil {
+		writeJSON(w, 502, map[string]string{"error": "连不上素材库，请检查连接后重试。"})
+		return
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		var problem struct{ Code string }
+		_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&problem)
+		message := "读取插件失败，请检查素材库连接。"
+		if res.StatusCode == http.StatusUnauthorized && problem.Code == "token" {
+			message = "素材库凭证已失效，请重新打开素材库并登录。"
+			// 让素材库页面下次能重新签发被撤销的凭证。
+			_ = a.saveConfig(func(c *config) {
+				if saved := c.MatchTokens[base]; saved != nil && saved.Token == cred.Token {
+					delete(c.MatchTokens, base)
+				}
+			})
+		} else if res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusUnauthorized {
+			message = "请更新素材库服务端以读取插件分类。"
+		}
+		writeJSON(w, 200, map[string]string{"server": base, "message": message})
+		return
+	}
+	var catalog struct{ Items json.RawMessage }
+	if json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(&catalog) != nil || len(catalog.Items) == 0 || catalog.Items[0] != '[' {
+		writeJSON(w, 502, map[string]string{"error": "素材库返回的插件列表无效。"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"server": base, "items": catalog.Items})
 }

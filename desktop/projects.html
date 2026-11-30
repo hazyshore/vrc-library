@@ -86,13 +86,20 @@
   .row .t small code { font-family: Consolas, monospace; }
   .row .a { display: flex; align-items: center; gap: 6px; }
   .pkg-row { row-gap: 3px; }
+  .pkg-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px; }
+  .pkg-favorite.btn { width: 30px; height: 30px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+  .pkg-favorite.btn:hover { background: var(--line); color: var(--ink); }
+  .pkg-favorite.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+  .pkg-favorite[aria-pressed="true"] svg { fill: currentColor; }
+  .pkg-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; margin: 18px 0 8px; }
+  .d-body .pkg-heading h3 { margin: 0; }
   .pkg-details { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12.5px; line-height: 1.5; }
   .pkg-summary { min-width: 0; overflow-wrap: anywhere; }
   .pkg-summary.original { color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .pkg-doc { flex: none; color: var(--accent); white-space: nowrap; text-decoration: none; }
   .pkg-doc:hover, .pkg-doc:focus-visible { text-decoration: underline; }
   @media (max-width: 480px) {
-    .pkg-row .t { grid-column: 1 / -1; }
+    .pkg-row > .t, .pkg-identity { grid-column: 1 / -1; }
     .pkg-row .a { grid-column: 1 / -1; grid-row: 3; justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
   }
   .ver { font: 12px Consolas, monospace; color: var(--muted); }
@@ -105,8 +112,8 @@
   .row .t .why { white-space: normal; overflow-wrap: anywhere; color: var(--danger); }
   .qbar { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
   .qbar i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  .search { display: flex; gap: 8px; margin-bottom: 8px; }
-  .search input { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .search input { flex: 1 1 180px; min-width: 0; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
   .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
   .hint { color: var(--muted); font-size: 12.5px; }
   /* 操作结果：底部弹出的提示条，出错时能展开看 vrc-get 的输出 */
@@ -338,6 +345,7 @@
         <a class="btn sm" id="dInfo" href="/modinfo" title="模型大小、贴图、参数、动骨（Unity 里的插件写出来的）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>改模信息</a>
         <button class="btn sm" id="dSlim" type="button" title="找出场景用不到的贴图、材质、模型等，选好后在 Unity 里确认回收（可恢复）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>工程瘦身</button>
         <button class="btn sm" id="dBackup" type="button" title="把工程打包成 zip，放进 ALCOM 的备份文件夹（不含 Library、Temp 等能重新生成的东西）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>备份</button>
+        <button class="btn sm" id="dRecommend" type="button" aria-controls="dResults" data-keep>常用插件推荐</button>
         <span class="qbar" id="dQueue" hidden></span>
         <label class="pre" title="版本列表、检查更新、添加时也算预览版（beta / rc）"><input type="checkbox" id="dPre">显示预览版</label>
       </div>
@@ -347,10 +355,15 @@
     <div class="d-body">
       <h3>Unity 插件</h3>
       <div id="dPlugin"></div>
+      <div class="pkg-heading"><h3 id="dLibraryHeading">素材库插件</h3><button class="btn sm" id="dLibraryReload" type="button" data-keep>刷新列表</button></div>
+      <div class="search"><input id="dLibraryQuery" aria-label="搜索素材库插件" placeholder="搜索插件名称或分类" spellcheck="false"></div>
+      <div id="dLibraryPlugins" style="max-height: 280px; overflow-y: auto"></div>
       <h3>已安装 <span id="dCount"></span></h3>
       <div id="dInstalled"></div>
-      <h3>添加软件包</h3>
-      <div class="search"><input id="dQuery" placeholder="搜索名称、包 ID 或用途，例如 卡通着色器" spellcheck="false">
+      <div class="pkg-heading"><h3 id="dPackageHeading" tabindex="-1">添加软件包</h3>
+        <button class="btn sm" id="dAllPackages" type="button" aria-controls="dResults" data-keep hidden>查看全部</button></div>
+      <div class="search"><input id="dQuery" aria-label="搜索软件包" placeholder="搜索名称、包 ID 或用途，例如 卡通着色器" spellcheck="false">
+        <button class="btn sm" id="dManageRepos" type="button" hidden>管理仓库</button>
         <button class="btn sm" id="dRepos" type="button" title="从仓库重新下载包列表（vrc-get update）">刷新仓库</button></div>
       <div id="dResults"></div>
       <h3 id="dImpHead" hidden>导入过的素材 <span id="dImpCount"></span></h3>
@@ -535,10 +548,45 @@ async function load() {
 }
 
 /* ---------- 管理抽屉 ---------- */
-const mgr = { path: '', project: null, outdated: [], requiredBy: {}, missing: {}, available: null, busy: false, confirm: '', pre: false };
+const mgr = { path: '', project: null, outdated: [], requiredBy: {}, missing: {}, available: null,
+  recommendations: {}, recommendedOnly: false, busy: false, confirm: '', pre: false };
 try { mgr.pre = localStorage.getItem('vrclib.desktop.prerelease') === '1'; } catch { /* 存储不可用时默认不显示预览版 */ }
 const preQ = () => (mgr.pre ? '&pre=1' : '');
 const bk = { path: '', job: null, list: [], dir: '', timer: 0, fresh: '' }; // 备份：在后台跑，关掉面板也不停
+const favoriteKey = 'vrclib.desktop.packageFavorites';
+const packageFavorites = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(favoriteKey));
+  if (Array.isArray(saved)) saved.filter((name) => typeof name === 'string').forEach((name) => packageFavorites.add(name));
+} catch { /* 存储不可用时仍能在当前页面收藏 */ }
+const favoritesFirst = (a, b) => Number(packageFavorites.has(b.name)) - Number(packageFavorites.has(a.name));
+
+let packageCatalogRequest = 0;
+async function loadPackageCatalog() {
+  const request = ++packageCatalogRequest;
+  try {
+    const data = await get('/api/packages?x=1' + preQ());
+    if (request !== packageCatalogRequest) return;
+    mgr.available = data.packages || [];
+    mgr.recommendations = data.recommendations || {};
+  } catch (error) {
+    if (request !== packageCatalogRequest) return;
+    mgr.available ??= [];
+    throw error;
+  } finally {
+    if (request === packageCatalogRequest) renderManager();
+  }
+}
+
+function packageIdentity(id, name, detail, subtitle = id) {
+  const active = packageFavorites.has(id);
+  return `<div class="pkg-identity">
+    <button class="btn pkg-favorite" type="button" data-favorite="${esc(id)}" data-keep
+      aria-pressed="${active}" aria-label="收藏 ${esc(name)}" title="${active ? '取消收藏' : '收藏并置顶'}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>
+    </button><div class="t"><b title="${esc(name)}">${esc(name)}</b><small><code>${esc(subtitle)}</code>${detail ? ' · ' + esc(detail) : ''}</small></div>
+  </div>`;
+}
 
 function availableInfo(name) {
   return mgr.available?.find((p) => p.name === name) || {};
@@ -563,8 +611,49 @@ document.addEventListener('click', (event) => {
   window.runtime.BrowserOpenURL(link.href);
 });
 
+let libraryCatalog = null, libraryRequest = 0;
+async function loadLibraryPlugins() {
+  const request = ++libraryRequest;
+  libraryCatalog = null;
+  renderLibraryPlugins();
+  try {
+    const result = await get('/api/project/library-plugins');
+    if (request === libraryRequest) libraryCatalog = result;
+  } catch (error) {
+    if (request === libraryRequest) libraryCatalog = { message: error.message };
+  }
+  if (request === libraryRequest) renderLibraryPlugins();
+}
+
+function renderLibraryPlugins() {
+  const kind = mgr.project?.kind;
+  const group = { avatars: '模型插件', worlds: '世界插件' }[kind];
+  $('dLibraryHeading').textContent = group ? '素材库 · ' + group : '素材库插件';
+  const panel = $('dLibraryPlugins');
+  const query = $('dLibraryQuery').value.trim().toLowerCase();
+  const entries = (libraryCatalog?.items || []).filter((p) => (!group || p.kind === kind)
+    && (p.title + ' ' + p.dir).toLowerCase().includes(query));
+  if (!entries.length) {
+    const message = !libraryCatalog ? '正在读取素材库…' : libraryCatalog.message || (query ? '没有匹配的插件。' : '素材库里没有可见的' + (group || '模型或世界插件') + '。');
+    const open = libraryCatalog?.message && libraryCatalog.server
+      ? ` <a class="pkg-doc" href="${esc(libraryCatalog.server)}#vrc-desktop">打开素材库</a>` : '';
+    panel.innerHTML = `<div class="hint">${esc(message)}${open}</div>`;
+    return;
+  }
+  const favoriteID = (p) => 'library:' + libraryCatalog.server + '#' + p.id;
+  entries.sort((a, b) => Number(packageFavorites.has(favoriteID(b))) - Number(packageFavorites.has(favoriteID(a))));
+  panel.innerHTML = entries.map((p) => {
+    const link = new URL(libraryCatalog.server);
+    link.hash = 'vrc-desktop&' + new URLSearchParams({ importItem: p.id, project: mgr.path });
+    const action = p.canImport ? `<a class="btn sm" href="${esc(link.href)}">导入 Unity</a>` : '<span class="hint">不可导入</span>';
+    return `<div class="row pkg-row">${packageIdentity(favoriteID(p), p.title, '', p.dir)}<div class="a">${action}</div></div>`;
+  }).join('');
+}
+$('dLibraryReload').addEventListener('click', loadLibraryPlugins);
+$('dLibraryQuery').addEventListener('input', renderLibraryPlugins);
+
 async function openManager(p) {
-  Object.assign(mgr, { path: p.path, project: p, outdated: [], confirm: '' });
+  Object.assign(mgr, { path: p.path, project: p, outdated: [], confirm: '', recommendedOnly: false });
   clearTimeout(bk.timer);
   Object.assign(bk, { path: p.path, job: null, list: [], dir: '', fresh: '', listKey: '' });
   renderBackups();
@@ -572,12 +661,14 @@ async function openManager(p) {
   $('dInfo').href = '/modinfo?path=' + encodeURIComponent(p.path);
   $('dPath').textContent = p.path;
   $('dQuery').value = '';
+  $('dLibraryQuery').value = '';
+  loadLibraryPlugins();
   $('dNote').hidden = true;
   renderManager();
   document.body.classList.add('locked');
   $('mgr').className = 'open';
   if (!mgr.available) {
-    get('/api/packages?x=1' + preQ()).then((d) => { mgr.available = d.packages || []; renderManager(); }).catch((e) => { mgr.available = []; toast('读不了仓库缓存：' + e.message, '', true); });
+    loadPackageCatalog().catch((e) => toast('读不了仓库缓存：' + e.message, '', true));
   }
   $('dPre').checked = mgr.pre;
   $('dMig').innerHTML = '';
@@ -652,12 +743,16 @@ function closeManager() {
 
 // 重新读这个工程装了什么、能升级什么（online：先联网刷新仓库）
 async function refreshProject(online) {
+  const path = mgr.path;
   try {
     const [detail, out] = await Promise.all([
-      get('/api/project?path=' + encodeURIComponent(mgr.path)),
-      get('/api/project/outdated?path=' + encodeURIComponent(mgr.path) + (online ? '&online=1' : '') + preQ()),
+      get('/api/project?path=' + encodeURIComponent(path)),
+      get('/api/project/outdated?path=' + encodeURIComponent(path) + (online ? '&online=1' : '') + preQ()),
     ]);
+    if (mgr.path !== path) return false;
+    const previousKind = mgr.project?.kind;
     mgr.project = detail.project;
+    if (previousKind !== mgr.project?.kind) renderLibraryPlugins();
     mgr.outdated = out.outdated || [];
     mgr.requiredBy = detail.requiredBy || {};
     mgr.missing = detail.missing || {};
@@ -674,7 +769,8 @@ function renderManager(flash) {
   const p = mgr.project || {};
   $('dTags').innerHTML = (p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : '') + (p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : '');
   const newer = Object.fromEntries(mgr.outdated.map((o) => [o.package_name, o.newer_version]));
-  const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0) || displayName(a.name).localeCompare(displayName(b.name)));
+  const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).sort((a, b) =>
+    favoritesFirst(a, b) || Number(Boolean(KNOWN[b.name])) - Number(Boolean(KNOWN[a.name])) || displayName(a.name).localeCompare(displayName(b.name)));
   $('dCount').textContent = pkgs.length ? `· ${pkgs.length}` : '';
   $('dUpAll').hidden = !mgr.outdated.length;
   $('dUpAll').textContent = `全部升级（${mgr.outdated.length}）`;
@@ -689,7 +785,7 @@ function renderManager(flash) {
       const deps = mgr.requiredBy[x.name] || []; // 被依赖的也能卸（包坏了时要用），但要说清楚谁会受影响
       const name = displayName(x.name);
       return `<div class="row pkg-row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
-        <div class="t"><b title="${esc(name)}">${esc(name)}</b><small><code>${esc(x.name)}</code></small></div>
+        ${packageIdentity(x.name, name)}
         <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(x.name)}" data-cur="${esc(x.installed || x.locked || '')}" title="选择别的版本（升级或降级）">${esc(x.installed || x.locked || '?')}</button>
           ${newer[x.name] ? `<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
           <button class="btn sm" type="button" data-op="reinstall" data-name="${esc(x.name)}" title="重新下载并安装这个版本，包出问题时用。对包里文件的改动会丢失">重装</button>
@@ -708,7 +804,7 @@ function syncButtons() {
     if (b.id === 'dRemove') { b.disabled = queue.running; return; } // 改着包的时候不从列表移除
     if (b.id === 'dClose' || b.hasAttribute('data-keep') || b.hasAttribute('data-bk')) return;
     // 备份时不改包，免得打包到一半的 Packages
-    const whole = b.id === 'dUpAll' || b.id === 'dRepos' || b.id === 'dCheck' || b.id === 'dBackup' || b.id === 'dRemove';
+    const whole = ['dUpAll', 'dRepos', 'dManageRepos', 'dCheck', 'dBackup'].includes(b.id);
     const st = queue.state[qKey(mgr.path, b.dataset.name || '')];
     // 备份时不改包，免得打包到一半的 Packages；队列在跑时整体操作（全部升级、检查更新……）先不能点，单个包还能接着排
     b.disabled = mgr.busy || (backingUp && (b.hasAttribute('data-op') || whole)) || (queue.running && whole) || Boolean(st && (st.s === 'run' || st.s === 'done'));
@@ -716,16 +812,37 @@ function syncButtons() {
 }
 
 function renderResults(flash) {
+  const recommended = mgr.recommendedOnly;
+  $('dPackageHeading').textContent = recommended ? '常用插件推荐' : '添加软件包';
+  $('dAllPackages').hidden = !recommended;
+  $('dManageRepos').hidden = true;
   if (!mgr.available) { $('dResults').innerHTML = '<div class="skel row"></div><div class="skel row"></div>'; return; }
-  const installed = new Set((mgr.project && mgr.project.packages || []).map((x) => x.name));
+  const installed = new Set((mgr.project?.packages || []).map((x) => x.name));
+  const available = new Map(mgr.available.map((p) => [p.name, p]));
+  const { avatars = [], worlds = [] } = mgr.recommendations;
+  const list = recommended
+    ? (mgr.recommendations[mgr.project?.kind] || [...avatars, ...worlds]).map((p) => ({ ...p, ...available.get(p.name) }))
+    : mgr.available.filter((p) => !installed.has(p.name));
   const q = $('dQuery').value.trim().toLowerCase();
-  const hits = mgr.available.filter((p) => !installed.has(p.name) && (!q || [p.name, p.displayName, p.summary, p.description].some((text) => text?.toLowerCase().includes(q))));
-  if (!mgr.available.length) { $('dResults').innerHTML = '<div class="hint">没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。</div>'; return; }
-  $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => `<div class="row pkg-row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${n}">
-      <div class="t"><b title="${esc(p.displayName || p.name)}">${esc(p.displayName || p.name)}</b><small><code>${esc(p.name)}</code>${p.repo ? ' · ' + esc(p.repo) : ''}</small></div>
-      <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button><button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button></div>
-      ${packageDetails(p)}
-    </div>`).join('') + (hits.length > 60 ? `<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '') + (!hits.length ? '<div class="hint">没有找到。可能不在你添加的仓库里，或者已经装了。</div>' : '');
+  const hits = list.filter((p) => !q || [p.name, p.displayName, p.summary, p.description].some((text) => text?.toLowerCase().includes(q))).sort(favoritesFirst);
+  $('dManageRepos').hidden = !recommended || !hits.some((p) => !installed.has(p.name) && !p.version);
+  if (!hits.length) {
+    const message = recommended ? (q ? '没有匹配的推荐插件。' : '暂时读不到插件推荐。')
+      : !mgr.available.length ? '没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。'
+        : '没有找到。可能不在你添加的仓库里，或者已经装了。';
+    $('dResults').innerHTML = `<div class="hint">${message}</div>`;
+    return;
+  }
+  $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => {
+    const action = installed.has(p.name) ? '<span class="hint">已安装</span>'
+      : !p.version ? '<span class="hint">仓库暂无可用版本</span>'
+        : `<button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button>
+          <button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button>`;
+    return `<div class="row pkg-row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${Math.min(n, 8)}">
+      ${packageIdentity(p.name, p.displayName || p.name, p.repo)}
+      <div class="a">${action}</div>${packageDetails(p)}
+    </div>`;
+  }).join('') + (hits.length > 60 ? `<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '');
 }
 
 /* ---------- 备份 ---------- */
@@ -963,7 +1080,7 @@ $('dPre').addEventListener('change', () => {
   try { localStorage.setItem('vrclib.desktop.prerelease', mgr.pre ? '1' : '0'); } catch { /* 忽略 */ }
   mgr.available = null;
   renderManager();
-  get('/api/packages?x=1' + preQ()).then((d) => { mgr.available = d.packages || []; renderManager(); }).catch(() => {});
+  loadPackageCatalog().catch((e) => toast('读不了仓库缓存：' + e.message, '', true));
   refreshProject(false);
 });
 
@@ -1056,7 +1173,9 @@ async function openRepos() {
 function closeRepos() {
   if (rp.busy) return;
   $('repoDlg').classList.remove('open');
-  if ($('mgr').className !== 'open' && !$('newDlg').classList.contains('open')) document.body.classList.remove('locked');
+  if ($('mgr').classList.contains('open')) {
+    if (!mgr.available) loadPackageCatalog().catch((e) => toast('读不了仓库缓存：' + e.message, '', true));
+  } else if (!$('newDlg').classList.contains('open')) document.body.classList.remove('locked');
 }
 async function loadRepos() {
   try { const data = await get('/api/repos'); rp.list = data.repos || []; rp.mirrors = data.mirrors || 0; } catch (error) { toast(error.message, '', true); }
@@ -1405,6 +1524,18 @@ $('list').addEventListener('click', (event) => {
   more.remove();
 });
 $('mgr').addEventListener('click', (event) => {
+  const favorite = event.target.closest('[data-favorite]');
+  if (favorite) {
+    const id = favorite.dataset.favorite;
+    const list = favorite.closest('#dInstalled, #dResults, #dLibraryPlugins');
+    if (packageFavorites.has(id)) packageFavorites.delete(id);
+    else packageFavorites.add(id);
+    try { localStorage.setItem(favoriteKey, JSON.stringify([...packageFavorites])); } catch { /* 本页内仍然生效 */ }
+    if (list === $('dLibraryPlugins')) renderLibraryPlugins();
+    else renderManager();
+    (list.querySelector(`[data-favorite="${CSS.escape(id)}"]`) || $('dQuery')).focus();
+    return;
+  }
   const b = event.target.closest('[data-op]');
   if (b) runOp(b.dataset.op, b.dataset.name);
 });
@@ -1431,12 +1562,24 @@ $('dRepos').addEventListener('click', async () => {
   mgr.busy = true; renderManager();
   try {
     await post('/api/repos/update');
-    mgr.available = (await get('/api/packages?x=1' + preQ())).packages || [];
+    await loadPackageCatalog();
     toast('仓库已刷新');
   } catch (error) { toast('刷新仓库失败', error.message, true); }
   mgr.busy = false; renderManager();
 });
 $('dQuery').addEventListener('input', () => { renderResults(); markQueue(); }); // 搜索后排队中的包照样标出来
+$('dManageRepos').addEventListener('click', openRepos);
+function showPackageList(recommended) {
+  if (mgr.recommendedOnly !== recommended) $('dQuery').value = '';
+  mgr.recommendedOnly = recommended;
+  renderResults();
+  markQueue();
+  const heading = $('dPackageHeading');
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start' });
+}
+$('dRecommend').addEventListener('click', () => showPackageList(true));
+$('dAllPackages').addEventListener('click', () => showPackageList(false));
 $('veil').addEventListener('click', closeManager);
 $('dClose').addEventListener('click', closeManager);
 

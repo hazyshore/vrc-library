@@ -5,12 +5,13 @@
 // 桌面版的窗口是 Win11 的 Mica 背景，这里给页面加上 html.desktop，底色和侧栏改成半透明（styles.css 末尾）；
 // 顶栏显示「切换」，回到桌面版的起始页换素材库（Mica 窗口里看不到菜单栏，快捷键 Ctrl+L 也能回去）。
 // 其余和浏览器里一样：登录、下载都直接连这台素材库。
+const deskImportLink = location.hash.startsWith('#vrc-desktop&importItem=') ? new URLSearchParams(location.hash.slice(1)) : null;
 const inDesktop = (() => {
   try {
     const marker = /^#vrc-desktop(?:&netdisk=([0-9a-f]{32}))?$/.exec(location.hash);
-    if (marker) {
+    if (marker || deskImportLink) {
       sessionStorage.setItem('vrc-desktop', '1');
-      if (marker[1]) sessionStorage.setItem('vrc-netdisk-token', marker[1]);
+      if (marker?.[1]) sessionStorage.setItem('vrc-netdisk-token', marker[1]);
       history.replaceState(null, '', location.pathname + location.search);
     }
     return sessionStorage.getItem('vrc-desktop') === '1';
@@ -27,7 +28,7 @@ if (inDesktop) {
 // iframe 里发出的请求 WebView2 不交给桌面程序，所以步骤页的接口请求由这里转发（vrc-mod-fetch → 桌面程序按 CORS 只认窗口里的素材库）。
 // 顶栏的「正在改：…」也是这里直接问桌面程序（/api/mod/state）。只认 wails.localhost 发来的消息，也只把票据发给它。
 const DESK_ORIGIN = 'http://wails.localhost';
-const desk = { current: null, flow: null, pending: null, waited: 0, imported: new Set(), importedFor: '' };
+const desk = { current: null, flow: null, opening: false, imported: new Set(), importedFor: '' };
 
 function deskModActions(item) {
   if (!inDesktop || isGuestUser() || !canDownload(item) || !(item.files || []).length) return '';
@@ -35,12 +36,13 @@ function deskModActions(item) {
 }
 // 「用它开始改模」只给模型本体：单模型适配下的「本体」，或分类名像模型的（「模型」「Avatar」「本体」「素体」）；
 // 衣服、头发、纹身、多模型适配的配件都只给「导入到当前工程」
-const deskIsModel = (item) => item.category === '本体' || (!item.model && /模型|avatar|本体|素体/i.test(item.category || ''));
+const deskIsModel = (item) => !item.pluginKind && (item.category === '本体' || (!item.model && /模型|avatar|本体|素体/i.test(item.category || '')));
 function deskActsHTML(item) {
   const cur = desk.current;
+  const importLabel = item.pluginKind ? '导入 Unity' : cur ? '导入到当前工程' : '导入到 Unity 工程';
   const unity = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>';
   return (!deskIsModel(item) ? '' : `<button class="btn" type="button" data-desk-mod="start" title="用这个模型新建 Unity 工程，装好依赖、导入模型，之后边改边从素材库导入">${unity}用它开始改模</button>`)
-    + `<button class="btn" type="button" data-desk-mod="import" title="${cur ? '导入到「' + esc(cur.name) + '」（可以换一个工程）' : '选一个 Unity 工程导入'}">${unity}${cur ? '导入到当前工程' : '导入到 Unity 工程'}</button>`;
+    + `<button class="btn" type="button" data-desk-mod="import" title="${cur ? '导入到「' + esc(cur.name) + '」（可以换一个工程）' : '选一个 Unity 工程导入'}">${unity}${importLabel}</button>`;
 }
 // 当前改模工程的素体对上素材库认得的模型（「适配模型」里的名字）：先看记下的素体名，再看工程名；
 // 名字或日文名出现在里面就算，几个都对上时取名字最长的（「Milfy」和「Milfy Eku」之类）
@@ -154,9 +156,20 @@ async function watchDeskDownload(key, row) {
 
 function renderDeskDownloads() {
   const panel = $('deskDownloads');
-  panel.hidden = !deskDownloads.size;
+  const task = $('deskImportTask');
+  const flow = desk.flow;
+  // 后台时只藏起 iframe，让里面的步骤和已有的界面状态继续保留。
+  task.hidden = !flow?.frame.hidden || !flow.status;
+  if (!task.hidden) {
+    const [name, progress] = task.children;
+    name.textContent = name.title = flow.itemTitle;
+    progress.textContent = flow.status.text;
+  }
+  panel.hidden = task.hidden && !deskDownloads.size;
   // 更新现有进度节点，保留键盘焦点与正在按下的取消按钮。
-  for (const el of [...panel.children]) if (![...deskDownloads.values()].some((row) => row.element === el)) el.remove();
+  for (const el of [...panel.children]) {
+    if (el !== task && ![...deskDownloads.values()].some((row) => row.element === el)) el.remove();
+  }
   for (const row of deskDownloads.values()) {
     if (!row.element) {
       const el = document.createElement('div');
@@ -239,53 +252,100 @@ function deskBadge(item) {
   return inDesktop && desk.imported.has(item.id) ? `<span class="imp-chip" title="${esc('已导入到「' + (desk.current ? desk.current.name : '') + '」')}">已导入</span>` : '';
 }
 
-async function deskOpenFlow(cmd, item) {
-  if (desk.flow) return;
+async function deskOpenFlow(cmd, item, targetProject = '') {
+  if (desk.flow) {
+    const { frame, status } = desk.flow;
+    if (!frame.hidden || !['done', 'failed'].includes(status?.phase)) { deskShowFlow(); return; }
+    deskCloseFlow();
+  }
+  if (desk.opening) return;
+  desk.opening = true;
   let ticket;
   try {
     ticket = (await api('api/desktop-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) })).ticket;
   } catch (e) {
     toast(/404|405/.test(e.message) ? '素材库版本太旧，不能给桌面版导入，请先升级素材库' : e.message);
     return;
-  }
-  desk.pending = { type: 'vrc-mod', cmd, ticket, base: new URL('.', location.href).href, theme: document.documentElement.dataset.theme || '',
-    item: { id: item.id, title: shownTitle(item), model: item.model || '', category: item.category || '' } };
+  } finally { desk.opening = false; }
+  const itemTitle = shownTitle(item);
+  const pending = { type: 'vrc-mod', cmd, ticket, targetProject, background: true, base: new URL('.', location.href).href,
+    theme: document.documentElement.dataset.theme || '',
+    item: { id: item.id, title: itemTitle, model: item.model || '', category: item.category || '' } };
   const frame = document.createElement('iframe');
   frame.className = 'desk-flow';
   frame.src = DESK_ORIGIN + '/flow';
   frame.title = cmd === 'start' ? '用它开始改模' : '导入到工程';
+  const flow = { frame, pending, itemTitle, status: null, canceled: false, downloadID: '' };
+  desk.flow = flow;
   document.body.appendChild(frame);
-  desk.flow = frame;
   // 桌面版太旧（没有这个页面）时收不到 ready
-  desk.waited = setTimeout(() => {
-    if (desk.flow === frame && desk.pending) { deskCloseFlow(); toast('桌面版没有响应：请把桌面版更新到最新'); }
+  flow.waited = setTimeout(() => {
+    if (desk.flow === flow && flow.pending) { deskCloseFlow(); toast('桌面版没有响应：请把桌面版更新到最新'); }
   }, 6000);
 }
+function deskShowFlow() {
+  const frame = desk.flow.frame;
+  frame.hidden = false;
+  frame.focus();
+  renderDeskDownloads();
+}
 function deskCloseFlow() {
-  clearTimeout(desk.waited);
-  if (desk.flow) desk.flow.remove();
+  clearTimeout(desk.flow.waited);
+  desk.flow.frame.remove();
   desk.flow = null;
-  desk.pending = null;
+  renderDeskDownloads();
+}
+function deskCancelFlowDownload(flow) {
+  if (flow.downloadID) deskFetch('/api/mod/cancel', { job: flow.downloadID }).catch(() => {});
 }
 
 if (inDesktop) {
+  $('deskImportTask').lastElementChild.onclick = deskShowFlow;
   window.addEventListener('message', async (e) => {
     if (e.origin !== DESK_ORIGIN || !e.data || typeof e.data !== 'object') return;
-    if (!desk.flow || e.source !== desk.flow.contentWindow) return;
+    const flow = desk.flow;
+    if (!flow || e.source !== flow.frame.contentWindow) return;
     const d = e.data;
-    if (d.type === 'vrc-mod-ready' && desk.pending) {
-      clearTimeout(desk.waited);
-      e.source.postMessage(desk.pending, DESK_ORIGIN);
-      desk.pending = null;
+    if (d.type === 'vrc-mod-ready' && flow.pending) {
+      clearTimeout(flow.waited);
+      e.source.postMessage(flow.pending, DESK_ORIGIN);
+      flow.pending = null;
     } else if (d.type === 'vrc-mod-fetch') {
       // 只转发到桌面程序的 /api/ 下（桌面程序那边还会按来源和接口再查一遍）；不转发的也要回一句，步骤页才不会一直等
       const reply = { type: 'vrc-mod-reply', id: d.id };
       if (typeof d.path !== 'string' || !/^\/api\/[^\s#\\]*$/.test(d.path) || d.path.includes('..')) reply.error = '不转发这个请求';
       else {
-        try { reply.data = await deskFetch(d.path, d.body); reply.ok = true; } catch (err) { reply.error = err.message; }
+        try {
+          reply.data = await deskFetch(d.path, d.body);
+          reply.ok = true;
+          if (d.path === '/api/mod/fetch') {
+            flow.downloadID = reply.data.job;
+            // 取消可能先于下载接口返回，拿到任务 ID 后补发取消。
+            if (flow.canceled) deskCancelFlowDownload(flow);
+          }
+        } catch (err) { reply.error = err.message; }
       }
-      if (desk.flow && e.source === desk.flow.contentWindow) e.source.postMessage(reply, DESK_ORIGIN);
+      if (desk.flow === flow) e.source.postMessage(reply, DESK_ORIGIN);
+    } else if (d.type === 'vrc-mod-background') {
+      flow.frame.hidden = true;
+      renderDeskDownloads();
+      $('deskImportTask').lastElementChild.focus({ preventScroll: true });
+    } else if (d.type === 'vrc-mod-status' && typeof d.text === 'string') {
+      const prev = flow.status?.phase;
+      flow.status = { phase: d.phase, text: d.text };
+      if (flow.frame.hidden) {
+        renderDeskDownloads();
+        if (d.phase !== prev) {
+          if (d.phase === 'done') toast('素材已交给 Unity：' + flow.itemTitle);
+          if (d.phase === 'action') toast('导入需要操作，请在右下角查看');
+          if (d.phase === 'failed') toast('导入失败，请在右下角查看', false, 'error');
+        }
+      }
     } else if (d.type === 'vrc-mod-close') {
+      if (d.cancel) {
+        flow.canceled = true;
+        deskCancelFlowDownload(flow);
+      }
       deskCloseFlow();
       deskRefresh();
     } else if (d.type === 'vrc-mod-changed') {

@@ -58,8 +58,9 @@
   .note { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; }
   .note.warn { background: var(--warn-soft); color: var(--warn); }
   .err { margin-top: 10px; color: var(--danger); font-size: 13px; }
-  .foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 18px; }
+  .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 18px; }
   .foot .hint { margin-right: auto; }
+  .foot .hint:empty { display: none; }
   .skel { height: 44px; margin-bottom: 6px; border-radius: 10px; background: linear-gradient(90deg, var(--line), transparent 60%, var(--line)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; opacity: .5; }
   /* ---------- 步骤：一行一步，做到哪亮到哪 ---------- */
   .steps { display: grid; gap: 8px; margin-top: 4px; }
@@ -142,12 +143,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let parentOrigin = '', current = null;
 let job = null; // {cmd, item, ticket, base, packages…}
 let running = false;
+let closing = false;
 let importPath = '';
 
 const waiting = new Map();
 let rpc = 0;
 function api(path, body) {
   return new Promise((resolve, reject) => {
+    if (closing) { reject(new Error('导入已取消')); return; }
     if (!parentOrigin) { reject(new Error('还没连上素材库页面')); return; }
     const id = ++rpc;
     waiting.set(id, { resolve, reject });
@@ -201,10 +204,20 @@ function show() {
   $('box').className = 'on';
 }
 function close() {
-  if (running && !confirm('还在进行中，确定关掉吗？（已经交给 Unity 的不受影响）')) return;
-  if (running && job.id) api('/api/mod/cancel', { job: job.id }).catch(() => {});
+  if (closing) return;
+  if (running && job?.background) {
+    send({ type: 'vrc-mod-background' });
+    return;
+  }
+  cancelFlow();
+}
+function cancelFlow() {
+  if (closing || (running && !confirm('要取消这次导入吗？已经开始的工程操作仍可能继续。'))) return;
+  const cancel = running;
+  if (cancel && !job.background && job.id) api('/api/mod/cancel', { job: job.id }).catch(() => {});
+  closing = true;
   $('box').className = 'out';
-  setTimeout(() => parent.postMessage({ type: 'vrc-mod-close' }, parentOrigin || '*'), 170); // 只是「关掉我」，不带数据
+  setTimeout(() => parent.postMessage({ type: 'vrc-mod-close', cancel }, parentOrigin || '*'), 170);
 }
 $('close').addEventListener('click', close);
 $('veil').addEventListener('click', () => { if (!running) close(); });
@@ -340,7 +353,8 @@ async function importForm() {
   const isCurrent = (p) => Boolean(current && p.Path.toLowerCase() === current.path.toLowerCase());
   const rank = (p) => isCurrent(p) ? 2 : p.Open ? 1 : 0;
   const list = projects.projects.sort((a, b) => rank(b) - rank(a));
-  job.proj = list.length === 1 ? 0 : list.findIndex(isCurrent);
+  job.proj = job.targetProject ? list.findIndex((p) => p.Path.toLowerCase() === job.targetProject.toLowerCase())
+    : list.length === 1 ? 0 : list.findIndex(isCurrent);
   let backupOn = false;
   try { backupOn = localStorage.getItem('vrclib.mod.backup') === '1'; } catch { /* 没有存储：默认不备份 */ }
   const projHTML = list.length ? '<label class="l">导入到</label><div class="opts" id="projs">' + list.map((p, i) => `
@@ -379,8 +393,24 @@ function steps(list) {
   $('run').hidden = false;
   $('after').innerHTML = '';
   $('steps').innerHTML = list.map(([id, label], i) => `<div class="step" id="s-${id}" data-n="${i + 1}"><b>${esc(label)}</b><div class="msg" id="m-${id}">等待中</div></div>`).join('');
+  runButtons();
+}
+function runButtons() {
   $('foot').innerHTML = '<span class="hint" id="footHint"></span><button class="btn" type="button" id="cancel">取消</button>';
-  $('cancel').onclick = close;
+  $('cancel').onclick = cancelFlow;
+  if (job?.background) {
+    $('foot').insertAdjacentHTML('beforeend', '<button class="btn primary" type="button" id="background">转到后台</button>');
+    $('background').onclick = close;
+  }
+}
+function setRunning(value) {
+  running = value;
+  const label = running && job?.background ? '转到后台' : '关闭';
+  $('close').setAttribute('aria-label', label);
+  $('close').title = label;
+}
+function reportStatus(text, phase = 'running') {
+  if (job?.background && !closing) send({ type: 'vrc-mod-status', phase, text });
 }
 function stepState(id, cls, msg, html) {
   const s = $('s-' + id);
@@ -392,10 +422,11 @@ function stepState(id, cls, msg, html) {
 const bar = (pct) => `<div class="track${pct < 0 ? ' any' : ''}"><i style="width:${pct < 0 ? 40 : pct}%"></i></div>`;
 
 // 下载并读包；返回时包已经准备好
-async function fetchPkg(id) {
+async function fetchPkg(id, progress = reportStatus) {
   const packages = job.selected;
   const item = job.item || {};
   stepState(id, 'now', '连接素材库…');
+  progress('正在连接素材库…');
   const started = await api('/api/mod/fetch', { base: job.base, ticket: job.ticket, item: item.id, title: item.title,
     packages: packages.map(({ file, entry, archives, size }) => ({ file, entry, archives, size })) });
   job.id = started.job;
@@ -405,16 +436,24 @@ async function fetchPkg(id) {
     if (!j || j.id !== job.id) throw new Error('下载任务已被替换，请重新开始导入');
     const p = packages[j.index];
     const position = (j.index + 1) + '/' + packages.length;
-    if (j.phase === 'download') stepState(id, 'now', `下载 ${position}　${esc(p.label)}　${size(j.done)} / ${size(j.total) || '?'}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
-    else if (j.phase === 'scan') stepState(id, 'now', `读取 ${position}　${esc(p.label)}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
-    else if (j.phase === 'ready') { stepState(id, 'ok', '已准备好 ' + packages.length + ' 个包'); return; }
-    else throw new Error(j.error || '下载失败');
+    if (j.phase === 'download') {
+      const amount = [size(j.done), size(j.total)].filter(Boolean).join(' / ');
+      stepState(id, 'now', `下载 ${position}　${esc(p.label)}　${size(j.done)} / ${size(j.total) || '?'}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
+      progress('下载 ' + position + (amount ? ' · ' + amount : ''));
+    } else if (j.phase === 'scan') {
+      stepState(id, 'now', `读取 ${position}　${esc(p.label)}` + bar(j.total ? Math.round(j.done * 100 / j.total) : -1), true);
+      progress('正在读取包 ' + position);
+    } else if (j.phase === 'ready') {
+      stepState(id, 'ok', '已准备好 ' + packages.length + ' 个包');
+      return;
+    } else throw new Error(j.error || '下载失败');
   }
 }
 
 // 检查依赖、装缺的包。返回 false：用户还要处理（页面上留着按钮）
 async function deps(id, path) {
   stepState(id, 'now', '读取包里引用的着色器和插件…');
+  reportStatus('正在检查依赖…');
   const r = await api('/api/mod/inspect', { path, job: job.id });
   const lines = [];
   if (r.uses.length) lines.push('用到：' + r.uses.join('、') + '（工程里已有）');
@@ -433,6 +472,7 @@ async function deps(id, path) {
     return `<div class="dep" id="dep-${i}"><span><b>${esc(m.name)}</b><small>${esc(m.from.join('、'))}</small></span><span>${action}</span></div>`;
   });
   stepState(id, 'now', `<span id="depHead">发现 ${rows.length} 个可能缺少的插件，可按需安装。</span><div class="deps" id="depList">${rows.join('')}</div>${sdk}${unknown}`, true);
+  reportStatus('待确认依赖', 'action');
   $('footHint').innerHTML = '<button class="btn sm" type="button" id="continueDeps">继续导入素材</button>';
   return new Promise(resolve => {
     const next = $('continueDeps');
@@ -445,6 +485,7 @@ async function deps(id, path) {
         next.disabled = true;
         const row = $('dep-' + i);
         row.className = 'dep busy';
+        reportStatus('正在安装依赖…');
         try {
           if (!m.available) {
             await api('/api/repos/add', { url: m.repo, headers: {} });
@@ -460,6 +501,7 @@ async function deps(id, path) {
         } finally {
           for (const b of buttons) b.disabled = false;
           next.disabled = false;
+          reportStatus('待确认依赖', 'action');
         }
       };
     }
@@ -474,13 +516,15 @@ async function deps(id, path) {
 
 async function toUnity(id, path) {
   importPath = path;
+  reportStatus('正在等待 Unity 接收…');
   stepState(id, 'now', '正在等待目标 Unity 就绪：' + path + '。编译或刷新期间会稍候，已打开的工程最多等待 90 秒。');
   const r = await api('/api/mod/import', { path, job: job.id });
   if (r.how === 'retry') {
     const e = new Error(r.error); e.retryImport = true; throw e;
   }
   if (r.how === 'manual') {
-    running = false;
+    setRunning(false);
+    reportStatus('待安装或更新 Unity 插件', 'action');
     stepState(id, 'fail', '目标工程需要安装或更新 VRC 素材库工具。也可以在该工程里用 Assets → Import Package → Custom Package，粘贴下面的路径。');
     $('after').innerHTML = (r.packagePaths || [r.packagePath]).map((file, i) =>
       `<label class="l" for="manual-${i}">${esc(job.selected[i].label)}</label><input class="f" data-manual id="manual-${i}" readonly value="${esc(file)}">`).join('');
@@ -488,8 +532,9 @@ async function toUnity(id, path) {
     $('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button><button class="btn primary" type="button" id="retryImport">安装 / 更新插件并继续</button>';
     $('cancel').onclick = close;
     $('retryImport').onclick = async () => {
-      $('retryImport').disabled = true;
-      running = true;
+      setRunning(true);
+      runButtons();
+      reportStatus('正在安装 Unity 插件…');
       try {
         stepState(id, 'now', '正在给目标工程安装 / 更新插件：' + path);
         await api('/api/plugin/install', { path });
@@ -504,33 +549,38 @@ async function toUnity(id, path) {
 }
 
 function finished(text) {
-  running = false;
+  setRunning(false);
   $('after').innerHTML = `<div class="done-mark"><i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><p>${esc(text)}</p></div>`;
   $('foot').innerHTML = '<button class="btn primary" type="button" id="cancel">好</button>';
   $('cancel').onclick = close;
+  reportStatus('已交给 Unity', 'done');
   send({ type: 'vrc-mod-changed' }); // 素材库顶栏的「正在改：…」刷新
 }
 function failed(id, e) {
-  running = false;
+  setRunning(false);
   stepState(id, 'fail', e.message);
   $('foot').innerHTML = '<button class="btn" type="button" id="cancel">关闭</button>';
   $('cancel').onclick = close;
   if (id === 'unity' && e.retryImport && importPath) {
+    reportStatus('待重试交给 Unity', 'action');
     $('foot').insertAdjacentHTML('beforeend', '<button class="btn primary" type="button" id="retryUnity">重试交给 Unity</button>');
     $('retryUnity').onclick = async () => {
-      $('retryUnity').disabled = true; running = true;
+      setRunning(true);
+      runButtons();
       try { if (await toUnity(id, importPath)) finished('已将素材交给「' + base(importPath) + '」。'); }
       catch (error) { failed(id, error); }
     };
-  }
+  } else reportStatus('导入失败', 'failed');
 }
 
 async function runStart(name, location) {
   job.selected = checkedPackages();
-  running = true;
+  setRunning(true);
   setErr('');
   steps([['create', '新建工程（Avatar 模板，装 VRChat SDK）'], ['fetch', '下载模型包'], ['deps', '检查依赖'], ['unity', '打开 Unity 并导入模型']]);
-  const fetching = fetchPkg('fetch').then(() => null, (e) => e); // 下载和建工程同时进行
+  reportStatus('正在新建工程并下载…');
+  let creating = true;
+  const fetching = fetchPkg('fetch', (text) => { if (!creating) reportStatus(text); }).then(() => null, (e) => e);
   let path, at = 'create';
   try {
     stepState('create', 'now', '复制模板、装 VRChat SDK（要联网，第一次要一会儿）…' + bar(-1), true);
@@ -541,6 +591,8 @@ async function runStart(name, location) {
     await api('/api/mod/current', { path, avatar: item.model || item.title, item: item.id });
     await api('/api/plugin/install', { path }).catch(() => {}); // 顺便装上我们的 Unity 插件（性能检查等），装不上不影响改模
     at = 'fetch';
+    creating = false;
+    reportStatus('正在下载素材…');
     const e = await fetching;
     if (e) throw e;
     at = 'deps';
@@ -553,7 +605,7 @@ async function runStart(name, location) {
 
 async function runImport(p, backup) {
   job.selected = checkedPackages();
-  running = true;
+  setRunning(true);
   setErr('');
   $('sub').textContent = [job.item?.title, '目标：' + p.Path].filter(Boolean).join('　·　');
   const list = [['fetch', '下载'], ['deps', '检查依赖'], ['unity', '交给「' + p.Name + '」导入']];
@@ -563,6 +615,7 @@ async function runImport(p, backup) {
   try {
     if (backup) {
       stepState('backup', 'now', '开始备份…');
+      reportStatus('正在备份工程…');
       const b = await api('/api/backup', { path: p.Path });
       for (;;) {
         await sleep(400);

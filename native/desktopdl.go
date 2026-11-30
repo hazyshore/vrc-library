@@ -120,7 +120,7 @@ type desktopFile struct {
 
 // handleDesktopDL：/desktop-dl/contents、/desktop-dl/file（凭票据，不看 Cookie；authMiddleware 直接放行到这里）。
 func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
-	if p := strings.TrimPrefix(r.URL.Path, desktopDLPath); p == "match" || p == "thumb" || p == "booth" { // 凭素材清单凭证（desktopmatch.go）
+	if p := strings.TrimPrefix(r.URL.Path, desktopDLPath); p == "match" || p == "thumb" || p == "booth" || p == "plugins" { // 凭素材清单凭证（desktopmatch.go）
 		lib.handleDesktopMatch(w, r)
 		return
 	}

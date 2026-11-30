@@ -24,8 +24,13 @@ import (
 
 // usedGUIDs：工程 Assets、Packages 里每个 .meta 的 GUID（和 unitypackage.go 的 projectGUIDs 不同：
 // 不看 Library/PackageCache——那是 VCC 下载的包，不是素材库里的素材；也跳过我们自己的插件）。
-func usedGUIDs(project string) (guids []string, files int) {
-	seen := map[string]bool{}
+type projectAssets struct {
+	paths map[string]string
+	files int
+}
+
+func usedGUIDs(project string) projectAssets {
+	assets := projectAssets{paths: map[string]string{}}
 	for _, top := range []string{"Assets", "Packages"} {
 		_ = filepath.WalkDir(filepath.Join(project, top), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -40,15 +45,24 @@ func usedGUIDs(project string) (guids []string, files int) {
 			if !strings.HasSuffix(d.Name(), ".meta") {
 				return nil
 			}
-			files++
-			if g := metaGUID(p); g != "" && !seen[g] {
-				seen[g] = true
-				guids = append(guids, g)
+			file := strings.TrimSuffix(p, ".meta")
+			switch strings.ToLower(filepath.Ext(file)) {
+			case ".vrca", ".vrcw":
+				return nil
+			}
+			info, err := os.Stat(file)
+			if err != nil || !info.Mode().IsRegular() {
+				return nil
+			}
+			assets.files++
+			if g := metaGUID(p); g != "" {
+				rel, _ := filepath.Rel(project, file)
+				assets.paths[g] = filepath.ToSlash(rel)
 			}
 			return nil
 		})
 	}
-	return guids, files
+	return assets
 }
 
 var badFileChars = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]`)
@@ -60,20 +74,29 @@ type matchCred struct {
 	Saved   int64  `json:"saved"`
 }
 
-// pickCred：用哪个素材库的凭证——窗口正在用的那个优先，否则最近存的。
+// pickCred：只用当前素材库的凭证。自动打开服务器时 current 可能还没有设置。
 func (a *desktopApp) pickCred() (string, *matchCred) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var base string
+	now := time.Now().Unix()
+	base := a.current
+	if base == "" && a.cfg.Mode == "server" {
+		base = a.cfg.Server
+	}
+	if base != "" {
+		cred := a.cfg.MatchTokens[base]
+		if cred == nil || cred.Expires <= now {
+			return base, nil
+		}
+		return base, cred
+	}
+	if a.cfg.Mode != "" {
+		return "", nil
+	}
+	// 尚未选过连接方式时，沿用最近保存的有效凭证。
 	var best *matchCred
 	for b, c := range a.cfg.MatchTokens {
-		if c == nil || c.Expires <= time.Now().Unix() {
-			continue
-		}
-		if a.current != "" && strings.HasPrefix(a.current, b) {
-			return b, c
-		}
-		if best == nil || c.Saved > best.Saved {
+		if c != nil && c.Expires > now && (best == nil || c.Saved > best.Saved) {
 			base, best = b, c
 		}
 	}
@@ -83,27 +106,26 @@ func (a *desktopApp) pickCred() (string, *matchCred) {
 // usedCache：工程的 GUID 读一次缓存 20 秒（清单对照表没建完时页面每 3 秒问一次）。
 var usedCache = struct {
 	sync.Mutex
-	path  string
-	at    time.Time
-	guids []string
-	files int
+	path   string
+	at     time.Time
+	assets projectAssets
 }{}
 
-func cachedUsedGUIDs(project string) ([]string, int) {
+func cachedUsedGUIDs(project string) projectAssets {
 	usedCache.Lock()
 	defer usedCache.Unlock()
 	if usedCache.path != project || time.Since(usedCache.at) > 20*time.Second {
-		usedCache.guids, usedCache.files = usedGUIDs(project)
+		usedCache.assets = usedGUIDs(project)
 		usedCache.path, usedCache.at = project, time.Now()
 	}
-	return usedCache.guids, usedCache.files
+	return usedCache.assets
 }
 
 var nasClient = &http.Client{Timeout: 60 * time.Second}
 
 // postMatch：把工程的 GUID 和导入记录交给素材库比对。
-func (a *desktopApp) postMatch(ctx context.Context, project, base string, cred *matchCred) (*http.Response, []importRecord, int, error) {
-	guids, files := cachedUsedGUIDs(project)
+func (a *desktopApp) postMatch(ctx context.Context, project, base string, cred *matchCred) (*http.Response, []importRecord, projectAssets, error) {
+	assets := cachedUsedGUIDs(project)
 	historyMu.Lock()
 	hist := a.readHistory()[strings.ToLower(project)]
 	historyMu.Unlock()
@@ -114,15 +136,16 @@ func (a *desktopApp) postMatch(ctx context.Context, project, base string, cred *
 			ids = append(ids, rec.Item)
 		}
 	}
-	if guids == nil {
-		guids = []string{}
+	guids := make([]string, 0, len(assets.paths))
+	for guid := range assets.paths {
+		guids = append(guids, guid)
 	}
 	payload, _ := json.Marshal(map[string]any{"guids": guids, "ids": ids, "links": true})
 	req, _ := http.NewRequestWithContext(ctx, "POST", base+"desktop-dl/match", bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cred.Token)
 	res, err := nasClient.Do(req)
-	return res, imports, files, err
+	return res, imports, assets, err
 }
 
 // handleAssetsAPI：
@@ -195,10 +218,10 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 		}
 		base, cred := a.pickCred()
 		if cred == nil {
-			writeJSON(w, 200, map[string]any{"needToken": true})
+			writeJSON(w, 200, map[string]any{"needToken": true, "server": base})
 			return true
 		}
-		res, imports, files, err := a.postMatch(r.Context(), project, base, cred)
+		res, imports, assets, err := a.postMatch(r.Context(), project, base, cred)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": "连不上素材库（" + base + "）"})
 			return true
@@ -221,9 +244,10 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 			writeJSON(w, 502, map[string]string{"error": "素材库返回的内容看不懂"})
 			return true
 		}
+		filterProjectMatches(out, assets, imports)
 		writeSources(project, base, out) // 顺便更新 Unity 里的素材来源标记
 		delete(out, "links")
-		out["server"], out["files"], out["imports"] = base, files, imports
+		out["server"], out["files"], out["imports"] = base, assets.files, imports
 		writeJSON(w, 200, out)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/modinfo/assets/thumb":
 		base, cred := a.pickCred()

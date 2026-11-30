@@ -462,15 +462,16 @@ function renderAssets(animate = true) {
   if (!d) { main.innerHTML = '<div class="empty"><p>正在读工程里的文件…</p></div>'; return; }
   if (d.error) { main.innerHTML = `<div class="empty"><b>读不了</b><p>${esc(d.error)}</p><button class="btn" type="button" id="aRetry">再试一次</button></div>`; $('aRetry').onclick = () => { as.data = null; loadAssets(); }; return; }
   if (d.needToken) {
-    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开素材库（登录成员或管理员账号），素材库会自动交给桌面版一张只能查素材的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
+    const library = d.server ? `当前素材库（${esc(d.server)}）` : '素材库';
+    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开${library}并登录成员或管理员账号，素材库会自动交给桌面版一张只能查素材的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
     return;
   }
   if (d.oldServer) { main.innerHTML = `<div class="empty"><b>素材库版本太旧</b><p>素材清单要素材库 0.122.0 以上（${esc(d.server)}）。升级素材库后再打开。</p></div>`; return; }
   const items = d.items || [];
   const found = items.filter((m) => m.hits > 0).length;
   const onlyHist = items.length - found;
-  let note = `工程里 ${num(d.files)} 个文件，认出 ${found} 个素材库里的素材`;
-  if (onlyHist) note += `；另有 ${onlyHist} 个在导入记录里、工程里没对上（可能已经删了，或对照表还没读到）`;
+  let note = d.missingMatchLinks ? `当前服务器未提供逐文件匹配信息，仅显示导入记录` : `扫描了工程里的 ${num(d.files)} 个资源文件，按文件标识和路径认出 ${found} 个素材`;
+  if (onlyHist) note += `；另有 ${onlyHist} 个只有导入记录`;
   note += d.building ? `。素材库正在建对照表（${num(d.done)} / ${num(d.total)} 个包），建好后会更全。` : '。';
   const rows = items.map((m, i) => {
     const chips = [];
@@ -486,7 +487,7 @@ function renderAssets(animate = true) {
   }).join('');
   main.innerHTML = `<p class="note">${esc(note)} 点卡片选中，选好后发送到搭配图；署名和 CSV 选了就只含选中的，一个没选时含全部。</p>
     <div class="tools"><button class="btn primary" type="button" id="aBoard">发送到搭配图</button><button class="btn" type="button" id="aAll">全选</button><button class="btn" type="button" id="aCopy">复制署名</button><button class="btn" type="button" id="aTxt">存成署名文本</button><button class="btn" type="button" id="aCsv">存成 CSV</button><span class="sp"></span><span class="muted">素材库：${esc(d.server)}</span></div>
-    ${items.length ? `<div class="agrid">${rows}</div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>素材库里的 unitypackage 和工程里的文件都对不上。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
+    ${items.length ? `<div class="agrid">${rows}</div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>按文件标识和路径还无法确认素材来源。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
   const sync = () => {
     const on = picked().length;
     for (const id of ['aCopy', 'aTxt', 'aCsv']) $(id).disabled = chosen().length === 0;

@@ -56,6 +56,9 @@ func TestUsedGUIDs(t *testing.T) {
 	meta := func(rel, guid string) {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(strings.TrimSuffix(p, ".meta"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte("fileFormatVersion: 2\nguid: "+guid+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -64,11 +67,21 @@ func TestUsedGUIDs(t *testing.T) {
 	meta("Assets/A/x.prefab.meta", g("a"))
 	meta("Assets/A/y.mat.meta", g("b"))
 	meta("Assets/A/copy.mat.meta", g("b"))
+	meta("Assets/compiled.VRCA.meta", g("f"))
+	folder := filepath.Join(dir, "Assets", "A.meta")
+	if err := os.WriteFile(folder, []byte("guid: "+g("e")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	meta("Assets/.hidden/z.meta", g("c"))
 	meta("Packages/com.foo.bar/package.json.meta", g("d"))
 	meta("Packages/"+pluginName+"/package.json.meta", g("e"))
 	meta("Library/PackageCache/com.vrchat.base/x.meta", g("f"))
-	guids, files := usedGUIDs(dir)
+	assets := usedGUIDs(dir)
+	files := assets.files
+	var guids []string
+	for guid := range assets.paths {
+		guids = append(guids, guid)
+	}
 	sort.Strings(guids)
 	if strings.Join(guids, ",") != g("a")+","+g("b")+","+g("d") || files != 4 {
 		t.Fatalf("GUID 不对：%v（%d 个文件）", guids, files)
@@ -79,8 +92,17 @@ func TestUsedGUIDs(t *testing.T) {
 func TestMatchTokenFlow(t *testing.T) {
 	var gotIDs []string
 	nas := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/lib/desktop-dl/match" || r.Header.Get("Authorization") != "Bearer vm_good" {
+		if r.Header.Get("Authorization") != "Bearer vm_good" {
 			w.WriteHeader(401)
+			return
+		}
+		if r.URL.Path == "/lib/desktop-dl/thumb" {
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write([]byte("server thumbnail"))
+			return
+		}
+		if r.URL.Path != "/lib/desktop-dl/match" {
+			http.NotFound(w, r)
 			return
 		}
 		var body struct{ GUIDs, IDs []string }
@@ -90,11 +112,25 @@ func TestMatchTokenFlow(t *testing.T) {
 	}))
 	defer nas.Close()
 	base := nas.URL + "/lib/"
-	a := &desktopApp{dataDir: t.TempDir(), cfg: config{Mode: "server", Server: base}, current: base}
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("连接服务器时不应查询本地素材库")
+		http.NotFound(w, r)
+	}))
+	defer local.Close()
+	// 自动打开已保存的服务器不会经过 POST /server，此时 current 还是空的。
+	now := time.Now()
+	a := &desktopApp{dataDir: t.TempDir(), cfg: config{
+		Mode:   "server",
+		Server: base,
+		MatchTokens: map[string]*matchCred{
+			local.URL + "/": {Token: "vm_local", Expires: now.Add(time.Hour).Unix(), Saved: now.Add(time.Minute).Unix()},
+		},
+	}}
 	project := filepath.Join(t.TempDir(), "P")
 	_ = os.MkdirAll(filepath.Join(project, "ProjectSettings"), 0o755)
 	_ = os.WriteFile(filepath.Join(project, "ProjectSettings", "ProjectVersion.txt"), []byte("m_EditorVersion: 2022.3.22f1\n"), 0o644)
 	_ = os.MkdirAll(filepath.Join(project, "Assets"), 0o755)
+	_ = os.WriteFile(filepath.Join(project, "Assets", "a.mat"), nil, 0o644)
 	_ = os.WriteFile(filepath.Join(project, "Assets", "a.mat.meta"), []byte("fileFormatVersion: 2\nguid: "+strings.Repeat("a", 32)+"\n"), 0o644)
 	a.addHistory(project, importRecord{Item: "x", Server: base, Time: 1})
 	a.addHistory(project, importRecord{Item: "other-server", Server: "http://elsewhere/", Time: 2})
@@ -119,8 +155,12 @@ func TestMatchTokenFlow(t *testing.T) {
 		}
 		return out
 	}
-	if out := assets(); out["needToken"] != true {
-		t.Fatalf("没有凭证时应提示去领：%v", out)
+	if out := assets(); out["needToken"] != true || out["server"] != base {
+		t.Fatalf("服务器没有凭证时应提示去领取：%v", out)
+	}
+	a.cfg.MatchTokens[base] = &matchCred{Token: "vm_expired", Expires: now.Add(-time.Minute).Unix()}
+	if out := assets(); out["needToken"] != true || out["server"] != base {
+		t.Fatalf("服务器凭证过期时应提示去领取：%v", out)
 	}
 	save := func(origin, b, token string) int {
 		return call("POST", "/api/mod/match-token", origin, `{"base":"`+b+`","token":"`+token+`","expires":`+strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)+`}`).Code
@@ -144,6 +184,9 @@ func TestMatchTokenFlow(t *testing.T) {
 	items, _ := out["items"].([]any)
 	if len(items) != 1 || out["server"] != base || out["files"] != float64(1) || strings.Join(gotIDs, ",") != "x" {
 		t.Fatalf("比对结果不对：%v（导入记录只带这个素材库的：%v）", out, gotIDs)
+	}
+	if w := call("GET", "/api/modinfo/assets/thumb?id=x&n=cover.jpg", "", ""); w.Code != 200 || w.Body.String() != "server thumbnail" {
+		t.Fatalf("封面应从同一个服务器读取：%d %s", w.Code, w.Body.String())
 	}
 	if w := call("GET", "/api/modinfo/assets?path="+url.QueryEscape(project), nas.URL, ""); w.Code != 403 {
 		t.Fatalf("素材库页面不能直接读素材清单：%d", w.Code)

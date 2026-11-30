@@ -67,13 +67,14 @@ func (a *desktopApp) refreshSources(ctx context.Context, project string) {
 	if cred == nil {
 		return
 	}
-	res, _, _, err := a.postMatch(ctx, project, base, cred)
+	res, imports, assets, err := a.postMatch(ctx, project, base, cred)
 	if err != nil {
 		return
 	}
 	defer res.Body.Close()
 	var out map[string]any
 	if res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(&out) == nil {
+		filterProjectMatches(out, assets, imports)
 		writeSources(project, base, out)
 	}
 }

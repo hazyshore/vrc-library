@@ -1447,7 +1447,7 @@ $('dClose').addEventListener('click', closeManager);
 const SLIM_KINDS = ['贴图', '材质', '模型 / 网格', '预制体', '动画', 'VRChat 菜单 / 参数', '音频', '视频', '其它内容资源'];
 const SLIM_PAGE = 120;
 const slim = { path: '', name: '', id: '', data: null, rows: [], sel: new Set(), show: 'cand', kind: '', q: '', page: 0, timer: 0, waiting: '', phase: '', meta: null,
-  view: 'grid', tile: 168, thumbTimer: 0, zoom: -1, zoomList: [], folder: '', tree: null, open: new Set(), treeOnly: true };
+  view: 'grid', tile: 168, thumbTimer: 0, thumbObserver: null, thumbKey: '', thumbPost: Promise.resolve(), zoom: -1, zoomList: [], folder: '', tree: null, open: new Set(), treeOnly: true };
 try {
   slim.view = localStorage.getItem('vrclib.slim.view') === 'list' ? 'list' : 'grid';
   slim.tile = Number(localStorage.getItem('vrclib.slim.tile')) || 168;
@@ -1457,21 +1457,53 @@ const slimThumb = (r) => `/api/cleanup/thumb?path=${encodeURIComponent(slim.path
 const slimOriginal = (r) => /\.(png|jpe?g)$/i.test(r.path) ? `/api/cleanup/file?path=${encodeURIComponent(slim.path)}&guid=${r.guid}` : slimThumb(r);
 window.slimMiss = (img) => { img.classList.add('miss'); img.style.visibility = 'hidden'; };
 window.slimHit = (img) => { img.classList.remove('miss'); img.style.visibility = ''; const ph = img.parentElement.querySelector('.ph'); if (ph) ph.remove(); };
-function slimThumbs(indices) {
+function slimPreviewRequest(guids) {
+  if (!slim.path) return;
+  const path = slim.path;
+  const key = path + '|' + slim.id + '|' + guids.join(',');
+  if (key === slim.thumbKey) return;
+  slim.thumbKey = key;
+  slim.thumbPost = slim.thumbPost.then(() => post('/api/cleanup/preview', { path, guids })).catch(() => {});
+}
+
+function stopSlimThumbs() {
   clearInterval(slim.thumbTimer);
-  const guids = indices.map((i) => slim.rows[i].guid);
-  if (!guids.length) return;
-  post('/api/cleanup/preview', { path: slim.path, guids }).catch(() => { /* 插件旧：只显示占位 */ });
-  let tries = 0;
+  slim.thumbObserver?.disconnect();
+  if (slim.thumbObserver) slimPreviewRequest([]);
+  slim.thumbObserver = null;
+}
+
+function slimThumbs() {
+  clearInterval(slim.thumbTimer);
+  slim.thumbObserver?.disconnect();
+  const list = $('slimList');
+  const visible = new Set();
+  slim.thumbObserver = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) visible.add(target);
+      else visible.delete(target);
+    }
+  }, { root: list });
+  for (const img of list.querySelectorAll('img[data-guid]')) slim.thumbObserver.observe(img);
+
   slim.thumbTimer = setInterval(() => {
-    const missing = [...document.querySelectorAll('#slimList img.miss')];
-    if (!missing.length || ++tries > 40 || !$('slimDlg').classList.contains('open')) { clearInterval(slim.thumbTimer); return; }
-    for (const img of missing) img.src = img.dataset.src + '&t=' + Date.now();
-  }, 2000);
+    if (!$('slimDlg').classList.contains('open')) { stopSlimThumbs(); return; }
+    const images = document.hidden || !$('slimZoom').hidden ? [] : [...visible];
+    const zoom = $('slimZoom').hidden || document.hidden ? null : $('zoomPic').querySelector('img[data-guid]');
+    if (zoom) images.unshift(zoom);
+    slimPreviewRequest([...new Set(images.map((img) => img.dataset.guid))]);
+    const now = Date.now();
+    for (const img of images) {
+      if (!img.classList.contains('miss') || Number(img.dataset.retry || 0) + 1800 > now) continue;
+      img.dataset.retry = now;
+      img.src = img.dataset.src + '&t=' + now;
+    }
+  }, 400);
 }
 const slimSize = (n) => n >= 2 ** 30 ? (n / 2 ** 30).toFixed(2) + ' GiB' : n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + ' MiB' : Math.max(1, Math.round(n / 1024)) + ' KiB';
 
 function openSlim() {
+  stopSlimThumbs();
   Object.assign(slim, { path: mgr.path, name: (mgr.project && mgr.project.name) || mgr.path.split(/[\\/]/).pop(), id: '', data: null, rows: [], sel: new Set(), page: 0, waiting: '', meta: null });
   $('slimName').textContent = slim.name;
   $('slimKind').innerHTML = '<option value="">全部类型</option>' + SLIM_KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
@@ -1482,7 +1514,7 @@ function openSlim() {
 }
 function closeSlim() {
   clearTimeout(slim.timer);
-  clearInterval(slim.thumbTimer);
+  stopSlimThumbs();
   $('slimZoom').hidden = true;
   slim.waiting = '';
   $('slimDlg').classList.remove('open');
@@ -1620,7 +1652,7 @@ function renderSlim() {
   $('slimFoot').hidden = !has;
   $('slimTreeBox').hidden = !has;
   $('slimFolder').hidden = !has || !slim.folder;
-  if (!has) { $('slimSum').innerHTML = ''; $('slimList').innerHTML = ''; return; }
+  if (!has) { stopSlimThumbs(); $('slimSum').innerHTML = ''; $('slimList').innerHTML = ''; return; }
   $('slimFolderName').textContent = '只看文件夹：' + slim.folder;
   slimRenderTree();
 
@@ -1640,7 +1672,7 @@ function renderSlim() {
   slim.page = Math.min(slim.page, pages - 1);
   const pageIdx = vis.slice(slim.page * SLIM_PAGE, (slim.page + 1) * SLIM_PAGE);
   slim.zoomList = pageIdx;
-  const img = (r) => `<img alt="" loading="lazy" data-src="${esc(slimThumb(r))}" src="${esc(slimThumb(r))}" onerror="slimMiss(this)" onload="slimHit(this)">`;
+  const img = (r) => `<img alt="" loading="lazy" data-guid="${esc(r.guid)}" data-src="${esc(slimThumb(r))}" src="${esc(slimThumb(r))}" onerror="slimMiss(this)" onload="slimHit(this)">`;
   const rowsHTML = pageIdx.map((i) => {
     const r = slim.rows[i];
     const slash = r.path.lastIndexOf('/');
@@ -1666,7 +1698,7 @@ function renderSlim() {
   $('slimView').textContent = slim.view === 'grid' ? '列表' : '大图';
   $('slimSizeBox').hidden = slim.view !== 'grid';
   $('slimSize').value = slim.tile;
-  slimThumbs(pageIdx);
+  slimThumbs();
   const selRows = [...slim.sel].map((i) => slim.rows[i]);
   const safeBytes = safe.reduce((s, i) => s + slim.rows[i].bytes, 0);
   $('slimSel').innerHTML = slim.sel.size
@@ -1749,7 +1781,8 @@ function slimZoom(i) {
   const r = slim.rows[i];
   if (!r) { $('slimZoom').hidden = true; return; }
   const at = slim.zoomList.indexOf(i);
-  $('zoomPic').innerHTML = `<img alt="" src="${esc(slimOriginal(r))}" onerror="this.onerror=null;this.src='${esc(slimThumb(r))}'">`;
+  const thumb = slimThumb(r);
+  $('zoomPic').innerHTML = `<img alt="" data-guid="${esc(r.guid)}" data-src="${esc(thumb)}" src="${esc(slimOriginal(r))}" onerror="slimMiss(this)" onload="slimHit(this)">`;
   const safe = slimSafe();
   $('zoomSide').innerHTML = `<b>${esc(r.path.split('/').pop())}</b><code>${esc(r.path)}</code>
     <div><span class="tag plain">${esc(r.kind)}</span> ${slimSize(r.bytes)}${r.groupSize > 1 ? ` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}</div>

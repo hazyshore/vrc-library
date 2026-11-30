@@ -113,6 +113,13 @@ func TestCleanupBridge(t *testing.T) {
 		t.Fatalf("应写扫描请求：%s", data)
 	}
 	guid := strings.Repeat("a", 32)
+	if w := call("POST", "/api/cleanup/preview", `{"path":`+string(pathJSON)+`,"guids":[]}`); w.Code != 200 {
+		t.Fatalf("关闭预览时应接受空视口：%d %s", w.Code, w.Body.String())
+	}
+	preview := filepath.Join(filepath.Dir(request), "preview-request.json")
+	if data, err := os.ReadFile(preview); err != nil || string(data) != `{"guids":[]}` {
+		t.Fatalf("空视口应通知 Unity 停止生成预览：%s %v", data, err)
+	}
 	for _, bad := range []string{`{"path":` + string(pathJSON) + `,"id":"x","guids":[]}`, `{"path":` + string(pathJSON) + `,"id":"x","guids":["../../x"]}`} {
 		if w := call("POST", "/api/cleanup/recycle", bad); w.Code != 400 {
 			t.Fatalf("空选择、不认识的编号要拒绝：%d", w.Code)

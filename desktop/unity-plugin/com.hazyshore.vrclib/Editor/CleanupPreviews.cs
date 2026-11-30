@@ -17,12 +17,23 @@ namespace Hazyshore.VrcLibrary.Editor
     internal static class CleanupPreviews
     {
         const int Size = 256;
-        const double WaitPreview = 8; // 秒：AssetPreview 等这么久还没好就用图标
+        const double WorkInterval = 0.075;
+        const double WaitPreview = 2;
+        const int DesktopViewer = 0;
+
+        sealed class PendingPreview
+        {
+            internal string guid, path;
+            internal UnityEngine.Object asset;
+            internal double started;
+        }
+
+        static readonly Dictionary<int, HashSet<string>> visible = new Dictionary<int, HashSet<string>>();
+        static readonly HashSet<string> needed = new HashSet<string>();
+        static readonly HashSet<string> processed = new HashSet<string>();
         static readonly Queue<string> queue = new Queue<string>();
-        static readonly HashSet<string> queued = new HashSet<string>();
-        static readonly Dictionary<string, double> waiting = new Dictionary<string, double>(); // 等 AssetPreview 的：guid → 开始时间
-        static double nextPoll;
-        static int sinceUnload;
+        static PendingPreview pending;
+        static double nextPoll, nextWork;
         internal static event Action<string> Ready; // 生成好一张（guid），窗口用来换图
 
         static string Dir => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Library", "VrcLibrary", "previews"));
@@ -32,7 +43,6 @@ namespace Hazyshore.VrcLibrary.Editor
         static CleanupPreviews()
         {
             EditorApplication.update += Tick;
-            AssetPreview.SetPreviewTextureCacheSize(512); // 默认只留 50 张，一页 120 个时没存下来就被挤掉了
         }
 
         // 有没有新的缓存（不比源文件旧）
@@ -50,10 +60,25 @@ namespace Hazyshore.VrcLibrary.Editor
             catch { return false; }
         }
 
-        internal static void Request(IEnumerable<string> guids)
+        internal static void SetVisible(int viewer, HashSet<string> guids)
         {
-            foreach (var g in guids)
-                if (!string.IsNullOrEmpty(g) && !queued.Contains(g) && !waiting.ContainsKey(g) && !Fresh(g)) { queued.Add(g); queue.Enqueue(g); }
+            if (guids == null || guids.Count == 0)
+            {
+                if (!visible.Remove(viewer)) return;
+            }
+            else
+            {
+                if (visible.TryGetValue(viewer, out var previous) && previous.SetEquals(guids)) return;
+                visible[viewer] = guids;
+            }
+
+            needed.Clear();
+            foreach (var group in visible.Values) needed.UnionWith(group);
+            if (pending != null && !needed.Contains(pending.guid)) pending = null;
+            processed.IntersectWith(needed);
+            queue.Clear();
+            foreach (var guid in needed)
+                if (!processed.Contains(guid) && pending?.guid != guid) queue.Enqueue(guid);
         }
 
         static void Tick()
@@ -61,57 +86,75 @@ namespace Hazyshore.VrcLibrary.Editor
             var now = EditorApplication.timeSinceStartup;
             if (now >= nextPoll)
             {
-                nextPoll = now + 0.5;
+                nextPoll = now + 0.25;
                 if (File.Exists(RequestPath))
                 {
-                    PreviewRequest req = null;
-                    try { req = JsonUtility.FromJson<PreviewRequest>(File.ReadAllText(RequestPath)); File.Delete(RequestPath); } catch { /* 正在写，下次再读 */ }
-                    if (req != null && req.guids != null) Request(req.guids);
-                }
-            }
-            if (queue.Count == 0 && waiting.Count == 0) return;
-            // 每次最多花 40ms，编辑器不卡
-            var until = now + 0.04;
-            while (queue.Count > 0 && EditorApplication.timeSinceStartup < until)
-            {
-                var g = queue.Dequeue(); queued.Remove(g);
-                try { Make(g); } catch (Exception e) { Debug.LogWarning("[VRC 素材库] 生成缩略图失败 " + AssetDatabase.GUIDToAssetPath(g) + "：" + e.Message); }
-            }
-            if (waiting.Count > 0)
-            {
-                foreach (var g in new List<string>(waiting.Keys))
-                {
-                    var path = AssetDatabase.GUIDToAssetPath(g);
-                    var obj = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadMainAssetAtPath(path);
-                    if (obj == null) { waiting.Remove(g); continue; }
-                    var preview = AssetPreview.GetAssetPreview(obj);
-                    if (preview != null) { waiting.Remove(g); Save(g, preview, false); }
-                    else if (EditorApplication.timeSinceStartup - waiting[g] > WaitPreview) // 大的预制体要渲染一会儿：等满再退回图标
+                    try
                     {
-                        waiting.Remove(g);
-                        var icon = AssetPreview.GetMiniThumbnail(obj) ?? AssetDatabase.GetCachedIcon(path) as Texture2D;
-                        if (icon != null) Save(g, icon, false);
+                        string json = File.ReadAllText(RequestPath);
+                        File.Delete(RequestPath);
+                        var request = JsonUtility.FromJson<PreviewRequest>(json);
+                        if (request?.guids != null) SetVisible(DesktopViewer, new HashSet<string>(request.guids));
                     }
+                    catch (IOException) { /* 请求文件正在被替换。 */ }
+                    catch (UnauthorizedAccessException) { }
+                    catch (ArgumentException) { /* 文件已取走，忽略损坏的请求。 */ }
                 }
             }
-            if (++sinceUnload > 400) { sinceUnload = 0; EditorUtility.UnloadUnusedAssetsImmediate(); }
+
+            if (now < nextWork || EditorApplication.isCompiling || EditorApplication.isUpdating ||
+                (pending == null && queue.Count == 0)) return;
+            nextWork = now + WorkInterval;
+            var guid = pending != null ? pending.guid : queue.Dequeue();
+            try
+            {
+                if (pending != null) PollPreview(now);
+                else if (Fresh(guid)) { processed.Add(guid); Ready?.Invoke(guid); }
+                else Make(guid);
+            }
+            catch (Exception e)
+            {
+                pending = null;
+                processed.Add(guid);
+                Debug.LogWarning("[VRC 素材库] 生成缩略图失败 " + AssetDatabase.GUIDToAssetPath(guid) + "：" + e.Message);
+            }
+        }
+
+        static void PollPreview(double now)
+        {
+            var request = pending;
+            var preview = request.asset ? AssetPreview.GetAssetPreview(request.asset) : null;
+            double elapsed = now - request.started;
+            if (!preview && request.asset && elapsed < WaitPreview &&
+                (elapsed < 0.25 || AssetPreview.IsLoadingAssetPreview(request.asset.GetInstanceID()))) return;
+            pending = null;
+            processed.Add(request.guid);
+            if (!preview) preview = AssetDatabase.GetCachedIcon(request.path) as Texture2D;
+            if (preview) Save(request.guid, preview, false);
         }
 
         internal static void Make(string guid)
         {
             var path = AssetDatabase.GUIDToAssetPath(guid);
-            if (string.IsNullOrEmpty(path) || Fresh(guid)) return;
+            if (string.IsNullOrEmpty(path)) return;
             var ext = Path.GetExtension(path).ToLowerInvariant();
             if ((ext == ".png" || ext == ".jpg" || ext == ".jpeg") && File.Exists(path))
             {
                 var full = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                 try
                 {
-                    if (full.LoadImage(File.ReadAllBytes(path), false)) { Save(guid, full, true); return; }
+                    if (full.LoadImage(File.ReadAllBytes(path), false))
+                    {
+                        processed.Add(guid);
+                        Save(guid, full, true);
+                        return;
+                    }
                 }
                 finally { UnityEngine.Object.DestroyImmediate(full); }
             }
-            waiting[guid] = EditorApplication.timeSinceStartup;
+
+            var asset = AssetDatabase.LoadMainAssetAtPath(path);
+            pending = new PendingPreview { guid = guid, path = path, asset = asset, started = EditorApplication.timeSinceStartup };
         }
 
         // 缩到最长边 256（不放大），写 PNG。readable：texture 能直接读像素；否则先拷到 RenderTexture 再读
@@ -125,13 +168,19 @@ namespace Hazyshore.VrcLibrary.Editor
                 {
                     var rt = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
                     var active = RenderTexture.active;
-                    Graphics.Blit(source, rt);
-                    RenderTexture.active = rt;
-                    copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
-                    copy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
-                    copy.Apply();
-                    RenderTexture.active = active;
-                    RenderTexture.ReleaseTemporary(rt);
+                    try
+                    {
+                        Graphics.Blit(source, rt);
+                        RenderTexture.active = rt;
+                        copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+                        copy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+                        copy.Apply();
+                    }
+                    finally
+                    {
+                        RenderTexture.active = active;
+                        RenderTexture.ReleaseTemporary(rt);
+                    }
                     src = copy;
                 }
                 var scaled = Shrink(src);
@@ -156,7 +205,9 @@ namespace Hazyshore.VrcLibrary.Editor
             if (w <= Size && h <= Size) return src;
             float k = (float)Size / Math.Max(w, h);
             int tw = Math.Max(1, Mathf.RoundToInt(w * k)), th = Math.Max(1, Mathf.RoundToInt(h * k));
-            var pixels = src.GetPixels32();
+            var rgba = src.format == TextureFormat.RGBA32 ? src.GetRawTextureData<Color32>() : default;
+            var rgb = src.format == TextureFormat.RGB24 ? src.GetRawTextureData<byte>() : default;
+            var pixels = rgba.IsCreated || rgb.IsCreated ? null : src.GetPixels32();
             var outp = new Color32[tw * th];
             for (int y = 0; y < th; y++)
             {
@@ -170,7 +221,9 @@ namespace Hazyshore.VrcLibrary.Editor
                     for (int yy = y0; yy < y1; yy += sy)
                         for (int xx = x0; xx < x1; xx += sx)
                         {
-                            var c = pixels[yy * w + xx];
+                            int index = yy * w + xx;
+                            var c = pixels != null ? pixels[index] : rgba.IsCreated ? rgba[index]
+                                : new Color32(rgb[index * 3], rgb[index * 3 + 1], rgb[index * 3 + 2], 255);
                             r += c.r; g += c.g; b += c.b; a += c.a; n++;
                         }
                     outp[y * tw + x] = new Color32((byte)(r / n), (byte)(g / n), (byte)(b / n), (byte)(a / n));

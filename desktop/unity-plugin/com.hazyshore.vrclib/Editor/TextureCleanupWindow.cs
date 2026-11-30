@@ -42,6 +42,7 @@ namespace Hazyshore.VrcLibrary.Editor
         ToolbarSearchField searchField;
         Slider size;
         readonly Dictionary<string, Texture2D> thumbs = new Dictionary<string, Texture2D>();
+        bool previewVisible;
         readonly Dictionary<string, Image> shown = new Dictionary<string, Image>();
         // 文件夹树（0.132.0）：勾文件夹 = 勾上里面所有可回收的；点文件夹名 = 网格只看这个文件夹
         internal sealed class FolderNode { public string path, name; public int cand, total; public long bytes; public List<FolderNode> children = new List<FolderNode>(); }
@@ -80,8 +81,28 @@ namespace Hazyshore.VrcLibrary.Editor
             EditorApplication.delayCall -= RunQueuedScan;
             scanQueued = false;
             CleanupPreviews.Ready -= OnPreview;
+            CleanupPreviews.SetVisible(GetInstanceID(), null);
             ClearThumbs();
         }
+        void OnBecameVisible() => previewVisible = true;
+
+        void OnBecameInvisible()
+        {
+            previewVisible = false;
+            CleanupPreviews.SetVisible(GetInstanceID(), null);
+        }
+
+        void RequestVisibleThumbs()
+        {
+            if (!previewVisible) return;
+            var viewport = ((ScrollView)content).contentViewport.worldBound;
+            var visible = new HashSet<string>();
+            foreach (var entry in shown)
+                if (entry.Value.worldBound.Overlaps(viewport) && !thumbs.ContainsKey(entry.Key))
+                    visible.Add(entry.Key);
+            CleanupPreviews.SetVisible(GetInstanceID(), visible);
+        }
+
         void ClearThumbs()
         {
             foreach (var t in thumbs.Values) if (t != null) DestroyImmediate(t);
@@ -102,6 +123,7 @@ namespace Hazyshore.VrcLibrary.Editor
         {
             if (scanQueued || scanning) return;
             hadScan = true; report = null; selected.Clear();
+            ClearThumbs();
             message = "扫描请求已收到，准备读取场景和工程引用…";
             scanQueued = true;
             // 不在界面事件里直接加载大量资源，避免导入或界面中断吞掉结果。
@@ -266,6 +288,7 @@ namespace Hazyshore.VrcLibrary.Editor
             main.Add(El("bar folder-bar", folderChip, folderClear));
             var scroll = new ScrollView(); scroll.AddToClassList("content");
             content = scroll;
+            scroll.schedule.Execute(RequestVisibleThumbs).Every(120);
             main.Add(scroll);
             pageLabel = new Label();
             prevBtn = Btn("上一页", () => { page--; Refresh(); ((ScrollView)content).scrollOffset = Vector2.zero; });
@@ -303,12 +326,13 @@ namespace Hazyshore.VrcLibrary.Editor
             if (!string.IsNullOrEmpty(message)) noteBox.Add(Note(message, report != null && !report.complete ? "warn" : ""));
 
             var ok = report != null && report.complete;
-            cardsBox.Clear(); segBox.Clear(); content.Clear();
+            cardsBox.Clear(); segBox.Clear(); content.Clear(); shown.Clear();
             scenesLabel.text = ok && report.sceneMode ? "按场景：" + report.sceneNames : "";
             foreach (var e in new VisualElement[] { segBox, kindField, searchField, size, viewBtn, pickBtn, groupBtn, clearBtn, pager, recycleBtn }) e.style.display = ok ? DisplayStyle.Flex : DisplayStyle.None;
             size.style.display = ok && grid ? DisplayStyle.Flex : DisplayStyle.None;
             if (!ok)
             {
+                CleanupPreviews.SetVisible(GetInstanceID(), null);
                 kindsLabel.text = ""; selLabel.text = "";
                 content.Add(Text(scanQueued || scanning ? "正在扫描，Unity 上方有进度条…" : "保存场景、退出运行模式，然后点右上角「扫描场景并反选」。\n从所有场景、隐藏的模型、天空盒和光照、保护目录、脚本与配置出发追踪引用，追踪不到的贴图、材质、模型、预制体、动画等列为候选。", "empty"));
                 return;
@@ -344,12 +368,10 @@ namespace Hazyshore.VrcLibrary.Editor
             pager.style.display = pages > 1 ? DisplayStyle.Flex : DisplayStyle.None;
             var held = new HashSet<string>(picked.Where(r => !safe.Contains(r.path)).Select(r => r.guid));
             var pageRows = list.Skip(page * PerPage).Take(PerPage).ToList();
-            shown.Clear();
             if (pageRows.Count == 0) content.Add(Text("当前筛选没有资源。可切到「全部资源」看保留原因，或清空搜索。", "empty"));
             var box = grid ? El("grid") : El("");
             foreach (var row in pageRows) box.Add(grid ? Tile(row, held.Contains(row.guid)) : Row(row, held.Contains(row.guid)));
             content.Add(box);
-            CleanupPreviews.Request(pageRows.Select(r => r.guid));
 
             var safeBytes = report.rows.Where(r => safe.Contains(r.path)).Sum(r => r.bytes);
             selLabel.text = picked.Count == 0 ? "勾选要回收的候选；同一关联组的资源互相引用，最好一起选。"
@@ -465,18 +487,14 @@ namespace Hazyshore.VrcLibrary.Editor
             var img = new Image { scaleMode = ScaleMode.ScaleToFit };
             img.AddToClassList("thumb");
             img.style.width = size; img.style.height = size;
-            if (!thumbs.TryGetValue(row.guid, out var t) || t == null)
-            {
-                t = CleanupPreviews.Fresh(row.guid) ? CleanupPreviews.Load(row.guid) : null;
-                if (t != null) thumbs[row.guid] = t;
-            }
+            thumbs.TryGetValue(row.guid, out var t);
             img.image = t != null ? t : AssetDatabase.GetCachedIcon(row.path);
             shown[row.guid] = img;
             return img;
         }
         void OnPreview(string guid)
         {
-            if (!shown.TryGetValue(guid, out var img)) return;
+            if (!previewVisible || !shown.TryGetValue(guid, out var img) || !img.worldBound.Overlaps(((ScrollView)content).contentViewport.worldBound)) return;
             var t = CleanupPreviews.Load(guid);
             if (t == null) return;
             if (thumbs.TryGetValue(guid, out var old) && old != null) DestroyImmediate(old);

@@ -170,7 +170,7 @@ func (a *desktopApp) handleTextureCleanupAPI(w http.ResponseWriter, r *http.Requ
 		if !cleanupCheck(w, body.Path, cleanupBridgeMinPlugin) {
 			return true
 		}
-		if len(body.GUIDs) == 0 || len(body.GUIDs) > 500 || !allGUIDs(body.GUIDs) {
+		if body.GUIDs == nil || len(body.GUIDs) > 500 || !allGUIDs(body.GUIDs) {
 			writeJSON(w, 400, map[string]string{"error": "要缩略图的资源编号不对"})
 			return true
 		}

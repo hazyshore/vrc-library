@@ -17,6 +17,7 @@ REQUIRED_FILES = (
     "404.html",
     "hashmap.json",
     "version.svg",
+    "release-feed.json",
     "guide/index.html",
     "guide/outfit-board.html",
     "install/index.html",

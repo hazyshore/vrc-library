@@ -16,6 +16,7 @@ on:
       - "GUIDE.md"
       - "CHANGELOG.md"
       - "VERSION"
+      - "release-feed.json"
       - "compose.yaml"
       - "docs/**"
       - "native/static/icon.svg"

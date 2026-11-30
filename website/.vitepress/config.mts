@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
@@ -106,6 +106,7 @@ export default defineConfig({
     },
   },
   buildEnd({ outDir }) {
+    copyFileSync(new URL('../../release-feed.json', import.meta.url), join(outDir, 'release-feed.json'))
     const versionText = productVersion.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     const labelWidth = 52
     const valueWidth = productVersion.length * 7 + 12

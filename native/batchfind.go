@@ -23,6 +23,7 @@ const (
 )
 
 type batchHit struct {
+	RenameName string         `json:"renameName,omitempty"`
 	ID         string         `json:"id"`
 	Title      string         `json:"title"`
 	Path       string         `json:"path"`
@@ -57,6 +58,7 @@ func (b *batchFind) snapshot() map[string]any {
 	hits := []batchHit{}
 	for _, h := range b.hits {
 		if b.alive == nil || b.alive(h.ID) {
+			h.RenameName = boothFileStem(h.Cand.ID, h.Cand.Name, h.Title)
 			hits = append(hits, h)
 		}
 	}

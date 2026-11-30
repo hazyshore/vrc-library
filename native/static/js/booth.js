@@ -15,6 +15,7 @@ function openBoothFind() {
   // 换绑时总是先勾上「绑定后重命名」：不然文件名里还是旧的商品号（上次取消勾选也不沿用）
   if (item.booth) $('findRename').checked = true;
   $('findRebind').hidden = !item.booth;
+  $('findSyncName').hidden = !item.booth || !can('organize');
   $('findNoSourceRow').hidden = Boolean(item.booth || item.source); // 换绑时不需要
   $('findOtherForm').hidden = Boolean(item.booth); // 已绑 BOOTH 的先更换或解除
   $('findOther').value = '';
@@ -128,7 +129,7 @@ async function searchBoothFor(query) {
   }
 }
 
-async function bindBooth(ref) {
+async function bindBooth(ref, syncName = false) {
   const item = findState.item;
   if (!item) return;
   $('findStatus').textContent = ref ? '正在绑定并从 BOOTH 读取资料…' : '正在解除绑定…';
@@ -136,7 +137,7 @@ async function bindBooth(ref) {
   buttons.forEach((b) => { b.disabled = true; });
   try {
     const rename = can('organize') && $('findRename').checked && Boolean(ref);
-    const data = await api('api/booth-bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, booth: ref, rename }) });
+    const data = await api('api/booth-bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, booth: ref, rename, syncName }) });
     closeBoothFind();
     if (data.unbound) {
       toast('已解除绑定，正在重新扫描');
@@ -146,7 +147,7 @@ async function bindBooth(ref) {
       return;
     }
     item.booth = data.booth;
-    item.bound = true;
+    if (!syncName) item.bound = true;
     const p = data.purged || {};
     const cleaned = p.images || p.note ? `；已删掉旧的${p.images ? ` ${p.images} 张商品图` : ''}${p.images && p.note ? '和' : ''}${p.note ? '下载说明里的旧资料' : ''}` : '';
     const say = (message) => toast(message + cleaned);
@@ -158,7 +159,8 @@ async function bindBooth(ref) {
       setTimeout(refreshState, 4000);
       return;
     }
-    if (data.renameError) say(`已绑定 Booth #${data.booth}，但没有改名：${data.renameError}`);
+    if (data.nameInSync) say('文件名已与当前 BOOTH 商品一致');
+    else if (data.renameError) say(`已绑定 Booth #${data.booth}，但没有改名：${data.renameError}`);
     else say(data.fetchError ? `已绑定 Booth #${data.booth}，这次没能读到资料：${data.fetchError}（之后会自动重试）`
       : data.gone ? `已绑定 Booth #${data.booth}，但这个商品已经下架`
         : `已绑定 Booth #${data.booth}，资料已补上${data.coverError ? `；补预览图失败：${data.coverError}` : '，商品图在后台下载'}`);

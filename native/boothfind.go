@@ -599,9 +599,10 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ID     string `json:"id"`
-		Booth  string `json:"booth"`
-		Rename bool   `json:"rename"` // 顺便把文件改成「商品号 商品名」（需要「整理」权限）
+		ID       string `json:"id"`
+		Booth    string `json:"booth"`
+		Rename   bool   `json:"rename"`   // 顺便把文件改成「商品号 商品名」（需要「整理」权限）
+		SyncName bool   `json:"syncName"` // 只修正当前绑定的文件名
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -614,33 +615,42 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	held := false // 等改名：后台先别按旧文件名补说明和图
+	rename := booth != "" && body.Rename && lib.canOrganize(r)
 	lib.mu.Lock()
 	item := lib.item(body.ID)
-	if item == nil {
+	if item == nil || !lib.visibilityFor(r).allows(lib, item) {
 		lib.mu.Unlock()
 		writeJSON(w, 404, map[string]string{"error": "素材已不存在，请刷新后重试"})
 		return
 	}
 	key := bindKey(item)
 	previous := item.Booth
+	if body.SyncName && (!rename || booth != previous) {
+		lib.mu.Unlock()
+		writeJSON(w, 409, map[string]string{"error": "无法同步这个绑定的文件名，请刷新详情并核对商品号和整理权限"})
+		return
+	}
 	if booth == "" {
 		delete(lib.settings.BoothBinds, key)
-	} else {
+	} else if !body.SyncName {
 		if lib.settings.BoothBinds == nil {
 			lib.settings.BoothBinds = map[string]string{}
 		}
 		lib.settings.BoothBinds[key] = booth
-		if body.Rename && booth != previous {
-			lib.holdForRenameLocked(item.ID)
-			held = true
-		}
 		item.Booth = booth
 	}
+	if rename {
+		lib.holdForRenameLocked(item.ID)
+	}
 	lib.mu.Unlock()
-	if err := lib.saveSettings(); err != nil {
-		writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
-		return
+	if !body.SyncName {
+		if err := lib.saveSettings(); err != nil {
+			if rename {
+				lib.releaseRename(item.ID)
+			}
+			writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
+			return
+		}
 	}
 	// 换绑 / 解除：先删掉按旧商品号写的下载说明资料和下载的商品图
 	var purged boothPurge
@@ -654,73 +664,59 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "unbound": true, "purged": purged})
 		return
 	}
-	lib.touchMatch(bindKey(item))
+	if !body.SyncName {
+		lib.touchMatch(key)
+	}
+	needsScan := purged.Images > 0 || purged.Note
+	defer func() {
+		if needsScan {
+			lib.scheduleUploadRescan() // 取商品名、改文件完成后再扫描。
+		}
+	}()
 	if previous != "" && previous != booth {
 		lib.note(r, "bind", "把「"+item.Title+"」的 Booth 号从 "+previous+" 换成 "+booth+purgeText(purged))
 		lib.contrib(r, "bind", "改正「"+item.Title+"」的 Booth 号", lib.contribs.pts("bind"), []string{"bind:" + bindKey(item)}, nil)
-		if purged.Images > 0 {
-			lib.scheduleUploadRescan() // 删了图：扫描一次，列表里的预览图跟着变
-		}
-	} else {
+	} else if previous != booth {
 		lib.note(r, "bind", "给「"+item.Title+"」绑定 Booth 号 "+booth)
 		lib.contrib(r, "bind", "给「"+item.Title+"」绑定 Booth 号", lib.contribs.pts("bind"), []string{"bind:" + bindKey(item)}, nil)
 	}
-	if held && !lib.canOrganize(r) {
-		lib.releaseRename(item.ID)
-		held = false
-	}
-	if body.Rename && lib.canOrganize(r) {
-		// 先取商品名，改名后扫描，再按新名字补资料（下载说明、商品图就直接用新名字写）
-		if err := lib.fetchAndStore(booth); err == nil {
-			lib.mu.RLock()
-			info := lib.boothCache[booth]
-			name := ""
-			if info != nil && info.Status == "ok" {
-				name = info.Name
-			}
-			lib.mu.RUnlock()
-			if name != "" {
-				done, skipped, err := lib.renameForBooth([]boothRenameReq{{item: item, booth: booth, name: name}})
-				if err == nil && len(done) > 0 {
-					lib.tagMoves(r, renameBatchIDs(done)...)
-					lib.note(r, "rename", "按 BOOTH 商品名改名为「"+done[0].NewName+"」")
-					lib.carryKeys(done, map[string]string{item.ID: booth})
-					lib.queueRefresh(done[0].newKey, booth)
-					lib.scheduleUploadRescan()
-					writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "renamed": done[0].NewName, "purged": purged})
-					return
-				}
-				// 没改成（扫描中、同名太多、权限不够等）：绑定照常，按原名补资料，把原因告诉页面
-				lib.releaseRename(item.ID)
-				msg := ""
-				if err != nil {
-					msg = err.Error()
-				} else if len(skipped) > 0 {
-					msg = skipped[0]
-				}
-				if msg != "" {
-					result, ferr := lib.refreshBooth(item)
-					if ferr != nil {
-						result = map[string]any{"ok": true, "fetchError": ferr.Error()}
-					}
-					result["booth"], result["renameError"], result["purged"] = booth, msg, purged
-					writeJSON(w, 200, result)
-					return
-				}
-			}
+	var renameError string
+	if rename {
+		name, err := lib.boothNameForRename(booth)
+		if err != nil {
+			lib.releaseRename(item.ID)
+			writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "purged": purged, "renameError": err.Error()})
+			go lib.rematch()
+			return
 		}
-	}
-	if held {
-		lib.releaseRename(item.ID) // 没走到改名（取不到商品名等）：放开，按原名补
+		done, skipped, err := lib.renameForBooth([]boothRenameReq{{item: item, booth: booth, name: name}})
+		if len(done) > 0 {
+			lib.tagMoves(r, renameBatchIDs(done)...)
+			lib.note(r, "rename", "按 BOOTH 商品名改名为「"+done[0].NewName+"」")
+			lib.carryKeys(done, map[string]string{item.ID: booth})
+			lib.queueRefresh(done[0].newKey, booth)
+			needsScan = true
+			writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "renamed": done[0].NewName, "purged": purged})
+			return
+		}
+		lib.releaseRename(item.ID)
+		if err != nil {
+			renameError = err.Error()
+		} else if len(skipped) > 0 {
+			renameError = skipped[0]
+		} else if previous == booth {
+			writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "nameInSync": true})
+			return
+		}
 	}
 	result, err := lib.refreshBooth(item)
 	if err != nil {
 		// 绑定已保存，只是这次没抓到资料；后台会照常重试
-		writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "fetchError": err.Error(), "purged": purged})
+		writeJSON(w, 200, map[string]any{"ok": true, "booth": booth, "fetchError": err.Error(), "renameError": renameError, "purged": purged})
 		go lib.rematch()
 		return
 	}
-	result["booth"], result["purged"] = booth, purged
+	result["booth"], result["purged"], result["renameError"] = booth, purged, renameError
 	writeJSON(w, 200, result)
 }
 

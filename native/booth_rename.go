@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +30,7 @@ var fileNameReplacer = strings.NewReplacer(
 )
 
 // boothFileStem：「商品号 商品名」，去掉不能用的字符并控制长度。
-func boothFileStem(id, name string) string {
+func boothFileStem(id, name, localName string) string {
 	name = fileNameReplacer.Replace(name)
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -39,7 +40,20 @@ func boothFileStem(id, name string) string {
 	}, name)
 	name = strings.Join(strings.Fields(name), " ")
 	stem := strings.TrimSpace(id + " " + name)
-	for len(stem) > maxStemBytes {
+	suffix := ""
+	localName = chromeCopySuffix.ReplaceAllString(localName, "")
+	if local := boothVersionLocation(localName); local != nil {
+		version := localName[local[0]:local[1]]
+		if loc := boothVersionLocation(stem); loc != nil && (strings.EqualFold(stem[loc[0]:loc[1]], version) || strings.Trim(stem[loc[1]:], " )]）】") == "") {
+			stem = stem[:loc[0]] + version + stem[loc[1]:]
+			if len(stem) <= maxStemBytes {
+				return strings.TrimRight(stem, " .")
+			}
+			stem = stem[:loc[0]] + stem[loc[0]+len(version):]
+		}
+		suffix = " " + version
+	}
+	for len(stem)+len(suffix) > maxStemBytes {
 		_, size := utf8.DecodeLastRuneInString(stem)
 		stem = stem[:len(stem)-size]
 	}
@@ -47,13 +61,52 @@ func boothFileStem(id, name string) string {
 	if stem == "" || skipName(stem) {
 		stem = id
 	}
-	return stem
+	return stem + suffix
+}
+
+// An explicit v/ver may appear before variant text. Bare dotted or underscored
+// versions are only recognized at the end, to avoid mistaking a product ID for a version.
+const boothVersionNumber = `[0-9]{1,4}(?:[._][0-9]{1,4}){0,4}(?:[-.]?(?:alpha|beta|rc)[._-]?[0-9]{0,3}|[a-z])?`
+const boothVersionLabel = `(?:version|ver|v)[._-]?[ 　]?` + boothVersionNumber
+
+var boothMarkedVersion = regexp.MustCompile(`(?i)(?:^|[\s　_.(（【\[\-])(` + boothVersionLabel + `)(?:$|[\s　_)）】\]\-])`)
+var boothEndingVersion = regexp.MustCompile(`(?i)(?:^|[\s　_(（【\[\-])(` + boothVersionLabel + `|[0-9]{1,3}(?:[._][0-9]{1,3}){1,4})[)）】\]]?$`)
+var boothJoinedVersion = regexp.MustCompile(`(?i)((?:version|ver|v)\.?[0-9]{1,4}(?:\.[0-9]{1,4}){1,4})(?:$|[\s_)）】\]\-])`)
+
+func boothVersionLocation(s string) []int {
+	for _, re := range []*regexp.Regexp{boothEndingVersion, boothMarkedVersion, boothJoinedVersion} {
+		if m := re.FindStringSubmatchIndex(s); m != nil {
+			return m[2:4]
+		}
+	}
+	return nil
 }
 
 type boothRenameReq struct {
 	item  *Item
 	booth string
 	name  string // BOOTH 商品名
+}
+
+func (lib *library) boothNameForRename(id string) (string, error) {
+	cached := func() string {
+		lib.mu.RLock()
+		defer lib.mu.RUnlock()
+		if info := lib.boothCache[id]; info != nil && info.Status == "ok" {
+			return strings.TrimSpace(info.Name)
+		}
+		return ""
+	}
+	if name := cached(); name != "" {
+		return name, nil
+	}
+	if err := lib.fetchAndStore(id); err != nil {
+		return "", fmt.Errorf("读取 BOOTH 商品名失败：%w", err)
+	}
+	if name := cached(); name != "" {
+		return name, nil
+	}
+	return "", errors.New("BOOTH 没有返回商品名，请核对商品号")
 }
 
 type boothRenameDone struct {
@@ -82,6 +135,9 @@ func planBoothRename(rootDir string, item *Item, stem string) ([]moveEntry, stri
 		}
 		target := stem
 		for n := 2; exists(displayPath(rootDir, path.Join(parent, target))); n++ {
+			if path.Base(item.Base) == target {
+				return nil, target, nil
+			}
 			target = fmt.Sprintf("%s (%d)", stem, n)
 		}
 		return []moveEntry{{From: item.Base, To: path.Join(parent, target)}}, target, nil
@@ -187,7 +243,7 @@ func (lib *library) renameForBooth(reqs []boothRenameReq) ([]boothRenameDone, []
 			continue
 		}
 		rootDir := roots[item.Root]
-		stem := boothFileStem(req.booth, req.name)
+		stem := boothFileStem(req.booth, req.name, item.Title)
 		entries, newName, err := planBoothRename(rootDir, item, stem)
 		if err != nil {
 			skipped = append(skipped, item.Title+"："+err.Error())

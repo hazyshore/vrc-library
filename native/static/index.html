@@ -1490,7 +1490,7 @@
       <ul class="batch-results" id="batchResults"></ul>
     </div>
     <footer class="move-foot">
-      <label class="rename-opt needs-organize" title="把勾选的素材的压缩包、预览图和下载说明改成「商品号 商品名」（素材文件夹就改文件夹名），在文件管理里也一样；记在移动记录里，可以撤销。"><input type="checkbox" id="batchRename" checked>绑定后重命名：把文件改成「商品号 商品名」</label>
+      <label class="rename-opt needs-organize" title="把勾选的素材的压缩包、预览图和下载说明改成「商品号 商品名」（素材文件夹就改文件夹名），在文件管理里也一样；记在移动记录里，可以撤销。"><input type="checkbox" id="batchRename" checked>绑定后重命名为「商品号 商品名」，保留本地版本号</label>
       <button class="btn" type="button" data-close-batch>关闭</button>
       <button class="btn primary" id="batchBind" type="button" disabled>绑定</button>
     </footer>
@@ -1611,9 +1611,10 @@
         <button class="btn primary" id="findSearch" type="submit">搜索</button>
       </form>
       <p class="find-rebind" id="findRebind" hidden></p>
+      <button class="btn" id="findSyncName" type="button" hidden>按当前 BOOTH 商品名同步文件名</button>
       <p class="set-help" id="findStatus"></p>
       <ul class="find-results" id="findResults"></ul>
-      <label class="rename-opt needs-organize" title="把这个素材的压缩包、预览图和下载说明改成「商品号 商品名」（素材文件夹就改文件夹名），在文件管理里也一样；记在移动记录里，可以撤销。"><input type="checkbox" id="findRename" checked>绑定后重命名为「商品号 商品名」</label>
+      <label class="rename-opt needs-organize" title="把这个素材的压缩包、预览图和下载说明改成「商品号 商品名」（素材文件夹就改文件夹名），在文件管理里也一样；记在移动记录里，可以撤销。"><input type="checkbox" id="findRename" checked>绑定后重命名为「商品号 商品名」，保留本地版本号</label>
       <div class="find-nosource" id="findNoSourceRow">
         <span>BOOTH 和其他商店都找不到？自制或未公开发售的素材可以标记为无公开来源，之后不再出现在待查找列表里。</span>
         <button class="btn" id="findNoSource" type="button">标记为无公开来源…</button>

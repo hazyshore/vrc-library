@@ -209,7 +209,7 @@ function renderBatch(b) {
     return `<li><label class="batch-row">
       <input type="checkbox" data-batch-id="${esc(h.id)}"${batchState.checked.get(h.id) ? ' checked' : ''}>
       ${h.cover ? `<img src="${thumbURL(h, h.cover, 160)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
-      <span class="batch-side"><span class="t">${esc(h.title)}</span><small>${esc(pathLabel(h.path))}</small><span class="batch-rename">改名为：${esc(boothStemPreview(c.id, c.name))}</span></span>
+      <span class="batch-side"><span class="t">${esc(h.title)}</span><small>${esc(pathLabel(h.path))}</small><span class="batch-rename">改名为：${esc(h.renameName || boothStemPreview(c.id, c.name))}</span></span>
       <span class="arrow" aria-hidden="true">→</span>
       ${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg"></div>'}
       <span class="batch-side">
@@ -506,6 +506,11 @@ function bindSuggest() {
     event.preventDefault();
     const ref = $('findRef').value.trim();
     if (ref) bindBooth(ref);
+  });
+  $('findSyncName').addEventListener('click', () => {
+    if (!findState.item?.booth || !can('organize')) return;
+    $('findRename').checked = true;
+    bindBooth(findState.item.booth, true);
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !$('boothFindDialog').hidden) { event.stopImmediatePropagation(); closeBoothFind(); }

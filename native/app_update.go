@@ -1,9 +1,13 @@
 package main
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -48,6 +52,41 @@ type appUpdateCache struct {
 	expires time.Time
 }
 
+type officialUpdateFailure struct {
+	firstURL, fallbackURL string
+	firstErr, fallbackErr error
+}
+
+func (e *officialUpdateFailure) Error() string {
+	return "暂时连不上官方版本源，请稍后重试或前往发布页查看"
+}
+
+func (e *officialUpdateFailure) details() string {
+	return fmt.Sprintf("%s（%s）；%s（%s）", e.firstURL, e.firstErr, e.fallbackURL, e.fallbackErr)
+}
+
+// Report the failure category without exposing raw transport errors or proxy credentials.
+func appUpdateNetworkError(err error) error {
+	var (
+		dns       *net.DNSError
+		timeout   net.Error
+		cert      *tls.CertificateVerificationError
+		record    tls.RecordHeaderError
+		alert     tls.AlertError
+		authority x509.UnknownAuthorityError
+	)
+	switch {
+	case errors.As(err, &dns):
+		return errors.New("DNS 解析失败")
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return errors.New("请求超时")
+	case errors.As(err, &cert), errors.As(err, &record), errors.As(err, &alert), errors.As(err, &authority):
+		return errors.New("TLS 握手或证书校验失败")
+	default:
+		return errors.New("网络连接失败")
+	}
+}
+
 func appUpdateHTTPS(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && len(raw) <= 2048 && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == ""
@@ -68,18 +107,21 @@ func readAppUpdateFeed(client *http.Client, endpoint, token string) (appUpdateFe
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return feed, errors.New("暂时连不上版本源，请稍后再试")
+		return feed, appUpdateNetworkError(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
-		return feed, errors.New("版本源拒绝访问，请管理员检查授权")
+		return feed, fmt.Errorf("HTTP %d，版本源拒绝访问", res.StatusCode)
 	}
 	if res.StatusCode != http.StatusOK {
-		return feed, errors.New("版本源暂时不可用，请稍后再试")
+		return feed, fmt.Errorf("HTTP %d", res.StatusCode)
 	}
 	const maxFeed = 16 << 10
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxFeed+1))
-	if err != nil || len(data) > maxFeed || json.Unmarshal(data, &feed) != nil || feed == (appUpdateFeed{}) {
+	if err != nil {
+		return feed, appUpdateNetworkError(err)
+	}
+	if len(data) > maxFeed || json.Unmarshal(data, &feed) != nil || feed == (appUpdateFeed{}) {
 		return appUpdateFeed{}, errors.New("版本源返回了无效的版本清单")
 	}
 	for _, release := range []*appRelease{feed.Desktop, feed.FnOS, feed.Docker} {
@@ -103,17 +145,17 @@ func fetchAppUpdateFeed(client *http.Client, endpoint string) (appUpdateFeed, er
 	if bounded.Timeout == 0 || bounded.Timeout > 4*time.Second {
 		bounded.Timeout = 4 * time.Second
 	}
-	feed, err := readAppUpdateFeed(&bounded, endpoint, "")
-	if err == nil {
+	feed, firstErr := readAppUpdateFeed(&bounded, endpoint, "")
+	if firstErr == nil {
 		return feed, nil
 	}
 	fallback := githubUpdateEndpoint
 	if endpoint == githubUpdateEndpoint {
 		fallback = officialUpdateEndpoint
 	}
-	feed, err = readAppUpdateFeed(&bounded, fallback, "")
-	if err != nil {
-		return appUpdateFeed{}, errors.New("暂时连不上官方版本源，请稍后重试或前往发布页查看")
+	feed, fallbackErr := readAppUpdateFeed(&bounded, fallback, "")
+	if fallbackErr != nil {
+		return appUpdateFeed{}, &officialUpdateFailure{endpoint, fallback, firstErr, fallbackErr}
 	}
 	return feed, nil
 }
@@ -187,7 +229,12 @@ func (lib *library) handleAppUpdate(w http.ResponseWriter, r *http.Request) {
 	if endpoint != "" {
 		feed, err := lib.appUpdates.load(endpoint)
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			message := err.Error()
+			var failure *officialUpdateFailure
+			if isAdmin(r) && errors.As(err, &failure) {
+				message = "官方版本源检查失败。 " + failure.details()
+			}
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": message})
 			return
 		}
 		result.DockerInstall = isAdmin(r) && verifyDockerUpdate(feed.Docker, dockerUpdateKey(endpoint), runtime.GOARCH)

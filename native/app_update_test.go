@@ -1,14 +1,43 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestOfficialAppUpdateFailureDetails(t *testing.T) {
+	client := &http.Client{Transport: sourceRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == officialUpdateEndpoint {
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		return nil, &net.DNSError{Err: "private resolver information", Name: r.URL.Host}
+	})}
+	_, err := fetchAppUpdateFeed(client, officialUpdateEndpoint)
+	t.Setenv("VRC_UPDATE_FEED_URL", officialUpdateEndpoint)
+	lib := &library{appUpdates: appUpdateCache{url: officialUpdateEndpoint, err: err, expires: time.Now().Add(time.Minute)}}
+	for _, role := range []string{roleAdmin, roleMember} {
+		req := httptest.NewRequest(http.MethodGet, "/api/about/update", nil)
+		w := httptest.NewRecorder()
+		lib.handleAppUpdate(w, req.WithContext(context.WithValue(req.Context(), ctxKey{}, &account{Role: role})))
+		body := w.Body.String()
+		if w.Code != http.StatusBadGateway || strings.Contains(body, "private resolver information") {
+			t.Fatalf("%s: %d %s", role, w.Code, body)
+		}
+		for _, detail := range []string{officialUpdateEndpoint, githubUpdateEndpoint, "HTTP 404", "DNS 解析失败"} {
+			if strings.Contains(body, detail) != (role == roleAdmin) {
+				t.Errorf("%s: unexpected visibility for %q in %s", role, detail, body)
+			}
+		}
+	}
+}
 
 func TestOfficialAppUpdateFallback(t *testing.T) {
 	t.Setenv("VRC_UPDATE_FEED_TOKEN", "private-token")

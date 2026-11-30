@@ -1,5 +1,5 @@
 appname         = vrc-library
-version               = 0.21.0
+version         = 1.0.2
 display_name    = VRC 素材库
 platform        = x86
 maintainer      = VRC Library

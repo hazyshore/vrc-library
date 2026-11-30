@@ -849,7 +849,6 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .cover { position: relative; aspect-ratio: 1 / 1; max-width: 100%; border-radius: var(--radius); overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s, transform .3s; }
 .cover img.loaded { opacity: 1; }
-.cover img.package-preview-image { object-fit: scale-down; padding: 12px; }
 @media (hover: hover) { .card:hover .cover img { transform: scale(1.03); } }
 @media (hover: hover) { .card:hover .cover, .card:focus-visible .cover { box-shadow: 0 0 0 2px var(--accent), var(--shadow); } }
 .card:focus-visible { outline: none; }

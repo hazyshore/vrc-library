@@ -136,7 +136,7 @@ function cardHTML(item, index) {
   if (item.cover) {
     cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else if (packagePreview) {
-    cover = `<img class="${item.archiveCover ? '' : 'package-preview-image'}" src="${packagePreviewURL(item, window.devicePixelRatio > 1 ? 720 : 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
+    cover = `<img src="${packagePreviewURL(item, window.devicePixelRatio > 1 ? 720 : 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else {
     cover = `<div class="placeholder">${esc((exts[0] || '无图').toUpperCase())}<small>${item.booth && !item.previewWriteDenied ? '没有预览图 · 打开可从 BOOTH 补图' : '没有预览图'}</small></div>`;
   }

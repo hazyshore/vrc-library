@@ -13,7 +13,7 @@ import (
 // 只转发商品资料里给出的 booth.pximg.net 地址，不接受前端给的网址。
 
 type boardBoothRef struct {
-	Name, Shop, Image string
+	Name, Shop, ShopURL, Image string
 	at                time.Time
 }
 
@@ -30,7 +30,7 @@ func (lib *library) boardBoothInfo(id string) (*boardBoothRef, error) {
 	info := lib.boothCache[id]
 	var ref *boardBoothRef
 	if info != nil && info.Status == "ok" && info.Name != "" && len(info.Images) > 0 {
-		ref = &boardBoothRef{Name: info.Name, Shop: info.Shop, Image: info.Images[0]}
+		ref = &boardBoothRef{Name: info.Name, Shop: info.Shop, ShopURL: info.ShopURL, Image: info.Images[0]}
 	}
 	lib.mu.RUnlock()
 	if ref != nil {
@@ -46,7 +46,7 @@ func (lib *library) boardBoothInfo(id string) (*boardBoothRef, error) {
 	if err != nil || card == nil {
 		return nil, err
 	}
-	ref = &boardBoothRef{Name: card.Name, Shop: card.Shop, at: time.Now()}
+	ref = &boardBoothRef{Name: card.Name, Shop: card.Shop, ShopURL: card.shopURL, at: time.Now()}
 	if len(card.images) > 0 {
 		ref.Image = card.images[0]
 	}
@@ -98,6 +98,7 @@ func (lib *library) handleBoardBooth(w http.ResponseWriter, r *http.Request) {
 		return
 	case ref != nil:
 		out["name"], out["shop"] = ref.Name, ref.Shop
+		out["shopUrl"] = ref.ShopURL
 		if ref.Image != "" {
 			out["image"] = "api/board-image?booth=" + id
 		}

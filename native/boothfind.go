@@ -28,6 +28,7 @@ type boothCandidate struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
 	Shop       string   `json:"shop"`
+	shopURL    string
 	Price      string   `json:"price"`
 	URL        string   `json:"url"`
 	Thumb      string   `json:"thumb"`

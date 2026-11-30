@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -18,7 +21,7 @@ import (
 
 // 保存的搭配图（board.js）：每个账号一个文件夹 boards/<账号名摘要>/<搭配编号>/，里面
 //   board.json（名称、颜色、卡片位置和文字）、photo（拍照图原文件）、thumb（列表用的预览图，浏览器画好传上来）。
-// 访客账号常是几个人共用，不能保存。只存卡片引用的素材编号 / 商品号，素材删了卡片上的图就空着，照样能打开。
+// 访客账号常是几个人共用，不能保存。库内卡片按素材编号或商品号读图，从 PNG 导入的卡片可自带缩略图。
 
 type boardCard struct {
 	ID      string     `json:"id"`
@@ -28,7 +31,8 @@ type boardCard struct {
 	Caption string     `json:"caption"`
 	Label   string     `json:"label"`
 	Shop    string     `json:"shop"`
-	Link    string     `json:"link"` // 二维码里的商品链接（只收 https）
+	ShopURL string     `json:"shopUrl,omitempty"`
+	Link    string     `json:"link"` // 商品链接
 	X       float64    `json:"x"`
 	Y       float64    `json:"y"`
 	PX      float64    `json:"px"`
@@ -115,6 +119,20 @@ func clamp01(v float64) float64 {
 	return v
 }
 
+// Imported PNGs carry small, self-contained card covers so saved boards also work across libraries.
+func validBoardThumbnail(src string) bool {
+	encoded, ok := strings.CutPrefix(src, "data:image/png;base64,")
+	if !ok || len(src) > 16384 {
+		return false
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return false
+	}
+	config, err := png.DecodeConfig(bytes.NewReader(data))
+	return err == nil && config.Width <= 128 && config.Height <= 128
+}
+
 // cleanBoard：只留认得的字段和合理的值（前端传来的，不可信）。
 func cleanBoard(b *savedBoard) {
 	b.Name = boardClip(b.Name, 60)
@@ -193,10 +211,13 @@ func cleanBoard(b *savedBoard) {
 		c := &b.Cards[i]
 		c.ID, c.Cover = boardClip(c.ID, 80), boardClip(c.Cover, 300)
 		c.Title, c.Caption, c.Label, c.Shop = boardClip(c.Title, 200), boardClip(c.Caption, 120), boardClip(c.Label, 40), boardClip(c.Shop, 80)
-		if c.Link = boardClip(c.Link, 300); !strings.HasPrefix(c.Link, "https://") {
+		if c.ShopURL = boardClip(c.ShopURL, 300); !strings.HasPrefix(c.ShopURL, "https://") {
+			c.ShopURL = ""
+		}
+		if c.Link = boardClip(c.Link, 300); !strings.HasPrefix(c.Link, "https://") && !strings.HasPrefix(c.Link, "http://") {
 			c.Link = ""
 		}
-		if !boardImageRe.MatchString(c.Image) {
+		if !boardImageRe.MatchString(c.Image) && !validBoardThumbnail(c.Image) {
 			c.Image = ""
 		}
 		c.X, c.Y, c.PX, c.PY = clamp01(c.X), clamp01(c.Y), clamp01(c.PX), clamp01(c.PY)
@@ -322,7 +343,7 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			sort.Slice(list, func(i, j int) bool { return list[i]["updated"].(int64) > list[j]["updated"].(int64) })
-			writeJSON(w, 200, map[string]any{"boards": list})
+			writeJSON(w, 200, map[string]any{"boards": list, "limit": boardMaxCount})
 			return
 		}
 		dir := filepath.Join(root, id)
@@ -345,6 +366,26 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 		default:
 			writeJSON(w, 200, b)
 		}
+	case http.MethodPatch:
+		var req struct{ Name string }
+		if id == "" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil || strings.TrimSpace(req.Name) == "" {
+			writeJSON(w, 400, map[string]string{"error": "请填写搭配名称"})
+			return
+		}
+		dir := filepath.Join(root, id)
+		b, err := readBoard(dir)
+		if err != nil || !lib.streamBoardVisible(lib.visibilityFor(r), b) {
+			writeJSON(w, 404, map[string]string{"error": "找不到这个搭配"})
+			return
+		}
+		b.Name = boardClip(req.Name, 60)
+		b.Updated = time.Now().UnixMilli()
+		data, _ := json.MarshalIndent(b, "", "  ")
+		if err := writeBytesAtomic(filepath.Join(dir, "board.json"), data); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "搭配名称保存失败"})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"name": b.Name})
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, boardMaxPhoto+boardMaxThumb+(1<<20))
 		if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -362,7 +403,7 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 		if isNew {
 			entries, _ := os.ReadDir(root)
 			if len(entries) >= boardMaxCount {
-				writeJSON(w, 400, map[string]string{"error": "搭配太多了，先删掉一些旧的"})
+				writeJSON(w, 400, map[string]string{"error": "已达到搭配保存上限。可更新已有搭配，或先导出带编辑数据的 PNG 留存。"})
 				return
 			}
 			var raw [8]byte

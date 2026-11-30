@@ -259,6 +259,7 @@ func boothCardByID(id string, maxImages int) (*boothCandidate, error) {
 		Price string `json:"price"`
 		Shop  struct {
 			Name string `json:"name"`
+			URL  string `json:"url"`
 		} `json:"shop"`
 		Images []struct {
 			Original string `json:"original"`
@@ -268,6 +269,7 @@ func boothCardByID(id string, maxImages int) (*boothCandidate, error) {
 		return nil, &boothFetchError{pause: 10 * time.Minute, msg: "BOOTH 返回内容无法解析"}
 	}
 	c := &boothCandidate{ID: id, URL: "https://booth.pm/ja/items/" + id, Name: raw.Name, Shop: raw.Shop.Name, Price: raw.Price, CoverDist: -1}
+	c.shopURL = raw.Shop.URL
 	for _, img := range raw.Images {
 		if strings.HasPrefix(img.Original, "https://booth.pximg.net/") && len(c.images) < maxImages {
 			c.images = append(c.images, img.Original)

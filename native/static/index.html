@@ -1918,17 +1918,16 @@
   <div class="detail-backdrop" data-close-board></div>
   <article class="move-panel board-panel">
     <header class="settings-head"><h2 id="boardTitle">搭配图</h2>
-      <span class="board-head-name no-guest">
-        <input type="text" id="boardName" placeholder="给这套搭配起个名字" maxlength="60" aria-label="搭配名称">
-        <span class="board-state" id="boardState"></span>
-      </span>
       <span class="board-head-btns">
-        <button class="btn primary no-guest" id="boardSave" type="button">保存</button>
         <button class="btn" id="boardPhotoBtn" type="button">选择照片…</button>
-        <button class="btn" id="boardExport" type="button">导出 PNG</button>
+        <button class="btn" id="boardImport" type="button">导入搭配图</button>
+        <label class="board-export-option" title="接收者可以还原未加署名的底图、素材缩略图、商店链接和布局"><input type="checkbox" id="boardEmbed">附加底图和编辑数据</label>
+        <button class="btn primary no-guest" id="boardSaveExport" type="button">保存并导出 PNG</button>
+        <button class="btn" id="boardExport" type="button">仅导出 PNG</button>
         <button class="btn" data-close-board type="button">关闭</button>
       </span>
       <input type="file" id="boardPhotoInput" accept="image/*" hidden>
+      <input type="file" id="boardImportInput" accept="image/png,.png" hidden>
     </header>
     <div class="board-body">
       <!-- 左：找素材（分类树 + 结果），中：画布，右：我的搭配 / 样式 / 图上的素材 -->
@@ -1955,10 +1954,25 @@
       </div>
       <aside class="board-side">
         <section class="board-sec no-guest">
+          <div class="board-edit-name"><label for="boardName">搭配名称</label><span class="board-state" id="boardState"></span>
+            <input class="board-q" type="text" id="boardName" placeholder="给这套搭配起个名字" maxlength="60">
+            <button class="btn" id="boardSave" type="button">保存</button></div>
           <div class="board-sec-head"><button class="board-fold" type="button" data-board-fold="saves" aria-controls="boardSaves" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>我的搭配 <span id="boardSaveCount"></span></b></button>
             <span><button class="text-btn" id="boardSaveAs" type="button">另存为新的</button> · <button class="text-btn" id="boardNew" type="button">新建</button></span>
           </div>
-          <div class="board-saves" id="boardSaves"></div>
+          <div id="boardSaves">
+            <input class="board-q" id="boardSaveQuery" type="search" aria-label="搜索已保存的搭配" placeholder="搜索搭配名称">
+            <div class="board-saves" id="boardSaveGrid"></div>
+            <div class="board-pages" id="boardPages" hidden>
+              <button class="text-btn" id="boardPrev" type="button">上一页</button><span id="boardPageNo"></span>
+              <button class="text-btn" id="boardNext" type="button">下一页</button></div>
+          </div>
+          <dialog class="board-rename" id="boardRename" aria-labelledby="boardRenameTitle">
+            <form id="boardRenameForm"><label for="boardRenameName" id="boardRenameTitle">修改搭配名称</label>
+              <input class="board-q" id="boardRenameName" maxlength="60" required>
+              <div><button class="btn" id="boardRenameCancel" type="button">取消</button>
+                <button class="btn primary" type="submit">保存名称</button></div></form>
+          </dialog>
         </section>
         <section class="board-sec">
           <div class="board-sec-head"><button class="board-fold" type="button" data-board-fold="themes" aria-controls="boardThemes" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>风格 <span id="boardThemeName"></span></b></button><span class="board-fold-hint">颜色和大小还能再调</span></div>
@@ -2212,6 +2226,7 @@
 <script src="js/spell.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/board.js"></script>
+<script src="js/board-png.js"></script>
 <script src="js/partfind.js"></script>
 <script src="js/notice.js"></script>
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>

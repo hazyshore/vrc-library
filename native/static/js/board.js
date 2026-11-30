@@ -32,6 +32,7 @@ const board = {
   name: '',
   photoDirty: true, // 照片还没传到素材库（新选的照片）
   dirty: false,     // 有没保存的修改
+  revision: 0, savePage: 0, listRequest: 0,
   saves: null,      // 我的搭配列表
   drag: null,      // { kind: 'card' | 'pin', i, j（more 里的第几个线头，主线头没有）, dx, dy }
   covers: new Map(), // 素材 ID → Image
@@ -74,6 +75,7 @@ async function addBoardFromLink(ids) {
 }
 
 function closeBoard() {
+  if (board.drag?.moved) saveBoardDraft();
   $('boardDialog').hidden = true;
   document.body.style.overflow = '';
   board.drag = null;
@@ -98,9 +100,30 @@ function renderBoardFold() {
 
 // ---------- 草稿 ----------
 
+function confirmBoardLeave(event) {
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+function setBoardDirty(dirty) {
+  if (board.dirty === dirty) return;
+  board.dirty = dirty;
+  if (dirty) window.addEventListener('beforeunload', confirmBoardLeave);
+  else window.removeEventListener('beforeunload', confirmBoardLeave);
+}
+
+// 滑动、取色和拖拽时先更新未保存状态，结束操作后再写草稿。
+function markBoardEdited() {
+  board.revision++;
+  if (board.dirty) return;
+  setBoardDirty(true);
+  renderBoardState();
+}
+
 // saveBoardDraft：每次改动后记到本机；clean 为真表示刚从素材库打开 / 刚保存，不算修改
 function saveBoardDraft(clean) {
-  board.dirty = !clean;
+  board.revision++;
+  setBoardDirty(!clean);
   try {
     localStorage.setItem(board.draftKey || BOARD_KEY, JSON.stringify({ cards: board.cards, size: board.size, text: board.text, color: board.color, style: board.style, theme: board.theme, qr: board.qr, qrOne: board.qrOne, qrBg: board.qrBg, showId: board.showId, sign: board.sign,
       savedId: board.savedId, name: board.name, photoDirty: board.photoDirty, dirty: board.dirty }));
@@ -113,6 +136,9 @@ function renderBoardState() {
   if (!el) return;
   el.textContent = !board.savedId ? (board.photo || board.cards.length ? '还没保存' : '') : board.dirty ? '有修改未保存' : '已保存';
   el.classList.toggle('warn', !!board.savedId && board.dirty);
+  const exportButton = $('boardSaveExport');
+  exportButton.textContent = board.savedId && board.dirty ? '更新并导出 PNG' : '保存并导出 PNG';
+  exportButton.title = board.savedId ? '保存到当前这套搭配。要保留另一版，可先点「另存为新的」。' : '把编辑稿保存到「我的搭配」，同时下载 PNG';
 }
 
 function boardDB() {
@@ -140,15 +166,13 @@ async function loadBoardDraft() {
     saved = JSON.parse(localStorage.getItem(BOARD_KEY) || 'null');
   } catch { /* 草稿坏了就从空白开始 */ }
   if (me.streamer && saved) {
-    const safe = draft => api('api/boards?checkDraft=1', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: draft.name, cards: draft.cards }) }).then(data => data.visible, () => false);
     // A hidden draft stays in its original slot; edits in live mode start from a separate slot.
     board.draftKey = BOARD_KEY + '-live-' + me.name;
-    if (await safe(saved)) {
+    if (await boardDraftVisible(saved)) {
       board.draftKey = BOARD_KEY;
     } else {
       try { saved = JSON.parse(localStorage.getItem(board.draftKey) || 'null'); } catch { return; }
-      if (saved && !await safe(saved)) return;
+      if (saved && !await boardDraftVisible(saved)) return;
     }
   }
   try {
@@ -164,7 +188,7 @@ async function loadBoardDraft() {
       board.savedId = /^[0-9a-f]{16}$/.test(saved.savedId || '') ? saved.savedId : '';
       board.name = String(saved.name || '');
       board.photoDirty = saved.photoDirty !== false;
-      board.dirty = !!saved.dirty;
+      setBoardDirty(Boolean(saved.dirty));
     }
   } catch { /* 草稿坏了就从空白开始 */ }
   $('boardName').value = board.name;
@@ -191,26 +215,39 @@ function boardRepairLinks() {
 
 // ---------- 照片和素材 ----------
 
-async function setBoardPhoto(blob, restoring) {
-  if (!blob || !/^image\//.test(blob.type || 'image/')) { toast('请选择图片文件'); return; }
+async function decodeBoardPhoto(blob) {
   const url = URL.createObjectURL(blob);
   const img = new Image();
   try {
     await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
   } catch {
     URL.revokeObjectURL(url);
-    if (!restoring) toast('图片读不出来，换一张试试');
-    return;
+    throw new Error('图片读不出来，换一张试试');
   }
-  if (board.photo) URL.revokeObjectURL(board.photo.src);
-  board.photo = img;
-  board.photoBlob = blob;
-  board.view = null;
+  return img;
+}
+
+async function setBoardPhoto(blob, restoring) {
+  if (!blob || !/^image\//.test(blob.type || 'image/')) { toast('请选择图片文件'); return; }
+  let img;
+  try { img = await decodeBoardPhoto(blob); } catch (error) { if (!restoring) toast(error.message); return; }
+  applyBoardPhoto(img, blob);
   if (!restoring) {
+    if (!board.name) {
+      board.name = (blob.name || '').replace(/\.[^.]+$/, '').trim().slice(0, 60) || suggestedBoardName();
+      $('boardName').value = board.name;
+    }
     boardPhotoStore(blob);
     board.photoDirty = true;
     saveBoardDraft();
   }
+}
+
+function applyBoardPhoto(img, blob) {
+  if (board.photo) URL.revokeObjectURL(board.photo.src);
+  board.photo = img;
+  board.photoBlob = blob;
+  board.view = null;
   $('boardEmpty').hidden = true;
   layoutBoard();
 }
@@ -252,7 +289,7 @@ function addBoardCard(item) {
   const name = boardCaption(item);
   board.cards.push({
     id: item.id, cover: item.cover || '', image: item.image || '', title: name,
-    caption: name, label: '', shop: item.shop || '', link: boardItemLink(item),
+    caption: name, label: '', shop: item.shop || '', shopUrl: item.shopUrl || '', link: boardItemLink(item),
     x: left ? half + 0.02 : 1 - half - 0.02, y,
     px: left ? 0.38 : 0.62, py: Math.min(0.9, Math.max(0.1, y)),
   });
@@ -310,9 +347,9 @@ function boardSignFrom(s) {
   const size = Number(s.size);
   board.sign = {
     text: typeof s.text === 'string' ? s.text.slice(0, 60) : '',
-    pos: BOARD_SIGN_POS[s.pos] ? s.pos : 'bc',
-    font: BOARD_SIGN_FONTS[s.font] ? s.font : 'kai',
-    deco: BOARD_SIGN_DECO[s.deco] ? s.deco : 'plain',
+    pos: Object.hasOwn(BOARD_SIGN_POS, s.pos) ? s.pos : 'bc',
+    font: Object.hasOwn(BOARD_SIGN_FONTS, s.font) ? s.font : 'kai',
+    deco: Object.hasOwn(BOARD_SIGN_DECO, s.deco) ? s.deco : 'plain',
     size: size >= 0.5 && size <= 2.5 ? size : 1,
     // 旧的只有白字 / 黑字
     color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color.toLowerCase() : s.color === 'black' ? '#16181d' : '#ffffff',
@@ -558,8 +595,8 @@ async function boardSearch() {
       // 库里绑着这个商品的素材在前；没有的话用 BOOTH 上的名字和商品图
       const data = await api('api/board-booth?ref=' + encodeURIComponent(ref));
       if (seq !== board.seq) return;
-      const results = (data.items || []).slice();
-      if (data.name) results.push({ id: 'booth:' + data.booth, name: data.name, shop: data.shop || '', image: data.image || '', booth: data.booth, external: true });
+      const results = (data.items || []).map(item => ({ ...item, shop: data.shop || item.shop, shopUrl: data.shopUrl || item.shopUrl }));
+      if (data.name) results.push({ id: 'booth:' + data.booth, name: data.name, shop: data.shop || '', shopUrl: data.shopUrl || '', image: data.image || '', booth: data.booth, external: true });
       board.results = results;
       $('boardResults').innerHTML = results.map((item, i) => boardPickHTML(item, i, item.external ? 'BOOTH' : '库里')).join('')
         || '<p class="set-help">没有找到这个商品</p>';
@@ -616,6 +653,8 @@ function renderBoardSide() {
         <input type="text" value="${esc(c.shop || '')}" data-board-shop="${i}" placeholder="店铺" maxlength="60">
         <input class="wide" type="text" value="${esc(c.caption)}" data-board-caption="${i}" placeholder="素材名" maxlength="80">
         <input class="wide" type="url" value="${esc(c.link || '')}" data-board-link="${i}" placeholder="链接（二维码、极简署名用，https://…）" maxlength="300">
+        <a class="text-btn" data-board-product ${/^https?:\/\//i.test(c.link || '') ? `href="${esc(c.link)}"` : 'hidden'} target="_blank" rel="noopener noreferrer">打开商品页 ↗</a>
+        ${/^https:\/\//i.test(c.shopUrl || '') ? `<a class="text-btn" href="${esc(c.shopUrl)}" target="_blank" rel="noopener noreferrer">打开店铺 ↗</a>` : ''}
         <span class="board-row-pins"><button class="text-btn" type="button" data-board-addpin="${i}" title="同一件素材指向图上好几处（比如左右两只袜子）：多拉一条线">＋ 线头</button>${(c.more || []).length ? ` <button class="text-btn" type="button" data-board-delpin="${i}" title="去掉最后加的那条线">－ 线头（${c.more.length + 1} 条）</button>` : ''}</span>
       </div>
       <button class="icon-btn" type="button" data-board-remove="${i}" aria-label="从图上去掉" title="从图上去掉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -731,7 +770,7 @@ function boardScaleFonts(ctx, k) {
 
 // boardThemeFrom：旧草稿 / 保存的搭配只有 style（glow / list），对应到预设
 function boardThemeFrom(saved) {
-  return BOARD_THEMES[saved.theme] ? saved.theme : saved.style === 'list' ? 'magazine' : 'sweet';
+  return Object.hasOwn(BOARD_THEMES, saved.theme) ? saved.theme : saved.style === 'list' ? 'magazine' : 'sweet';
 }
 
 function boardPanelW(W, H) {
@@ -1900,33 +1939,54 @@ async function recordBoardVideo() {
 }
 
 // boardBlob：导出用的 PNG（照片原尺寸，最长边不超过 BOARD_MAX_EXPORT）
-async function boardBlob() {
+async function boardBlob(embed = false, name = board.name) {
   if (!board.photo) throw new Error('先选一张拍照图片');
+  if (embed && board.cards.some(card => boardBadLink(card.link))) await boardFillLinks();
+  await boardCoversReady();
   let W = board.photo.naturalWidth, H = board.photo.naturalHeight;
   const scale = Math.min(1, BOARD_MAX_EXPORT / Math.max(W, H));
-  W = Math.round(W * scale); H = Math.round(H * scale);
-  await boardCoversReady();
+  W = Math.max(1, Math.round(W * scale)); H = Math.max(1, Math.round(H * scale));
   const canvas = document.createElement('canvas');
   const size = boardCanvasSize(W, H);
   canvas.width = size.w; canvas.height = size.h;
   drawBoard(canvas.getContext('2d'), W, H, false);
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('导出失败'))), 'image/png'));
+  const rendered = boardCanvasPNG(canvas);
+  return embed ? encodePortableBoard(rendered, W, H, name) : rendered;
 }
 
-async function exportBoard() {
+function suggestedBoardName() {
+  const now = new Date();
+  return '搭配 ' + formatDate(Math.floor(now.getTime() / 1000)) + ' ' + now.toTimeString().slice(0, 8).replaceAll(':', '-');
+}
+
+async function exportBoard(withSave = false) {
+  if ($('boardExport').disabled || $('boardSave').disabled) return;
+  $('boardExport').disabled = true;
+  $('boardSaveExport').disabled = true;
   try {
-    const blob = await boardBlob();
+    const embed = $('boardEmbed').checked;
+    if (embed && board.cards.some(card => boardBadLink(card.link))) await boardFillLinks();
+    const revision = board.revision;
+    const name = board.name || suggestedBoardName();
+    const blob = await boardBlob(embed, name);
+    if (board.revision !== revision) throw new Error('搭配刚刚有修改，请再点一次导出');
+    if (withSave && (!board.savedId || board.dirty) && !await saveBoard(false, name)) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    const d = new Date();
-    a.download = `搭配图-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.png`;
+    a.download = (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[ .]+$/, '') || '搭配图') + '.png';
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    if (embed && board.cards.some(c => (c.cover || c.image) && !boardCover(c))) toast('搭配图已导出，未能读取的封面保留为空');
+    else if (withSave) toast('已导出 PNG，编辑稿在「我的搭配」里');
+    else if (!embed && (!board.savedId || board.dirty) && !isGuestUser()) toast('已导出普通 PNG。点「保存」可保留这次的编辑稿。');
     companionReact('boardDone');
   } catch (error) {
     toast(error.message);
+  } finally {
+    $('boardExport').disabled = false;
+    $('boardSaveExport').disabled = false;
   }
 }
 
@@ -1934,11 +1994,18 @@ async function exportBoard() {
 
 async function loadBoardList() {
   if (isGuestUser()) return;
+  const request = ++board.listRequest;
   try {
-    board.saves = (await api('api/boards')).boards;
+    const data = await api('api/boards');
+    if (request !== board.listRequest) return;
+    board.saves = data.boards;
+    board.saveLimit = data.limit;
   } catch (error) {
+    if (request !== board.listRequest) return;
     board.saves = null;
-    $('boardSaves').innerHTML = `<p class="set-help">${esc(error.message)}</p>`;
+    $('boardSaveGrid').innerHTML = `<p class="set-help">${esc(error.message)}</p>`;
+    $('boardPages').hidden = true;
+    $('boardSaveCount').textContent = '';
     return;
   }
   renderBoardList();
@@ -1946,14 +2013,24 @@ async function loadBoardList() {
 
 function renderBoardList() {
   const saves = board.saves || [];
-  $('boardSaveCount').textContent = saves.length ? `· ${saves.length}` : '';
-  $('boardSaves').innerHTML = saves.length ? saves.map((s) => `
-    <div class="board-save${s.id === board.savedId ? ' on' : ''}" data-board-open="${s.id}" role="button" tabindex="0" title="打开「${esc(s.name || '未命名')}」">
+  const q = $('boardSaveQuery').value.trim().toLowerCase();
+  const hits = saves.filter(s => (s.name || '未命名').toLowerCase().includes(q));
+  const pageSize = 12, pages = Math.max(1, Math.ceil(hits.length / pageSize));
+  board.savePage = Math.max(0, Math.min(board.savePage, pages - 1));
+  $('boardSaveCount').textContent = board.saveLimit ? `· ${saves.length} / ${board.saveLimit}` : `· ${saves.length}`;
+  $('boardPages').hidden = pages < 2;
+  $('boardPageNo').textContent = `${board.savePage + 1} / ${pages}`;
+  $('boardPrev').disabled = board.savePage === 0;
+  $('boardNext').disabled = board.savePage === pages - 1;
+  $('boardSaveGrid').innerHTML = hits.length ? hits.slice(board.savePage * pageSize, (board.savePage + 1) * pageSize).map((s) => `
+    <div class="board-save${s.id === board.savedId ? ' on' : ''}">
+      <button class="board-save-open" type="button" data-board-open="${s.id}" title="打开「${esc(s.name || '未命名')}」">
       <img src="api/boards?id=${s.id}&f=thumb&v=${s.updated}" alt="" loading="lazy">
       <span class="board-save-name">${esc(s.name || '未命名')}</span>
-      <small>${formatDate(Math.floor(s.updated / 1000))} · ${s.cards} 个素材</small>
+      <small>${formatDate(Math.floor(s.updated / 1000))} · ${s.cards} 个素材</small></button>
+      <button class="text-btn" type="button" data-board-rename="${s.id}" aria-label="改名：${esc(s.name || '未命名')}">改名</button>
       <button class="board-save-del" type="button" data-board-del="${s.id}" aria-label="删除这个搭配" title="删除这个搭配"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>`).join('') : '<p class="set-help">还没有保存过搭配。做好后点上面的「保存」。</p>';
+    </div>`).join('') : `<p class="set-help">${saves.length ? '没有找到这个名称的搭配。' : '还没有保存过搭配。做好后点「保存」或「保存并导出 PNG」。'}</p>`;
 }
 
 // boardThumb：列表用的小预览图（宽 480）
@@ -1966,30 +2043,50 @@ function boardThumb() {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
 }
 
-async function saveBoard(asNew) {
-  if (!board.photo) { toast('先选一张拍照图片'); return; }
-  const name = $('boardName').value.trim() || board.name || `搭配 ${formatDate(Math.floor(Date.now() / 1000))}`;
+function boardMetadata() {
+  return { name: board.name, size: board.size, textSize: board.text, color: board.color, style: board.style, theme: board.theme,
+    qrMode: board.qr, qrContent: board.qrOne.content, showId: board.showId, qrLink: board.qrOne.link, qrX: board.qrOne.x,
+    qrY: board.qrOne.y, qrSize: board.qrOne.size, qrBg: board.qrBg, sign: board.sign, cards: board.cards };
+}
+
+function boardDraftVisible(draft) {
+  const cards = (draft.cards || []).map(({ id, title, caption, label, link }) => ({ id, title, caption, label, link }));
+  return api('api/boards?checkDraft=1', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: draft.name, cards }) }).then(data => data.visible, () => false);
+}
+
+async function saveBoard(asNew, suggestedName) {
+  if ($('boardSave').disabled) return false;
+  if (!board.photo) { toast('先选一张拍照图片'); return false; }
+  const photo = board.photo, revision = board.revision;
+  const name = $('boardName').value.trim() || board.name || suggestedName || suggestedBoardName();
   const id = asNew ? '' : board.savedId;
-  const form = new FormData();
-  form.append('meta', JSON.stringify({ id, name, size: board.size, textSize: board.text, color: board.color, style: board.style, theme: board.theme, qrMode: board.qr, qrContent: board.qrOne.content, showId: board.showId, qrLink: board.qrOne.link, qrX: board.qrOne.x, qrY: board.qrOne.y, qrSize: board.qrOne.size, qrBg: board.qrBg, sign: board.sign, cards: board.cards }));
-  if (!id || board.photoDirty) form.append('photo', board.photoBlob, 'photo');
-  await boardCoversReady();
-  const thumb = await boardThumb();
-  if (thumb) form.append('thumb', thumb, 'thumb.jpg');
-  $('boardSave').disabled = true;
+  $('boardSave').disabled = $('boardSaveAs').disabled = true;
   try {
+    const form = new FormData();
+    form.append('meta', JSON.stringify({ ...boardMetadata(), id, name }));
+    if (!id || board.photoDirty) form.append('photo', board.photoBlob, 'photo');
+    await boardCoversReady();
+    if (revision !== board.revision) throw new Error('搭配刚刚有修改，请再保存一次');
+    const thumb = await boardThumb();
+    if (thumb) form.append('thumb', thumb, 'thumb.jpg');
     const res = await api('api/boards', { method: 'POST', body: form });
-    board.savedId = res.id;
-    board.name = name;
-    board.photoDirty = false;
-    $('boardName').value = name;
-    saveBoardDraft(true);
+    if (board.photo === photo) {
+      board.savedId = res.id;
+      board.photoDirty = false;
+      if (revision === board.revision) {
+        board.name = $('boardName').value = name;
+        saveBoardDraft(true);
+      } else saveBoardDraft();
+    }
     toast(asNew || !id ? `已保存「${name}」` : '已保存');
-    loadBoardList();
+    await loadBoardList();
+    return true;
   } catch (error) {
     toast(error.message);
+    return false;
   } finally {
-    $('boardSave').disabled = false;
+    $('boardSave').disabled = $('boardSaveAs').disabled = false;
   }
 }
 
@@ -2005,30 +2102,40 @@ async function openSavedBoard(id) {
     const response = await fetch('api/boards?id=' + id + '&f=photo');
     if (!response.ok) throw new Error('照片读不出来');
     const blob = await response.blob();
-    board.cards = saved.cards || [];
-    board.size = saved.size || 0.2;
-    board.text = boardTextFrom(saved.textSize);
-    board.color = saved.color || BOARD_COLORS[0];
-    board.theme = boardThemeFrom(saved);
-    board.style = boardIsList() ? 'list' : 'glow';
-    boardQRFrom({ qr: saved.qrMode || (saved.qr ? 'each' : ''), qrOne: { content: saved.qrContent, link: saved.qrLink, x: saved.qrX, y: saved.qrY, size: saved.qrSize }, qrBg: saved.qrBg, showId: saved.showId });
-    boardSignFrom(saved.sign);
-    board.view = null;
-    board.savedId = saved.id;
-    board.name = saved.name || '';
-    board.sel = -1;
-    $('boardName').value = board.name;
-    await setBoardPhoto(blob, true);
-    boardPhotoStore(blob);
-    board.photoDirty = false;
-    saveBoardDraft(true);
-    renderBoardSide();
-    renderBoardList();
-    drawBoardPreview();
+    const img = await decodeBoardPhoto(blob);
+    applyBoardDocument(saved, img, blob, saved.id);
     boardRepairLinks();
   } catch (error) {
     toast(error.message);
   }
+}
+
+function applyBoardDocument(saved, img, blob, savedId) {
+  cancelAnimationFrame(board.anim);
+  board.anim = 0;
+  board.covers.clear();
+  board.hover = -1;
+  board.drag = null;
+  board.cards = saved.cards || [];
+  board.size = saved.size || 0.2;
+  board.text = boardTextFrom(saved.textSize);
+  board.color = saved.color || BOARD_COLORS[0];
+  board.theme = boardThemeFrom(saved);
+  board.style = boardIsList() ? 'list' : 'glow';
+  boardQRFrom({ qr: saved.qrMode || (saved.qr ? 'each' : ''), qrOne: { content: saved.qrContent, link: saved.qrLink, x: saved.qrX, y: saved.qrY, size: saved.qrSize }, qrBg: saved.qrBg, showId: saved.showId });
+  boardSignFrom(saved.sign);
+  board.view = null;
+  board.savedId = savedId;
+  board.name = saved.name || '';
+  board.sel = -1;
+  $('boardName').value = board.name;
+  applyBoardPhoto(img, blob);
+  boardPhotoStore(blob);
+  board.photoDirty = !savedId;
+  saveBoardDraft(Boolean(savedId));
+  renderBoardSide();
+  renderBoardList();
+  drawBoardPreview();
 }
 
 function newBoard() {
@@ -2145,20 +2252,64 @@ function bindBoard() {
   document.querySelectorAll('[data-close-board]').forEach((el) => el.addEventListener('click', closeBoard));
   $('boardPhotoBtn').addEventListener('click', () => $('boardPhotoInput').click());
   $('boardPhotoInput').addEventListener('change', (e) => { if (e.target.files[0]) setBoardPhoto(e.target.files[0]); e.target.value = ''; });
-  $('boardExport').addEventListener('click', exportBoard);
+  $('boardExport').addEventListener('click', () => exportBoard(false));
+  $('boardSaveExport').addEventListener('click', () => exportBoard(true));
+  $('boardImport').addEventListener('click', () => $('boardImportInput').click());
+  $('boardImportInput').addEventListener('change', async (event) => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    $('boardImport').disabled = true;
+    try { await importPortableBoard(file); } catch (error) { toast(error.message); }
+    finally { $('boardImport').disabled = false; }
+  });
   $('boardSave').addEventListener('click', () => saveBoard(false));
   $('boardSaveAs').addEventListener('click', () => saveBoard(true));
   $('boardNew').addEventListener('click', newBoard);
   $('boardName').addEventListener('input', (e) => { board.name = e.target.value.trim(); saveBoardDraft(); });
+  $('boardSaveQuery').addEventListener('input', () => {
+    board.savePage = 0; renderBoardList(); $('boardSaveGrid').scrollTop = 0;
+  });
+  for (const [id, delta] of [['boardPrev', -1], ['boardNext', 1]]) {
+    $(id).addEventListener('click', () => { board.savePage += delta; renderBoardList(); $('boardSaveGrid').scrollTop = 0; });
+  }
   $('boardSaves').addEventListener('click', (e) => {
+    const rename = e.target.closest('[data-board-rename]');
+    if (rename) {
+      const item = board.saves?.find(s => s.id === rename.dataset.boardRename);
+      if (!item) return;
+      $('boardRename').dataset.id = item.id;
+      $('boardRenameName').value = item.name;
+      $('boardRename').showModal();
+      $('boardRenameName').select();
+      return;
+    }
     const del = e.target.closest('[data-board-del]');
     if (del) { deleteSavedBoard(del.dataset.boardDel); return; }
     const open = e.target.closest('[data-board-open]');
     if (open) openSavedBoard(open.dataset.boardOpen);
   });
-  $('boardSaves').addEventListener('keydown', (e) => {
-    const open = e.key === 'Enter' && e.target.closest('[data-board-open]');
-    if (open) openSavedBoard(open.dataset.boardOpen);
+  $('boardRename').addEventListener('keydown', e => e.stopPropagation());
+  $('boardRenameCancel').addEventListener('click', () => $('boardRename').close());
+  $('boardRenameForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const dialog = $('boardRename'), name = $('boardRenameName').value.trim(), id = dialog.dataset.id;
+    if (!name) { $('boardRenameName').focus(); return; }
+    const submit = $('boardRenameForm').querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      const result = await api('api/boards?id=' + encodeURIComponent(id), { method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      if (board.savedId === id) {
+        board.name = $('boardName').value = result.name;
+        saveBoardDraft(!board.dirty);
+      }
+      if (dialog.open && dialog.dataset.id === id) dialog.close();
+      await loadBoardList();
+      toast('已改名为「' + result.name + '」');
+    } catch (error) { toast(error.message); }
+    finally { submit.disabled = false; }
   });
   $('boardClear').addEventListener('click', () => {
     if (!board.cards.length) return;
@@ -2186,7 +2337,7 @@ function bindBoard() {
   });
   // 署名水印
   $('boardSignText').addEventListener('input', (e) => { board.sign.text = e.target.value.slice(0, 60); saveBoardDraft(); $('boardSignOpts').hidden = !board.sign.text.trim(); renderBoardSignFonts(); drawBoardPreview(); });
-  $('boardSignSize').addEventListener('input', (e) => { board.sign.size = Number(e.target.value) / 100; drawBoardPreview(); });
+  $('boardSignSize').addEventListener('input', (e) => { board.sign.size = Number(e.target.value) / 100; markBoardEdited(); drawBoardPreview(); });
   $('boardSignSize').addEventListener('change', () => saveBoardDraft());
   for (const [id, key, attr] of [['boardSignFont', 'font', 'boardSignFont'], ['boardSignDeco', 'deco', 'boardSignDeco'], ['boardSignPos', 'pos', 'boardSignPos'], ['boardSignColors', 'color', 'boardSignColor']]) {
     $(id).addEventListener('click', (e) => {
@@ -2205,6 +2356,7 @@ function bindBoard() {
   $('boardSignColors').addEventListener('input', (e) => {
     if (e.target.id !== 'boardSignColorPick') return;
     board.sign.color = e.target.value.toLowerCase();
+    markBoardEdited();
     drawBoardPreview();
   });
   $('boardSignColors').addEventListener('change', (e) => {
@@ -2273,6 +2425,7 @@ function bindBoard() {
     board.qrOne.size = Number(e.target.value) / 100;
     const hx = board.qrOne.size / 2;
     board.qrOne.x = Math.min(1 - hx, Math.max(hx, board.qrOne.x));
+    markBoardEdited();
     drawBoardPreview();
   });
   $('boardQRSize').addEventListener('change', () => saveBoardDraft());
@@ -2283,10 +2436,10 @@ function bindBoard() {
     setBoardHover(row ? Number(row.dataset.boardRow) : -1);
   });
   $('boardCards').addEventListener('mouseleave', () => setBoardHover(-1));
-  $('boardSize').addEventListener('input', (e) => { board.size = Number(e.target.value) / 100; drawBoardPreview(); });
-  $('boardSize').addEventListener('change', saveBoardDraft);
-  $('boardText').addEventListener('input', (e) => { board.text = Number(e.target.value) / 100; drawBoardPreview(); });
-  $('boardText').addEventListener('change', saveBoardDraft);
+  $('boardSize').addEventListener('input', (e) => { board.size = Number(e.target.value) / 100; markBoardEdited(); drawBoardPreview(); });
+  $('boardSize').addEventListener('change', () => saveBoardDraft());
+  $('boardText').addEventListener('input', (e) => { board.text = Number(e.target.value) / 100; markBoardEdited(); drawBoardPreview(); });
+  $('boardText').addEventListener('change', () => saveBoardDraft());
   $('boardColors').addEventListener('click', (e) => {
     const c = e.target.closest('[data-board-color]')?.dataset.boardColor;
     if (c) { board.color = c; saveBoardDraft(); renderBoardSide(); drawBoardPreview(); }
@@ -2299,7 +2452,12 @@ function bindBoard() {
     if (t.dataset.boardLabel !== undefined) board.cards[Number(t.dataset.boardLabel)].label = t.value;
     else if (t.dataset.boardCaption !== undefined) board.cards[Number(t.dataset.boardCaption)].caption = t.value;
     else if (t.dataset.boardShop !== undefined) board.cards[Number(t.dataset.boardShop)].shop = t.value;
-    else if (t.dataset.boardLink !== undefined) board.cards[Number(t.dataset.boardLink)].link = t.value.trim();
+    else if (t.dataset.boardLink !== undefined) {
+      const link = t.value.trim(), anchor = t.parentElement.querySelector('[data-board-product]');
+      board.cards[Number(t.dataset.boardLink)].link = link;
+      anchor.hidden = !/^https?:\/\//i.test(link);
+      if (anchor.hidden) anchor.removeAttribute('href'); else anchor.href = link;
+    }
     else return;
     saveBoardDraft();
     renderBoardQRInfo();
@@ -2397,6 +2555,7 @@ function bindBoard() {
     const p = boardPoint(e);
     const x = (p.x + d.dx) / p.W, y = (p.y + d.dy) / p.H;
     d.moved = true;
+    markBoardEdited();
     if (d.kind === 'sign') { // 署名：拖到哪就放哪（绘制时会夹在照片里）
       board.sign.x = Math.min(1, Math.max(0, x));
       board.sign.y = Math.min(1, Math.max(0, y));

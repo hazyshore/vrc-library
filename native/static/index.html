@@ -1907,6 +1907,32 @@
         <textarea id="pfNote" rows="2" maxlength="300" placeholder="补充说明（可不填）：比如「双马尾要低一点的」「前发要空气刘海」"></textarea>
         <button class="btn primary" id="pfGo" type="button" disabled>开始找</button>
         <p class="pf-step" id="pfStep" aria-live="polite"></p>
+        <details class="pf-lens" id="pfLens" hidden>
+          <summary>用 BOOTH Lens 找同款</summary>
+          <div class="pf-lens-controls">
+            <div class="pf-lens-controls" id="pfLensSettings" hidden>
+              <label for="pfLensKey">BOOTH Lens API Key</label>
+              <input id="pfLensKey" type="password" autocomplete="off" maxlength="512" placeholder="bl_live_…">
+              <div class="pf-lens-actions">
+                <button class="btn" id="pfLensSaveKey" type="button">保存 Key</button>
+                <button class="text-btn" id="pfLensClearKey" type="button" hidden>清除</button>
+                <a class="text-btn" href="https://booth.catlee.fun/keys" target="_blank" rel="noopener noreferrer">创建 Key ↗</a>
+              </div>
+            </div>
+            <div class="pf-lens-controls" id="pfLensSearchControls" hidden>
+              <label for="pfLensPool">找什么</label>
+              <select id="pfLensPool"><option value="clothing">衣装</option><option value="hair">发型</option></select>
+              <div id="pfLensCropArea" hidden>
+                <p class="set-help" id="pfLensCropHelp">在图上拖框选取衣服或头发。未框选时会发送整张参考图。</p>
+                <canvas id="pfLensCrop" aria-label="框选 BOOTH Lens 搜索区域" aria-describedby="pfLensCropHelp"></canvas>
+                <button class="text-btn" id="pfLensResetCrop" type="button" hidden>恢复整张图</button>
+              </div>
+              <label class="pf-lens-consent"><input id="pfLensConsent" type="checkbox">我知道 BOOTH Lens 会收到并保存上传的查询图片。</label>
+              <button class="btn primary" id="pfLensGo" type="button" disabled>搜索同款</button>
+            </div>
+            <p class="pf-step" id="pfLensStatus" aria-live="polite"></p>
+          </div>
+        </details>
         <div class="pf-sum" id="pfSum" hidden></div>
         <section class="pf-plan" id="pfPlan" hidden aria-label="拼装清单">
           <div class="pf-plan-head"><b>拼装清单</b><button class="btn" id="pfPlanCopy" type="button" title="复制成文字，可以贴给 AI 改模">复制清单</button></div>
@@ -1915,6 +1941,12 @@
       </section>
       <section class="pf-results" id="pfResults" aria-label="找到的素材">
         <div class="pf-empty" id="pfEmpty">AI 会把参考图拆成前发、后发、马尾、侧发、上衣、下装等部位，<br>每个部位分别在素材库和 BOOTH 商店里找像的，再对着参考图挑一遍。<br><small>每个部位点「选这个」，左边会排出一张拼装清单。</small></div>
+      </section>
+      <section class="pf-results" id="pfLensResults" aria-label="BOOTH Lens 搜索结果" hidden>
+        <section class="pf-part">
+          <header class="pf-part-head"><h3>BOOTH Lens</h3><button class="text-btn" id="pfLensBack" type="button">返回拆部位结果</button></header>
+          <div id="pfLensHits"></div>
+        </section>
       </section>
     </div>
   </article>
@@ -2237,6 +2269,7 @@
 <script src="js/board.js"></script>
 <script src="js/board-png.js"></script>
 <script src="js/partfind.js"></script>
+<script src="js/booth-lens.js"></script>
 <script src="js/notice.js"></script>
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
     <section class="store-panel">

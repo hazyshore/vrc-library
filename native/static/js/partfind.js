@@ -48,6 +48,7 @@ async function setPartFindImage(file) {
     pf.image = await pfShrink(file);
   } catch (e) { toast(e.message); return; }
   $('pfRef').src = pf.image;
+  resetBoothLensImage();
   $('pfRef').hidden = false;
   $('pfDropTip').hidden = true;
   $('pfGo').disabled = false;
@@ -84,6 +85,7 @@ async function startPartProfiles() {
 
 async function startPartFind() {
   if (!pf.image) { $('pfFile').click(); return; }
+  showBoothLensResults(false);
   const seq = ++pf.seq;
   clearTimeout(pf.timer);
   pf.picks = {};
@@ -224,6 +226,7 @@ function partPlanText() {
 }
 
 function bindPartFind() {
+  bindBoothLens();
   $('partFindBtn').hidden = isGuestUser();
   $('partFindBtn').addEventListener('click', openPartFind);
   document.querySelectorAll('[data-close-partfind]').forEach((el) => el.addEventListener('click', closePartFind));
@@ -238,7 +241,7 @@ function bindPartFind() {
     if (f) setPartFindImage(f);
   });
   document.addEventListener('paste', (e) => {
-    if ($('partFindDialog').hidden || e.target === $('pfNote')) return;
+    if ($('partFindDialog').hidden || e.target === $('pfNote') || e.target === $('pfLensKey')) return;
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
     if (f) { e.preventDefault(); setPartFindImage(f); }
   });

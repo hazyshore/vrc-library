@@ -470,6 +470,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/suggestions", lib.handleSuggestions)
 	mux.HandleFunc("/api/suggest-ai", lib.handleSuggestAI)
 	mux.HandleFunc("/api/part-find", lib.handlePartFind)
+	mux.HandleFunc("/api/booth-lens", lib.handleBoothLens)
+	mux.HandleFunc("/api/booth-lens-settings", lib.handleBoothLensSettings)
 	mux.HandleFunc("/api/suggest-export", lib.handleSuggestExport)
 	mux.HandleFunc("/api/backup", lib.handleBackup)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)

@@ -24,6 +24,8 @@
   #historyBox { margin-top: 12px; margin-bottom: 0; }
   #history { max-height: 150px; overflow: auto; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
+  #proj { flex: 1 1 8em; max-width: 26em; text-overflow: ellipsis; }
+  .bar-actions { display: flex; gap: 8px; white-space: nowrap; }
   h1 { margin: 0; font-size: 22px; font-weight: 600; }
   h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; word-break: break-word; }
   h3 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -277,9 +279,11 @@
     <select id="proj" aria-label="Unity 工程" hidden></select>
     <select id="model" aria-label="AI 服务商"><option value="deepseek">DeepSeek</option><option value="gpt">GPT</option></select>
     <select id="version" aria-label="模型版本"></select>
-    <button class="btn" id="partFind" type="button" title="发一张参考图，AI 拆成前发、马尾、上衣等部位，在素材库和 BOOTH 上分别找像的，拼头发、拼衣服用（在素材库里打开）">照图找件</button>
-    <button class="btn" id="faceBoard" type="button" title="参考图和模型现在的样子对比，滑条分组手动调，也能让 AI 照图捏">捏脸工作台</button>
-    <button class="btn" id="settings" type="button">AI 设置</button>
+    <div class="bar-actions">
+      <button class="btn" id="partFind" type="button" title="发一张参考图，AI 拆成前发、马尾、上衣等部位，在素材库和 BOOTH 上分别找像的，拼头发、拼衣服用（在素材库里打开）">照图找件</button>
+      <button class="btn" id="faceBoard" type="button" title="参考图和模型现在的样子对比，滑条分组手动调，也能让 AI 照图捏">捏脸工作台</button>
+      <button class="btn" id="settings" type="button">AI 设置</button>
+    </div>
   </div>
   <div class="card" id="setBox" hidden>
     <b>AI 设置</b>

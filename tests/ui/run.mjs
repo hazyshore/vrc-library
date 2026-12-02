@@ -137,25 +137,47 @@ try {
     const r = await page.eval(`return { url: location.pathname, form: !!document.getElementById('form'),
       items: (await fetch('api/items')).status, thumb: (await fetch('thumb?id=x&n=x')).status,
       noHeader: (await fetch('api/login', { method: 'POST', body: '{}' })).status,
-      warp: Boolean(window.warpDrive) && (warpDrive.renderer !== 'webgl' || warpDrive.hasShip || warpDrive.software) }`);
+      scene: Boolean(window.loginScene) && !!document.querySelector('canvas[data-image^="login/scene.webp?v="]') }`);
     expect(r.url === '/login' && r.form, '应跳到登录页：' + JSON.stringify(r));
     expect(r.items === 401 && r.thumb === 401, '没登录不应拿到数据：' + JSON.stringify(r));
     expect(r.noHeader === 403, '没有防伪请求头的改动请求应被拒绝：' + r.noHeader);
-    expect(r.warp, '登录页的星空与待机飞船应加载出来（WebGL 时要有飞船）：' + JSON.stringify(r));
+    expect(r.scene, '应加载登录场景和带指纹的角色图：' + JSON.stringify(r));
   });
   await test('密码错误不能登录，正确能登录', async () => {
     await page.goto(base + 'login');
     const bad = await page.eval(`
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const sigil = document.querySelector('.sigil');
+      for (let i = 0; i < 60 && sigil.hidden; i++) await wait(50);
+      if (sigil.hidden || document.querySelector('.login').inert) throw Error('魔法阵或登录表单未就绪');
       document.getElementById('name').value = ${JSON.stringify(ADMIN.name)};
       document.getElementById('password').value = 'wrong-pass';
       document.getElementById('form').requestSubmit();
-      await __t_wait(800); return document.getElementById('msg').textContent;`.replace('__t_wait', '((ms) => new Promise((r) => setTimeout(r, ms)))'));
-    expect(bad.includes('不对'), '错误密码应提示：' + bad);
-    await login(ADMIN);
-    await page.goto(base);
+      const error = document.getElementById('msg');
+      for (let i = 0; i < 60 && !error.textContent; i++) await wait(50);
+      return { message: error.textContent, playing: document.querySelector('.login-page').classList.contains('playing') };`);
+    expect(bad.message.includes('不对') && !bad.playing, '错误密码应提示并停在登录页：' + JSON.stringify(bad));
+    const playing = await page.eval(`
+      const flash = document.querySelector('.whiteout');
+      new MutationObserver(() => {
+        if (flash.style.opacity === '1' && flash.style.background === 'rgb(255, 255, 255)') sessionStorage.setItem('vrc-test-login-whiteout', '1');
+      }).observe(flash, { attributes: true, attributeFilter: ['style'] });
+      document.getElementById('password').value = ${JSON.stringify(ADMIN.password)};
+      document.getElementById('form').requestSubmit();
+      const skip = document.querySelector('.skip');
+      for (let i = 0; i < 60 && skip.hidden; i++) await new Promise((resolve) => setTimeout(resolve, 25));
+      return !skip.hidden;`);
+    expect(playing, '校验成功后应启动登录动画');
+    for (let i = 0; i < 60; i++) {
+      try { if (await page.eval("return location.pathname === '/'")) break; } catch { /* 正在跳转 */ }
+      await sleep(100);
+    }
     const ok = await page.eval(`for (let i = 0; i < 50 && typeof me === 'undefined'; i++) await new Promise((r) => setTimeout(r, 100));
-      for (let i = 0; i < 50 && !me.name; i++) await new Promise((r) => setTimeout(r, 100)); return { path: location.pathname, name: me.name, role: me.role }`);
-    expect(ok.path === '/' && ok.name === ADMIN.name && ok.role === 'admin', '登录后应进入素材库：' + JSON.stringify(ok));
+      for (let i = 0; i < 50 && !me.name; i++) await new Promise((r) => setTimeout(r, 100));
+      const whiteout = sessionStorage.getItem('vrc-test-login-whiteout') === '1';
+      sessionStorage.removeItem('vrc-test-login-whiteout');
+      return { path: location.pathname, name: me.name, role: me.role, whiteout };`);
+    expect(ok.path === '/' && ok.name === ADMIN.name && ok.role === 'admin' && ok.whiteout, '登录后应经白场进入素材库：' + JSON.stringify(ok));
   });
   await test('管理员首次登录：BOOTH 补充与回收站默认开启，能关闭并保存', async () => {
     await load(page);

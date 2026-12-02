@@ -150,12 +150,17 @@ func TestAuthMiddleware(t *testing.T) {
 	if w := do("GET", "/", "", "", false); w.Code != 302 || w.Header().Get("Location") != "/login" {
 		t.Fatalf("未登录打开主页应跳到登录页：%d %s", w.Code, w.Header().Get("Location"))
 	}
-	if w := do("GET", "/login", "", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), "登录") {
+	if w := do("GET", "/login", "", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), "login/scene.webp?v="+assetTag) {
 		t.Fatalf("登录页应能打开：%d", w.Code)
 	}
-	// 登录页的星空跃迁脚本登录前就要用；别的前端脚本仍要登录
-	if w := do("GET", "/login-warp.js", "", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), "warpDrive") || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
-		t.Fatalf("登录前应能读到跃迁脚本：%d %s", w.Code, w.Header().Get("Content-Type"))
+	// 登录页的资源在登录前就要用，并且带指纹缓存。
+	for asset, mime := range map[string]string{
+		"style.css": "text/css", "scene.js": "javascript", "form.js": "javascript", "scene.webp": "image/webp",
+	} {
+		w := do("GET", "/login/"+asset+"?v="+assetTag, "", "", false)
+		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), mime) || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			t.Fatalf("登录前应能缓存 %s：%d %v", asset, w.Code, w.Header())
+		}
 	}
 	if w := do("GET", "/js/main.js", "", "", false); w.Code == 200 {
 		t.Fatalf("其他前端脚本不应免登录：%d", w.Code)

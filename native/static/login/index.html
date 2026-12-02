@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08070b">
+  <title>登录 · VRC 素材库</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="login/style.css">
+  <link rel="preload" as="image" href="login/scene.webp">
+  <script>
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const root = document.documentElement;
+      root.classList.add('opening');
+      window.loginOpeningFallback = setTimeout(() => root.classList.remove('opening'), 1600);
+    }
+  </script>
+  <script defer src="login/scene.js"></script>
+  <script defer src="login/form.js"></script>
+</head>
+<body>
+  <main class="login-page">
+    <div class="art">
+      <canvas data-image="login/scene.webp" aria-hidden="true"></canvas>
+      <button class="sigil" type="button" aria-label="触碰魔法阵" title="触碰魔法阵" hidden></button>
+    </div>
+    <div class="tools">
+      <a class="desk-switch" id="deskSwitch" href="http://wails.localhost/?switch=1" title="回到桌面版的起始页，换一个素材库（Ctrl+L）" hidden>切换素材库</a>
+      <button class="sound" id="soundBtn" type="button" aria-pressed="false" title="登录过场音效（只在这台设备上记住）" hidden>音效 关</button>
+    </div>
+    <section class="login" aria-labelledby="title">
+      <h1 id="title">VRC 素材库</h1>
+      <form id="form" method="post">
+        <div class="field">
+          <label for="name">用户名</label>
+          <input id="name" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="password">密码</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="caps" id="caps" hidden>⇪ 大写锁定已打开</p>
+        <p class="msg" id="msg" role="alert"></p>
+        <button class="enter" id="submit" type="submit">
+          <span id="submitLabel">进入素材库</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h14m-6-6 6 6-6 6"/></svg>
+        </button>
+        <button class="register" id="register" type="button">注册</button>
+      </form>
+      <p class="setup" id="setup" hidden>还没有管理员账号。请 NAS 管理员在飞牛 <b>应用中心 → VRC 素材库 → 应用设置</b> 里填写管理员用户名和密码，保存后应用会自动重启，再回来登录。</p>
+    </section>
+    <button class="skip" type="button" hidden>跳过动画</button>
+    <div class="whiteout" aria-hidden="true"></div>
+  </main>
+</body>
+</html>

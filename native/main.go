@@ -29,7 +29,7 @@ var catalogEpoch = time.Now().UnixNano()
 
 // Embed the runtime and its licenses without bundling any model directories.
 //
-//go:embed static/index.html static/styles.css static/icon.svg static/js static/docs static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
+//go:embed static/index.html static/styles.css static/icon.svg static/js static/login static/docs static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
 var staticFiles embed.FS
 
 type library struct {
@@ -558,8 +558,7 @@ func (lib *library) routes() http.Handler {
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
-	mux.HandleFunc("/login", lib.handleLoginPage)
-	mux.HandleFunc("/login-warp.js", handleLoginWarp)
+	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) { serveLogin(w, static) })
 	mux.HandleFunc("/api/diag", handleDiag)
 	mux.HandleFunc("/api/about/releases", handleReleaseNotes)
 	mux.HandleFunc("/api/about/update", lib.handleAppUpdate)

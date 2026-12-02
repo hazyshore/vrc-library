@@ -23,7 +23,9 @@ var (
 	assetOnce  sync.Once
 	assetTag   string
 	indexBytes []byte
+	loginBytes []byte
 	assetRef   = regexp.MustCompile(`(href|src)="((?:js/[\w.-]+\.js)|styles\.css)"`)
+	loginRef   = regexp.MustCompile(`(href|src|data-image)="(login/[\w.-]+)"`)
 )
 
 // loadAssets：算一次指纹，并把 index.html 里的样式、脚本地址换成带指纹的。
@@ -48,6 +50,8 @@ func loadAssets(static fs.FS) {
 		page = bytes.ReplaceAll(page, []byte("{{guideExampleTitle}}"), []byte(html.EscapeString(guideExampleTitle)))
 		page = bytes.ReplaceAll(page, []byte("{{guideExampleDisplay}}"), []byte(html.EscapeString(cleanTitle(guideExampleTitle))))
 		indexBytes = assetRef.ReplaceAll(page, []byte(`$1="$2?v=`+assetTag+`"`))
+		login, _ := fs.ReadFile(static, "login/index.html")
+		loginBytes = loginRef.ReplaceAll(login, []byte(`$1="$2?v=`+assetTag+`"`))
 	})
 }
 

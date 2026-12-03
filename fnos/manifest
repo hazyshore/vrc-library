@@ -1,9 +1,11 @@
 appname         = vrc-library
-version         = 1.0.2
+version         = 1.0.6
 display_name    = VRC 素材库
 platform        = x86
-maintainer      = VRC Library
-distributor     = VRC Library
+maintainer      = hazyshore
+maintainer_url  = https://github.com/hazyshore/vrc-library
+distributor     = hazyshore
+distributor_url = https://github.com/hazyshore/vrc-library
 desktop_uidir   = ui
 desktop_applaunchname = vrc-library.Application
 service_port    = 18891

@@ -413,6 +413,8 @@ func aiCoverImage(file string) string {
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data)
 }
 
+var errAIResponseFormat = errors.New("AI 回的内容看不懂，稍后再试")
+
 // aiSuggestAsk：不流式问一次，要 JSON。错误说法和 AI 助手一样
 func aiSuggestAsk(ctx context.Context, conf assistantConfig, messages []any) (string, error) {
 	payload, _ := json.Marshal(map[string]any{"model": conf.Model, "messages": messages, "max_tokens": 4000, "response_format": map[string]string{"type": "json_object"}})
@@ -449,7 +451,7 @@ func aiSuggestAsk(ctx context.Context, conf assistantConfig, messages []any) (st
 		} `json:"choices"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out); err != nil || len(out.Choices) == 0 {
-		return "", errors.New("AI 回的内容看不懂，稍后再试")
+		return "", errAIResponseFormat
 	}
 	return out.Choices[0].Message.Content, nil
 }

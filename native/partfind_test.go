@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -73,7 +74,7 @@ func TestPartFind(t *testing.T) {
 		default:
 			t.Errorf("没想到的请求：%s", sent)
 		}
-		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": reply}}}})
+		writePartProfileReply(w, reply)
 	}))
 	defer server.Close()
 	old := assistantBase
@@ -167,4 +168,87 @@ func TestPartSplitFromPaths(t *testing.T) {
 	if k := partKindOfPart("双马尾"); k != "" {
 		t.Fatal("词不是部位", k)
 	}
+}
+
+func TestPartProfilesRecoverFromInvalidResponses(t *testing.T) {
+	root := t.TempDir()
+	for i := 1; i <= 2*partProfileBatch+2; i++ {
+		touch(t, root, fmt.Sprintf("发型/Hair %02d.zip", i))
+	}
+	lib := newTestLibrary(t, root)
+	badTitle := lib.index.Items[partProfileBatch].Title
+	partialTitle := lib.index.Items[2*partProfileBatch+1].Title
+	clearProfiles := func() {
+		partProfiles.Lock()
+		partProfiles.loaded, partProfiles.m, partProfiles.job = false, nil, nil
+		partProfiles.Unlock()
+	}
+	clearProfiles()
+	defer clearProfiles()
+	if err := os.WriteFile(lib.dataPath("assistant.json"), []byte(`{"key":"sk-test"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var retry atomic.Bool
+	titles := regexp.MustCompile(`\[(\d+)\] 标题：(Hair \d+)`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		matches := titles.FindAllStringSubmatch(string(data), -1)
+		var rows []string
+		for _, match := range matches {
+			id, title := match[1], match[2]
+			if title == badTitle && !retry.Load() {
+				if len(matches) == 1 {
+					fmt.Fprint(w, `{"choices":[]}`)
+					return
+				}
+				writePartProfileReply(w, `{"results":[`)
+				return
+			}
+			if title == partialTitle && len(matches) > 1 {
+				rows = append(rows, fmt.Sprintf(`{"id":%s,"kind":"hair","parts":{"马尾":"双马尾"}}`, id))
+				continue
+			}
+			rows = append(rows, fmt.Sprintf(`{"id":%s,"kind":"hair","summary":%q}`, id, title))
+		}
+		writePartProfileReply(w, `{"results":[`+strings.Join(rows, ",")+`]}`)
+	}))
+	defer server.Close()
+	old := assistantBase
+	assistantBase = server.URL
+	defer func() { assistantBase = old }()
+
+	wait := func() *partProfileJob {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+			job := lib.partProfileStatus()["job"].(*partProfileJob)
+			if !job.Running {
+				return job
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("建档未完成")
+		return nil
+	}
+	if _, err := lib.startPartProfiles("boss"); err != nil {
+		t.Fatal(err)
+	}
+	if job := wait(); job.Error != "" || job.Done != job.Total-1 || job.Skipped != 1 {
+		t.Fatalf("异常素材跳过，后续素材继续建档：%+v", job)
+	}
+	clearProfiles()
+	if st := lib.partProfileStatus(); st["done"] != 2*partProfileBatch+1 {
+		t.Fatalf("成功的档案要存下来：%v", st)
+	}
+	retry.Store(true)
+	if job, err := lib.startPartProfiles("boss"); err != nil || job.Total != 1 {
+		t.Fatalf("继续建档只重试跳过的素材：%+v %v", job, err)
+	}
+	if job := wait(); job.Done != 1 || job.Skipped != 0 || job.Error != "" {
+		t.Fatalf("跳过的素材可以重试成功：%+v", job)
+	}
+}
+
+func writePartProfileReply(w http.ResponseWriter, content string) {
+	json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": content}}}})
 }

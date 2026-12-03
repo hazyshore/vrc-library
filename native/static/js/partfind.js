@@ -64,9 +64,10 @@ async function loadPartProfiles() {
     const job = st.job;
     const running = job && job.running;
     $('pfProfile').textContent = running ? `正在建部位档案 ${job.done}/${job.total}` : st.total ? `部位档案 ${st.done}/${st.total}` : '';
-    $('pfProfile').title = st.total ? '库里的发型和衣服有多少已经让 AI 看过、记下了各部位的特征。没有档案的素材只按名字找，准确度低一些' : '';
+    $('pfProfile').title = st.total ? '部位档案能提高库内匹配准确度。可以直接开始找，未建档的素材按标题和 BOOTH 商品资料匹配。' : '';
     $('pfProfileBtn').hidden = running || !st.total || st.done >= st.total;
     $('pfProfileBtn').textContent = st.done ? '继续建档案' : '建部位档案';
+    if (job && job.skipped) $('pfProfile').textContent += ` · ${running ? '已跳过' : '本轮跳过'} ${job.skipped} 个${running ? '' : '，可继续重试'}`;
     if (job && job.error && !running) $('pfProfile').textContent += ' · 上次中断：' + job.error;
     if (running && !$('partFindDialog').hidden) pf.profTimer = setTimeout(loadPartProfiles, 2500);
   } catch { $('pfProfile').textContent = ''; $('pfProfileBtn').hidden = true; }
@@ -125,7 +126,7 @@ async function pollPartFind(id, seq) {
 
 function pfDoneText(job) {
   const n = (job.results || []).reduce((s, r) => s + r.items.length, 0);
-  return `找完了：${(job.results || []).length} 个部位，库里找到 ${n} 个候选` + (job.profiles ? '' : '。库里的发型、衣服还没有部位档案，先点右上角「建部位档案」会准很多');
+  return `找完了：${(job.results || []).length} 个部位，库里找到 ${n} 个候选` + (job.profiles ? '' : '。本次库内候选按标题和 BOOTH 商品资料匹配，建立部位档案可以提高准确度。');
 }
 
 function renderPartSummary(job) {

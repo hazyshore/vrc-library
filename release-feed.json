@@ -1,11 +1,19 @@
 {
   "desktop": {
     "version": "1.0.0",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-desktop_1.0.0_windows-x64.zip"
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-desktop_1.0.0_windows-x64.zip",
+    "changes": [
+      "VRC 素材库进入 1.0 正式版，Windows 桌面版、飞牛 fnOS 和 Docker 同步发布。已配置官方更新源的安装可以在「设置 → 关于」获取新版。",
+      "「设置 → 常规 → Live2D 看板娘」加入官方下载入口和安装说明。未检测到 Core 时自动展开，标明 SDK 版本、应用数据目录和 Docker 路径。"
+    ]
   },
   "fnos": {
     "version": "1.0.0",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_x86.fpk"
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_x86.fpk",
+    "changes": [
+      "VRC 素材库进入 1.0 正式版，Windows 桌面版、飞牛 fnOS 和 Docker 同步发布。已配置官方更新源的安装可以在「设置 → 关于」获取新版。",
+      "「设置 → 常规 → Live2D 看板娘」加入官方下载入口和安装说明。未检测到 Core 时自动展开，标明 SDK 版本、应用数据目录和 Docker 路径。"
+    ]
   },
   "docker": {
     "version": "1.0.0",
@@ -15,6 +23,10 @@
       "sha256": "ce557d1a126fa89ac706d34b0be72de39840ee6dacd32b54611c8861b548f5df",
       "signature": "cf633e89ce1c5ccb05d5bc214e2c9808d7e125298a0906c71e12a7a1d944ba7ba1df1c155811418dc17241288b29a9aef4a1ab4ffd6812ea15bff695bdd6150a"
     },
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_docker-linux-amd64.tar.gz"
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_docker-linux-amd64.tar.gz",
+    "changes": [
+      "VRC 素材库进入 1.0 正式版，Windows 桌面版、飞牛 fnOS 和 Docker 同步发布。已配置官方更新源的安装可以在「设置 → 关于」获取新版。",
+      "「设置 → 常规 → Live2D 看板娘」加入官方下载入口和安装说明。未检测到 Core 时自动展开，标明 SDK 版本、应用数据目录和 Docker 路径。"
+    ]
   }
 }

@@ -22,6 +22,7 @@ import (
 type appRelease struct {
 	Version  string                `json:"version"`
 	URL      string                `json:"url,omitempty"`
+	Changes  []string              `json:"changes,omitempty"`
 	Artifact *dockerUpdateArtifact `json:"artifact,omitempty"`
 }
 

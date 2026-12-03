@@ -546,7 +546,11 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 .item-name-dialog .move-foot { flex-wrap: wrap; }
 .app-update-dialog .move-body { display: grid; gap: 14px; }
 .app-update-release { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.app-update-release + .app-update-release { border-top: 1px solid var(--line); padding-top: 14px; }
 .app-update-release .set-help { margin: 2px 0 0; }
+.app-update-release .app-update-changes { flex: 1 1 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+ul.app-update-changes { padding-inline-start: 20px; line-height: 1.55; }
+.app-update-changes li + li { margin-top: 4px; }
 .app-update-status { padding: 0 20px 12px; }
 .app-update-status:empty { display: none; }
 

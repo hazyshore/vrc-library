@@ -1,6 +1,6 @@
 # 应用版本检查
 
-Windows、飞牛和 Docker 正式版会先读取官网版本清单，读取失败时再尝试 [GitHub 官方版本清单](https://raw.githubusercontent.com/hazyshore/vrc-library/main/release-feed.json)。0.165.0 和 1.0.0 默认直接读取 GitHub 清单。登录后会自动检查，页面打开期间每小时检查，发现新版时弹窗提示。同一浏览器账号对同一平台版本只自动提示一次。「设置 → 关于 → 检查更新」可以随时查看。
+Windows、飞牛和 Docker 正式版会先读取官网版本清单，读取失败时再尝试 [GitHub 官方版本清单](https://raw.githubusercontent.com/hazyshore/vrc-library/main/release-feed.json)。0.165.0 和 1.0.0 默认直接读取 GitHub 清单。登录后会自动检查，页面打开期间每小时检查，发现新版时弹窗展示该版本的更新内容。同一浏览器账号对同一平台版本只自动提示一次。「设置 → 关于 → 检查更新」可以随时查看。
 
 Windows 桌面版和飞牛从 [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) 下载对应安装包。Windows 起始页底部也能单独检查客户端版本，连接远程素材库时可在应用内分别查看客户端和服务端版本。升级 Windows 时关闭应用，把 ZIP 内的程序一并替换。飞牛从应用中心手动安装新版 FPK。
 
@@ -8,12 +8,12 @@ Windows 桌面版和飞牛从 [GitHub Releases](https://github.com/hazyshore/vrc
 
 ## 自定义版本源
 
-将正式发布的版本写到一个 HTTPS 地址。可只列已发布的平台，`url` 为可选的下载页或发布页，版本号使用 `主版本.次版本.修订号`。下面是一个格式示例。
+将正式发布的版本写到一个 HTTPS 地址。可只列已发布的平台，`url` 为可选的下载页或发布页，版本号使用 `主版本.次版本.修订号`。`changes` 是随对应版本显示的可选纯文本条目数组。整份清单最多 16 KiB。
 
 ```json
 {
   "desktop": { "version": "0.160.0", "url": "https://updates.example.com/windows" },
-  "fnos": { "version": "0.160.0", "url": "https://updates.example.com/fnos" },
+  "fnos": { "version": "0.160.0", "url": "https://updates.example.com/fnos", "changes": ["改进素材扫描进度提示"] },
   "docker": { "version": "0.160.0", "url": "https://updates.example.com/docker" }
 }
 ```
@@ -60,7 +60,7 @@ python scripts/docker_update_release.py --input ./docker-app/1.0.0 \
   --output vrc-library-app_1.0.0_linux-amd64.tar.gz
 ```
 
-发布 Windows ZIP、飞牛 FPK、Docker 镜像归档和签名应用包后，验证下载，再提交根目录 `release-feed.json`。将签名脚本输出的 `docker` 条目并入清单，另填 `docker.url` 作为 Docker 镜像下载地址。只有地址、版本、架构和校验值均符合发布签名时才会显示「更新并重启」。
+发布 Windows ZIP、飞牛 FPK、Docker 镜像归档和签名应用包后，验证下载，再提交根目录 `release-feed.json`。更新平台条目的版本号时，从 `CHANGELOG.md` 取该版本适用于该平台的改动，逐条填入 `changes`。将签名脚本输出的 `docker` 条目并入清单，另填 `docker.url` 作为 Docker 镜像下载地址。只有地址、版本、架构和校验值均符合发布签名时才会显示「更新并重启」。
 
 ### 发布 Docker 镜像
 

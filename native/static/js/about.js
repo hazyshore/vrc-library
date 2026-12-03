@@ -134,6 +134,23 @@ function showAppUpdates(automatic) {
       link.rel = 'noopener noreferrer';
       row.append(link);
     }
+    const changes = (release.changes || []).map(change => change.trim()).filter(Boolean);
+    if (changes.length) {
+      const list = document.createElement('ul');
+      list.className = 'app-update-changes';
+      list.setAttribute('aria-label', '更新内容');
+      for (const change of changes) {
+        const item = document.createElement('li');
+        item.textContent = change;
+        list.append(item);
+      }
+      row.append(list);
+    } else {
+      const note = document.createElement('p');
+      note.className = 'set-help app-update-changes';
+      note.textContent = '版本源暂未提供更新内容。';
+      row.append(note);
+    }
     return row;
   }));
   dialog.showModal();

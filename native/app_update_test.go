@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestAppUpdateFeed(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/feed":
-			w.Write([]byte(`{"desktop":{"version":"0.160.0","url":"https://example.com/windows"},"docker":{"version":"0.159.1"}}`))
+			w.Write([]byte(`{"desktop":{"version":"0.160.0","url":"https://example.com/windows","changes":["改进启动页","修复下载进度"]},"docker":{"version":"0.159.1"}}`))
 		case "/redirect":
 			http.Redirect(w, r, "/feed", http.StatusFound)
 		case "/invalid-version":
@@ -98,6 +99,9 @@ func TestAppUpdateFeed(t *testing.T) {
 	feed, err := readAppUpdateFeed(client, srv.URL+"/feed", "fixture-token")
 	if err != nil || feed.Desktop == nil || feed.Desktop.Version != "0.160.0" || feed.Docker == nil || feed.Docker.URL != "" || feed.FnOS != nil {
 		t.Fatalf("解析平台版本失败：%+v %v", feed, err)
+	}
+	if !slices.Equal(feed.Desktop.Changes, []string{"改进启动页", "修复下载进度"}) || len(feed.Docker.Changes) != 0 {
+		t.Fatalf("更新内容应属于对应的平台和版本：%+v %+v", feed.Desktop, feed.Docker)
 	}
 	for _, path := range []string{"/redirect", "/invalid-version", "/invalid-url", "/large"} {
 		if _, err := readAppUpdateFeed(client, srv.URL+path, "fixture-token"); err == nil {

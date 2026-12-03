@@ -420,19 +420,23 @@ try {
     expect(checked, '关于页的字段、发布记录或可分享诊断有误');
   });
 
-  await test('应用更新：新版自动提示一次，关于页可以再次检查，版本号按数字比较', async () => {
+  await test('应用更新：升级前展示改动，自动提示一次，关于页可以再次检查', async () => {
     const result = await page.eval(`
       const original = window.fetch, previous = store.get('seenAppUpdates', {});
       let version = '0.159.10';
+      const changes = ['改进飞牛素材扫描', '保留 <em>自定义</em> 分类名称'];
       const dialog = $('appUpdateDialog');
       store.set('seenAppUpdates', {}, true);
       window.fetch = (url, opts) => String(url) === 'api/about/update'
         ? Promise.resolve(new Response(JSON.stringify({configured:true, channel:'fnos', current:'0.159.9',
-          feed:{fnos:{version, url:'https://example.com/releases'}}}))) : original(url, opts);
+          feed:{fnos:{version, url:'https://example.com/releases', changes}}}))) : original(url, opts);
       try {
         await checkAppUpdate();
         const first = dialog.open && dialog.textContent.includes('飞牛服务端') && dialog.textContent.includes('0.159.9 → 0.159.10') &&
           dialog.querySelector('a')?.href === 'https://example.com/releases';
+        const notes = () => JSON.stringify([...dialog.querySelectorAll('li')].map(item => item.textContent)) === JSON.stringify(changes) &&
+          !dialog.querySelector('.app-update-changes em');
+        const automaticNotes = notes();
         if (dialog.open) dialog.close();
         await checkAppUpdate();
         const once = !dialog.open;
@@ -440,10 +444,11 @@ try {
         showSettingsTab('about');
         $('appUpdateCheck').click();
         await __t.until(() => dialog.open && !$('appUpdateCheck').disabled, 3000, '手动检查更新');
+        const manualNotes = notes();
         dialog.close();
         version = '0.159.8';
         await checkAppUpdate(true);
-        return {first, once, current: !dialog.open && $('appUpdateStatus').textContent.includes('均为最新版本')};
+        return {first, once, automaticNotes, manualNotes, current: !dialog.open && $('appUpdateStatus').textContent.includes('均为最新版本')};
       } finally {
         window.fetch = original;
         store.set('seenAppUpdates', previous, true);
@@ -476,7 +481,8 @@ try {
       try {
         await checkAppUpdate();
         const action = $('appUpdateDockerInstall');
-        if (!dialog.open || !action || action.textContent !== '更新并重启') return false;
+        if (!dialog.open || !action || action.textContent !== '更新并重启' ||
+          !dialog.textContent.includes('版本源暂未提供更新内容')) return false;
         action.click();
         await __t.until(() => $('appUpdateInstallStatus').textContent.includes('已切回上一版') && !action.disabled, 7000, 'Docker 更新结果');
         return started === '0.160.1';

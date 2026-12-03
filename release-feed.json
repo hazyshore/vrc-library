@@ -1,32 +1,48 @@
 {
   "desktop": {
-    "version": "1.0.0",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-desktop_1.0.0_windows-x64.zip",
+    "version": "1.0.6",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library-desktop_1.0.6_windows-x64.zip",
     "changes": [
-      "VRC 素材库进入 1.0 正式版，Windows 桌面版、飞牛 fnOS 和 Docker 同步发布。已配置官方更新源的安装可以在「设置 → 关于」获取新版。",
-      "「设置 → 常规 → Live2D 看板娘」加入官方下载入口和安装说明。未检测到 Core 时自动展开，标明 SDK 版本、应用数据目录和 Docker 路径。"
+      "照图找件的部位档案遇到异常 AI 回复时逐件补试，显示跳过数量，后续素材可以继续建档。",
+      "素材库的更新弹窗会直接列出各平台的新版本改动，升级前就能查看。",
+      "重新设计「可补全」浮窗，便于核对素材和所在分类，底部可以先查看合并方案。",
+      "改进适配模型识别，区分模型本体和配件商品，适配标签使用模型名。",
+      "按实际商品资料补充两轮 BOOTH 标签，新增 33 个规范标签并归类 335 种原始写法。",
+      "公告板支持读取 GitHub 远程公告，发布和修改后沿用未读提醒。",
+      "接入 BOOTH Lens 衣装和发型搜图，优化桌面版 AI 改模工具入口。"
     ]
   },
   "fnos": {
-    "version": "1.0.0",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_x86.fpk",
+    "version": "1.0.6",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library_1.0.6_x86.fpk",
     "changes": [
-      "VRC 素材库进入 1.0 正式版，Windows 桌面版、飞牛 fnOS 和 Docker 同步发布。已配置官方更新源的安装可以在「设置 → 关于」获取新版。",
-      "「设置 → 常规 → Live2D 看板娘」加入官方下载入口和安装说明。未检测到 Core 时自动展开，标明 SDK 版本、应用数据目录和 Docker 路径。"
+      "照图找件的部位档案遇到异常 AI 回复时逐件补试，显示跳过数量，后续素材可以继续建档。",
+      "素材库的更新弹窗会直接列出各平台的新版本改动，升级前就能查看。",
+      "重新设计「可补全」浮窗，便于核对素材和所在分类，底部可以先查看合并方案。",
+      "改进适配模型识别，区分模型本体和配件商品，适配标签使用模型名。",
+      "按实际商品资料补充两轮 BOOTH 标签，新增 33 个规范标签并归类 335 种原始写法。",
+      "公告板支持读取 GitHub 远程公告，发布和修改后沿用未读提醒。",
+      "接入 BOOTH Lens 衣装和发型搜图，优化桌面版 AI 改模工具入口。",
+      "飞牛 x86-64 安装包使用飞牛开发者证书签名。"
     ]
   },
   "docker": {
-    "version": "1.0.0",
+    "version": "1.0.6",
     "artifact": {
       "arch": "amd64",
-      "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library-app_1.0.0_linux-amd64.tar.gz",
-      "sha256": "ce557d1a126fa89ac706d34b0be72de39840ee6dacd32b54611c8861b548f5df",
-      "signature": "cf633e89ce1c5ccb05d5bc214e2c9808d7e125298a0906c71e12a7a1d944ba7ba1df1c155811418dc17241288b29a9aef4a1ab4ffd6812ea15bff695bdd6150a"
+      "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library-app_1.0.6_linux-amd64.tar.gz",
+      "sha256": "c5afc74d38f56c4ea052c221cc1ebef7b46987e32230b7aa60ded1076c76b4a3",
+      "signature": "24e9a66adc8ae4e983513482c50116d8ca9c01ff7dec2c6231ec7d2bfedd0a574a43a176afcd7805d7b6de529b561140c755f2a9b4d5e8233c26e364a5f06501"
     },
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.0/vrc-library_1.0.0_docker-linux-amd64.tar.gz",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library_1.0.6_docker-linux-amd64.tar.gz",
     "changes": [
-      "VRC 素材库进入 1.0 正式版，Windows 桌面版、飞牛 fnOS 和 Docker 同步发布。已配置官方更新源的安装可以在「设置 → 关于」获取新版。",
-      "「设置 → 常规 → Live2D 看板娘」加入官方下载入口和安装说明。未检测到 Core 时自动展开，标明 SDK 版本、应用数据目录和 Docker 路径。"
+      "照图找件的部位档案遇到异常 AI 回复时逐件补试，显示跳过数量，后续素材可以继续建档。",
+      "素材库的更新弹窗会直接列出各平台的新版本改动，升级前就能查看。",
+      "重新设计「可补全」浮窗，便于核对素材和所在分类，底部可以先查看合并方案。",
+      "改进适配模型识别，区分模型本体和配件商品，适配标签使用模型名。",
+      "按实际商品资料补充两轮 BOOTH 标签，新增 33 个规范标签并归类 335 种原始写法。",
+      "公告板支持读取 GitHub 远程公告，发布和修改后沿用未读提醒。",
+      "接入 BOOTH Lens 衣装和发型搜图，优化桌面版 AI 改模工具入口。"
     ]
   }
 }

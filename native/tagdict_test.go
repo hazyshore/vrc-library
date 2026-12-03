@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,9 +23,13 @@ func TestCanonTags(t *testing.T) {
 	set("Maid", "1", &boothInfo{Tags: []string{"メイド", "ホワイト", "VRChat", "マヌカ", "かわいい"}, Desc: "lilToon対応・PhysBone設定済み", Shop: "ShopA"})
 	set("Neko", "2", &boothInfo{Tags: []string{"ねこみみ", "white", "3D衣装"}})
 	for i, title := range []string{"R1", "R2", "R3"} {
-		set(title, "9"+string(rune('0'+i)), &boothInfo{Tags: []string{"謎タグ"}})
+		tags := []string{"謎タグ", "ソルト", "ちゆ", "Haruka", "ピンク♡プリン", "アドコレ", "ブイアールチャット", "ゼーレ", "ミレド", "舞夜專用", "Manukaeyes"}
+		if i == 0 {
+			tags = append(tags, "もちふぃった〜", "MochiFitter", "NDMF")
+		}
+		set(title, "9"+string(rune('0'+i)), &boothInfo{Tags: tags})
 	}
-	lib.avatarNames = []string{"Manuka"}
+	lib.avatarNames = []string{"Manuka", "Maya"}
 	lib.settings.Aliases = "Manuka|マヌカ"
 	lib.buildTagIndex()
 
@@ -42,7 +47,7 @@ func TestCanonTags(t *testing.T) {
 			count[s.Key] = s.Count
 		}
 	}
-	want := map[string]int{"颜色/白": 2, "风格/女仆": 1, "风格/可爱": 1, "外观/猫耳": 1, "功能/lilToon": 1, "功能/PhysBone": 1, "服装/比基尼": 1, "其他/謎タグ": 3}
+	want := map[string]int{"颜色/白": 2, "风格/女仆": 1, "风格/可爱": 1, "外观/猫耳": 1, "功能/lilToon": 1, "功能/PhysBone": 1, "功能/Mochi Fitter": 1, "服装/比基尼": 1, "其他/謎タグ": 3}
 	for k, n := range want {
 		if count[k] != n {
 			t.Errorf("%s 应有 %d 个，得到 %d（全部：%v）", k, n, count[k], count)
@@ -51,6 +56,11 @@ func TestCanonTags(t *testing.T) {
 	for k := range count {
 		if strings.Contains(k, "マヌカ") || strings.Contains(strings.ToLower(k), "vrchat") || strings.Contains(k, "3D衣装") {
 			t.Errorf("模型名和泛用词不应成为标签：%s", k)
+		}
+	}
+	for _, tag := range []string{"ソルト", "ちゆ", "Haruka", "ピンク♡プリン", "アドコレ", "ブイアールチャット", "もちふぃった〜", "ゼーレ", "ミレド", "舞夜專用", "Manukaeyes"} {
+		if count["其他/"+tag] != 0 {
+			t.Errorf("%s 不应留在其他标签里", tag)
 		}
 	}
 	if data.Groups[0].Name != "风格" || data.Groups[len(data.Groups)-1].Name != "其他" {
@@ -77,6 +87,12 @@ func TestCanonTags(t *testing.T) {
 		}
 		_ = json.Unmarshal(w.Body.Bytes(), &body)
 		return body.Total, body.Facets
+	}
+	if n, _ := get("ctag=功能%2FMochi+Fitter"); n != 1 {
+		t.Errorf("两个 Mochi Fitter 写法应只算一个素材，得到 %d", n)
+	}
+	if n, _ := get("ctag=其他%2FNDMF"); n != 1 {
+		t.Errorf("旧的原始标签筛选 NDMF 应找到原始素材，得到 %d", n)
 	}
 	if n, _ := get("ctag=%E9%A2%9C%E8%89%B2%2F%E7%99%BD&ctag=%E5%A4%96%E8%A7%82%2F%E7%8C%AB%E8%80%B3"); n != 1 {
 		t.Errorf("白 + 猫耳 应只有 1 个，得到 %d", n)
@@ -143,6 +159,31 @@ func TestCanonTags(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &gap)
 	if len(gap.Avatars) != 1 || gap.Avatars[0].Name != "Manuka" || gap.Avatars[0].Total != 2 || len(gap.Cats) != 1 || gap.Avatars[0].Cells[gap.Cats[0].Name] != 2 {
 		t.Errorf("模型素材表不对：%s", w.Body.String())
+	}
+}
+
+func TestCanonTagsGroupCommonBoothSpellings(t *testing.T) {
+	for tag, want := range map[string]string{
+		"アイテクスチャー": "素材/眼睛贴图", "Eyes Set": "素材/眼睛贴图", "SkinTexture": "素材/皮肤贴图",
+		"メイクアップテクスチャ": "素材/妆容贴图", "３Ｄテクスチャ": "素材/贴图材质", "Student": "风格/学院", "私服": "风格/日常",
+		"上着": "服装/夹克外套", "Garter Belt": "服装/吊带袜", "pajama": "服装/睡衣", "Glove": "服装/手套", "ジーパン": "服装/牛仔",
+		"ジッパー": "服装/拉链", "バニー服": "服装/兔女郎装", "けも耳": "外观/兽耳", "Twin tail": "外观/双马尾", "Horn": "外观/角", "入れ墨": "外观/纹身",
+		"もちふぃった〜": "功能/Mochi Fitter", "FacialTracking": "功能/面部追踪", "EyeTracking": "功能/眼动追踪", "UnityEditor拡張": "功能/Unity 编辑器扩展",
+		"fbx形式": "功能/含 FBX", "fbxモデル": "功能/含 FBX", "Prefab": "功能/含 Prefab", "表情改変": "功能/表情", "SDK3": "平台/VRChat SDK3",
+		"兎": "主题/兔", "wolf": "主题/狼", "牛": "主题/牛", "おばけ": "主题/幽灵", "部屋": "主题/房间", "家": "主题/住宅",
+		"NDMF": "功能/NDMF", "VRCFury": "功能/VRCFury", "BlendShare": "功能/BlendShare", "Contact": "功能/接触检测", "表情差分": "功能/表情",
+		"SchoolUniform": "服装/校服", "HighHeels": "服装/高跟鞋", "半袖": "服装/短袖", "花柄": "服装/花卉图案", "Cheongsam": "服装/旗袍",
+		"animAtions": "素材/动作动画", "Skybox": "素材/天空盒", "撮影": "主题/摄影", "雨の日": "主题/雨", "HalfUp": "外观/半扎发",
+	} {
+		raw := map[string]map[string]bool{}
+		keys, others := itemCanonTags(&Item{}, &boothInfo{Tags: []string{tag}}, nil, raw)
+		if !slices.Equal(keys, []string{want}) || len(others) != 0 || !raw[want][tag] {
+			t.Errorf("%q 应归到 %s 并保留原始写法，得到 %v，其他 %v，原词 %v", tag, want, keys, others, raw)
+		}
+	}
+	ambiguous := []string{"short", "Band", "Swim", "塩", "レイ"}
+	if keys, others := itemCanonTags(&Item{}, &boothInfo{Tags: ambiguous}, nil, nil); len(keys) != 0 || !slices.Equal(others, ambiguous) {
+		t.Errorf("多义标签应留在其他：归类 %v，其他 %v", keys, others)
 	}
 }
 

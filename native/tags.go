@@ -330,7 +330,14 @@ func (lib *library) canonSet(keys []string) map[string]bool {
 	set := map[string]bool{}
 	for i, key := range keys {
 		next := map[string]bool{}
-		for _, id := range lib.canonItems[key] {
+		ids := lib.canonItems[key]
+		if raw, ok := strings.CutPrefix(key, "其他/"); ok && len(ids) == 0 {
+			// 已归类的原始标签仍可通过以前保存的筛选链接精确查找。
+			if folded := foldText(raw); len(rawToCanon[folded]) > 0 {
+				ids = lib.tagItems[folded]
+			}
+		}
+		for _, id := range ids {
 			if i == 0 || set[id] {
 				next[id] = true
 			}

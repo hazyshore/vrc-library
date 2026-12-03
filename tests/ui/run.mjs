@@ -54,7 +54,7 @@ const base = `http://127.0.0.1:${appPort}/`;
 // 测试用管理员（本机预览程序的 --admin；飞牛上在应用设置里填）
 const ADMIN = { name: 'tester', password: 'tester-pass' };
 const MEMBER = { name: '家人', password: 'member-pass' };
-const server = spawn(exe, ['-listen', `127.0.0.1:${appPort}`, '-data', join(work, 'data'), '-roots', libRoot, '-admin', `${ADMIN.name}:${ADMIN.password}`], { stdio: ['ignore', 'ignore', 'pipe'] });
+const server = spawn(exe, ['-listen', `127.0.0.1:${appPort}`, '-data', join(work, 'data'), '-roots', libRoot, '-admin', `${ADMIN.name}:${ADMIN.password}`], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, VRC_NOTICE_URL: '' } });
 let serverLog = '';
 server.stderr.on('data', (d) => { serverLog += d; });
 
@@ -1359,6 +1359,42 @@ try {
       closeNotices();
       return res;`);
     expect(Object.keys(r).length === 9 && Object.values(r).every(Boolean) && popup.label === '有更新' && again.shut, JSON.stringify({ r, popup, again }));
+  });
+
+  await test('公告板：GitHub 公告能提醒并标记已读，管理按钮只用于本地公告', async () => {
+    const result = await page.eval(`
+      const original = window.fetch, stateBefore = { ...noticeBoard }, seen = noticeSeen();
+      const at = Math.max(Math.floor(Date.now()/1000), seen + 2);
+      const remote = { id:'github-remote', remote:true, created:at-1, updated:at, title:'远程维护通知', body:'<b>文本</b> https://example.com/status' };
+      const local = { id:'local', created:at-1, title:'本地公告' };
+      let saved = 0;
+      window.fetch = (url, init) => {
+        if (String(url) === 'api/notices') return Promise.resolve(new Response(JSON.stringify({ notices:[remote, local] })));
+        if (String(url) === 'api/me' && init?.method === 'POST') {
+          saved = JSON.parse(init.body).prefs.noticeSeen;
+          return Promise.resolve(new Response('{}'));
+        }
+        return original(url, init);
+      };
+      try {
+        noticeBoard.ticked = true;
+        await noticeTick({ noticeAt:at });
+        const unread = !$('noticeDot').hidden && !$('noticeBar').hidden && $('noticeBarText').textContent.includes(remote.title);
+        await openNotices();
+        const [row, localRow] = $('noticeList').querySelectorAll('.notice-item');
+        const rendered = row.textContent.includes('GitHub 公告') && row.textContent.includes('<b>文本</b>') &&
+          !row.querySelector('b') && row.querySelector('a')?.href === 'https://example.com/status';
+        const permissions = !row.querySelector('.notice-acts') && !!localRow.querySelector('[data-notice-edit]');
+        const read = noticeSeen() === at && saved === at && $('noticeDot').hidden && $('noticeBar').hidden;
+        return { unread, rendered, permissions, read };
+      } finally {
+        window.fetch = original;
+        Object.assign(noticeBoard, stateBefore);
+        store.set('noticeSeen', seen, true);
+        closeNotices();
+      }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
   });
 
   await test('共通素体：管理员能看和改表，同素体的素材排在正式适配后面，能关掉', async () => {

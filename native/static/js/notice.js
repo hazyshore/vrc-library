@@ -50,10 +50,10 @@ function renderNotices() {
   $('noticeForm').hidden = !noticeBoard.editing;
   const seen = noticeBoard.seen;
   $('noticeList').innerHTML = noticeBoard.list.map((n) => `<li class="notice-item${n.pinned ? ' pinned' : ''}">
-      <h3>${n.pinned ? '<span class="chip accent">置顶</span>' : ''}${noticeAt(n) > seen ? `<span class="chip notice-new">${n.created > seen ? '新' : '有更新'}</span>` : ''}<span>${esc(n.title)}</span></h3>
-      <p class="notice-meta">${esc([n.author, new Date(n.created * 1000).toLocaleString(), n.updated ? '改过' : ''].filter(Boolean).join(' · '))}</p>
+      <h3>${n.pinned ? '<span class="chip accent">置顶</span>' : ''}${n.remote ? '<span class="chip">GitHub 公告</span>' : ''}${noticeAt(n) > seen ? `<span class="chip notice-new">${n.created > seen ? '新' : '有更新'}</span>` : ''}<span>${esc(n.title)}</span></h3>
+      <p class="notice-meta">${esc(n.remote ? `同步于 ${new Date(noticeAt(n) * 1000).toLocaleString()}` : [n.author, new Date(n.created * 1000).toLocaleString(), n.updated ? '改过' : ''].filter(Boolean).join(' · '))}</p>
       ${n.body ? `<p class="notice-text">${linkify(n.body)}</p>` : ''}
-      ${admin ? `<div class="notice-acts"><button class="text-btn" type="button" data-notice-edit="${esc(n.id)}">修改</button><button class="text-btn danger-text" type="button" data-notice-delete="${esc(n.id)}">删除</button></div>` : ''}
+      ${admin && !n.remote ? `<div class="notice-acts"><button class="text-btn" type="button" data-notice-edit="${esc(n.id)}">修改</button><button class="text-btn danger-text" type="button" data-notice-delete="${esc(n.id)}">删除</button></div>` : ''}
     </li>`).join('') || `<li class="notice-empty">还没有公告${admin ? '，点上面的「发布公告」写第一条' : ''}</li>`;
 }
 

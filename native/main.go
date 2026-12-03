@@ -192,9 +192,10 @@ func main() {
 	setResourceTypes(lib.currentSubPlan())
 	setNoBoothDirs(lib.currentNoBoothDirs(), lib.settings.NoBoothFolderPaths)
 	lib.loadIndex()
-	netdiskContext, stopNetdisk := context.WithCancel(context.Background())
-	defer stopNetdisk()
-	lib.startNetdiskQueue(netdiskContext)
+	backgroundContext, stopBackground := context.WithCancel(context.Background())
+	defer stopBackground()
+	lib.startNetdiskQueue(backgroundContext)
+	lib.startRemoteNotices(backgroundContext)
 	lib.batch.alive = lib.batchAlive
 	lib.loadBatch()
 	lib.initSourceSearch()
@@ -220,7 +221,7 @@ func main() {
 	go func() {
 		defer close(shutdownDone)
 		<-stop
-		stopNetdisk()
+		stopBackground()
 		lib.sourceSearch.mu.Lock()
 		if lib.sourceSearch.cancel != nil {
 			lib.sourceSearch.cancel()

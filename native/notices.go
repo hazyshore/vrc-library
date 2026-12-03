@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// 公告板（js/notice.js）：管理员发布，所有账号（含访客）都能看。存在 notices.json，一条一条的文字，不带图片和附件。
+// 公告板（js/notice.js）：本地公告由管理员发布，所有账号（含访客）都能看。
+// 本地公告保存在 notices.json，GitHub 公告单独同步和缓存。
 //   GET  /api/notices                         {notices}：置顶的在前，其余新的在前
 //   POST /api/notices {title, body, pinned}   发布；带 id 时修改（也会提醒，见 noticeLatest）
 //   POST /api/notices {delete: id}            删除
@@ -31,12 +32,15 @@ type notice struct {
 	Author  string `json:"author,omitempty"`
 	Created int64  `json:"created"`
 	Updated int64  `json:"updated,omitempty"` // 发布后改过才有
+	Remote  bool   `json:"remote,omitempty"`
 }
 
 type noticeBoard struct {
 	sync.Mutex
-	loaded bool
-	list   []*notice
+	loaded      bool
+	list        []*notice
+	remote      *notice
+	remoteClock int64 // 撤下后也保留最后一次提醒的时间
 }
 
 // 调用方持有 lib.notices 锁。
@@ -57,7 +61,14 @@ func (lib *library) noticeLatest() int64 {
 	lib.notices.Lock()
 	defer lib.notices.Unlock()
 	lib.noticesLoad()
+	return lib.noticeLatestLocked()
+}
+
+func (lib *library) noticeLatestLocked() int64 {
 	var at int64
+	if n := lib.notices.remote; n != nil {
+		at = n.changedAt()
+	}
 	for _, n := range lib.notices.list {
 		at = max(at, n.changedAt())
 	}
@@ -80,6 +91,9 @@ func (lib *library) handleNotices(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		list := append([]*notice{}, lib.notices.list...)
+		if lib.notices.remote != nil {
+			list = append(list, lib.notices.remote)
+		}
 		sort.SliceStable(list, func(i, j int) bool {
 			if list[i].Pinned != list[j].Pinned {
 				return list[i].Pinned
@@ -134,7 +148,7 @@ func (lib *library) noticePost(w http.ResponseWriter, r *http.Request, id, title
 		writeJSON(w, 400, map[string]string{"error": "公告要有标题"})
 		return
 	}
-	now := time.Now().Unix()
+	now := max(time.Now().Unix(), lib.noticeLatestLocked()+1, lib.notices.remoteClock+1)
 	if id == "" {
 		if len(lib.notices.list) >= noticeMaxCount {
 			writeJSON(w, 409, map[string]string{"error": fmt.Sprintf("公告最多 %d 条，先删掉一些旧的", noticeMaxCount)})
@@ -153,8 +167,7 @@ func (lib *library) noticePost(w http.ResponseWriter, r *http.Request, id, title
 	for _, n := range lib.notices.list {
 		if n.ID == id {
 			changed := *n
-			// 时间只精确到秒：同一秒里发布又修改，也要比之前晚，才算没看过
-			changed.Title, changed.Body, changed.Pinned, changed.Updated = title, text, pinned, max(now, n.changedAt()+1)
+			changed.Title, changed.Body, changed.Pinned, changed.Updated = title, text, pinned, now
 			n, found = &changed, true
 		}
 		list = append(list, n)

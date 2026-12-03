@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -33,10 +34,13 @@ Mamehinata | まめひなた
 Manuka | マヌカ
 Maya | 舞夜
 Mayo | まよ
+Meiyun | めいゆん
 Merino | メリノ
+Midaris | ミダリス | 蠱惑のミダリス | 미다리스
 Milfy | ミルフィ
 Milltina | ミルティナ
 Mizuki | 瑞希
+Pmma | ピューマのぷまちゃん | ぷまちゃん
 Ramune | ラムネ
 Rindo | 竜胆 | リンドウ
 Ririka | リリカ
@@ -94,19 +98,95 @@ func parseAliasText(text string) map[string][]string {
 	return result
 }
 
+// BOOTH 本体商品号。只有确认是模型本体的商品号才登记在这里。
+var boothAvatarNames = map[string]string{
+	"4431242": "Meiyun",
+	"6082686": "Airi",
+	"6405390": "Chocolat",
+	"7062407": "Pmma",
+	"8775542": "Midaris",
+}
+
+var (
+	avatarProductPrefix = regexp.MustCompile(`(?i)^[【〖\[]?\s*(?:オリジナル\s*3d\s*(?:モデル|アバター)|original\s*3d\s*(?:model|avatar))\s*[】〗\]]?\s*`)
+	avatarQuotedName    = regexp.MustCompile(`(?i)^(?:「([^」]+)」|『([^』]+)』|【([^】]+)】|"([^"]+)")(?:\s*v(?:er)?\.?\s*\d+(?:\.\d+)*)?$`)
+	avatarBilingualName = regexp.MustCompile(`^[^\x00-\x7F]+[-‐–—]\s*([A-Za-z][A-Za-z0-9 ]*?)\s*[-‐–—]?$`)
+)
+
+// 商品号开头的文件夹只有明确是模型本体时才参与适配识别。保留原路径，匹配只用模型名。
+func avatarFolderName(folder string) string {
+	if strings.IndexAny(folder, "0123456789") < 0 {
+		return folder
+	}
+	id := boothFromName(folder)
+	if id == "" {
+		return folder
+	}
+	if name := boothAvatarNames[id]; name != "" {
+		return name
+	}
+	_, title, _ := strings.Cut(folder, id)
+	title = norm.NFKC.String(strings.TrimSpace(strings.TrimLeft(title, " \t　])】）-_:")))
+	prefix := avatarProductPrefix.FindStringIndex(title)
+	if prefix == nil {
+		return ""
+	}
+	label := title[prefix[1]:]
+	quoted := avatarQuotedName.FindStringSubmatch(label)
+	if quoted != nil {
+		label = strings.TrimSpace(strings.Join(quoted[1:], ""))
+	}
+	if bilingual := avatarBilingualName.FindStringSubmatch(label); bilingual != nil {
+		return bilingual[1]
+	}
+	if quoted != nil {
+		return label
+	}
+	return ""
+}
+
+// 同名分类优先。带商品号的本体文件夹仍可用作模型入口。
+func avatarFoldersByName(folders []string) map[string]string {
+	result := make(map[string]string, len(folders))
+	for _, folder := range folders {
+		if name := avatarFolderName(folder); name != "" && (result[name] == "" || name == folder) {
+			result[name] = folder
+		}
+	}
+	return result
+}
+
+// 已保存的模型筛选可能是旧版写入的模型文件夹原名。
+func avatarFilterName(name string) string {
+	if model := avatarFolderName(name); model != "" {
+		return model
+	}
+	return name
+}
+
+func avatarSelections(names []string) []string {
+	var result []string
+	for _, name := range names {
+		if model := avatarFolderName(name); model != "" && !containsString(result, model) {
+			result = append(result, model)
+		}
+	}
+	return result
+}
+
 func newMatcher(folderNames []string, aliasText string) *matcher {
 	m := &matcher{byWord: map[string][]aliasEntry{}, known: map[string]bool{}}
 	configured := parseAliasText(aliasText)
 	seen := map[string]bool{}
 	var names []string
-	for _, n := range folderNames {
-		if !seen[n] {
+	for _, folder := range folderNames {
+		if n := avatarFolderName(folder); n != "" && !seen[n] {
 			seen[n] = true
 			names = append(names, n)
 		}
 	}
 	for n := range configured {
-		if !seen[n] {
+		if boothFromName(n) == "" && !seen[n] {
 			seen[n] = true
 			names = append(names, n)
 		}
@@ -468,7 +548,7 @@ var avatarJapanese = map[string]string{
 	"kuroki": "黒見", "kuronatu": "くろなつ", "kuuta": "くうた", "lapwing": "ラプウィング", "lasyusha": "ラシューシャ", "leefa": "リーファ",
 	"liloumois": "リルモワ", "lime": "ライム", "lio": "リオ", "lumina": "ルミナ", "luruleah": "ルルリア", "mafuyu": "真冬",
 	"mamehinata": "まめひなた", "manuka": "マヌカ", "mao": "真央", "marycia": "マリシア", "maya": "舞夜", "mayo": "まよ", "meiyun": "めいゆん",
-	"merino": "メリノ", "milfy": "ミルフィ", "milltina": "ミルティナ", "minase": "水瀬", "misaki": "海咲", "mizuki": "瑞希", "moe": "萌",
+	"merino": "メリノ", "midaris": "ミダリス", "milfy": "ミルフィ", "milltina": "ミルティナ", "minase": "水瀬", "misaki": "海咲", "mizuki": "瑞希", "moe": "萌",
 	"nagi": "凪", "perula": "ペルラ", "plum": "プラム", "quiche": "キッシュ", "ramune": "ラムネ", "rinasciita": "リナシータ", "rindo": "竜胆",
 	"ririka": "りりか", "riru": "りる", "rumoka": "るもか", "rurune": "ルルネ", "rusk": "ラスク", "sapphy": "サフィー", "selestia": "セレスティア",
 	"shinano": "しなの", "shinra": "森羅", "shiratsume": "しらつめ", "sio": "しお", "skimmia": "スキミア", "soraha": "ソラハ", "touka": "透華",

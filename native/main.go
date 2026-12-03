@@ -825,10 +825,9 @@ func (lib *library) view(item *Item) itemView {
 // itemCategory：「单模型适配 Single/Airi/衣服 Clothes/…」→ 类型「衣服 Clothes」、模型「Airi」；
 // 直接放在模型文件夹里的是「本体」；其他素材取顶层分类（如「着色器 Shader」）。
 func (lib *library) itemCategory(item *Item) (category, model string) {
-	if model = lib.singleAvatarOf(item); model != "" {
-		rest := strings.TrimPrefix(strings.TrimPrefix(item.Dir, lib.singleDir+"/"), model)
-		rest = strings.TrimPrefix(rest, "/")
-		if rest == "" {
+	if folder, rest := lib.singleFolderOf(item); folder != "" {
+		model = avatarFolderName(folder)
+		if rest == "" && model != "" {
 			return "本体", model
 		}
 		return strings.SplitN(rest, "/", 2)[0], model
@@ -844,7 +843,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	dir := strings.Trim(query.Get("dir"), "/")
 	terms := strings.Fields(strings.ToLower(query.Get("q")))
 	kind := query.Get("kind")
-	avatar := query.Get("avatar")
+	avatar := avatarFilterName(query.Get("avatar"))
 	tag := foldText(query.Get("tag"))
 	ctags := query["ctag"]  // 规范标签（「标签」页），可以叠加几个：都带才算
 	cat := query.Get("cat") // 素材类型短名（选了模型或标签后，标签条上点「衣服」「头发」…）

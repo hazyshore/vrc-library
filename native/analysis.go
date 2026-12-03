@@ -153,7 +153,7 @@ func (lib *library) saveSettings() error {
 	return writeJSONAtomic(lib.dataPath("settings.json"), lib.settings)
 }
 
-// detectSingle 找「单模型适配 Single」这类按模型分的顶层文件夹，它的子文件夹名就是模型名单。
+// detectSingle 找「单模型适配 Single」这类按模型分的顶层文件夹，返回其子文件夹的原名。
 func detectSingle(tree *treeNode) (root int, dir string, names []string) {
 	if tree == nil {
 		return -1, "", nil
@@ -183,15 +183,18 @@ func detectSingle(tree *treeNode) (root int, dir string, names []string) {
 	return r, parts[1], names
 }
 
-func (lib *library) singleAvatarOf(item *Item) string {
+func (lib *library) singleFolderOf(item *Item) (folder, subdir string) {
 	if lib.singleDir == "" || item.Root != lib.singleRoot || !strings.HasPrefix(item.Dir, lib.singleDir+"/") {
-		return ""
+		return "", ""
 	}
 	rest := strings.TrimPrefix(item.Dir, lib.singleDir+"/")
-	if i := strings.Index(rest, "/"); i >= 0 {
-		rest = rest[:i]
-	}
-	return rest
+	folder, subdir, _ = strings.Cut(rest, "/")
+	return folder, subdir
+}
+
+func (lib *library) singleAvatarOf(item *Item) string {
+	folder, _ := lib.singleFolderOf(item)
+	return avatarFolderName(folder)
 }
 
 type archiveJob struct {
@@ -362,7 +365,7 @@ func (lib *library) rematch() {
 			found, ok := boothSeen[item.Booth]
 			if !ok {
 				info := lib.boothCache[item.Booth]
-				found = m.findAll(info.texts())
+				found = m.boothAvatars(info)
 				boothSeen[item.Booth] = found
 				if single == "" {
 					m.candidatesFromVariations(info, tally, item.Title, ignored)
@@ -451,10 +454,7 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 	mine := lib.myAvatars(r)
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	single := map[string]bool{}
-	for _, n := range lib.singleNames {
-		single[n] = true
-	}
+	single := avatarFoldersByName(lib.singleNames)
 	type row struct {
 		Name    string       `json:"name"`
 		Count   int          `json:"count"`
@@ -478,10 +478,10 @@ func (lib *library) handleAvatars(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
-		rw := row{Name: name, Count: count, Folder: single[name], Mine: containsString(mine, name),
+		rw := row{Name: name, Count: count, Folder: single[name] != "", Mine: containsString(mine, name),
 			Ja: japaneseName(name, configured), Types: types[name]}
-		if single[name] && lib.singleDir != "" && !vis.blockedPath(treePath(lib.singleRoot, lib.singleDir+"/"+name)) {
-			rw.Dir = treePath(lib.singleRoot, lib.singleDir+"/"+name)
+		if folder := single[name]; folder != "" && lib.singleDir != "" && !vis.blockedPath(treePath(lib.singleRoot, lib.singleDir+"/"+folder)) {
+			rw.Dir = treePath(lib.singleRoot, lib.singleDir+"/"+folder)
 		}
 		if p, ok := portraits[name]; ok && (vis == nil || vis.allows(lib, lib.item(p.ID))) {
 			rw.CoverID, rw.Cover = p.ID, p.Cover

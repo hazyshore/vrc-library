@@ -1076,9 +1076,9 @@ func (lib *library) myAvatars(r *http.Request) []string {
 	if lib.accounts == nil {
 		lib.mu.RLock()
 		defer lib.mu.RUnlock()
-		return append([]string(nil), lib.settings.MyAvatars...)
+		return avatarSelections(lib.settings.MyAvatars)
 	}
-	return myAvatarsOf(r)
+	return avatarSelections(myAvatarsOf(r))
 }
 
 // canDelete：能不能删除文件（进回收站）——管理员，或有「删除」权限的成员；没有账号系统时（只在测试里）不限。

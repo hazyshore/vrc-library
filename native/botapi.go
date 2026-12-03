@@ -511,6 +511,7 @@ func (lib *library) botSearch(w http.ResponseWriter, r *http.Request, c *botCall
 		botErr(w, 400, "bad_cursor", "游标无效或筛选条件变了，请从第一页重新查")
 		return
 	}
+	avatar = avatarFilterName(avatar)
 	booth := ""
 	if strings.Contains(query, "/items/") || bindPattern.MatchString(query) {
 		booth = parseBoothRef(query)

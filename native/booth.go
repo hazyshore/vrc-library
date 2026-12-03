@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // BOOTH 商品资料：读取公开的商品 JSON（标签、购买选项、价格）和商品页（完整商品介绍），
@@ -187,19 +189,48 @@ func fetchBooth(id string) (*boothInfo, string, error) {
 	return info, intro, nil
 }
 
-// texts：用于匹配模型名的文字。标签和购买选项最可靠；说明里常有「対応アバター」列表。
-func (info *boothInfo) texts() []string {
+var (
+	boothExclusiveAvatar = regexp.MustCompile(`専用|专用|專用|전용|用[)）】〗\]」]`)
+	boothAvatarHeading   = regexp.MustCompile(`(?i)^(?:対応(?:アバター|モデル)|対象(?:アバター|モデル)|サポート対象|使用アバター|适配模型|支持模型|適配模型|지원 아바타|대응 아바타|supported (?:avatars?|models?)\b|compatible (?:avatars?|models?)\b|base of (?:the )?avatar\b)`)
+	boothOtherHeading    = regexp.MustCompile(`(?i)^(?:利用規約|使用方法|導入方法|導入手順|動作環境|更新履歴|クレジット|スペシャルサンクス|内容物|セット内容|ご利用上の注意|注意事項|credits?\b|terms of use\b|how to\b|installation\b|requirements\b|update history\b|special thanks\b|package contents\b|使用说明|使用条款|素材鸣谢|이용 약관|설치 방법|크레딧)`)
+	boothAvatarLink      = regexp.MustCompile(`(?i)https?://(?:[a-z0-9-]+\.)?booth\.pm/(?:[a-z-]+/)?items/(\d{4,9})\b`)
+)
+
+// 商品名明确写了专用时，只从标题认 BOOTH 适配。其他商品可用标签、购买选项及说明中的适配段落补充。
+func (m *matcher) boothAvatars(info *boothInfo) []string {
 	if info == nil || info.Status != "ok" {
 		return nil
 	}
-	out := append([]string{}, info.Tags...)
-	out = append(out, info.Variations...)
+	found := map[string]bool{}
+	m.find(info.Name, found)
+	if len(found) > 0 && boothExclusiveAvatar.MatchString(info.Name) && !multiAvatar.MatchString(info.Name) {
+		return sortedKeys(found)
+	}
+	for _, tag := range info.Tags {
+		m.find(tag, found)
+	}
+	for _, option := range info.Variations {
+		m.find(option, found)
+	}
+	supported := false
 	for _, line := range strings.Split(info.Desc, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			out = append(out, line)
+		text := strings.TrimLeftFunc(line, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		if boothAvatarHeading.MatchString(text) {
+			supported = true
+		} else if boothOtherHeading.MatchString(text) || strings.HasPrefix(strings.TrimSpace(line), "## ") {
+			supported = false
+		}
+		if !supported {
+			continue
+		}
+		m.find(line, found)
+		for _, link := range boothAvatarLink.FindAllStringSubmatch(line, -1) {
+			if name := boothAvatarNames[link[1]]; name != "" {
+				m.find(name, found)
+			}
 		}
 	}
-	return out
+	return sortedKeys(found)
 }
 
 func (lib *library) introPath(id string) string {

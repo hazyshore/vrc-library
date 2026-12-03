@@ -227,6 +227,7 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 	if lib.singleDir != "" {
 		singlePath = treePath(lib.singleRoot, lib.singleDir)
 	}
+	folders := lib.singleNames
 	if allowed != nil {
 		singlePath = ""
 		var names []string
@@ -238,14 +239,16 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 			}
 		}
 		m = newMatcher(names, lib.aliasText())
+		folders = names
 	}
 	// 1. 单模型专用
 	if singlePath != "" && !multiAvatar.MatchString(title) {
+		single := avatarFoldersByName(folders)
 		found := map[string]bool{}
 		m.find(title, found)
 		configured := parseAliasText(lib.aliasText())
 		folded := foldText(title)
-		for _, name := range lib.singleNames {
+		for name := range single {
 			if ja := japaneseName(name, configured); ja != "" && strings.Contains(folded, foldText(ja)) {
 				found[name] = true
 			}
@@ -255,7 +258,7 @@ func (lib *library) suggestDir(title string, tags []string, category string, all
 			for a := range found {
 				avatar = a
 			}
-			if node := findNode(lib.tree, singlePath+"/"+avatar); node != nil && !suggestionPathExcluded(node.Path, excluded) {
+			if node := findNode(lib.tree, singlePath+"/"+single[avatar]); single[avatar] != "" && node != nil && !suggestionPathExcluded(node.Path, excluded) {
 				why := []string{"商品名里是 " + avatar + " 专用"}
 				// 未整理跨目录分类先看模型下的类型名，避免相似衣服样本压过明确的妆容关键词。
 				if allowed != nil {

@@ -15,6 +15,12 @@ Run these from the repository root with Go 1.24.6. The PowerShell scripts accept
 - `docker compose up --build` builds and starts a local library on port 18891. Use a disposable library and data directory for testing.
 - `npm ci --prefix website` installs site dependencies. Use `npm run dev --prefix website` to preview and `npm run build --prefix website` to build the site.
 
+### 飞牛测试包与正式发布
+
+- 日常在 NAS 上试改动时，默认构建 `vrc-library-test`。运行 `.\build.ps1 -FpkTest -FpkVersion <测试包版本>`，升级时从上一次安装的测试包版本递增。测试版默认端口为 HTTP `18901`、HTTPS `18902`，使用独立的应用数据和测试素材目录。
+- 正式发布使用 `vrc-library`，默认端口为 HTTP `18891`、HTTPS `18892`。只有准备正式发版时才更新根目录 `VERSION`，按正式发布流程构建和更新 `release-feed.json`。
+- 构建示例和安装说明见 [飞牛日常测试包](GUIDE.md#飞牛日常测试包)。
+
 ## Coding Style
 
 Use `gofmt` for Go and keep Go filenames in `snake_case`. Match the surrounding browser JavaScript, including two-space indentation and `camelCase` names. Preserve existing line endings, especially LF in `fnos/` shell scripts. For generated browser assets, update their source and rerun the documented build.

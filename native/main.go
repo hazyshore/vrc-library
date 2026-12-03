@@ -553,7 +553,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		// 心跳；关页面时 POST ?bye=1，这台设备立即算离线
 		if r.Method == http.MethodPost && r.URL.Query().Get("bye") == "1" {
-			if c, err := r.Cookie(sessionCookie); err == nil && lib.accounts != nil {
+			if c, err := r.Cookie(instanceCookieName(sessionCookie)); err == nil && lib.accounts != nil {
 				lib.accounts.left(c.Value)
 			}
 		}

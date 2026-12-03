@@ -189,7 +189,7 @@ func (lib *library) appUpdateEndpoint() string {
 			return strings.TrimSpace(string(data))
 		}
 	}
-	if appUpdateChannel() != "" && appReleaseVersion.MatchString(version) {
+	if deployment != fnosTestDeployment && appUpdateChannel() != "" && appReleaseVersion.MatchString(version) {
 		return officialUpdateEndpoint
 	}
 	return ""
@@ -206,7 +206,7 @@ func appUpdateChannel() string {
 	switch {
 	case deployment == "docker":
 		return "docker"
-	case deployment == "fnos" || os.Getenv("TRIM_PKGVAR") != "":
+	case deployment == "fnos" || deployment == fnosTestDeployment || os.Getenv("TRIM_PKGVAR") != "":
 		return "fnos"
 	case runtime.GOOS == "windows":
 		return "desktop"

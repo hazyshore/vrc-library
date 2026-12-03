@@ -1,6 +1,7 @@
-"""打包并校验飞牛 FPK。版本号以根目录 VERSION 为准。"""
+"""打包并校验飞牛 FPK。应用版本来自根目录 VERSION。"""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import io
 import json
@@ -13,11 +14,16 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCENT = (252, 77, 80, 255)  # BOOTH 红 #fc4d50
+TEST_APP = 'vrc-library-test'
+TEST_TITLE = 'VRC 素材库（测试版）'
+TEST_HTTP_PORT = '18901'
+TEST_PORT_CONFIG = 'VrcLibraryTest.sc'
+VERSION_PATTERN = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
 
 
 def read_version() -> str:
     version = (ROOT / 'VERSION').read_text(encoding='ascii').strip()
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+    if not VERSION_PATTERN.fullmatch(version):
         raise SystemExit(f'VERSION 格式无效：{version!r}')
     return version
 
@@ -58,20 +64,71 @@ def add(archive, name, data, mode=0o644):
     archive.addfile(entry, io.BytesIO(data))
 
 
+def test_package_file(name: str, data: bytes) -> bytes:
+    if name in ('cmd/main', 'cmd/admin_handoff.sh'):
+        data = data.replace(b'/var/apps/vrc-library/', f'/var/apps/{TEST_APP}/'.encode())
+        return data.replace(b'18891', TEST_HTTP_PORT.encode())
+    if name == 'VrcLibrary.sc':
+        return (data.replace(b'[VrcLibrary]', b'[VrcLibraryTest]')
+                .replace('VRC 素材库'.encode(), TEST_TITLE.encode())
+                .replace(b'18891', TEST_HTTP_PORT.encode()))
+    if name == 'ui/config':
+        config = json.loads(data)
+        launcher = config['.url'].pop('vrc-library.Application')
+        launcher.update(title=TEST_TITLE, port=TEST_HTTP_PORT)
+        config['.url'][f'{TEST_APP}.Application'] = launcher
+    elif name == 'config/resource':
+        config = json.loads(data)
+        config['port-config']['protocol-file'] = TEST_PORT_CONFIG
+    elif name == 'config/privilege':
+        config = json.loads(data)
+        config.update(username='vrclibrarytest', groupname='vrclibrarytest')
+    elif name in ('wizard/install', 'wizard/config'):
+        config = json.loads(data)
+        config[0]['items'][0]['helpText'] = (
+            f'在「应用中心 → {TEST_TITLE} → 应用设置 → 授权目录」添加单独的测试素材目录。'
+            '需要测试整理或 BOOTH 写入时，请使用正式素材的副本，保存后停用再启用测试版。'
+            f'网页使用 {TEST_HTTP_PORT} 端口。'
+        )
+    else:
+        return data
+    return (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode()
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--test', action='store_true', help='构建可与正式版并存的飞牛测试包')
+    parser.add_argument('--package-version', help='飞牛应用中心使用的三段式包版本')
+    parser.add_argument('--output-dir', type=Path, help='打包输出目录')
+    args = parser.parse_args()
+    if args.test and not args.package_version:
+        parser.error('--test 需要显式指定 --package-version，例如 0.1.0')
     version = read_version()
-    binary = ROOT / 'build' / 'vrc-library-linux-amd64'
-    if not binary.is_file():
-        raise SystemExit('请先运行 build.ps1 编译 Linux 程序')
+    package_version = args.package_version or version
+    if not VERSION_PATTERN.fullmatch(package_version):
+        parser.error('--package-version 必须为主版本.次版本.修订号')
+    app_name = TEST_APP if args.test else 'vrc-library'
     dist = ROOT / 'dist'
-    dist.mkdir(exist_ok=True)
+    if args.test:
+        artifact_version = package_version
+        dist /= 'fnos-test'
+    else:
+        artifact_version = version if package_version == version else f'{version}_fpk-{package_version}'
+    binary = ROOT / 'build' / f'{app_name}-linux-amd64'
+    if not binary.is_file():
+        raise SystemExit(f'缺少 {binary.name}，请先用 build.ps1 构建相应的飞牛包')
+    dist = (args.output_dir or dist).resolve()
+    dist.mkdir(parents=True, exist_ok=True)
     browser_files = ['browser_worker.py', 'requirements.txt', 'Dockerfile.browser.patch', 'compose.browser.yaml', 'seccomp_profile.json', 'setup_browser.py', 'README-browser.md', 'LICENSE-Playwright', '.dockerignore', 'test_browser_worker.py']
-    with zipfile.ZipFile(dist / f'vrc-store-browser_{version}.zip', 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
-        bundle.write(ROOT / 'LICENSE', 'source-worker/LICENSE')
-        for name in browser_files:
-            bundle.writestr('source-worker/' + name, (ROOT / 'source-worker' / name).read_bytes().replace(b'\r\n', b'\n'))
+    if not args.test:
+        with zipfile.ZipFile(dist / f'vrc-store-browser_{version}.zip', 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
+            bundle.write(ROOT / 'LICENSE', 'source-worker/LICENSE')
+            for name in browser_files:
+                bundle.writestr('source-worker/' + name, (ROOT / 'source-worker' / name).read_bytes().replace(b'\r\n', b'\n'))
     icons = {n: icon_png(n) for n in (64, 256)}
     launcher = (ROOT / 'fnos/ui/config').read_bytes()
+    if args.test:
+        launcher = test_package_file('ui/config', launcher)
     json.loads(launcher)
     app_data = io.BytesIO()
     with tarfile.open(fileobj=app_data, mode='w:gz') as tar:
@@ -80,13 +137,25 @@ def main():
                      'THIRD-PARTY-NOTICES.md', 'third_party/go/NOTICES.txt'):
             add(tar, name, (ROOT / name).read_bytes())
         add(tar, 'ui/config', launcher)
+        if args.test:
+            protocol = (ROOT / 'fnos/VrcLibrary.sc').read_bytes().replace(b'\r\n', b'\n')
+            add(tar, TEST_PORT_CONFIG, test_package_file('VrcLibrary.sc', protocol))
         for size, data in icons.items():
             add(tar, f'ui/images/app-{size}.png', data)
     payload = app_data.getvalue()
     manifest = (ROOT / 'fnos/manifest').read_text(encoding='utf-8')
-    manifest = re.sub(r'(?m)^version\s*=.*$', f'version         = {version}', manifest)
+    manifest = re.sub(r'(?m)^version\s*=.*$', f'version         = {package_version}', manifest)
     manifest = manifest.replace('checksum        =', 'checksum        = ' + hashlib.md5(payload).hexdigest())
-    target = dist / f'vrc-library_{version}_x86.fpk'
+    if args.test:
+        fields = {
+            'appname': TEST_APP,
+            'display_name': TEST_TITLE,
+            'desktop_applaunchname': f'{TEST_APP}.Application',
+            'service_port': TEST_HTTP_PORT,
+        }
+        for key, value in fields.items():
+            manifest = re.sub(rf'(?m)^({key}[ \t]*=[ \t]*).*$', lambda m: m[1] + value, manifest)
+    target = dist / f'{app_name}_{artifact_version}_x86.fpk'
     with tarfile.open(target, 'w:gz') as tar:
         add(tar, 'app.tgz', payload)
         add(tar, 'manifest', manifest.encode())
@@ -97,6 +166,12 @@ def main():
                 continue
             name = path.relative_to(ROOT / 'fnos').as_posix()
             content = path.read_bytes().replace(b'\r\n', b'\n')
+            if args.test and name == 'VrcLibrary.sc':
+                continue  # fnpack only retains this file inside app.tgz.
+            if name == 'ui/config':
+                content = launcher.replace(b'\r\n', b'\n')
+            elif args.test:
+                content = test_package_file(name, content)
             if name.startswith(('config/', 'ui/', 'wizard/')):
                 json.loads(content)
             add(tar, name, content, 0o755 if name.startswith('cmd/') else 0o644)

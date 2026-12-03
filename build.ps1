@@ -1,5 +1,12 @@
-﻿param([string]$GoRoot = 'D:\Fnos\_go-runtime\go')
+﻿param(
+    [string]$GoRoot = 'D:\Fnos\_go-runtime\go',
+    [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')]
+    [string]$FpkVersion,
+    [string]$FpkOutputDir,
+    [switch]$FpkTest
+)
 $ErrorActionPreference = 'Stop'
+if ($FpkTest -and -not $FpkVersion) { throw '飞牛测试包需要指定 -FpkVersion，例如 0.1.0' }
 $root = $PSScriptRoot
 $go = Join-Path $GoRoot 'bin\go.exe'
 if (-not (Test-Path -LiteralPath $go)) { throw "找不到 Go 编译器：$go" }
@@ -26,11 +33,23 @@ try {
         if ($LASTEXITCODE -ne 0) { throw '前端测试失败' }
     }
     $env:GOOS = 'linux'; $env:GOARCH = 'amd64'
-    & $go build -trimpath -ldflags "$ldflags -X main.deployment=fnos" -o ../build/vrc-library-linux-amd64 .
+    $fnosVersion = $version
+    $deployment = 'fnos'
+    $fnosBinary = 'vrc-library-linux-amd64'
+    if ($FpkTest) {
+        $fnosVersion = $FpkVersion
+        $deployment = 'fnos-test'
+        $fnosBinary = 'vrc-library-test-linux-amd64'
+    }
+    & $go build -trimpath -ldflags "-s -w -X main.version=$fnosVersion -X main.deployment=$deployment" -o "../build/$fnosBinary" .
     if ($LASTEXITCODE -ne 0) { throw 'Linux 程序编译失败' }
 } finally {
     Pop-Location
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
 }
-python (Join-Path $root 'scripts\build_fpk.py')
+$fpkArgs = @()
+if ($FpkVersion) { $fpkArgs += @('--package-version', $FpkVersion) }
+if ($FpkOutputDir) { $fpkArgs += @('--output-dir', $FpkOutputDir) }
+if ($FpkTest) { $fpkArgs += '--test' }
+python (Join-Path $root 'scripts\build_fpk.py') @fpkArgs
 if ($LASTEXITCODE -ne 0) { throw 'FPK 打包失败' }

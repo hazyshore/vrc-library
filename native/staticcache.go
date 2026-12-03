@@ -46,11 +46,18 @@ func loadAssets(static fs.FS) {
 			h.Write(data)
 		}
 		assetTag = hex.EncodeToString(h.Sum(nil))[:12]
+		appTitle := "VRC 素材库"
+		if deployment == fnosTestDeployment {
+			appTitle += "（测试版）"
+		}
 		page, _ := fs.ReadFile(static, "index.html")
+		page = bytes.ReplaceAll(page, []byte("{{appTitle}}"), []byte(appTitle))
+		page = bytes.ReplaceAll(page, []byte("{{userCookieName}}"), []byte(instanceCookieName(userCookie)))
 		page = bytes.ReplaceAll(page, []byte("{{guideExampleTitle}}"), []byte(html.EscapeString(guideExampleTitle)))
 		page = bytes.ReplaceAll(page, []byte("{{guideExampleDisplay}}"), []byte(html.EscapeString(cleanTitle(guideExampleTitle))))
 		indexBytes = assetRef.ReplaceAll(page, []byte(`$1="$2?v=`+assetTag+`"`))
 		login, _ := fs.ReadFile(static, "login/index.html")
+		login = bytes.ReplaceAll(login, []byte("{{appTitle}}"), []byte(appTitle))
 		loginBytes = loginRef.ReplaceAll(login, []byte(`$1="$2?v=`+assetTag+`"`))
 	})
 }

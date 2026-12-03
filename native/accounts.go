@@ -593,7 +593,7 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 		}
 		need := requiredRole(r.Method, r.URL.Path)
 		var user *account
-		if c, err := r.Cookie(sessionCookie); err == nil {
+		if c, err := r.Cookie(instanceCookieName(sessionCookie)); err == nil {
 			user = lib.accounts.userByToken(c.Value)
 		}
 		if user != nil {
@@ -640,10 +640,18 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// 浏览器的 Cookie 不按端口区分，飞牛测试包需要单独的登录 Cookie。
+func instanceCookieName(name string) string {
+	if deployment == fnosTestDeployment {
+		return name + "_test"
+	}
+	return name
+}
+
 func setSessionCookies(w http.ResponseWriter, r *http.Request, token, name string, maxAge int) {
 	secure := secureRequest(r)
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
-	http.SetCookie(w, &http.Cookie{Name: userCookie, Value: url.QueryEscape(name), Path: "/", MaxAge: maxAge, Secure: secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: instanceCookieName(sessionCookie), Value: token, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: instanceCookieName(userCookie), Value: url.QueryEscape(name), Path: "/", MaxAge: maxAge, Secure: secure, SameSite: http.SameSiteLaxMode})
 }
 
 /* ---------- 接口 ---------- */
@@ -678,7 +686,7 @@ func (lib *library) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (lib *library) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(instanceCookieName(sessionCookie)); err == nil {
 		lib.accounts.logout(c.Value)
 	}
 	setSessionCookies(w, r, "", "", -1)

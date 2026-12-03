@@ -16,11 +16,13 @@ const state = {
   seed: Math.random().toString(36).slice(2, 10), // 「随机」排序用，换一批时换掉
 };
 
-// 本地存储按账号分开（同一台设备上换账号登录互不影响）；账号名来自登录时设的 vrc_user Cookie。
-// 新账号第一次读不到时沿用这台设备以前不分账号时存的值。
+// 本地存储按实例和账号分开。新账号可以沿用同一实例旧版的设备设置。
+const prefsCookie = document.documentElement.dataset.userCookie || 'vrc_user';
+const DEVICE_STORE_PREFIX = prefsCookie === 'vrc_user_test' ? 'vrclib-test.' : 'vrclib.';
 const STORE_PREFIX = (() => {
-  const m = document.cookie.match(/(?:^|;\s*)vrc_user=([^;]*)/);
-  return 'vrclib.' + (m && m[1] ? decodeURIComponent(m[1]) + '.' : '');
+  const cookie = document.cookie.split(';').map(value => value.trimStart()).find(value => value.startsWith(prefsCookie + '='));
+  const name = cookie?.slice(prefsCookie.length + 1);
+  return DEVICE_STORE_PREFIX + (name ? decodeURIComponent(name) + '.' : '');
 })();
 // 排序不沿用设备上的旧值：别人在这台设备上选过「随机」时，新账号也该从「最近入库」开始
 const NO_DEVICE_FALLBACK = new Set(['sort']);
@@ -28,7 +30,7 @@ const store = {
   get(key, fallback) {
     try {
       let v = localStorage.getItem(STORE_PREFIX + key);
-      if (v === null && STORE_PREFIX !== 'vrclib.' && !NO_DEVICE_FALLBACK.has(key)) v = localStorage.getItem('vrclib.' + key);
+      if (v === null && STORE_PREFIX !== DEVICE_STORE_PREFIX && !NO_DEVICE_FALLBACK.has(key)) v = localStorage.getItem(DEVICE_STORE_PREFIX + key);
       return v === null ? fallback : JSON.parse(v);
     } catch { return fallback; }
   },

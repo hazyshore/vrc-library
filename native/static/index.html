@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-user-cookie="{{userCookieName}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VRC 素材库</title>
+<title>{{appTitle}}</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>
 // 网络不稳（比如经 FRP 转发、连接偶尔被断开）时样式或脚本可能没下载下来，页面就是坏的：自动重新载入，连续最多两次。
@@ -1215,7 +1215,7 @@
         </section>
         <section class="set-page" id="aboutPage" data-page="about" role="tabpanel" hidden>
           <div class="set-block">
-            <h3>VRC 素材库</h3>
+            <h3>{{appTitle}}</h3>
             <dl class="about-list" id="aboutVersions"></dl>
             <dl class="about-list">
               <dt>开发者</dt><dd><a href="https://github.com/hazyshore" target="_blank" rel="noopener noreferrer">GitHub · @hazyshore</a></dd>

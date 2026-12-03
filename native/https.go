@@ -35,10 +35,11 @@ import (
 // 配置在应用数据目录 https.json，证书在 tls/ 下（私钥只有应用自己能读）。
 
 const (
-	httpsDefaultPort = 18892
-	leafValidity     = 825 * 24 * time.Hour // 苹果设备要求网站证书不超过 825 天
-	caValidity       = 10 * 365 * 24 * time.Hour
-	leafRenewBefore  = 30 * 24 * time.Hour
+	httpsDefaultPort  = 18892
+	fnosTestHTTPSPort = 18902
+	leafValidity      = 825 * 24 * time.Hour // 苹果设备要求网站证书不超过 825 天
+	caValidity        = 10 * 365 * 24 * time.Hour
+	leafRenewBefore   = 30 * 24 * time.Hour
 )
 
 type httpsConfig struct {
@@ -78,12 +79,16 @@ type httpsManager struct {
 }
 
 func newHTTPSManager(dataDir string) *httpsManager {
-	m := &httpsManager{dir: dataDir, conf: httpsConfig{Port: httpsDefaultPort}}
+	defaultPort := httpsDefaultPort
+	if deployment == fnosTestDeployment {
+		defaultPort = fnosTestHTTPSPort
+	}
+	m := &httpsManager{dir: dataDir, conf: httpsConfig{Port: defaultPort}}
 	if data, err := os.ReadFile(filepath.Join(dataDir, "https.json")); err == nil {
 		_ = json.Unmarshal(data, &m.conf)
 	}
 	if m.conf.Port <= 0 {
-		m.conf.Port = httpsDefaultPort
+		m.conf.Port = defaultPort
 	}
 	return m
 }

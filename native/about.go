@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const fnosTestDeployment = "fnos-test"
+
 var deployment string // 由飞牛和 Docker 的构建设置。
 
 type releaseNote struct {
@@ -80,6 +82,8 @@ func serverEnvironment() string {
 	switch {
 	case deployment == "docker":
 		system = "Docker / " + system
+	case deployment == fnosTestDeployment:
+		system = "飞牛 fnOS（测试版）"
 	case deployment == "fnos" || os.Getenv("TRIM_PKGVAR") != "":
 		system = "飞牛 fnOS"
 	case system == "windows":

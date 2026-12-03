@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#08070b">
-  <title>登录 · VRC 素材库</title>
+  <title>登录 · {{appTitle}}</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="login/style.css">
   <link rel="preload" as="image" href="login/scene.webp">
@@ -29,7 +29,7 @@
       <button class="sound" id="soundBtn" type="button" aria-pressed="false" title="登录过场音效（只在这台设备上记住）" hidden>音效 关</button>
     </div>
     <section class="login" aria-labelledby="title">
-      <h1 id="title">VRC 素材库</h1>
+      <h1 id="title">{{appTitle}}</h1>
       <form id="form" method="post">
         <div class="field">
           <label for="name">用户名</label>
@@ -47,7 +47,7 @@
         </button>
         <button class="register" id="register" type="button">注册</button>
       </form>
-      <p class="setup" id="setup" hidden>还没有管理员账号。请 NAS 管理员在飞牛 <b>应用中心 → VRC 素材库 → 应用设置</b> 里填写管理员用户名和密码，保存后应用会自动重启，再回来登录。</p>
+      <p class="setup" id="setup" hidden>还没有管理员账号。请 NAS 管理员在飞牛 <b>应用中心 → {{appTitle}} → 应用设置</b> 里填写管理员用户名和密码，保存后应用会自动重启，再回来登录。</p>
     </section>
     <button class="skip" type="button" hidden>跳过动画</button>
     <div class="whiteout" aria-hidden="true"></div>

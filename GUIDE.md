@@ -125,4 +125,14 @@ QQ 可安装 Coopanion 插件。Discord、Telegram 和其他平台可用同一�
 - 飞牛包输出到 `dist/`。可在应用中心手动安装对应的 x86 FPK。
 - Docker 见[安装步骤](#docker)，从当前源码构建镜像。
 
+### 飞牛日常测试包
+
+```powershell
+.\build.ps1 -FpkTest -FpkVersion 0.1.0
+```
+
+测试包输出到 `dist/fnos-test/`。应用中心显示为「VRC 素材库（测试版）」，包名为 `vrc-library-test`，可以和正式版同时安装。每次测试升级只递增 `-FpkVersion`。正式发布继续使用 `VERSION` 和默认构建命令。
+
+测试版用 HTTP `18901`。在「设置 → 外网访问」启用 HTTPS 后，默认使用 `18902`。安装时单独创建测试管理员，在飞牛的「授权目录」添加独立的测试素材目录，方便测试会写入素材的操作。测试版默认不读取正式版更新清单，升级时在应用中心手动安装新测试包。
+
 版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。

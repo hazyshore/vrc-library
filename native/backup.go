@@ -180,6 +180,7 @@ func (lib *library) autoBackupLoop() {
 			lib.mu.RUnlock()
 			if !off {
 				if err := lib.writeLibraryBackup(); err != nil {
+					lib.support.record(supportIssue("自动备份", err.Error()))
 					log.Printf("自动备份失败：%v", err)
 				}
 			}

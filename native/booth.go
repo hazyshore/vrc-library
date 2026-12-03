@@ -364,6 +364,7 @@ func (lib *library) fetchAndStore(id string) error {
 		lib.boothPausedUntil = time.Now().Add(pause)
 		lib.boothError = err.Error()
 		lib.mu.Unlock()
+		lib.support.record(supportIssue("BOOTH 抓取", err.Error()))
 		log.Printf("BOOTH 抓取 %s 失败：%v", id, err)
 		return err
 	}

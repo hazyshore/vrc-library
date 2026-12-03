@@ -84,7 +84,15 @@ function deskRender() {
 // 桌面程序的接口（不经过 core.js 的 fetch 钩子：那是给素材库自己的接口用的）
 async function deskFetch(path, body, signal) {
   const init = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body) };
-  const res = await nativeFetch(DESK_ORIGIN + path, { ...init, signal });
+  const started = performance.now();
+  let res;
+  try {
+    res = await nativeFetch(DESK_ORIGIN + path, { ...init, signal });
+  } catch (error) {
+    if (error?.name !== 'AbortError') recordSupportRequest(path, 0, started, true);
+    throw error;
+  }
+  if (!res.ok || performance.now() - started >= 5000) recordSupportRequest(path, res.status, started, true);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || '桌面版返回 ' + res.status);
   return data;

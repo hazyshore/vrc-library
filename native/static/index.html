@@ -1238,8 +1238,17 @@
             <dl class="about-list" id="aboutInfo"></dl>
             <div class="member-only" id="aboutMember"></div>
           </div>
-          <div class="set-block admin-only">
+          <div class="set-block">
             <h3>诊断与支持</h3>
+            <label for="aboutProblem">遇到了什么问题？</label>
+            <textarea class="about-support-text" id="aboutProblem" rows="2" maxlength="1000" placeholder="例如：点「继续建档」后，进度一直停在第 6 个。"></textarea>
+            <p class="set-help">描述会原样写入文件，请勿填写密码或密钥。文件包含当前页面最近的故障记录，管理员导出时还会附上服务端日志。</p>
+            <button class="btn primary" type="button" id="aboutExportSupport">导出诊断日志</button>
+            <p class="set-status" id="aboutExportStatus" role="status"></p>
+            <textarea id="aboutExportFallback" class="about-support-text" rows="8" aria-label="可复制的诊断日志" readonly hidden></textarea>
+          </div>
+          <div class="set-block admin-only">
+            <h3>管理员诊断</h3>
             <p class="set-help">复制脱敏报告可分享版本、运行环境、最近扫描和备份状态，以及错误摘要。</p>
             <div class="set-actions start">
               <button class="btn" type="button" id="aboutCopySupport" disabled>复制诊断信息</button>
@@ -2227,6 +2236,7 @@
   </article>
 </div>
 
+<script src="js/support.js"></script>
 <script src="js/core.js"></script>
 <script src="js/list.js"></script>
 <script src="js/detail.js"></script>

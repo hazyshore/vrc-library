@@ -433,6 +433,30 @@ try {
     expect(Object.values(result).every(Boolean), JSON.stringify(result));
   });
 
+  await test('导出诊断文件附上问题描述和故障记录，过滤请求中的私密内容', async () => {
+    const ok = await page.eval(`
+      await openSettings();
+      showSettingsTab('about');
+      const click = HTMLAnchorElement.prototype.click;
+      let file;
+      try {
+        HTMLAnchorElement.prototype.click = function () { file = fetch(this.href).then(r => r.text()); };
+        recordSupportRequest('api/upload/private-file?token=private-key', 503, performance.now());
+        $('aboutProblem').value = '上传卡住了';
+        $('aboutExportSupport').click();
+        await __t.until(() => Boolean(file));
+        const text = await file;
+        return text.includes('上传卡住了') && text.includes('最近服务端事件') &&
+          text.includes('upload · HTTP 503') && !text.includes('private-file') && !text.includes('private-key');
+      } finally {
+        HTMLAnchorElement.prototype.click = click;
+        $('aboutProblem').value = '';
+        closeSettings();
+      }
+    `);
+    expect(ok, '导出的日志内容不正确');
+  });
+
   await test('关于页显示本版更新、扫描和备份，并可复制脱敏报告', async () => {
     const checked = await page.eval(`
       await openSettings();

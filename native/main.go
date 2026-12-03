@@ -33,6 +33,7 @@ var catalogEpoch = time.Now().UnixNano()
 var staticFiles embed.FS
 
 type library struct {
+	support *supportJournal
 	netdisk *netdiskQueue
 	catalogRevision atomic.Uint64
 	packagePreviewWake chan struct{}
@@ -178,6 +179,9 @@ func main() {
 		log.Fatalf("无法创建数据目录：%v", err)
 	}
 	lib := &library{listen: *listen, dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
+	lib.support = openSupportJournal(lib.dataPath("support-events.json"))
+	lib.support.record("服务启动 · " + version)
+	defer lib.support.flush()
 	lib.packagePreviewWake = make(chan struct{}, 1)
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
@@ -585,7 +589,7 @@ func (lib *library) routes() http.Handler {
 	if lib.accounts == nil {
 		return securityHeaders(mux)
 	}
-	return securityHeaders(lib.authMiddleware(mux))
+	return securityHeaders(lib.support.observe(mux, lib.authMiddleware(mux)))
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -600,6 +604,9 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
+	if status >= 400 {
+		classifySupportResponse(w, value)
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

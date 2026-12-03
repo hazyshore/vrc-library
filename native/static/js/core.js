@@ -49,12 +49,17 @@ window.fetch = (input, init = {}) => {
     headers.set('X-VRC-Request', '1');
     init = { ...init, headers };
   }
+  const started = performance.now();
   return nativeFetch(input, init).then((response) => {
+    if (!response.ok || performance.now() - started >= 5000 || method !== 'GET') recordSupportRequest(input, response.status, started);
     if (response.status === 401 && !String(input).includes('api/login')) location.href = 'login';
     // 这次操作得了贡献分：在操作的位置飘出「+N」（fx.js）
     const pts = Number(response.headers.get('X-VRC-Points'));
     if (pts > 0 && typeof showPoints === 'function') showPoints(pts, String(input));
     return response;
+  }, error => {
+    if (error?.name !== 'AbortError') recordSupportRequest(input, 0, started);
+    throw error;
   });
 };
 

@@ -47,6 +47,7 @@ function bindSettingsPages() {
   $('appUpdateCheck').hidden = isGuestUser();
   $('appUpdateCheck').addEventListener('click', () => checkAppUpdate(true));
   $('aboutReleases').addEventListener('toggle', loadAboutReleases);
+  $('aboutExportSupport').addEventListener('click', exportSupportLog);
   $('aboutCopySupport').addEventListener('click', copyAboutSupport);
   $('autoBackupToggle').addEventListener('change', (e) => saveSettings({ autoBackup: e.target.checked }, e.target.checked ? '已开启每天自动备份' : '已关闭自动备份'));
   $('backupNow').addEventListener('click', async () => {

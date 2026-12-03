@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"time"
 )
@@ -201,6 +202,7 @@ func (lib *library) rescan() {
 	case lib.boothWake <- struct{}{}:
 	default:
 	}
+	lib.support.record(fmt.Sprintf("扫描完成 · %d 项 · %d 个读取错误 · %.1f 秒", len(index.Items), len(index.Errors), summary.Took))
 	log.Printf("扫描完成：%d 项，新增 %d、移除 %d，共 %d 轮，用时 %.1f 秒（重新读取 %d 个文件夹，%d 个未变直接复用）",
 		len(index.Items), summary.Added, summary.Removed, round, summary.Took, read, reused)
 }

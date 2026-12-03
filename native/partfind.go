@@ -301,6 +301,7 @@ func (lib *library) runPartProfiles(job *partProfileJob, conf assistantConfig, c
 		if err != nil {
 			job.Error, job.Running = err.Error(), false
 			partProfiles.Unlock()
+			lib.support.record(supportIssue("部位建档", err.Error()))
 			log.Printf("部位档案：%v", err)
 			return
 		}
@@ -309,6 +310,7 @@ func (lib *library) runPartProfiles(job *partProfileJob, conf assistantConfig, c
 	partProfiles.Lock()
 	job.Running = false
 	partProfiles.Unlock()
+	lib.support.record(fmt.Sprintf("部位建档完成 · 完成 %d · 跳过 %d", job.Done, job.Skipped))
 	log.Printf("部位档案：建档 %d 个，跳过 %d 个", job.Done, job.Skipped)
 }
 
@@ -626,6 +628,7 @@ func (lib *library) runPartFind(job *partFindJob, conf assistantConfig, body par
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 	fail := func(err error) {
+		lib.support.record(supportIssue("照图找件", err.Error()))
 		partFindUpdate(job, func() { job.Status, job.Error, job.Step = "error", err.Error(), "" })
 	}
 	ref := partShrinkDataURL(body.Image, 1024)

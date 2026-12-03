@@ -66,15 +66,16 @@ func handleReleaseNotes(w http.ResponseWriter, r *http.Request) {
 }
 
 type supportInfo struct {
-	Version      string       `json:"version"`
-	Environment  string       `json:"environment"`
-	ScanState    string       `json:"scanState"`
-	ScanAt       *time.Time   `json:"scanAt,omitempty"`
-	ScanSeconds  *float64     `json:"scanSeconds,omitempty"`
-	LastScan     *scanSummary `json:"lastScan,omitempty"`
-	BackupAt     *time.Time   `json:"backupAt,omitempty"`
-	BackupStatus string       `json:"backupStatus"`
-	Issues       []string     `json:"issues"`
+	Events       []supportEvent `json:"events,omitempty"`
+	Version      string         `json:"version"`
+	Environment  string         `json:"environment"`
+	ScanState    string         `json:"scanState"`
+	ScanAt       *time.Time     `json:"scanAt,omitempty"`
+	ScanSeconds  *float64       `json:"scanSeconds,omitempty"`
+	LastScan     *scanSummary   `json:"lastScan,omitempty"`
+	BackupAt     *time.Time     `json:"backupAt,omitempty"`
+	BackupStatus string         `json:"backupStatus"`
+	Issues       []string       `json:"issues"`
 }
 
 func serverEnvironment() string {
@@ -105,6 +106,14 @@ func supportIssue(operation, detail string) string {
 	case strings.Contains(detail, "no space left"), strings.Contains(detail, "not enough space"),
 		strings.Contains(detail, "空间不足"):
 		return operation + "失败（存储空间不足）"
+	case strings.Contains(detail, "timeout"), strings.Contains(detail, "deadline exceeded"), strings.Contains(detail, "超时"):
+		return operation + "失败（超时）"
+	case strings.Contains(detail, "connection refused"), strings.Contains(detail, "no such host"):
+		return operation + "失败（服务无法连接）"
+	case strings.Contains(detail, "看不懂"), strings.Contains(detail, "未返回有效"):
+		return operation + "失败（返回格式异常）"
+	case strings.Contains(detail, "429"), strings.Contains(detail, "限流"):
+		return operation + "失败（请求受限）"
 	default:
 		return operation + "失败"
 	}
@@ -140,6 +149,11 @@ func (lib *library) collectSupportInfo() supportInfo {
 	}
 	if lib.boothError != "" {
 		out.Issues = append(out.Issues, "最近一次 BOOTH 资料读取失败")
+	}
+	var writeFailed bool
+	out.Events, writeFailed = lib.support.snapshot()
+	if writeFailed {
+		out.Issues = append(out.Issues, "诊断日志写入失败，本次仅能读取内存记录")
 	}
 	backupDir := lib.backupDir()
 	lib.mu.RUnlock()

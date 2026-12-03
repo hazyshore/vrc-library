@@ -1212,6 +1212,28 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .dup-pop .acts { display: flex; gap: 6px; margin-left: 21px; }
 .dup-pop .acts button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; cursor: pointer; }
 @media (hover: hover) { .dup-pop .acts button:hover { border-color: var(--accent); color: var(--accent); } }
+.dup-pop.is-merge { --accent: var(--shop-accent); width: min(392px, calc(100vw - 24px)); max-height: min(440px, calc(100dvh - 24px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; border-radius: 14px; }
+.dup-pop-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.dup-pop-header h2 { margin: 0; font-size: 16px; }
+.dup-pop-header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.dup-pop-header .icon-btn { width: 30px; height: 30px; border-color: transparent; }
+.dup-pop-header .icon-btn svg { width: 16px; height: 16px; }
+.dup-pop .dup-pop-list { min-height: 0; display: block; overflow: auto; overscroll-behavior: contain; }
+.dup-pop-list li { padding: 10px 16px 8px; border-radius: 0; background: transparent; }
+.dup-pop-list li + li { border-top: 1px solid var(--line); }
+.dup-pop-item-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.dup-pop-item-title > span { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dup-pop-item-path { display: flex; align-items: flex-start; gap: 6px; margin-top: 3px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.dup-pop-item-path svg { width: 15px; height: 15px; margin-top: 1px; }
+.dup-pop-item-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.dup-pop-item-actions .btn { height: 30px; padding-inline: 8px; border-color: transparent; color: var(--accent); font-size: 12px; }
+.dup-pop-empty { margin: 0; padding: 12px 16px; color: var(--muted); }
+.dup-pop-footer { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
+.dup-pop-footer .btn svg { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  .dup-pop-header .icon-btn { width: 44px; height: 44px; }
+  .dup-pop-item-actions .btn, .dup-pop-footer .btn { height: 44px; }
+}
 .card.flash { animation: card-flash 1.6s ease-out 1; }
 @keyframes card-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--warn); } 100% { box-shadow: 0 0 0 3px transparent; } }
 .dup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

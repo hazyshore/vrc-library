@@ -151,7 +151,7 @@ function cardHTML(item, index) {
   let badge = badges ? `<div class="cover-badges">${badges}</div>` : '';
   const problems = (item.health || []).filter((h) => h.kind !== 'encrypted');
   if (problems.length) badge += `<span class="health-badge" title="${esc(problems.map((h) => `${h.file}：${h.msg}`).join('\n'))}">⚠ ${esc(HEALTH_LABEL[problems[0].kind])}</span>`;
-  if (item.dup) badge += `<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? `可补全 ×${item.dup.count}` : `重复 ×${item.dup.count}`}</button>`;
+  if (item.dup) badge += `<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" aria-haspopup="dialog" aria-controls="dupPop" aria-expanded="false" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? `可补全 ×${item.dup.count}` : `重复 ×${item.dup.count}`}</button>`;
   // 右下角直达商品页：BOOTH 号，或已确认的其他商店来源（Payhip、Gumroad 等）
   const store = !item.booth && item.source && item.source.platform !== 'booth' ? sourcePlatform(item.source.platform) : '';
   const booth = item.booth
@@ -449,10 +449,28 @@ function pathLabel(path) {
 
 const DUP_KIND = { file: '同一个压缩包', booth: '同一个 BOOTH 商品', merge: '同一个 BOOTH 商品的其他款式', unzip: '压缩包 / 解压出来的文件夹' };
 
+function mergeDupPopHTML(item, others) {
+  return `<header class="dup-pop-header">
+    <div><h2 id="dupPopTitle">合并补全</h2><p>同一 BOOTH 商品 · 另有 ${others.length} 份素材</p></div>
+    <button class="icon-btn" type="button" data-close-dup-pop aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </header>
+  ${others.length ? `<ul class="dup-pop-list">${others.map((o, i) => `<li>
+    <div class="dup-pop-item-title"><b>${esc(prefs.cleanTitle && o.display ? o.display : o.title)}</b><span>${formatSize(o.size)}</span></div>
+    <div class="dup-pop-item-path">${ICON.folder}<span>${esc(pathLabel(o.path))}</span></div>
+    <div class="dup-pop-item-actions"><button class="btn" type="button" data-dup-open="${i}">打开素材</button><button class="btn" type="button" data-dup-locate="${i}">所在文件夹</button></div>
+  </li>`).join('')}</ul>` : '<p class="dup-pop-empty">没有其他可查看的素材。</p>'}
+  ${item.booth ? `<footer class="dup-pop-footer"><button class="btn primary" type="button" data-dup-merge>查看合并方案${ICON.chevron}</button></footer>` : ''}`;
+}
+
 function showDupPop(item, anchor) {
   const pop = $('dupPop');
-  const others = (item.dup && item.dup.others) || [];
-  pop.innerHTML = `<h4>${DUP_KIND[item.dup.kind]}也在这里<small>共 ${item.dup.count} 处</small></h4>
+  if (!item?.dup) return;
+  if (!pop.hidden && showDupPop.anchor === anchor) { hideDupPop(true); return; }
+  hideDupPop();
+  const others = item.dup.others || [];
+  const merge = item.dup.kind === 'merge';
+  pop.classList.toggle('is-merge', merge);
+  pop.innerHTML = merge ? mergeDupPopHTML(item, others) : `<h4 id="dupPopTitle">${DUP_KIND[item.dup.kind]}也在这里<small>共 ${item.dup.count} 处</small></h4>
     <ul>${others.map((o, i) => `<li>
       <div class="where">${ICON.folder}<span>${esc(pathLabel(o.path))}</span></div>
       <div class="what">${esc(prefs.cleanTitle && o.display ? o.display : o.title)} · ${formatSize(o.size)}</div>
@@ -461,14 +479,26 @@ function showDupPop(item, anchor) {
   pop.hidden = false;
   showDupPop.others = others;
   showDupPop.item = item;
+  showDupPop.anchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
   const r = anchor.getBoundingClientRect();
   const w = pop.offsetWidth;
   const h = pop.offsetHeight;
   pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
-  pop.style.top = `${r.bottom + 6 + h > innerHeight - 12 ? Math.max(12, r.top - h - 6) : r.bottom + 6}px`;
+  const below = r.bottom + 6;
+  const top = below + h <= innerHeight - 12 ? below : r.top - h - 6;
+  pop.style.top = `${Math.max(12, Math.min(top, innerHeight - h - 12))}px`;
+  pop.focus({ preventScroll: true });
 }
 
-function hideDupPop() { $('dupPop').hidden = true; }
+function hideDupPop(restoreFocus = false) {
+  $('dupPop').hidden = true;
+  const anchor = showDupPop.anchor;
+  if (!anchor) return;
+  showDupPop.anchor = null;
+  anchor.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) anchor.focus({ preventScroll: true });
+}
 
 async function openItemById(id) {
   try {

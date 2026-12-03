@@ -433,7 +433,9 @@ function bindSuggest() {
       setTimeout(refreshState, 1500);
     } catch (error) { toast(error.message); }
   });
-  $('dupPop').addEventListener('click', (event) => {
+  const dupPop = $('dupPop');
+  dupPop.addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-dup-pop]')) { hideDupPop(true); return; }
     const open = event.target.closest('[data-dup-open]');
     const locate = event.target.closest('[data-dup-locate]');
     const others = showDupPop.others || [];
@@ -441,11 +443,12 @@ function bindSuggest() {
     if (locate) { hideDupPop(); const o = others[Number(locate.dataset.dupLocate)]; locateItem(o.id, o.path); }
     if (event.target.closest('[data-dup-merge]') && showDupPop.item) { hideDupPop(); openMergeDialog(showDupPop.item); }
   });
-  document.addEventListener('mousedown', (event) => {
-    if (!$('dupPop').hidden && !event.target.closest('#dupPop, [data-dup-pop]')) hideDupPop();
+  document.addEventListener('pointerdown', (event) => {
+    if (!dupPop.hidden && !event.target.closest('#dupPop, [data-dup-pop]')) hideDupPop();
   });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('dupPop').hidden) { event.stopImmediatePropagation(); hideDupPop(); } }, true);
-  document.addEventListener('scroll', () => { if (!$('dupPop').hidden) hideDupPop(); }, { capture: true, passive: true });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !dupPop.hidden) { event.stopImmediatePropagation(); hideDupPop(true); } }, true);
+  document.addEventListener('scroll', (event) => { if (!dupPop.hidden && !dupPop.contains(event.target)) hideDupPop(); }, { capture: true, passive: true });
+  window.addEventListener('resize', () => { if (!dupPop.hidden) hideDupPop(); });
   $('dupList').addEventListener('click', (event) => {
     const button = event.target.closest('[data-dup-index]');
     if (button) openDetail(state.detailDups[Number(button.dataset.dupIndex)]);

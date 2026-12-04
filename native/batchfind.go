@@ -30,6 +30,7 @@ type batchHit struct {
 	Cover      string         `json:"cover"`
 	Cand       boothCandidate `json:"cand"`
 	TitleMatch bool           `json:"titleMatch"`
+	TitleOnly  bool           `json:"titleOnly,omitempty"`
 	Others     int            `json:"others,omitempty"` // 另外还有几个封面一致的候选
 }
 
@@ -119,31 +120,52 @@ func (lib *library) batchSearch(item *Item) (hits []boothCandidate, noCover bool
 	if hits, err = coverHits(local, cands, title); err != nil || len(hits) > 0 {
 		return hits, false, err
 	}
-	// 再依次试各个搜索词，哪个搜出封面一致的就停
+	// All aliases are ranked against the full local name. A short search term
+	// alone must never make a candidate eligible for the title-only fallback.
+	exact := map[string]boothCandidate{}
+	localKey := batchExactKey(item.Title)
+	seen := map[string]bool{}
 	found := false
-	for _, q := range queries {
-		cands, err := searchBooth(q)
+	search := func(q string) ([]boothCandidate, error) {
+		page, err := searchBooth(q)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
-		found = found || len(cands) > 0
-		if hits, err = coverHits(local, rankCands(title, cands), title); err != nil || len(hits) > 0 {
+		found = found || len(page) > 0
+		for _, c := range page {
+			if localKey != "" && batchExactKey(c.Name) == localKey {
+				exact[c.ID] = c
+			}
+		}
+		ranked := rankCands(title, page)
+		fresh := ranked[:0]
+		for _, c := range ranked {
+			if !seen[c.ID] {
+				fresh = append(fresh, c)
+				seen[c.ID] = true
+			}
+		}
+		return coverHits(local, fresh, title)
+	}
+	for _, q := range queries {
+		if hits, err = search(q); err != nil || len(hits) > 0 {
 			return hits, false, err
 		}
 	}
-	// 都没搜到东西：标题太长时用前三个词再搜一次
 	if !found && len(queries) > 0 {
 		if words := strings.Fields(queries[0]); len(words) > 3 {
-			cands, err := searchBooth(strings.Join(words[:3], " "))
-			if err != nil {
-				return nil, false, err
-			}
-			if hits, err = coverHits(local, rankCands(title, cands), title); err != nil {
-				return nil, false, err
+			if hits, err = search(strings.Join(words[:3], " ")); err != nil || len(hits) > 0 {
+				return hits, false, err
 			}
 		}
 	}
-	return hits, false, nil
+	if len(exact) == 1 {
+		for _, c := range exact {
+			c.TitleScore = 1
+			return []boothCandidate{c}, false, nil
+		}
+	}
+	return nil, false, nil
 }
 
 // coverHits：封面一致的候选（最接近的排前）。批量时先只比每个候选的第一张商品图，减轻图片服务器的负担；
@@ -188,6 +210,16 @@ func coverHits(local []uint64, cands []boothCandidate, title string) ([]boothCan
 		return hits[i].TitleScore > hits[j].TitleScore
 	})
 	return hits, nil
+}
+
+// Only a full normalized name can produce a review-only suggestion.
+func batchExactKey(title string) string {
+	name := cleanQuery(title, nil)
+	key := titleKey(name)
+	if len(key) < 6 || len(strings.Fields(name)) < 2 && len(key) < 10 {
+		return ""
+	}
+	return string(key)
 }
 
 func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
@@ -268,7 +300,7 @@ func (lib *library) runBatchFind(b *batchFind, stop chan struct{}) {
 				path := treePath(item.Root, item.Dir)
 				lib.mu.RUnlock()
 				b.hits = append(b.hits, batchHit{ID: item.ID, Title: item.Title, Path: path, Cover: item.Cover,
-					Cand: hits[0], TitleMatch: hits[0].TitleScore >= batchTitleMin, Others: len(hits) - 1})
+					Cand: hits[0], TitleOnly: !hits[0].CoverMatch, TitleMatch: hits[0].TitleScore >= batchTitleMin, Others: len(hits) - 1})
 			}
 			if err == nil {
 				b.done[id] = true
@@ -310,7 +342,8 @@ type batchSaved struct {
 // batchRules：找法的版本。找法改进后（搜索词、文件名商品号等）加一，旧版「找过没找到」的素材下次会重新找。
 // 2：多个搜索词依次试、去版本号和模型名、文件名里的商品号、搜索包含成人商品（0.69.0）
 // 3：驼峰拆分、带模型名、最后按作者 / 店铺名搜；每次读满 60 个候选按名称相似度排序再比封面（0.83.3，当时漏了加一）
-const batchRules = 3
+// 4：双语标题分开检索，唯一同名商品可供人工核对。
+const batchRules = 4
 
 func (lib *library) saveBatch() {
 	b := &lib.batch
@@ -353,7 +386,7 @@ func (lib *library) loadBatch() {
 			b.done[h.ID] = true
 		}
 		b.queue, b.pos, b.misses, b.skipped, b.errors, b.prior = nil, 0, 0, 0, 0, 0
-		b.message = "找法改进了（拆分驼峰名、带模型名、按作者 / 店铺名搜，候选按名称相似度排序）：之前没找到的可以点「开始」重新找一遍"
+		b.message = "找法已支持日英分开搜索和同名候选核对：之前没找到的可以点「开始」重新找一遍"
 	} else if saved.Pos < saved.Total {
 		b.message = "应用重启过，上次没找完：点「继续」接着没找过的往下找"
 	} else {

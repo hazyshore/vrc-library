@@ -182,7 +182,9 @@ function renderBatch(b) {
     text = b.message || '还没开始。';
   }
   if (b.total) {
-    const parts = [`封面一致 ${found} 个`];
+    const review = b.hits.filter(h => h.titleOnly).length;
+    const parts = [`封面一致 ${found - review} 个`];
+    if (review) parts.push(`同名待核对 ${review} 个`);
     if (b.misses) parts.push(`没找到 ${b.misses} 个`);
     if (b.skipped) parts.push(`没有预览图跳过 ${b.skipped} 个`);
     if (b.errors) parts.push(`搜索失败 ${b.errors} 个`);
@@ -201,10 +203,10 @@ function renderBatch(b) {
   const key = b.hits.map((h) => h.id).join('|');
   if (key === batchState.shown) return;
   batchState.shown = key;
-  for (const h of b.hits) if (!batchState.checked.has(h.id)) batchState.checked.set(h.id, h.titleMatch);
+  for (const h of b.hits) if (!batchState.checked.has(h.id)) batchState.checked.set(h.id, h.titleMatch && !h.titleOnly && !h.others);
   $('batchResults').innerHTML = b.hits.map((h) => {
     const c = h.cand;
-    const tags = ['<b class="ok">封面一致</b>', h.titleMatch ? '<b class="ok">标题相符</b>' : '<b>标题不太像</b>'];
+    const tags = [h.titleOnly ? '<b>封面未确认</b>' : '<b class="ok">封面一致</b>', h.titleOnly ? '<b>商品名一致 · 请核对</b>' : h.titleMatch ? '<b class="ok">标题相符</b>' : '<b>标题不太像</b>'];
     if (h.others) tags.push(`<b>另有 ${h.others} 个封面一致</b>`);
     return `<li><label class="batch-row">
       <input type="checkbox" data-batch-id="${esc(h.id)}"${batchState.checked.get(h.id) ? ' checked' : ''}>

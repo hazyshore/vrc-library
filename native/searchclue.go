@@ -24,6 +24,34 @@ import (
 
 const maxSearchQueries = 4
 
+// A translated product name often consists of two uninterrupted script blocks.
+// Keep each block intact, including spaces within the English product name.
+const cjkName = `[\p{Han}\p{Hiragana}\p{Katakana}ー][\p{Han}\p{Hiragana}\p{Katakana}ー 0-9]*`
+const latinName = `[A-Za-z][A-Za-z0-9 '.-]*`
+
+var bilingualTitles = []*regexp.Regexp{
+	regexp.MustCompile("^(" + cjkName + ")[ -]*(" + latinName + ")$"),
+	regexp.MustCompile("^(" + latinName + ")[ -]*(" + cjkName + ")$"),
+}
+
+func bilingualSearchNames(main string, m *matcher) []string {
+	for _, pattern := range bilingualTitles {
+		parts := pattern.FindStringSubmatch(main)
+		if parts == nil {
+			continue
+		}
+		a, b := strings.Trim(parts[1], " -"), strings.Trim(parts[2], " -")
+		if len(titleKey(a)) < 3 || len(titleKey(b)) < 3 || isAvatarWord(m, a) || isAvatarWord(m, b) {
+			return nil
+		}
+		if isLatin(a) {
+			return []string{a, b}
+		}
+		return []string{b, a}
+	}
+	return nil
+}
+
 var (
 	// 版本号：Ver1.06、v1.0.3、version 2、(V1.0)
 	versionWord = regexp.MustCompile(`(?i)(^|[\s_.\-(\[])(v|ver|version)\.?\s*\d+([._]\d+)*[a-z]?([\s_\-)\]]|$)`)
@@ -79,6 +107,9 @@ func buildSearchQueries(title string, m *matcher) []string {
 		add(main)
 	} else {
 		add(main)
+		for _, alias := range bilingualSearchNames(main, m) {
+			add(alias)
+		}
 		// 「RoomMe」在 BOOTH 上叫「Room Me」：文件名里连写的驼峰词拆开再搜一次
 		add(camelBoundary.ReplaceAllString(main, "$1 $2"))
 		// 「CatEye_Shinano」：光搜「Cat Eye」同名的太多，要找的排到一页以外；带上去掉的模型名能缩小范围

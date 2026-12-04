@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ACCENT = (252, 77, 80, 255)  # BOOTH 红 #fc4d50
 TEST_APP = 'vrc-library-test'
 TEST_TITLE = 'VRC 素材库（测试版）'
-TEST_HTTP_PORT = '18901'
 TEST_PORT_CONFIG = 'VrcLibraryTest.sc'
 VERSION_PATTERN = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
 
@@ -66,16 +65,13 @@ def add(archive, name, data, mode=0o644):
 
 def test_package_file(name: str, data: bytes) -> bytes:
     if name in ('cmd/main', 'cmd/admin_handoff.sh'):
-        data = data.replace(b'/var/apps/vrc-library/', f'/var/apps/{TEST_APP}/'.encode())
-        return data.replace(b'18891', TEST_HTTP_PORT.encode())
+        return data.replace(b'/var/apps/vrc-library/', f'/var/apps/{TEST_APP}/'.encode())
     if name == 'VrcLibrary.sc':
-        return (data.replace(b'[VrcLibrary]', b'[VrcLibraryTest]')
-                .replace('VRC 素材库'.encode(), TEST_TITLE.encode())
-                .replace(b'18891', TEST_HTTP_PORT.encode()))
+        return data.replace(b'[VrcLibrary]', b'[VrcLibraryTest]').replace('VRC 素材库'.encode(), TEST_TITLE.encode())
     if name == 'ui/config':
         config = json.loads(data)
         launcher = config['.url'].pop('vrc-library.Application')
-        launcher.update(title=TEST_TITLE, port=TEST_HTTP_PORT)
+        launcher['title'] = TEST_TITLE
         config['.url'][f'{TEST_APP}.Application'] = launcher
     elif name == 'config/resource':
         config = json.loads(data)
@@ -88,7 +84,6 @@ def test_package_file(name: str, data: bytes) -> bytes:
         config[0]['items'][0]['helpText'] = (
             f'在「应用中心 → {TEST_TITLE} → 应用设置 → 授权目录」添加单独的测试素材目录。'
             '需要测试整理或 BOOTH 写入时，请使用正式素材的副本，保存后停用再启用测试版。'
-            f'网页使用 {TEST_HTTP_PORT} 端口。'
         )
     else:
         return data
@@ -97,7 +92,7 @@ def test_package_file(name: str, data: bytes) -> bytes:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--test', action='store_true', help='构建可与正式版并存的飞牛测试包')
+    parser.add_argument('--test', action='store_true', help='构建使用独立包名和版本号的飞牛测试包')
     parser.add_argument('--package-version', help='飞牛应用中心使用的三段式包版本')
     parser.add_argument('--output-dir', type=Path, help='打包输出目录')
     args = parser.parse_args()
@@ -151,7 +146,6 @@ def main():
             'appname': TEST_APP,
             'display_name': TEST_TITLE,
             'desktop_applaunchname': f'{TEST_APP}.Application',
-            'service_port': TEST_HTTP_PORT,
         }
         for key, value in fields.items():
             manifest = re.sub(rf'(?m)^({key}[ \t]*=[ \t]*).*$', lambda m: m[1] + value, manifest)

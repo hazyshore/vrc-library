@@ -17,8 +17,8 @@ Run these from the repository root with Go 1.24.6. The PowerShell scripts accept
 
 ### 飞牛测试包与正式发布
 
-- 日常在 NAS 上试改动时，默认构建 `vrc-library-test`。运行 `.\build.ps1 -FpkTest -FpkVersion <测试包版本>`，升级时从上一次安装的测试包版本递增。测试版默认端口为 HTTP `18901`、HTTPS `18902`，使用独立的应用数据和测试素材目录。
-- 正式发布使用 `vrc-library`，默认端口为 HTTP `18891`、HTTPS `18892`。只有准备正式发版时才更新根目录 `VERSION`，按正式发布流程构建和更新 `release-feed.json`。
+- 日常在 NAS 上试改动时，默认构建 `vrc-library-test`。运行 `.\build.ps1 -FpkTest -FpkVersion <测试包版本>`，升级时从上一次安装的测试包版本递增。测试版使用独立的应用数据目录。测试版和正式版默认均用 HTTP `18891`、HTTPS `18892`，同一台 NAS 只运行其中一版。
+- 正式发布使用 `vrc-library`。只有准备正式发版时才更新根目录 `VERSION`，按正式发布流程构建和更新 `release-feed.json`。
 - 构建示例和安装说明见 [飞牛日常测试包](GUIDE.md#飞牛日常测试包)。
 
 ## Coding Style

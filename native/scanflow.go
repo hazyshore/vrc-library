@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 	"time"
 )
 
@@ -139,11 +140,14 @@ func (lib *library) rescan() {
 		lib.mu.Lock()
 		lib.fresh = fresh
 		lib.mu.Unlock()
+		migratedDates := restoreMigrationDates(lib.dataDir, index)
 		lib.install(index)
 		if err := writeJSONAtomic(lib.indexPath(), index); err != nil {
 			lib.mu.Lock()
 			lib.scanErr = "索引保存失败：" + err.Error()
 			lib.mu.Unlock()
+		} else if migratedDates {
+			_ = os.Remove(lib.dataPath("migration-dates.json"))
 		}
 
 		lib.mu.Lock()

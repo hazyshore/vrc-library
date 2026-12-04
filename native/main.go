@@ -163,7 +163,17 @@ func main() {
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
 	printVersion := flag.Bool("print-version", false, "打印版本号并退出")
 	adminFlag := flag.String("admin", "", "管理员「用户名:密码」（本机预览和测试用；飞牛上在应用设置里填）")
+	exportZip := flag.String("export-migration", "", "从 -data 指定的离线应用数据目录导出迁移 ZIP")
 	flag.Parse()
+	if *exportZip != "" {
+		if *dataDir == "" {
+			log.Fatal("请用 -data 指定停用后复制的应用数据目录")
+		}
+		if err := exportOfflineMigration(*dataDir, *exportZip, os.Getenv("VRC_MIGRATION_PASSWORD")); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if *printVersion {
 		fmt.Println(version)
@@ -177,6 +187,15 @@ func main() {
 	}
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		log.Fatalf("无法创建数据目录：%v", err)
+	}
+	if err := applyPendingMigration(*dataDir); err != nil {
+		if _, statErr := os.Stat(filepath.Join(*dataDir, migrationPending)); !os.IsNotExist(statErr) {
+			log.Fatal(err)
+		}
+		log.Print(err)
+	}
+	if err := os.RemoveAll(filepath.Join(*dataDir, migrationWork)); err != nil {
+		log.Printf("清理迁移暂存文件失败：%v", err)
 	}
 	lib := &library{listen: *listen, dataDir: *dataDir, roots: resolveRoots(*rootsFlag), analyzeWake: make(chan struct{}, 1), boothWake: make(chan struct{}, 1), settleWake: make(chan struct{}, 1), singleRoot: -1, coverTried: map[string]bool{}, galleryTried: map[string]bool{}}
 	lib.support = openSupportJournal(lib.dataPath("support-events.json"))
@@ -479,6 +498,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/booth-lens-settings", lib.handleBoothLensSettings)
 	mux.HandleFunc("/api/suggest-export", lib.handleSuggestExport)
 	mux.HandleFunc("/api/backup", lib.handleBackup)
+	mux.HandleFunc("/api/migration", lib.handleMigration)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
 	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
 	mux.HandleFunc("/api/sources", lib.handleSources)

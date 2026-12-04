@@ -7,6 +7,7 @@
 let backupInfo = null;
 
 async function loadBackupInfo() {
+  void loadMigrationStatus();
   try { backupInfo = await api('api/backup?info=1'); } catch { return; }
   $('autoBackupToggle').checked = backupInfo.auto;
   $('backupWhere').textContent = `写进 ${backupInfo.dir}（隐藏文件夹，扫描时不显示）。保留最新一份，另有 4 份按周轮换。需要授权目录为「读写」。`;
@@ -44,6 +45,7 @@ async function checkRestoreOffer() {
 }
 
 function bindSettingsPages() {
+  bindMigrationBackup();
   $('appUpdateCheck').hidden = isGuestUser();
   $('appUpdateCheck').addEventListener('click', () => checkAppUpdate(true));
   $('aboutReleases').addEventListener('toggle', loadAboutReleases);

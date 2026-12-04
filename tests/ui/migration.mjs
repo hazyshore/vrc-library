@@ -1,0 +1,55 @@
+// Run with the preview server binary. All data and passwords are disposable.
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { launchBrowser, openPage, sleep } from './cdp.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'vrc-migration-'));
+const root = join(dir, 'library');
+mkdirSync(root);
+const port = 19300 + Math.floor(Math.random() * 100);
+const base = 'http://127.0.0.1:' + port + '/';
+const server = spawn(resolve(process.argv[2]), ['-listen', '127.0.0.1:' + port, '-data', join(dir, 'data'), '-roots', root, '-admin', 'tester:fixture-password'], {windowsHide:true,stdio:'ignore'});
+const exited = new Promise(resolve => {server.once('error',resolve);server.once('exit',resolve);});
+let browser, page;
+try {
+  for (let i=0;i<80;i++) {
+    try { if ((await fetch(base+'healthz')).ok) break; } catch {}
+    await sleep(100);
+  }
+  browser = await launchBrowser(port+100);
+  page = await openPage(browser.port);
+  await page.goto(base+'login');
+  await page.eval("await fetch('api/login',{method:'POST',headers:{'Content-Type':'application/json','X-VRC-Request':'1'},body:JSON.stringify({name:'tester',password:'fixture-password'})});");
+  await page.goto(base);
+  await page.eval(`
+    async function wait(fn) { for (let i=0;i<200;i++){ if(fn())return; await new Promise(r=>setTimeout(r,50)); } throw Error('timeout '+fn); }
+    await wait(()=>state.started);
+    if ($('startGuide').open) { $('guideSkip').click(); await wait(()=>!$('startGuide').open); }
+    await openSettings(); showSettingsTab('backup');
+    let blob;
+    document.addEventListener('click', async e=>{
+      const a=e.target.closest('a[download]');
+      if(a && a.href.includes('api/migration')) {e.preventDefault();blob=await (await fetch(a.href)).blob();}
+    });
+    $('migrationSecrets').click();
+    $('migrationPassword').value='fixture-pass';
+    $('migrationExport').click();
+    await wait(()=>blob);
+    const transfer=new DataTransfer();transfer.items.add(new File([blob],'transfer.zip',{type:'application/zip'}));
+    $('migrationFile').files=transfer.files;
+    $('migrationUnlock').value='wrong-password'; $('migrationPreview').click();
+    await wait(()=>!$('migrationPreview').disabled);
+    if(!$('migrationConfirm').hidden || !$('migrationStatus').textContent.includes('口令'))throw Error('wrong password allowed');
+    $('migrationUnlock').value='fixture-pass'; $('migrationPreview').click();
+    await wait(()=>!$('migrationConfirm').hidden);
+    if(!$('migrationSummary').textContent.includes('账号 1 个'))throw Error('missing account count');
+    $('migrationConfirm').click(); await wait(()=>!$('migrationCancel').hidden);
+    if(!(await api('api/migration?action=status')).pending)throw Error('confirmation failed');
+    $('migrationCancel').click(); await wait(()=>$('migrationCancel').hidden);
+    if((await api('api/migration?action=status')).pending)throw Error('cancel failed');
+  `,45000);
+  if(page.errors.length)throw Error(page.errors.join('\n'));
+  console.log('PASS: encrypted export, wrong password, preview, confirmation and cancellation through the backup UI');
+} finally {page?.close();if(browser)await browser.close();server.kill();await exited;rmSync(dir,{recursive:true,force:true});}

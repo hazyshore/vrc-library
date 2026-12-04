@@ -140,6 +140,7 @@ type accountStore struct {
 	mu       sync.Mutex
 	dir      string
 	Accounts []*account          `json:"accounts"`
+	Imported bool `json:"imported,omitempty"` // 迁移后忽略目标安装时已生效的管理员引导参数。
 	AdminSig string              `json:"adminSig,omitempty"` // 最近一次按应用设置创建 / 重置管理员时，用户名和密码的 SHA-256
 	Spells   map[string]*spell   `json:"spells,omitempty"`   // 魔法咒语 → 素材（spell.go）
 	sessions map[string]*session // 会话号的 SHA-256 → 会话
@@ -279,7 +280,7 @@ func (s *accountStore) bootstrap(name, password string, migrateAvatars []string)
 	sig := hex.EncodeToString(sum[:])
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if sig == s.AdminSig && s.findLocked(name) != nil {
+	if sig == s.AdminSig && (s.Imported || s.findLocked(name) != nil) {
 		return false, nil
 	}
 	created := false
@@ -293,6 +294,7 @@ func (s *accountStore) bootstrap(name, password string, migrateAvatars []string)
 	}
 	a.Role, a.Disabled = roleAdmin, false
 	a.setPassword(password)
+	s.Imported = false
 	s.AdminSig = sig
 	if err := s.saveLocked(); err != nil {
 		return created, err
@@ -500,7 +502,7 @@ func requiredRole(method, path string) string {
 		"/icon.svg", "/api/login", "/api/logout", "/api/me",
 		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"
-	case "/api/trash", "/api/trash-file", "/api/backup", "/api/candidate", "/api/folder-mode",
+	case "/api/trash", "/api/trash-file", "/api/backup", "/api/migration", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin", "/api/category-template":
 		return roleAdmin
 	case "/api/live2d/core":

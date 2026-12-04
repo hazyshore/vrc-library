@@ -100,8 +100,8 @@ func (lib *library) loadAnalysisState() {
 func (lib *library) initNewLibrarySettings() {
 	// 旧安装即使没有设置文件也可能已有账号、索引、缓存或待恢复的备份。
 	previous := []string{lib.dataPath("accounts.json"), lib.indexPath(), lib.dataPath("booth.json"), lib.dataPath("listings.json.gz")}
-	if dir := lib.backupDir(); dir != "" {
-		previous = append(previous, filepath.Join(dir, backupLatest))
+	if path := lib.libraryBackupPath(); path != "" {
+		previous = append(previous, path)
 	}
 	for _, path := range previous {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

@@ -167,6 +167,9 @@ func (lib *library) backupDir() string {
 	if len(lib.roots) == 0 {
 		return ""
 	}
+	if deployment == fnosTestDeployment {
+		return filepath.Join(lib.roots[0], ".vrc-library-test")
+	}
 	return filepath.Join(lib.roots[0], backupDirName)
 }
 
@@ -230,13 +233,28 @@ func (lib *library) setBackupState(at string, err error) {
 	lib.settings.LastBackup = at
 }
 
-// libraryBackupInfo：资源库里现有备份的时间与素材数（读文件头部，不整份解析）。
-func (lib *library) libraryBackupInfo() map[string]any {
+// Test packages used the production backup slot before gaining a separate directory.
+func (lib *library) libraryBackupPath() string {
 	dir := lib.backupDir()
 	if dir == "" {
+		return ""
+	}
+	path := filepath.Join(dir, backupLatest)
+	if deployment == fnosTestDeployment {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return filepath.Join(lib.roots[0], backupDirName, backupLatest)
+		}
+	}
+	return path
+}
+
+// libraryBackupInfo：资源库里现有备份的时间与素材数（读文件头部，不整份解析）。
+func (lib *library) libraryBackupInfo() map[string]any {
+	path := lib.libraryBackupPath()
+	if path == "" {
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(dir, backupLatest))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
@@ -274,7 +292,7 @@ func (lib *library) handleBackup(w http.ResponseWriter, r *http.Request) {
 		var data []byte
 		var err error
 		if r.URL.Query().Get("source") == "library" {
-			data, err = os.ReadFile(filepath.Join(lib.backupDir(), backupLatest))
+			data, err = os.ReadFile(lib.libraryBackupPath())
 		} else if r.URL.Query().Get("now") == "1" {
 			if err := lib.writeLibraryBackup(); err != nil {
 				writeJSON(w, 500, map[string]string{"error": err.Error()})

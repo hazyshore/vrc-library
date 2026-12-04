@@ -781,6 +781,22 @@
               <input id="backupImport" type="file" accept=".gz,.json,application/gzip,application/json" hidden>
             </div>
           </div>
+          <div class="set-block">
+            <h3>迁移到另一套素材库</h3>
+            <p class="set-help">迁移 ZIP 包含账号及密码校验信息、收藏、已保存搭配及底图、贡献积分和积分商店、本地公告、部位档案，以及素材库设置和整理记录。请私下保存。换包后重新授权原素材目录。</p>
+            <label><input type="checkbox" id="migrationSecrets"> 加密携带 BOOTH 登录和 AI、识图 API 密钥</label>
+            <input type="password" id="migrationPassword" hidden autocomplete="new-password" placeholder="设置迁移口令（至少 8 字节）" aria-label="导出迁移口令">
+            <div class="set-actions start"><button type="button" id="migrationExport" class="btn">导出迁移备份</button></div>
+            <details><summary>从迁移 ZIP 恢复</summary>
+              <input type="file" accept=".zip" id="migrationFile" aria-label="迁移 ZIP">
+              <input type="password" id="migrationUnlock" autocomplete="off" placeholder="含加密凭证时填写迁移口令" aria-label="导入迁移口令">
+              <div class="set-actions start"><button type="button" id="migrationPreview" class="btn">预览恢复内容</button></div>
+              <p id="migrationSummary" class="set-help" role="status"></p>
+              <button type="button" id="migrationConfirm" class="btn" hidden>确认替换，重启后生效</button>
+            </details>
+            <button type="button" id="migrationCancel" class="btn" hidden>取消待恢复的迁移</button>
+            <p class="set-status" id="migrationStatus" role="status"></p>
+          </div>
           <div class="set-block" id="libraryBackupBlock" hidden>
             <h3>资源库里的备份</h3>
             <p class="set-help" id="libraryBackupInfo"></p>
@@ -2267,6 +2283,7 @@
 <script src="js/prefs.js"></script>
 <script src="js/about.js"></script>
 <script src="js/plan.js"></script>
+<script src="js/migration.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>
 <script src="js/upload.js"></script>

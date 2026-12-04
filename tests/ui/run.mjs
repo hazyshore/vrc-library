@@ -391,47 +391,53 @@ try {
     expect(page.errors.length === 0, '脚本错误：' + page.errors.join(' | '));
   });
 
-  await test('可补全浮窗：多份素材可滚动，且可分别打开、定位和查看合并方案', async () => {
-    const result = await page.eval(`
-      const card = document.querySelector('.card[data-index]');
-      const index = Number(card.dataset.index), source = state.items[index];
-      const pop = $('dupPop'), calls = [];
-      const others = Array.from({ length: 12 }, (_, i) => ({ id: 'merge-other-' + i, title: '测试款式 ' + i, path: '0/未整理', size: 600 * 1024 * 1024 }));
-      const item = { ...source, booth: '1234567', dup: { kind: 'merge', count: others.length + 1, others } };
-      const original = { openItemById, locateItem, openMergeDialog };
-      const template = document.createElement('template');
-      template.innerHTML = cardHTML(item, index);
-      const replacement = template.content.firstElementChild;
-      const badge = replacement.querySelector('[data-dup-pop]');
-      try {
-        state.items[index] = item;
-        card.replaceWith(replacement);
-        openItemById = id => calls.push(['open', id]);
-        locateItem = (id, path) => calls.push(['locate', id, path]);
-        openMergeDialog = selected => calls.push(['plan', selected.id]);
-        badge.click();
-        const list = pop.querySelector('.dup-pop-list');
-        const shown = !pop.hidden && document.activeElement === pop && badge.getAttribute('aria-expanded') === 'true' &&
-          $(pop.getAttribute('aria-labelledby')).textContent === '合并补全' && list.children.length === others.length;
-        list.scrollTop = list.scrollHeight;
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const scrolls = list.scrollTop > 0 && !pop.hidden;
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        const restored = pop.hidden && document.activeElement === badge && badge.getAttribute('aria-expanded') === 'false';
-        badge.click(); pop.querySelector('[data-dup-open="2"]').click();
-        badge.click(); pop.querySelector('[data-dup-locate="4"]').click();
-        badge.click(); pop.querySelector('[data-dup-merge]').click();
-        return { shown, scrolls, restored, actions: pop.hidden && JSON.stringify(calls) ===
-          JSON.stringify([['open', others[2].id], ['locate', others[4].id, others[4].path], ['plan', source.id]]) };
-      } finally {
-        hideDupPop();
-        ({ openItemById, locateItem, openMergeDialog } = original);
-        state.items[index] = source;
-        replacement.replaceWith(card);
-      }
-    `);
-    expect(Object.values(result).every(Boolean), JSON.stringify(result));
-  });
+  for (const kind of ['merge', 'booth', 'file', 'unzip']) {
+    await test('重复浮窗 ' + kind + '：多份素材可滚动，打开、定位和合并入口正确', async () => {
+      const result = await page.eval(`
+        const card = document.querySelector('.card[data-index]');
+        const index = Number(card.dataset.index), source = state.items[index];
+        const pop = $('dupPop'), calls = [];
+        const others = Array.from({ length: 12 }, (_, i) => ({ id: 'merge-other-' + i, title: '测试款式 ' + i, path: '0/未整理', size: 600 * 1024 * 1024 }));
+        const item = { ...source, booth: ${JSON.stringify(['merge', 'booth'].includes(kind) ? '1234567' : '')}, dup: { kind: ${JSON.stringify(kind)}, count: others.length + 1, others } };
+        const original = { openItemById, locateItem, openMergeDialog };
+        const template = document.createElement('template');
+        template.innerHTML = cardHTML(item, index);
+        const replacement = template.content.firstElementChild;
+        const badge = replacement.querySelector('[data-dup-pop]');
+        try {
+          state.items[index] = item;
+          card.replaceWith(replacement);
+          openItemById = id => calls.push(['open', id]);
+          locateItem = (id, path) => calls.push(['locate', id, path]);
+          openMergeDialog = selected => calls.push(['plan', selected.id]);
+          badge.click();
+          const list = pop.querySelector('.dup-pop-list');
+          const shown = !pop.hidden && document.activeElement === pop && badge.getAttribute('aria-expanded') === 'true' &&
+            $(pop.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(kind === 'merge' ? '合并补全' : '疑似重复')} && list.children.length === others.length;
+          list.scrollTop = list.scrollHeight;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const scrolls = list.scrollTop > 0 && !pop.hidden;
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          const restored = pop.hidden && document.activeElement === badge && badge.getAttribute('aria-expanded') === 'false';
+          badge.click(); pop.querySelector('[data-dup-open="2"]').click();
+          badge.click(); pop.querySelector('[data-dup-locate="4"]').click();
+          badge.click();
+          const mergeButton = pop.querySelector('[data-dup-merge]');
+          const hasPlan = Boolean(mergeButton) === Boolean(item.booth);
+          if (mergeButton) mergeButton.click();
+          else pop.querySelector('[data-close-dup-pop]').click();
+          return { shown, scrolls, restored, hasPlan, actions: pop.hidden && JSON.stringify(calls) ===
+            JSON.stringify([['open', others[2].id], ['locate', others[4].id, others[4].path], ...(item.booth ? [['plan', source.id]] : [])]) };
+        } finally {
+          hideDupPop();
+          ({ openItemById, locateItem, openMergeDialog } = original);
+          state.items[index] = source;
+          replacement.replaceWith(card);
+        }
+      `);
+      expect(Object.values(result).every(Boolean), JSON.stringify(result));
+    });
+  }
 
   await test('导出诊断文件附上问题描述和故障记录，过滤请求中的私密内容', async () => {
     const ok = await page.eval(`

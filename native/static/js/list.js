@@ -449,9 +449,11 @@ function pathLabel(path) {
 
 const DUP_KIND = { file: '同一个压缩包', booth: '同一个 BOOTH 商品', merge: '同一个 BOOTH 商品的其他款式', unzip: '压缩包 / 解压出来的文件夹' };
 
-function mergeDupPopHTML(item, others) {
+function dupPopHTML(item, others) {
+  const merge = item.dup.kind === 'merge';
+  const reason = merge ? '同一 BOOTH 商品' : DUP_KIND[item.dup.kind] || '其他位置';
   return `<header class="dup-pop-header">
-    <div><h2 id="dupPopTitle">合并补全</h2><p>同一 BOOTH 商品 · 另有 ${others.length} 份素材</p></div>
+    <div><h2 id="dupPopTitle">${merge ? '合并补全' : '疑似重复'}</h2><p>${reason} · 另有 ${others.length} 份素材</p></div>
     <button class="icon-btn" type="button" data-close-dup-pop aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </header>
   ${others.length ? `<ul class="dup-pop-list">${others.map((o, i) => `<li>
@@ -468,14 +470,7 @@ function showDupPop(item, anchor) {
   if (!pop.hidden && showDupPop.anchor === anchor) { hideDupPop(true); return; }
   hideDupPop();
   const others = item.dup.others || [];
-  const merge = item.dup.kind === 'merge';
-  pop.classList.toggle('is-merge', merge);
-  pop.innerHTML = merge ? mergeDupPopHTML(item, others) : `<h4 id="dupPopTitle">${DUP_KIND[item.dup.kind]}也在这里<small>共 ${item.dup.count} 处</small></h4>
-    <ul>${others.map((o, i) => `<li>
-      <div class="where">${ICON.folder}<span>${esc(pathLabel(o.path))}</span></div>
-      <div class="what">${esc(prefs.cleanTitle && o.display ? o.display : o.title)} · ${formatSize(o.size)}</div>
-      <div class="acts"><button type="button" data-dup-open="${i}">打开</button><button type="button" data-dup-locate="${i}">去这个文件夹</button></div>
-    </li>`).join('')}</ul>${item.booth ? '<div class="acts merge-acts"><button type="button" data-dup-merge>合并补全…</button></div>' : ''}`;
+  pop.innerHTML = dupPopHTML(item, others);
   pop.hidden = false;
   showDupPop.others = others;
   showDupPop.item = item;

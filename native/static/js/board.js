@@ -35,17 +35,17 @@ const board = {
   revision: 0, savePage: 0, listRequest: 0,
   saves: null,      // 我的搭配列表
   drag: null,      // { kind: 'card' | 'pin', i, j（more 里的第几个线头，主线头没有）, dx, dy }
-  covers: new Map(), // 素材 ID → Image
+  covers: new WeakMap(), // 卡片 → 编辑预览、链接封面和离线备份
   seq: 0,
 };
 const BOARD_COLORS = ['#ee8fab', '#8fb4ee', '#b49aea', '#7cc8a8', '#f0b062', '#9aa3ad'];
 const BOARD_KEY = 'vrc-board';
 const BOARD_FOLD_KEY = 'vrc-board-fold';
-const BOARD_MAX_EXPORT = 2400; // 导出最长边
+const BOARD_MAX_EXPORT = 4096; // 底图导出最长边
 const BOARD_VIDEO_LONG_EDGE = 3840;
 const BOARD_VIDEO_MAX_PIXELS = 3840 * 2160;
 const BOARD_VIDEO_FPS = 30;
-const boardVideoCovers = new WeakMap();
+const boardExportCovers = new WeakMap();
 
 function openBoard() {
   $('boardDialog').hidden = false;
@@ -258,16 +258,61 @@ function boardCardSrc(card, width) {
   return card.cover ? thumbURL({ id: card.id }, card.cover, width) : '';
 }
 
-function boardCover(card) {
-  if (!card.cover && !card.image) return null;
-  let img = board.covers.get(card.id);
-  if (!img) {
-    img = new Image();
-    img.onload = drawBoardPreview;
-    img.src = boardCardSrc(card, 480);
-    board.covers.set(card.id, img);
+function boardLinkedCover(card) {
+  if (card.cover) return '';
+  let id = '';
+  if (card.link) {
+    try {
+      const url = new URL(card.link);
+      if (!['http:', 'https:'].includes(url.protocol) || !/(^|\.)booth\.pm$/i.test(url.hostname) || url.username || url.password) return '';
+      id = url.pathname.match(/^\/(?:[a-z-]+\/)?items\/(\d{4,9})\/?$/i)?.[1] || '';
+    } catch { return ''; }
+  } else {
+    id = /^booth:(\d{4,9})$/.exec(card.id)?.[1] || '';
   }
-  return img.complete && img.naturalWidth ? img : null;
+  return id ? 'api/board-image?booth=' + id : '';
+}
+
+function boardCoverEntry(card) {
+  let entry = board.covers.get(card);
+  if (entry && entry.link === card.link && entry.image === card.image && entry.cover === card.cover) return entry;
+  const linked = boardLinkedCover(card);
+  const fallback = boardCardSrc(card, 720);
+  entry = { link: card.link, image: card.image, cover: card.cover };
+  board.covers.set(card, entry);
+  function load(src) {
+    if (!src) return null;
+    const img = new Image();
+    img.onload = () => {
+      if (board.covers.get(card) !== entry) return;
+      const index = board.cards.indexOf(card);
+      if (index < 0) return;
+      const row = $('boardCards').querySelector('[data-board-row="' + index + '"]');
+      const best = boardCover(card);
+      if (row && best) {
+        let thumb = row.querySelector('img');
+        if (!thumb) {
+          thumb = new Image();
+          thumb.alt = '';
+          row.querySelector('.board-pick-none')?.replaceWith(thumb);
+        }
+        if (thumb.src !== best.src) thumb.src = best.src;
+      }
+      drawBoardPreview();
+    };
+    img.src = src;
+    return img;
+  }
+  entry.fallback = load(fallback);
+  entry.linked = linked && linked !== fallback ? load(linked) : null;
+  return entry;
+}
+
+function boardCover(card) {
+  const { linked, fallback } = boardCoverEntry(card);
+  if (linked?.complete && linked.naturalWidth && (!fallback?.naturalWidth ||
+    Math.min(linked.naturalWidth, linked.naturalHeight) >= Math.min(fallback.naturalWidth, fallback.naturalHeight))) return linked;
+  return fallback?.complete && fallback.naturalWidth ? fallback : null;
 }
 
 // 新卡片：左右两列轮流往下排，跳过已经有卡片的位置（拖动过的卡片可能占着）；线先指向画面中间偏同侧的位置
@@ -669,9 +714,11 @@ function renderBoardSide() {
   $('boardQRHint').hidden = board.qrBg !== 'none' || !board.qr;
   $('boardCount').textContent = board.cards.length ? `· ${board.cards.length}` : '';
   renderBoardLineActions();
-  $('boardCards').innerHTML = board.cards.length ? board.cards.map((c, i) => `
+  $('boardCards').innerHTML = board.cards.length ? board.cards.map((c, i) => {
+    const src = boardCover(c)?.src || boardCardSrc(c, 360);
+    return `
     <div class="board-row${i === board.sel ? ' on' : ''}" data-board-row="${i}">
-      ${boardCardSrc(c, 120) ? `<img src="${esc(boardCardSrc(c, 120))}" alt="">` : '<span class="board-pick-none">无图</span>'}
+      ${src ? `<img src="${esc(src)}" alt="">` : '<span class="board-pick-none">无图</span>'}
       <div class="board-row-fields">
         <input type="text" value="${esc(c.label)}" data-board-label="${i}" placeholder="部位，如 前髪" maxlength="30">
         <input type="text" value="${esc(c.shop || '')}" data-board-shop="${i}" placeholder="店铺" maxlength="60">
@@ -685,7 +732,8 @@ function renderBoardSide() {
         </div>
       </div>
       <button class="icon-btn" type="button" data-board-remove="${i}" aria-label="从图上去掉" title="从图上去掉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>`).join('') : '<p class="set-help">还没有素材。在下面搜索，点一下就放到图上；再把卡片和线头拖到对应的位置。</p>';
+    </div>`;
+  }).join('') : '<p class="set-help">还没有素材。在下面搜索，点一下就放到图上；再把卡片和线头拖到对应的位置。</p>';
   for (const btn of document.querySelectorAll('.board-pick')) {
     const item = board.results?.[Number(btn.dataset.boardAdd)];
     btn.classList.toggle('added', !!item && board.cards.some((c) => c.id === item.id));
@@ -893,7 +941,7 @@ function strokePartial(ctx, pts, p) {
 }
 
 function drawCover(ctx, card, x, y, side) {
-  const img = boardVideoCovers.get(ctx)?.get(card) || boardCover(card);
+  const img = boardExportCovers.get(ctx)?.get(card) || boardCover(card);
   if (img) {
     const s = Math.min(img.naturalWidth, img.naturalHeight);
     ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, x, y, side, side);
@@ -1815,9 +1863,8 @@ function drawBoardPreview(t = null) {
 // boardCoversReady：等所有卡片封面加载完（导出、录视频前）
 function boardCoversReady() {
   return Promise.all(board.cards.map((c) => {
-    boardCover(c);
-    const img = board.covers.get(c.id);
-    return img && !img.complete ? new Promise((r) => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); }) : null;
+    const img = boardCoverEntry(c).fallback;
+    return img && !img.complete ? img.decode().catch(() => {}) : null;
   }));
 }
 
@@ -1843,22 +1890,25 @@ function boardVideoSize(longEdge) {
   return { w: Math.max(1, Math.floor(W * scale)), h: Math.max(1, Math.floor(H * scale)) };
 }
 
-async function prepareBoardVideoCovers(W) {
+async function prepareBoardExportCovers(W, embed = false) {
   const covers = new Map();
-  const highResolution = boardCardSize(W).w > 520 && board.cards.length * 1600 ** 2 <= 32e6;
+  const highResolution = (embed || boardCardSize(W).w > 520) && board.cards.length * 1600 ** 2 <= 32e6;
   const width = highResolution ? 1600 : 720;
   let timeout;
   try {
     await Promise.race([
       Promise.all(board.cards.map(async (card) => {
-        if (!card.cover && !card.image) return;
-        boardCover(card); // 高清封面失败时仍可用编辑器里的预览图。
-        const image = card.image ? board.covers.get(card.id) : new Image();
-        if (!card.image) image.src = boardCardSrc(card, width);
-        try {
-          await image.decode();
-          if (image.naturalWidth) covers.set(card, image);
-        } catch { /* 无法加载这张封面 */ }
+        const entry = boardCoverEntry(card);
+        if (card.cover && !card.image && width > 720) {
+          const image = new Image();
+          image.src = boardCardSrc(card, width);
+          try { await image.decode(); covers.set(card, image); } catch { /* Use the preview. */ }
+        } else {
+          const image = entry.linked || entry.fallback;
+          if (image && !image.complete) await image.decode().catch(() => {});
+          const best = boardCover(card);
+          if (best) covers.set(card, best);
+        }
       })),
       new Promise((resolve) => { timeout = setTimeout(resolve, 8000); }),
     ]);
@@ -1875,7 +1925,7 @@ async function captureBoardVideo(W, H, mime, covers, duration) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('无法创建视频画布');
   ctx.imageSmoothingQuality = 'high';
-  boardVideoCovers.set(ctx, covers);
+  boardExportCovers.set(ctx, covers);
   const paint = (t) => {
     drawBoard(ctx, W, H, false, Math.min(t, duration));
     ctx.save();
@@ -1932,7 +1982,7 @@ async function recordBoardVideo() {
   button.disabled = true;
   try {
     toast('正在加载高清封面…');
-    const covers = await prepareBoardVideoCovers(boardVideoSize(BOARD_VIDEO_LONG_EDGE).w);
+    const covers = await prepareBoardExportCovers(boardVideoSize(BOARD_VIDEO_LONG_EDGE).w);
     const duration = boardAnimLength();
     const sizes = new Set();
     let blob;
@@ -1978,9 +2028,13 @@ async function boardBlob(embed = false, name = board.name) {
   const canvas = document.createElement('canvas');
   const size = boardCanvasSize(W, H);
   canvas.width = size.w; canvas.height = size.h;
-  drawBoard(canvas.getContext('2d'), W, H, false);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  const covers = await prepareBoardExportCovers(W, embed);
+  boardExportCovers.set(ctx, covers);
+  drawBoard(ctx, W, H, false);
   const rendered = boardCanvasPNG(canvas);
-  return embed ? encodePortableBoard(rendered, W, H, name) : rendered;
+  return embed ? encodePortableBoard(rendered, W, H, name, covers) : rendered;
 }
 
 function suggestedBoardName() {
@@ -2093,10 +2147,18 @@ async function saveBoard(asNew, suggestedName) {
   $('boardSave').disabled = $('boardSaveAs').disabled = true;
   try {
     const form = new FormData();
-    form.append('meta', JSON.stringify({ ...boardMetadata(), id, name }));
     if (!id || board.photoDirty) form.append('photo', board.photoBlob, 'photo');
     await boardCoversReady();
     if (revision !== board.revision) throw new Error('搭配刚刚有修改，请再保存一次');
+    const budget = portableCoverBudget(board.cards.length);
+    const cards = board.cards.map(card => {
+      const entry = boardCoverEntry(card);
+      if (entry.linked && boardCover(card) === entry.linked) {
+        return { ...card, image: portableThumbnail(entry.linked, budget) };
+      }
+      return card;
+    });
+    form.append('meta', JSON.stringify({ ...boardMetadata(), cards, id, name }));
     const thumb = await boardThumb();
     if (thumb) form.append('thumb', thumb, 'thumb.jpg');
     const res = await api('api/boards', { method: 'POST', body: form });
@@ -2142,7 +2204,7 @@ async function openSavedBoard(id) {
 function applyBoardDocument(saved, img, blob, savedId) {
   cancelAnimationFrame(board.anim);
   board.anim = 0;
-  board.covers.clear();
+  board.covers = new WeakMap();
   board.hover = -1;
   board.drag = null;
   board.cards = saved.cards || [];

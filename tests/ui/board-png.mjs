@@ -25,6 +25,26 @@ try {
   await page.eval(`const r = await fetch('api/login', { method: 'POST', headers: {'Content-Type':'application/json','X-VRC-Request':'1'},
     body: JSON.stringify({name:'tester',password:'test-password'}) }); if (!r.ok) throw Error('fixture login');`);
   await page.goto(base);
+  // Keep this test offline. Only the link in the legacy fixture resolves.
+  const linkedPNG = await page.eval(`
+    const c = document.createElement('canvas'); c.width = 960; c.height = 800;
+    const ctx = c.getContext('2d'), pixels = ctx.createImageData(c.width, c.height);
+    let seed = 37;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[i] = (i / 4) % 256; pixels.data[i + 1] = seed >>> 25;
+      pixels.data[i + 2] = seed >>> 24; pixels.data[i + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0); return c.toDataURL().split(',')[1];
+  `);
+  await page.send('Fetch.enable', {patterns:[{urlPattern:'*api/board-image?booth=*'}]});
+  page.on(msg => {
+    if (msg.method !== 'Fetch.requestPaused') return;
+    const {requestId, request} = msg.params;
+    const ok = new URL(request.url).searchParams.get('booth') === '7654321';
+    void page.send('Fetch.fulfillRequest', {requestId, responseCode: ok ? 200 : 404,
+      responseHeaders:[{name:'Content-Type',value:'image/png'}],body:ok ? linkedPNG : ''});
+  });
   await page.eval(`
     const check = (ok, message) => { if (!ok) throw Error(message); };
     const wait = async fn => {
@@ -157,6 +177,43 @@ try {
     openBoard();
     check(await saveBoard(false) && !warnsBeforeLeaving(), 'successful save did not remove unload warning');
   `);
+  await page.eval(`
+    const check = (ok, message) => { if (!ok) throw Error(message); };
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const small = c.toDataURL();
+    // Construct a v1 file as written by the old exporter, without using the new encoder.
+    const data = {format:'vrc-library.board',version:1,name:'旧图',cards:[{id:'old-local-id',title:'衣装',
+      image:small,link:'https://fixture.booth.pm/ja/items/7654321',x:.25,y:.5,px:.5,py:.5}]};
+    const json = new TextEncoder().encode(JSON.stringify(data));
+    const photo = await boardCanvasPNG(c), size = 4 + json.length + photo.size;
+    const chunk = new Uint8Array(size + 12), view = new DataView(chunk.buffer);
+    view.setUint32(0,size); view.setUint32(4,BOARD_PNG_TYPE); view.setUint32(8,json.length);
+    chunk.set(json,12); chunk.set(new Uint8Array(await photo.arrayBuffer()),12 + json.length);
+    view.setUint32(size+8,boardCRC(chunk.subarray(4,size+8)));
+    await importPortableBoard(new Blob([photo.slice(0,-12),chunk,photo.slice(-12)]));
+    const card = board.cards[0];
+    await boardCoverEntry(card).linked.decode();
+    check(boardCover(card).naturalWidth===960 && card.image===small,'old PNG failed to restore BOOTH cover from link');
+    check(await saveBoard(true), 'failed to save restored legacy board');
+    const restored=await api('api/boards?id='+board.savedId);
+    const offline=new Image(); offline.src=restored.cards[0].image; await offline.decode();
+    check(offline.naturalWidth>=512,'saved legacy board kept only its tiny thumbnail');
+    c.width=3200; c.height=900; await setBoardPhoto(await boardCanvasPNG(c),false);
+    const png=await boardBlob(true), payload=readBoardChunk(new Uint8Array(await png.arrayBuffer()));
+    const len=new DataView(payload.buffer,payload.byteOffset,4).getUint32(0);
+    const meta=JSON.parse(new TextDecoder().decode(payload.subarray(4,4+len)));
+    const embedded=new Image(); embedded.src=meta.cards[0].image; await embedded.decode();
+    check(meta.version===2 && embedded.naturalWidth>=512 && validPortableCover(embedded.src,2),'export embedded a low-resolution cover');
+    check(meta.cards[0].link===data.cards[0].link && card.x===.25,'lost original product link or placement');
+    await importPortableBoard(png);
+    check(board.photo.naturalWidth===3200,'clean base photo lost resolution');
+    board.cards[0].link='https://booth.pm/items/9999999';
+    const entry=boardCoverEntry(board.cards[0]); await entry.linked.decode().catch(()=>{}); await boardCoversReady();
+    check(boardCover(board.cards[0]).naturalWidth===embedded.naturalWidth,'offline fallback is missing');
+    check(await saveBoard(true),'high resolution board failed to save');
+    const saved=await api('api/boards?id='+board.savedId);
+    check(saved.cards[0].image===meta.cards[0].image,'server dropped the embedded cover');
+  `);
   await page.device({ width: 390, height: 844, mobile: true, touch: true });
   await page.eval(`
     for (const id of ['boardImport', 'boardEmbed', 'boardExport', 'boardSaveExport', 'boardSaveQuery', 'boardName']) {
@@ -188,7 +245,7 @@ try {
   await page.goto(base + '?after-save=1');
   if (reloadPrompts !== 1) throw Error('Saved board blocked navigation');
   if (page.errors.length) throw Error(page.errors.join('\n'));
-  console.log('PASS: line visibility and rendering, PNG round trip, save and export, gallery search, paging and renaming, mobile layout, and native unload warning');
+  console.log('PASS: legacy BOOTH cover recovery, high-resolution PNG and offline covers, saved boards, mobile layout and native unload warning');
 } finally {
   page?.close();
   if (browser) await browser.close();

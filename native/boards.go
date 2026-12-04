@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/image/webp"
 )
 
 // 保存的搭配图（board.js）：每个账号一个文件夹 boards/<账号名摘要>/<搭配编号>/，里面
@@ -86,6 +88,7 @@ const (
 	boardMaxThumb = 2 << 20
 	boardMaxCards = 60
 	boardMaxCount = 300
+	boardMaxMeta  = 2 << 20
 )
 
 var boardThemes = map[string]bool{"sweet": true, "magazine": true, "night": true, "journal": true, "bubble": true, "minimal": true,
@@ -121,18 +124,25 @@ func clamp01(v float64) float64 {
 	return v
 }
 
-// Imported PNGs carry small, self-contained card covers so saved boards also work across libraries.
+// Imported boards keep a bounded offline cover alongside each product link.
 func validBoardThumbnail(src string) bool {
-	encoded, ok := strings.CutPrefix(src, "data:image/png;base64,")
-	if !ok || len(src) > 16384 {
+	if len(src) > 384<<10 {
+		return false
+	}
+	prefix, encoded, ok := strings.Cut(src, ",")
+	if !ok || (prefix != "data:image/png;base64" && prefix != "data:image/webp;base64") {
 		return false
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return false
 	}
-	config, err := png.DecodeConfig(bytes.NewReader(data))
-	return err == nil && config.Width <= 128 && config.Height <= 128
+	decode := png.DecodeConfig
+	if prefix == "data:image/webp;base64" {
+		decode = webp.DecodeConfig
+	}
+	config, err := decode(bytes.NewReader(data))
+	return err == nil && config.Width > 0 && config.Height > 0 && config.Width <= 1024 && config.Height <= 1024
 }
 
 // cleanBoard：只留认得的字段和合理的值（前端传来的，不可信）。
@@ -389,14 +399,19 @@ func (lib *library) handleBoards(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, map[string]string{"name": b.Name})
 	case http.MethodPost:
-		r.Body = http.MaxBytesReader(w, r.Body, boardMaxPhoto+boardMaxThumb+(1<<20))
+		r.Body = http.MaxBytesReader(w, r.Body, boardMaxPhoto+boardMaxThumb+boardMaxMeta+(1<<20))
 		if err := r.ParseMultipartForm(8 << 20); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "照片太大或上传中断（照片不超过 30 MB）"})
 			return
 		}
 		defer r.MultipartForm.RemoveAll()
 		var b savedBoard
-		if err := json.Unmarshal([]byte(r.FormValue("meta")), &b); err != nil {
+		meta := r.FormValue("meta")
+		if len(meta) > boardMaxMeta {
+			writeJSON(w, 400, map[string]string{"error": "搭配编辑数据超过 2 MB"})
+			return
+		}
+		if err := json.Unmarshal([]byte(meta), &b); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
 			return
 		}

@@ -26,6 +26,8 @@ type visibility struct {
 	blocked  []string // 屏蔽的分类（树路径）
 	streamer bool
 	guest    bool
+	// Used only within one continuous lib.mu read lock on a detail request.
+	memo map[*Item]bool
 }
 
 func (lib *library) visibilityFor(r *http.Request) *visibility {
@@ -49,7 +51,9 @@ func accountVisibility(a *account) *visibility {
 var streamAdultLabel = regexp.MustCompile(`(?i)nsfw|成人向|成人内容|成人限定|18禁|(?:^|[^a-z0-9])(?:r[-_ ]?18g?|18\+)(?:$|[^a-z0-9])`)
 
 func streamAdultText(text string) bool {
-	return streamAdultLabel.MatchString(norm.NFKC.String(text))
+	s := norm.NFKC.String(text)
+	// Every alternative in streamAdultLabel contains one of these literals.
+	return (strings.Contains(s, "18") || strings.Contains(s, "成人") || strings.ContainsAny(s, "fF")) && streamAdultLabel.MatchString(s)
 }
 
 func underPath(p, dir string) bool {
@@ -81,6 +85,18 @@ func (v *visibility) allows(lib *library, item *Item) bool {
 	if v == nil {
 		return true
 	}
+	if v.memo != nil {
+		if ok, found := v.memo[item]; found {
+			return ok
+		}
+		ok := v.itemAllowed(lib, item)
+		v.memo[item] = ok
+		return ok
+	}
+	return v.itemAllowed(lib, item)
+}
+
+func (v *visibility) itemAllowed(lib *library, item *Item) bool {
 	if item == nil || lib.isAdultLocked(item) {
 		return false
 	}
@@ -203,9 +219,13 @@ func streamSuggestions(options []suggestion, vis *visibility, tree *treeNode) []
 	if vis == nil || !vis.streamer {
 		return options
 	}
+	return visibleSuggestions(options, func(p string) bool { return findNode(tree, p) != nil })
+}
+
+func visibleSuggestions(options []suggestion, exists func(string) bool) []suggestion {
 	var visible []suggestion
 	for _, option := range options {
-		if findNode(tree, option.Path) != nil {
+		if exists(option.Path) {
 			// The evidence can name other training examples, including hidden materials.
 			option.Why = nil
 			visible = append(visible, option)
@@ -214,11 +234,11 @@ func streamSuggestions(options []suggestion, vis *visibility, tree *treeNode) []
 	return visible
 }
 
-func (lib *library) filterStreamLinks(view *itemView, vis *visibility, tree *treeNode) {
+func (lib *library) filterStreamLinks(view *itemView, vis *visibility, exists func(string) bool) {
 	if vis == nil || !vis.streamer {
 		return
 	}
-	view.Suggest = streamSuggestions(view.Suggest, vis, tree)
+	view.Suggest = visibleSuggestions(view.Suggest, exists)
 	if view.Stray != nil && !vis.allows(lib, lib.item(lib.strays[view.ID].Partner)) {
 		view.Stray = nil
 	}
@@ -231,6 +251,31 @@ func (lib *library) filterStreamLinks(view *itemView, vis *visibility, tree *tre
 			view.Dup = nil
 		}
 	}
+}
+
+// For a detail response only the suggested category paths need a visibility check.
+func (lib *library) detailPathVisible(v *visibility, p string) bool {
+	node := findNode(lib.tree, p)
+	if node == nil || !v.streamPathVisible(lib, p) {
+		return false
+	}
+	if p == "" || !strings.Contains(p, "/") {
+		return true
+	}
+	if it := lib.byID[node.CoverID]; it != nil && underPath(treePath(it.Root, it.Dir), p) && v.allows(lib, it) {
+		return true
+	}
+	for _, dir := range lib.index.EmptyDirs {
+		if underPath(dir, p) && v.streamPathVisible(lib, dir) {
+			return true
+		}
+	}
+	for _, it := range lib.index.Items {
+		if underPath(treePath(it.Root, it.Dir), p) && v.allows(lib, it) {
+			return true
+		}
+	}
+	return false
 }
 
 // treeFor：当前账号看到的分类树。调用方持有读锁。

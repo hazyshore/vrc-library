@@ -9,6 +9,22 @@ import (
 	"testing"
 )
 
+func TestStreamDetailCategoryVisibility(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "服装/通常/Coat.zip", "服装/通常/Coat.png", "服装/屏蔽/Hat.zip", "只有隐藏素材/Ｒ１８.zip", "标记成人/Dress.zip")
+	lib := newTestLibrary(t, root)
+	lib.settings.AdultDirs = []string{"0/标记成人"}
+	lib.index.EmptyDirs = []string{"0/空分类/子类"}
+	lib.tree = buildTree(lib.index)
+	v := &visibility{streamer: true, blocked: []string{"0/服装/屏蔽"}}
+	tree := lib.guestTree(v)
+	for _, p := range []string{"0", "0/服装", "0/服装/通常", "0/服装/屏蔽", "0/只有隐藏素材", "0/标记成人", "0/空分类", "0/空分类/子类", "0/不存在"} {
+		if got, want := lib.detailPathVisible(v, p), findNode(tree, p) != nil; got != want {
+			t.Errorf("%s: visible=%v, tree=%v", p, got, want)
+		}
+	}
+}
+
 func TestLiveModeFiltersToolResults(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "未整理/Hoodie.zip", "未整理/lewdNSFW.zip", "未整理/全角Ｒ１８.zip",
@@ -173,7 +189,7 @@ func TestGuestVisibility(t *testing.T) {
 	if got := strings.Join(titles(guest), ","); !strings.Contains(got, "Twin") {
 		t.Fatalf("another account's streamer mode changed guest visibility: %s", got)
 	}
-	for _, path := range []string{"/api/item?id="+bikini.ID, "/thumb?id="+twin.ID+"&n=Twin.png", "/raw?id="+twin.ID+"&n=Twin.zip"} {
+	for _, path := range []string{"/api/item?id=" + bikini.ID, "/thumb?id=" + twin.ID + "&n=Twin.png", "/raw?id=" + twin.ID + "&n=Twin.zip"} {
 		if w := do("GET", path, "", boss); w.Code != 404 {
 			t.Fatalf("%s still visible in streamer mode: %d", path, w.Code)
 		}

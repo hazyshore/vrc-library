@@ -226,7 +226,7 @@ function bindDetailZoom() {
   openDetail = function (item, attempt) {
     const wasHidden = $('detail').hidden;
     const result = open.apply(this, arguments);
-    if (!attempt && wasHidden && item && !reduce.matches) {
+    if (!attempt && wasHidden && item && !me.streamer && !reduce.matches) {
       const at = state.items.indexOf(item);
       const card = at >= 0 && document.querySelector(`.card[data-index="${at}"] .cover`);
       const panel = $('detailPanel');
@@ -533,7 +533,7 @@ function bindDialogFx() {
     dialog.addEventListener('scroll', (e) => { if (e.target instanceof Element) scrolls.set(e.target, [e.target.scrollTop, e.target.scrollLeft]); }, true);
     new MutationObserver(() => {
       if (!dialog.hidden) { wasOpen = true; return; }
-      if (!wasOpen || reduce.matches) { wasOpen = false; scrolls.clear(); return; }
+      if (!wasOpen || reduce.matches || (dialog.id === 'detail' && me.streamer)) { wasOpen = false; scrolls.clear(); return; }
       wasOpen = false;
       const ghost = dialog.cloneNode(true);
       ghost.removeAttribute('role');

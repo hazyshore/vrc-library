@@ -196,6 +196,10 @@ function bind() {
     if (event.key === 'Escape' && !$('settings').hidden) { closeSettings(); return; }
     if (!$('moveDialog').hidden || !$('suggestDialog').hidden || !$('boothFindDialog').hidden || !$('batchDialog').hidden || !$('deleteDialog').hidden || !$('mergeDialog').hidden) return; // 对话框打开时不切换详情
     if (!$('detail').hidden) {
+      if (!$('detailPending').hidden) {
+        if (event.key === 'Escape') closeDetail();
+        return;
+      }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
       if (event.key === 'Escape') closeDetail();
       else if (event.key === 'ArrowLeft' && event.shiftKey || event.key === 'PageUp') { event.preventDefault(); stepItem(-1); }

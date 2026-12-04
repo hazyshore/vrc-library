@@ -213,6 +213,13 @@
 
 <div class="detail" id="detail" hidden role="dialog" aria-modal="true" aria-labelledby="detailTitle">
   <div class="detail-backdrop" data-close></div>
+  <div class="detail-panel detail-pending" id="detailPending" hidden>
+    <div class="detail-preview-stage"><img id="detailPreviewImg" alt="" hidden></div>
+    <aside class="info">
+      <div class="info-head"><button class="icon-btn" type="button" data-close aria-label="关闭">×</button></div>
+      <h2 id="detailPendingTitle" role="status">正在读取素材…</h2>
+    </aside>
+  </div>
   <article class="detail-panel" id="detailPanel">
     <div class="product" id="productScroll">
     <div class="stage">

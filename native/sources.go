@@ -357,7 +357,7 @@ func (lib *library) handleSources(w http.ResponseWriter, r *http.Request) {
 				rev.Candidates = []sourceCandidate{}
 			}
 			row := sourceQueueRow{Item: lib.view(item), Key: key, Review: rev}
-			lib.filterStreamLinks(&row.Item, vis, tree)
+			lib.filterStreamLinks(&row.Item, vis, func(p string) bool { return findNode(tree, p) != nil })
 			if searched {
 				row.Search = &attempt
 			}

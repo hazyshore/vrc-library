@@ -902,6 +902,9 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .detail-panel { --panel-h: min(900px, calc(100vh - 48px)); position: relative; width: min(1320px, 100%); height: var(--panel-h); overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: "product info";
   background: var(--surface); border-radius: 14px; box-shadow: 0 24px 80px rgba(0, 0, 0, .45); }
+.detail-preview-stage { grid-area: product; min-height: 0; display: grid; place-items: center; background: var(--stage); }
+.detail-preview-stage img { width: 100%; height: 100%; min-height: 0; object-fit: contain; padding: 20px; }
+.detail-pending .info-head { justify-content: flex-end; }
 /* 左右两栏各自滚动；面板本身不滚动，四角都保持圆角 */
 .product { grid-area: product; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .stage { position: relative; isolation: isolate; overflow: hidden; background: var(--stage); display: grid; grid-template-rows: minmax(0, 1fr) auto; height: calc(var(--panel-h) * .74); min-height: 320px; }
@@ -1543,6 +1546,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
   .detail { padding: 0; }
   .detail-panel { --panel-h: 100vh; height: 100%; overflow-y: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "stage" "info" "intro"; border-radius: 0; }
   .product { display: contents; }
+  .detail-preview-stage { grid-area: stage; height: 58vh; min-height: 280px; }
   .stage { grid-area: stage; }
   .intro { grid-area: intro; }
   .stage { height: 58vh; min-height: 280px; }

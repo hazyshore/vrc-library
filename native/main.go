@@ -1006,7 +1006,7 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 	views := []itemView{}
 	for i := offset; i < len(matched) && i < offset+limit; i++ {
 		v := lib.view(matched[i])
-		lib.filterStreamLinks(&v, vis, visibleTree)
+		lib.filterStreamLinks(&v, vis, func(p string) bool { return findNode(visibleTree, p) != nil })
 		v.Fav = favs[bindKey(matched[i])]
 		v.SameBody = sameBodies[matched[i].ID]
 		v.BoothPurchase = purchases.status(v.Booth)
@@ -1091,6 +1091,12 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	if !vis.allows(lib, item) {
 		item = nil
 	}
+	if item != nil && r.URL.Query().Get("preview") == "1" {
+		preview := map[string]string{"title": firstNonEmpty(lib.settings.ItemNames[bindKey(item)], item.Title), "cover": item.Cover, "id": item.ID}
+		lib.mu.RUnlock()
+		writeJSON(w, 200, preview)
+		return
+	}
 	lib.mu.RUnlock()
 	if item == nil {
 		writeJSON(w, 404, map[string]string{"error": "素材不存在，可能已被移动，请刷新"})
@@ -1128,10 +1134,10 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := lib.view(item)
-	var visibleTree *treeNode
+	pathVisible := func(p string) bool { return lib.detailPathVisible(vis, p) }
 	if vis != nil && vis.streamer {
-		visibleTree = lib.treeFor(vis)
-		lib.filterStreamLinks(&view, vis, visibleTree)
+		vis.memo = make(map[*Item]bool)
+		lib.filterStreamLinks(&view, vis, pathVisible)
 	}
 	if lib.canDelete(r) {
 		view.DeletableImages = deletablePreviews(item)
@@ -1163,7 +1169,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		for _, id := range lib.dupMembers[d.group] {
 			if other := lib.item(id); other != nil && id != item.ID && vis.allows(lib, other) {
 				otherView := lib.view(other)
-				lib.filterStreamLinks(&otherView, vis, visibleTree)
+				lib.filterStreamLinks(&otherView, vis, pathVisible)
 				dupViews = append(dupViews, otherView)
 			}
 		}
@@ -1179,7 +1185,7 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		nasPath, modes = "", map[string]string{}
 	}
 	for i := range shopViews {
-		lib.filterStreamLinks(&shopViews[i], vis, visibleTree)
+		lib.filterStreamLinks(&shopViews[i], vis, pathVisible)
 	}
 	lib.mu.RUnlock()
 	writeJSON(w, 200, map[string]any{"item": view, "nasPath": filepath.ToSlash(nasPath), "intros": extras.Intros,

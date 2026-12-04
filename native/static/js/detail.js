@@ -4,27 +4,51 @@
 
 /* ---------- 详情 ---------- */
 
+let detailRequest = 0;
+
+async function loadStreamPreview(id, request) {
+  try {
+    const data = await api('api/item?preview=1&id=' + encodeURIComponent(id));
+    if (request !== detailRequest || $('detailPending').hidden || data.id !== id) return;
+    $('detailPendingTitle').textContent = data.title;
+    if (data.cover) {
+      $('detailPreviewImg').src = thumbURL(data, data.cover, 1600);
+      $('detailPreviewImg').hidden = false;
+    }
+  } catch { /* The full detail request handles errors and visibility changes. */ }
+}
+
 async function openDetail(item, attempt) {
   if (!item) return;
+  const request = ++detailRequest;
   updateItemNav(item);
-  if (!attempt && state.detail?.id !== item.id) companionViewing(item);
+  if (!me.streamer && !attempt && state.detail?.id !== item.id) companionViewing(item);
   item.images = item.images || [];
   item.files = item.files || [];
   state.detail = item;
   markItemSeen(item);
   if (!attempt) {
     state.imageIndex = Math.max(0, item.images.indexOf(item.cover));
+    $('detailPanel').hidden = me.streamer;
+    $('detailPending').hidden = !me.streamer;
+    $('detail').setAttribute('aria-labelledby', me.streamer ? 'detailPendingTitle' : 'detailTitle');
+    if (me.streamer) {
+      $('detailPendingTitle').textContent = '正在读取素材…';
+      $('detailPreviewImg').hidden = true;
+      $('detailPreviewImg').removeAttribute('src');
+      void loadStreamPreview(item.id, request);
+    }
     $('detail').hidden = false;
+    if (me.streamer) $('detailPending').querySelector('[data-close]').focus({ preventScroll: true });
     document.body.style.overflow = 'hidden';
     $('detailPanel').scrollTop = 0;
     $('productScroll').scrollTop = 0;
-    document.querySelector('.info').scrollTop = 0;
-    if (me.streamer) $('detail').hidden = true;
-    else renderDetail(item, null);
+    $('detailPanel').querySelector('.info').scrollTop = 0;
+    if (!me.streamer) renderDetail(item, null);
   }
   try {
     const data = await api('api/item?id=' + encodeURIComponent(item.id));
-    if (state.detail !== item) return;
+    if (state.detail !== item || detailRequest !== request) return;
     // 打开时刚从 BOOTH 补了图：更新这条素材和列表里的卡片
     const gotCover = !item.cover && data.item.cover;
     const denied = !!data.item.previewWriteDenied;
@@ -33,6 +57,12 @@ async function openDetail(item, attempt) {
     const purchaseChanged = item.boothPurchase !== data.item.boothPurchase;
     const nameChanged = (item.customName || '') !== (data.item.customName || '');
     const suggestionsChanged = JSON.stringify(item.suggest) !== JSON.stringify(data.item.suggest);
+    if (me.streamer) {
+      // Optional fields omitted by the visibility filter must not survive from a cached card.
+      for (const key of Object.keys(item)) {
+        if (key !== 'sameBody' && !Object.hasOwn(data.item, key)) delete item[key];
+      }
+    }
     Object.assign(item, data.item, { images: data.item.images || [], files: data.item.files || [], deletableImages: data.item.deletableImages || [], previewWriteDenied: denied, packagePreview: data.item.packagePreview, archiveCover: !!data.item.archiveCover, boothPurchase: data.item.boothPurchase, suggest: data.item.suggest });
     item.confirmableCover = data.item.confirmableCover || '';
     item.customName = data.item.customName || '';
@@ -41,14 +71,20 @@ async function openDetail(item, attempt) {
       state.imageIndex = 0;
       toast('已从 BOOTH 补上预览图，存进了素材文件夹');
     }
+    const focusedPreview = $('detailPending').contains(document.activeElement);
+    $('detailPending').hidden = true;
+    $('detailPanel').hidden = false;
+    if (focusedPreview) $('detailPanel').querySelector('[data-close]').focus({ preventScroll: true });
+    $('detail').setAttribute('aria-labelledby', 'detailTitle');
     $('detail').hidden = false;
     renderDetail(item, data);
+    if (me.streamer && !attempt) companionViewing(data.item);
     // 后台正好在补这一个时，隔几秒再查，补好就显示
     if (((!item.cover && item.booth && data.boothEnabled) || data.galleryPending) && (attempt || 0) < 4) {
       setTimeout(() => { if (state.detail === item) openDetail(item, (attempt || 0) + 1); }, 5000);
     }
   } catch (error) {
-    if (state.detail === item) {
+    if (state.detail === item && request === detailRequest) {
       if (me.streamer) { closeDetail(); toast(error.message); return; }
       $('detailPath').textContent = error.message;
       $('introBody').innerHTML = `<p class="intro-empty">${esc(error.message)}</p>`;
@@ -58,7 +94,7 @@ async function openDetail(item, attempt) {
 
 async function refreshOpenDetail() {
   const current = state.detail;
-  if (!current || $('detail').hidden) return;
+  if (!current || $('detail').hidden || !$('detailPending').hidden) return;
   let data;
   try {
     data = await api('api/item?passive=1&id=' + encodeURIComponent(current.id));
@@ -532,6 +568,7 @@ function showImage(index) {
 }
 
 function closeDetail() {
+  detailRequest++;
   companionViewing(null);
   closeViewer();
   closeDocumentViewer();

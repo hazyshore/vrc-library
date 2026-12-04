@@ -3433,6 +3433,28 @@ try {
         && !(await api('api/items?q=Ring')).items.some(i=>ids.includes(i.id));
     `);
     expect(hidden, '旧详情、分类或素材仍然可见');
+    const progressive = await page.eval(`
+      const item = (await api('api/items')).items.find(i => i.cover && !i.customName);
+      const original = api;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      api = async (path, opts) => {
+        if (path.startsWith('api/item?id=')) await gate;
+        return original(path, opts);
+      };
+      try {
+        const pending = openDetail({ ...item, title: '不应显示的旧标题' });
+        const immediate = !$('detail').hidden && $('detailPanel').hidden &&
+          !$('detailPending').hidden && $('detailPendingTitle').textContent === '正在读取素材…';
+        await __t.until(() => $('detailPendingTitle').textContent === item.title);
+        const denied = await fetch('api/item?preview=1&id=' + ${JSON.stringify(ids[0])});
+        closeDetail();
+        release();
+        await pending;
+        return immediate && denied.status === 404 && $('detail').hidden;
+      } finally { release(); api = original; closeDetail(); }
+    `);
+    expect(progressive, '应立即打开加载界面，只预览可见素材，迟到的回复不能重开详情');
     const tools = await page.eval(`
       const visible = el => el && el.getClientRects().length > 0;
       const entries = ['noticeBtn', 'tagPageBtn', 'sourceQueueBtn', 'partFindBtn', 'boardBtn', 'ownedBtn'];

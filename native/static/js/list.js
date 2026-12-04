@@ -496,6 +496,7 @@ function hideDupPop(restoreFocus = false) {
 }
 
 async function openItemById(id) {
+  if (me.streamer) return openDetail(state.items.find(item => item.id === id) || { id });
   try {
     const data = await api('api/item?id=' + encodeURIComponent(id));
     openDetail(data.item);

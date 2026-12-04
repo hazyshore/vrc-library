@@ -31,6 +31,11 @@ type saveDownload struct {
 	state    saveDownloadState
 	stop     context.CancelFunc
 	finished time.Time
+	started  time.Time
+	origin   string
+	webview  bool
+	hidden   bool
+	path     string // completed file, used only by Explorer
 }
 
 type saveDownloadState struct {
@@ -94,9 +99,9 @@ func (a *desktopApp) handleSaveDownload(w http.ResponseWriter, r *http.Request) 
 	d.mu.Lock()
 	active := 0
 	for id, job := range d.jobs {
-		if job.finished.IsZero() {
+		if job.finished.IsZero() && !job.webview {
 			active++
-		} else if time.Since(job.finished) > 10*time.Minute {
+		} else if !job.finished.IsZero() && time.Since(job.finished) > 10*time.Minute {
 			delete(d.jobs, id)
 		}
 	}
@@ -110,10 +115,12 @@ func (a *desktopApp) handleSaveDownload(w http.ResponseWriter, r *http.Request) 
 		d.jobs = make(map[string]*saveDownload)
 	}
 	state := saveDownloadState{ID: rand.Text(), Name: savedDownloadName(body.File), Phase: "running"}
-	job := &saveDownload{state: state, stop: stop}
+	parsed, _ := url.Parse(base)
+	job := &saveDownload{state: state, stop: stop, started: time.Now(), origin: parsed.Scheme + "://" + parsed.Host}
 	d.jobs[state.ID] = job
 	d.mu.Unlock()
 	u := base + "desktop-dl/file?" + url.Values{"t": {body.Ticket}, "n": {body.File}}.Encode()
+	a.notifyDownload(job.origin)
 	go d.run(ctx, job, u, dir)
 	writeJSON(w, 200, state)
 }
@@ -131,6 +138,7 @@ func (d *saveDownloads) run(ctx context.Context, job *saveDownload, u, dir strin
 	switch {
 	case err == nil:
 		job.state.Phase, job.state.Name = "done", name
+		job.path = filepath.Join(dir, name)
 	case errors.Is(err, context.Canceled):
 		job.state.Phase = "canceled"
 	default:

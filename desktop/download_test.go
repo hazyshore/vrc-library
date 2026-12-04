@@ -107,3 +107,39 @@ func TestSaveDownloadRemainsRunningWhileResponseOpen(t *testing.T) {
 		t.Fatal(job.state)
 	}
 }
+
+func TestDownloadListSeparatesLibrariesAndPreservesActiveJobs(t *testing.T) {
+	const own = "https://library.example"
+	app := desktopApp{}
+	app.cfg.Mode, app.cfg.Server = "server", own
+	now := time.Now()
+	canceled := false
+	app.downloads.jobs = map[string]*saveDownload{
+		"done":  {origin: own, finished: now, state: saveDownloadState{ID: "done", Phase: "done"}},
+		"live":  {origin: own, started: now, state: saveDownloadState{ID: "live", Phase: "running"}, stop: func() { canceled = true }},
+		"other": {origin: "https://another.example", state: saveDownloadState{ID: "other"}, stop: func() { t.Fatal("wrong origin") }},
+	}
+	request := func(method, query string) string {
+		r := httptest.NewRequest(method, "/api/mod/download-list"+query, nil)
+		r.Header.Set("Origin", own)
+		w := httptest.NewRecorder()
+		app.handleDownloadList(w, r)
+		if w.Code != 200 {
+			t.Fatalf("unexpected response %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	list := request("GET", "")
+	if strings.Contains(list, "other") || !strings.Contains(list, "done") {
+		t.Fatal(list)
+	}
+	request("POST", "?action=cancel&id=other")
+	request("POST", "?action=cancel&id=live")
+	if !canceled {
+		t.Fatal("active download was not canceled")
+	}
+	list = request("POST", "?action=clear")
+	if !strings.Contains(list, "live") || strings.Contains(list, `"id":"done"`) || app.downloads.jobs["done"] == nil {
+		t.Fatal(list)
+	}
+}

@@ -51,6 +51,7 @@ func (a *desktopApp) installConnectionRecovery(ctx context.Context) {
 		return
 	}
 	window.Invoke(func() {
+		downloads := &downloadHost{app: a, window: window, view: view}
 		previous := view.NavigationCompletedCallback
 		view.NavigationCompletedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationCompletedEventArgs) {
 			if previous != nil {
@@ -61,6 +62,9 @@ func (a *desktopApp) installConnectionRecovery(ctx context.Context) {
 				return
 			}
 			source, err := sender.GetSource()
+			if connected && err == nil {
+				downloads.attach(sender, source)
+			}
 			issue := a.libraryConnectionIssue(source, reason)
 			if err != nil || issue.Retry == "" {
 				return

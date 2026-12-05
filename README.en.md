@@ -5,12 +5,14 @@
 <h1 align="center">VRC Asset Library</h1>
 
 <p align="center">
-  A visual library for VRChat assets on your computer or NAS, with a Windows workflow for bringing them into Unity.
+  Turn the folders on your PC or NAS into a personal VRChat asset library.
+  <br>Find outfits and hairstyles that fit your avatar, browse images from linked BOOTH listings, and keep a visual record of the assets behind each look.
+  <br>When you’re ready to edit your avatar, import the assets you’ve picked into your Unity project from the Windows app.
   <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a>
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">

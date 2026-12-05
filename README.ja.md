@@ -5,12 +5,14 @@
 <h1 align="center">VRC 素材ライブラリ</h1>
 
 <p align="center">
-  PC や NAS にある VRChat 向け素材をサムネイルで探せるライブラリ。Windows 版から Unity プロジェクトにも取り込めます。
+  PC や NAS にある素材フォルダを、自分用の VRChat 素材ライブラリに。
+  <br>アバターに対応する衣装や髪型を探したり、紐づけた BOOTH の商品画像を見たりできます。コーデごとに使った素材も画像にまとめておけます。
+  <br>改変するときは、Windows 版から選んだ素材を Unity プロジェクトに取り込めます。
   <br><sub>メンテナー · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong>
+  <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">

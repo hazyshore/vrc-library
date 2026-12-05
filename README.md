@@ -5,12 +5,14 @@
 <h1 align="center">VRC 素材库</h1>
 
 <p align="center">
-  在电脑或 NAS 上用封面浏览 VRChat 素材，找到想用的文件后从 Windows 桌面版导入 Unity。
+  把电脑或 NAS 上已有的素材文件夹变成自己的 VRChat 素材库。
+  <br>按适配模型找衣服和发型，查看关联的 BOOTH 商品图，用搭配图记下每套造型用了哪些素材。
+  <br>改模时，可以从 Windows 桌面版把选好的素材导入 Unity 工程。
   <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">

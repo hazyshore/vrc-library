@@ -5,9 +5,9 @@
 <h1 align="center">VRC 素材库</h1>
 
 <p align="center">
-  把电脑或 NAS 上已有的素材文件夹变成自己的 VRChat 素材库。
-  <br>按适配模型找衣服和发型，查看关联的 BOOTH 商品图，用搭配图记下每套造型用了哪些素材。
-  <br>改模时，可以从 Windows 桌面版把选好的素材导入 Unity 工程。
+  把已有的 VRChat 素材文件夹放上 NAS，用飞牛 fnOS 或 Docker 搭一套自己的素材库。
+  <br>手机浏览器里翻封面、查适配、收藏想穿的衣服；回到 Windows 桌面版，连上同一个库，把选好的素材导入 Unity。
+  <br>也可以直接用电脑上的文件夹建立本地库。
   <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -16,11 +16,13 @@
 </p>
 
 <p align="center">
-  <a href="#快速开始"><strong>快速开始</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>下载安装包</strong></a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#搭配图">搭配图</a> ·
+  <a href="#unity-插件与-ai-改模">Unity 插件与 AI 改模</a> ·
   <a href="GUIDE.md">使用指南</a> ·
   <a href="native/static/docs/robot-integrations.md">机器人接入</a> ·
-  <a href="#使用边界与免责声明">使用边界与免责声明</a> ·
-  <a href="https://github.com/hazyshore/vrc-library/releases">版本发布</a>
+  <a href="#使用边界与免责声明">使用边界与免责声明</a>
 </p>
 
 <p align="center">
@@ -38,14 +40,83 @@
   <sub>Windows 桌面版实际界面。</sub>
 </p>
 
-## 能做什么
+<a name="能做什么"></a>
 
-- **整理模型、服装和贴图。** 按适配模型、分类、标签或店铺筛选，查看包内展示图、TXT 和 PDF。也可改显示名称、移动素材或从回收站恢复。
-- **核对 BOOTH 商品。** 关联商品号后补充封面和介绍。连接自己的 BOOTH 账号，可以核对购买记录与礼物。
-- **在 Unity 工程里用上素材。** Windows 桌面版可查看 VCC / ALCOM 工程、管理 VPM 包、备份工程并导入素材，也提供可选的 AI 改模工具。
-- **接到自己的工作流。** 支持导入 VTube Studio 模型和百度网盘素材，也为 QQ、Discord、Telegram 等机器人提供 HTTP API。
+## 从挑素材到发成片
+
+**一套库，多台设备，按账号使用。** 例如素材存在 NAS 上，你可以在手机登录自己的账号，把几件衣服加入收藏，回到电脑打开同一账号的收藏继续挑。给朋友建访客账号，可以让对方看封面和商品出处；管理员可以分别设置成员的下载、上传和整理权限。
+
+**给 Airi 挑衣服时，先看适配依据。** 按模型筛选，再打开卡片看识别结果来自 BOOTH 商品资料、素材名还是压缩包内文件。开启「共通素体」后，还能看到使用相同素体的其他模型服装，卡片会单独标注，方便你对照作者说明判断是否值得试穿。
+
+**只有参考图，也能从自己已有的素材拼起。** 在「照图找件」放入参考图，配置好的 AI 会把发型拆成前发、后发、马尾等部位，分别在本地库和 BOOTH 寻找相似候选。比如你只喜欢图里的低双马尾，就可以单挑这个部位，把喜欢的候选加入拼装清单。
+
+**同一件衣服下了两次，先看看第二包多了什么。** 在「重复整理」对照两份素材的目录和文件差异。如果是同一个 BOOTH 商品，一份有 Airi 版、另一份补了其他模型的版本，可以从「可补全」预览合并方案，再决定是否合并。连接自己的 BOOTH 账号，还能核对已购和收到的礼物。
+
+**让素材跟得上 Unity 工程。** Windows 桌面版能管理 VCC / ALCOM 工程、VPM 包和工程备份。把选中的素材导入当前工程后，可以从「改模信息 → 素材清单」核对商品出处、复制署名，或直接把清单送到搭配图，给成片配上商品封面和链接。
+
+**接到自己的工作流。** 支持导入 VTube Studio 模型和百度网盘素材，也为 QQ、Discord、Telegram 等机器人提供 HTTP API。
+
+## Unity 插件与 AI 改模
+
+在 Windows 桌面版打开「Unity 工程 → 管理」，给目标工程安装或更新 **VRC 素材库工具**（`com.hazyshore.vrclib`）。Unity 编译完成后，编辑器菜单栏会出现「VRC 素材库」。回到素材详情点「导入到当前工程」，选择需要的 `.unitypackage`，最后在 Unity 核对导入清单。
+
+| 内置工具 | 能用来做什么 |
+| --- | --- |
+| 性能检查 | 查看 Avatar 的三角面、材质槽、纹理内存等指标，选中对应对象定位开销。 |
+| 更新改模信息 | 把当前 Avatar 的网格、材质、贴图、表情参数和 PhysBone 信息更新到桌面版，方便在工程的「改模信息」里核对。 |
+| 工程瘦身 | 从场景依赖找出疑似未用资源，在 Project 窗口标记候选。可先保护指定目录，核对后分批回收，误收时从备份恢复。 |
+| 修复 T-Pose | 选择模型并确认范围，恢复骨骼姿势。 |
+| 合并相同 PhysBone | 预览衣服、头发或整个 Avatar 上可合并的组件，勾选后生成优化配置。需要 VRChat Avatars SDK 和 Avatar Optimizer。 |
+| 插件汉化 | 给已安装的 EreMorph、MochiFitter、柔影着色器、AvaPo! 和 Mesh Separator 启用简体中文，也可恢复原语言。 |
+| Animator 信息 | 在原生 Animator 图中直接看动画片段、Blend Tree、参数类型和 Write Defaults 混用提醒。 |
+| 工作区增强 | 给 Project 文件夹和 Hierarchy 物体设颜色、图标和书签，用层级引导线、场景选择器快速找到常改的对象。 |
+
+<details>
+<summary>工程里的其他插件从哪里来？</summary>
+
+桌面版「素材库插件」按工程类型列出**你自己的库里**可见的模型插件或世界插件，可以搜索并导入。「常用插件推荐」则提供按需安装的第三方 VPM 包：
+
+- Avatar 工程可用 **Modular Avatar** 装配衣服和菜单，**lilToon** 调整卡通材质，**Avatar Optimizer** 优化网格，**Gesture Manager** 测试手势和表情，**VRCFury** 制作开关和动画。
+- World 工程可用 **AudioLink** 让材质和特效随音乐变化，**VRWorld Toolkit** 检查场景设置并辅助构建。
+
+</details>
+
+**让 AI 帮你改模。** 打开桌面版「AI 改模」，选好工程，在「AI 设置」填入所选服务商的 API Key。用「报错检查」可以分析 Unity 编译错误，逐项确认建议后再写入脚本。要让 AI 操作场景，在「让 AI 动手」按提示安装或更新 **AI 工具**，打开目标工程并等编译完成。
+
+例如，先导入发饰，再告诉 AI：“把刚导入的发饰挂到当前 Avatar 的头部，给它加一个开关。” 想调五官，可以在「捏脸工作台」对照参考图调节模型已有的形态键。装配完成后在 Unity 里检查效果并保存场景。分析报错时，相关日志和脚本会发送给你选的 AI 服务商。
+
+[查看 Unity 工程与改模指南](docs/unity-workflows.md)
+
+## 搭配图
+
+发 Avatar 照片时，可以用一张搭配图回答“这套造型用了哪些素材”。从侧栏打开「搭配图」，拖入照片，按素材名、BOOTH 链接或商品号找出衣服、头发和配件。把素材卡片拖到照片旁，再把连线端点拖到对应部位。
+
+<p align="center">
+  <a href="docs/readme/outfit-board-polaroid.png"><img src="docs/readme/outfit-board-polaroid.png" width="950" alt="拍立得样式的搭配图，商品封面围绕 Avatar 照片排列"></a>
+</p>
+
+排好后可以换成拍立得等样式，导出 PNG，也可以点「复制清单」，把部位、素材名和 BOOTH 链接一起贴进帖子。想以后换照片或调整卡片，导出前勾选「附加底图和编辑数据」，下次用「导入搭配图」打开这张 PNG 就能接着改。
+
+<details>
+<summary>展开查看选素材和调整标注的界面</summary>
+
+从左侧素材库挑选商品，已选卡片排列在照片两侧
+
+<p align="center">
+  <a href="docs/readme/outfit-board-picker.png"><img src="docs/readme/outfit-board-picker.png" width="950" alt="从左侧素材库挑选商品，已选卡片排列在照片两侧"></a>
+</p>
+
+拖动卡片和连线，标出发饰、雨伞等素材在照片中的位置
+
+<p align="center">
+  <a href="docs/readme/outfit-board-callouts.png"><img src="docs/readme/outfit-board-callouts.png" width="950" alt="拖动卡片和连线，标出发饰、雨伞等素材在照片中的位置"></a>
+</p>
+
+</details>
 
 ## 快速开始
+
+第一次试用，可以先选一个已有的素材文件夹。扫描完成后，在顶部选你常用的适配模型，打开一件熟悉的衣服，看看它的封面、适配依据和 BOOTH 来源。
 
 Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) 获取，也可以[从源码构建](#从源码构建)。登录后应用会检查版本，也可在「设置 → 关于」手动检查。[应用版本检查](docs/app-updates.md)
 
@@ -62,6 +133,8 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 在 Linux x86-64 主机上，可从 Docker Hub 拉取 `hazyshore/vrc-library`，或导入发布页的镜像归档。默认端口是 `18891`。[Docker Hub 镜像](https://hub.docker.com/r/hazyshore/vrc-library) · [安装与更新说明](website/install/docker.md)
 
 ## 从源码构建
+
+**自己部署，也能自己维护。** 仓库提供服务端、Windows 客户端、Unity 插件的源码和构建脚本。自有代码采用 [MIT 许可](LICENSE)，可以按自己的需要修改、构建和部署。
 
 准备 Go 1.24.6、Python 3 和 Pillow。飞牛包构建默认使用 Node.js 和 Edge 或 Chrome 运行前端测试。在 PowerShell 中按实际安装位置填写 `-GoRoot`。
 

@@ -21,15 +21,28 @@ type migrationTicket struct {
 	User  string
 }
 
-func migrationTargets(secret bool) []string {
-	names := append([]string{}, migrationFiles...)
-	names = append(names, migrationDirs...)
-	// Sessions and target-side personal BOOTH logins/caches belong to the old identities.
-	names = append(names, "sessions.json", "index.json", "booth-owned", "booth-owned.json")
-	if secret {
+func migrationTargets(m migrationManifest) []string {
+	var names []string
+	for _, group := range m.Groups {
+		if group != "credentials" && group != "network" {
+			names = append(names, migrationGroups[group]...)
+		}
+	}
+	if containsString(m.Groups, "accounts") {
+		// Sessions and BOOTH logins/caches belong to the identities being replaced.
+		names = append(names, "sessions.json", "booth-owned", "booth-owned.json")
+		if !m.Credentials {
+			names = append(names, "booth-accounts.json", "booth-account.json")
+		}
+	}
+	if m.Credentials {
 		names = append(names, migrationSecrets...)
-	} else {
-		names = append(names, "booth-accounts.json", "booth-account.json")
+	}
+	if containsString(m.Groups, "network") {
+		names = append(names, "https.json", "tls")
+	}
+	if m.Version == 1 {
+		names = append(names, "index.json")
 	}
 	return names
 }
@@ -41,8 +54,8 @@ func existsMigration(path string) (bool, error) {
 	return e == nil, e
 }
 
-func prepareMigrationPlan(stage string, secret bool) error {
-	plan := migrationPlan{migrationTargets(secret), map[string]bool{}}
+func prepareMigrationPlan(stage string, m migrationManifest) error {
+	plan := migrationPlan{migrationTargets(m), map[string]bool{}}
 	for _, name := range plan.Targets {
 		ok, e := existsMigration(filepath.Join(stage, "new", name))
 		if e != nil {
@@ -69,7 +82,7 @@ func applyPendingMigration(dir string) error {
 	if e = json.Unmarshal(b, &plan); e != nil {
 		return e
 	}
-	allowed := migrationTargets(true)
+	allowed := migrationTargets(migrationManifest{Version: 1, Credentials: true, Groups: append(defaultMigrationGroups(true), "network")})
 	for _, n := range plan.Targets {
 		if !containsString(allowed, n) {
 			return errors.New("迁移计划包含未知目标")
@@ -288,7 +301,10 @@ func (lib *library) handleMigration(w http.ResponseWriter, r *http.Request) {
 	t := migrationTicket{Token: rand.Text(), User: currentUserName(r)}
 	result := map[string]any{"token": t.Token}
 	if action == "export" {
-		var in struct{ Password string }
+		var in struct {
+			Password string
+			Groups   []string
+		}
 		if e = json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); e != nil {
 			fail(400, errors.New("导出参数无效"))
 			return
@@ -299,7 +315,7 @@ func (lib *library) handleMigration(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		boardsMu.Lock()
-		e = exportMigration(lib.dataDir, f, in.Password, version)
+		e = exportMigration(lib.dataDir, f, in.Password, version, in.Groups, lib.https)
 		boardsMu.Unlock()
 		closeErr := f.Close()
 		if e == nil {
@@ -373,7 +389,7 @@ func (lib *library) handleMigration(w http.ResponseWriter, r *http.Request) {
 			fail(500, e)
 			return
 		}
-		if e = prepareMigrationPlan(folder, m.Credentials); e != nil {
+		if e = prepareMigrationPlan(folder, m); e != nil {
 			fail(500, e)
 			return
 		}
@@ -408,7 +424,7 @@ func exportOfflineMigration(dir, dest, password string) error {
 	if e != nil {
 		return e
 	}
-	e = exportMigration(dir, f, password, "未知（离线数据目录）")
+	e = exportMigration(dir, f, password, "未知（离线数据目录）", nil, nil)
 	c := f.Close()
 	if e == nil {
 		e = c

@@ -764,7 +764,7 @@
 
         <section class="set-page" data-page="backup" role="tabpanel" hidden>
           <div class="set-block">
-            <h3>备份应用数据</h3>
+            <h3>日常备份</h3>
             <p class="set-help">备份包括：设置（模型别名、我的模型、手动指定的文件夹、忽略的更新等）、每个素材的入库时间、移动记录、BOOTH 资料缓存。素材文件本身不在备份里，也不会被改动。</p>
             <div class="set-line">
               <div>
@@ -782,14 +782,20 @@
             </div>
           </div>
           <div class="set-block">
-            <h3>迁移到另一套素材库</h3>
-            <p class="set-help">迁移 ZIP 包含账号及密码校验信息、收藏、已保存搭配及底图、贡献积分和积分商店、本地公告、部位档案，以及素材库设置和整理记录。请私下保存。换包后重新授权原素材目录。</p>
-            <label><input type="checkbox" id="migrationSecrets"> 加密携带 BOOTH 登录和 AI、识图 API 密钥</label>
-            <input type="password" id="migrationPassword" hidden autocomplete="new-password" placeholder="设置迁移口令（至少 8 字节）" aria-label="导出迁移口令">
-            <div class="set-actions start"><button type="button" id="migrationExport" class="btn">导出迁移备份</button></div>
+            <h3>迁移备份</h3>
+            <p class="set-help">勾选要带到另一套素材库的内容。恢复时只替换所选类别。换包后请重新授权原素材目录。</p>
+            <fieldset class="migration-options"><legend>应用数据</legend>
+              <div class="migration-grid" id="migrationGroups"></div>
+              <button type="button" class="text-btn" id="migrationToggleGroups">清空常规项</button>
+            </fieldset>
+            <fieldset class="migration-options"><legend>加密项目</legend>
+              <div class="migration-grid" id="migrationProtected"></div>
+              <input type="password" id="migrationPassword" hidden autocomplete="new-password" placeholder="设置迁移口令（至少 8 字节）" aria-label="导出迁移口令">
+            </fieldset>
+            <div class="set-actions start"><button type="button" id="migrationExport" class="btn primary">导出迁移备份</button><span id="migrationCount" class="set-help" aria-live="polite"></span></div>
             <details><summary>从迁移 ZIP 恢复</summary>
               <input type="file" accept=".zip" id="migrationFile" aria-label="迁移 ZIP">
-              <input type="password" id="migrationUnlock" autocomplete="off" placeholder="含加密凭证时填写迁移口令" aria-label="导入迁移口令">
+              <input type="password" id="migrationUnlock" autocomplete="off" placeholder="含加密项目时填写迁移口令" aria-label="导入迁移口令">
               <div class="set-actions start"><button type="button" id="migrationPreview" class="btn">预览恢复内容</button></div>
               <p id="migrationSummary" class="set-help" role="status"></p>
               <button type="button" id="migrationConfirm" class="btn" hidden>确认替换，重启后生效</button>

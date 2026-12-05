@@ -1171,6 +1171,17 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .companion-core-help li + li { margin-top: 4px; }
 .no-booth-summary { min-width: 0; overflow-wrap: anywhere; }
 .set-actions.start { justify-content: flex-start; }
+.migration-options { border: 0; padding: 0; margin: 16px 0; min-width: 0; }
+.migration-options legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.migration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 6px; }
+.migration-grid label { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.migration-grid label:has(:checked) { background: var(--accent-soft); }
+.migration-grid input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.migration-grid small { display: block; color: var(--muted); margin-top: 2px; }
+.migration-options button, #migrationPassword { margin-top: 8px; }
+#migrationPassword, #migrationUnlock { box-sizing: border-box; width: min(100%, 280px); padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; }
+[data-page="backup"] details { margin-top: 12px; }
+#migrationCount { align-self: center; }
 .booth-sub.off { opacity: .55; }
 .nobooth-dirs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13.5px; }
 .nobooth-dirs label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }

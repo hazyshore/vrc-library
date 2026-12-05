@@ -52,11 +52,11 @@ func TestMigrationPrivacyAndRestore(t *testing.T) {
 				}
 			}
 			stage := filepath.Join(dst, migrationPending)
-			s, _, err := stageMigration(out, filepath.Join(stage, "new"), password, "")
+			s, manifest, err := stageMigration(out, filepath.Join(stage, "new"), password, "")
 			if err != nil || s.Accounts != 1 || s.Entries != 1 || s.Notices != 1 || s.Profiles != 1 {
 				t.Fatal(s, err)
 			}
-			if err = prepareMigrationPlan(stage, password != ""); err != nil {
+			if err = prepareMigrationPlan(stage, manifest); err != nil {
 				t.Fatal(err)
 			}
 			if err = os.WriteFile(filepath.Join(dst, "sessions.json"), []byte("{}"), 0600); err != nil {
@@ -106,6 +106,81 @@ func TestMigrationRejectsUnexpectedFiles(t *testing.T) {
 		t.Fatal("admin only")
 	}
 }
+
+func TestMigrationSelectedGroups(t *testing.T) {
+	src, dst := t.TempDir(), migrationFixture(t)
+	https := newHTTPSManager(src)
+	https.conf.Hosts = []string{"library.example.com"}
+	https.conf.CFToken = "fixture-network-secret"
+	https.conf.ProxyProtocol = true
+	if err := https.ensureCertLocked(); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"custom", "acme"} {
+		if err := writePEMFiles(https.path(mode+".crt"), https.path(mode+".key"), https.cert); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := https.acmeAccountKey(); err != nil {
+		t.Fatal(err)
+	}
+	https.conf.ACME, https.conf.ACMEDomain = true, "library.example.com"
+	if err := https.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	// Unrelated broken stores must not prevent an export.
+	if err := os.WriteFile(filepath.Join(src, "index.json"), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := readMigrationNetwork(src, https)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	groups := []string{"network", "notices"}
+	if err = exportMigration(src, &buf, "fixture-pass", "test", groups, https); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil || len(z.File) != 2 || z.File[0].Name != "manifest.json" || z.File[1].Name != "network.bin" {
+		t.Fatal("unexpected archive contents", err)
+	}
+	path := filepath.Join(t.TempDir(), "partial.zip")
+	if err = os.WriteFile(path, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = stageMigration(path, t.TempDir(), "wrong-password", ""); err == nil {
+		t.Fatal("network settings decrypted with wrong password")
+	}
+	pending := filepath.Join(dst, migrationPending)
+	_, m, err := stageMigration(path, filepath.Join(pending, "new"), "fixture-pass", "")
+	if err != nil || m.Version != 2 || len(m.Groups) != 2 || m.Credentials {
+		t.Fatal(m, err)
+	}
+	if err = prepareMigrationPlan(pending, m); err != nil {
+		t.Fatal(err)
+	}
+	if err = applyPendingMigration(dst); err != nil {
+		t.Fatal(err)
+	}
+	after, err := readMigrationNetwork(dst, nil)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("network config or certificate changed", err)
+	}
+	for _, name := range []string{"accounts.json", "sessions.json", "assistant.json", "contrib.json", "part-profiles.json"} {
+		if _, err = os.Stat(filepath.Join(dst, name)); err != nil {
+			t.Fatal("unselected target touched", name, err)
+		}
+	}
+	if _, err = os.Stat(filepath.Join(dst, "notices.json")); !os.IsNotExist(err) {
+		t.Fatal("empty selected category not restored")
+	}
+	for _, invalid := range [][]string{{}, {"unknown"}, {"boards", "boards"}, {"credentials"}, {"network"}} {
+		if err = exportMigration(src, &buf, "", "test", invalid, nil); err == nil {
+			t.Fatalf("accepted invalid selection %v", invalid)
+		}
+	}
+}
 func TestPendingMigrationResumesAfterRename(t *testing.T) {
 	src, dst := migrationFixture(t), migrationFixture(t)
 	zipPath := filepath.Join(t.TempDir(), "copy.zip")
@@ -113,10 +188,11 @@ func TestPendingMigrationResumesAfterRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending := filepath.Join(dst, migrationPending)
-	if _, _, err := stageMigration(zipPath, filepath.Join(pending, "new"), "", ""); err != nil {
+	_, manifest, err := stageMigration(zipPath, filepath.Join(pending, "new"), "", "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareMigrationPlan(pending, false); err != nil {
+	if err := prepareMigrationPlan(pending, manifest); err != nil {
 		t.Fatal(err)
 	}
 	old := filepath.Join(pending, "old")
@@ -154,10 +230,11 @@ func TestMigrationInterruptedRollback(t *testing.T) {
 	if err := exportOfflineMigration(src, zipPath, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := stageMigration(zipPath, filepath.Join(pending, "new"), "", ""); err != nil {
+	_, manifest, err := stageMigration(zipPath, filepath.Join(pending, "new"), "", "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareMigrationPlan(pending, false); err != nil {
+	if err := prepareMigrationPlan(pending, manifest); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate shutdown halfway through recovery, after one replacement

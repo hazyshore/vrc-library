@@ -33,7 +33,20 @@ try {
       const a=e.target.closest('a[download]');
       if(a && a.href.includes('api/migration')) {e.preventDefault();blob=await (await fetch(a.href)).blob();}
     });
+    $('migrationToggleGroups').click();
+    if (!$('migrationExport').disabled) throw Error('empty export enabled');
+    document.querySelector('#migrationGroups input[value="boards"]').click();
+    $('migrationExport').click();
+    await wait(()=>blob);
+    const partial=new DataTransfer();partial.items.add(new File([blob],'boards.zip'));
+    $('migrationFile').files=partial.files; $('migrationPreview').click();
+    await wait(()=>!$('migrationConfirm').hidden);
+    const scope=$('migrationSummary').textContent;
+    if (!scope.includes('已保存搭配') || scope.includes('来源账号') || scope.includes('本地公告')) throw Error('incorrect partial preview');
+    blob=null;
+    $('migrationFile').dispatchEvent(new Event('change'));
     $('migrationSecrets').click();
+    if (!document.querySelector('#migrationGroups input[value="accounts"]').checked) throw Error('missing credential owner');
     $('migrationPassword').value='fixture-pass';
     $('migrationExport').click();
     await wait(()=>blob);

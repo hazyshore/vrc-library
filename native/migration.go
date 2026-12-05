@@ -42,6 +42,7 @@ type migrationManifest struct {
 	AppVersion  string    `json:"appVersion"`
 	Created     time.Time `json:"created"`
 	Credentials bool      `json:"credentials"`
+	Groups      []string  `json:"groups,omitempty"`
 }
 type migrationSummary struct {
 	Accounts int `json:"accounts"`
@@ -61,6 +62,8 @@ func migrationLimit(name string) int64 {
 		return 4096
 	case "credentials.bin":
 		return 8 << 20
+	case "network.bin":
+		return 16 << 20
 	}
 	if containsString(migrationFiles, name) {
 		return migrationJSON
@@ -80,7 +83,7 @@ func migrationLimit(name string) int64 {
 	return 0
 }
 
-func migrationCrypt(data []byte, password string, encrypt bool) ([]byte, error) {
+func migrationCrypt(data []byte, password, purpose string, encrypt bool) ([]byte, error) {
 	if len(password) < 8 || len(password) > 1024 {
 		return nil, errors.New("迁移口令需要 8 至 1024 字节")
 	}
@@ -109,7 +112,7 @@ func migrationCrypt(data []byte, password string, encrypt bool) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	aad := []byte("vrc-library/migration/1/credentials")
+	aad := []byte("vrc-library/migration/1/" + purpose)
 	if encrypt {
 		return g.Seal(prefix, prefix[16:], data, aad), nil
 	}
@@ -133,7 +136,23 @@ func migrationRead(path string, max int64) ([]byte, error) {
 
 // A live export runs under boardsMu for the paired photos and layouts. Other stores
 // publish complete files with atomic renames. Offline exports use the same format.
-func exportMigration(dir string, dst io.Writer, password, sourceVersion string) error {
+func exportMigration(dir string, dst io.Writer, password, sourceVersion string, groups []string, https *httpsManager) error {
+	if groups == nil {
+		groups = defaultMigrationGroups(password != "")
+	}
+	if err := validateMigrationGroups(groups); err != nil {
+		return err
+	}
+	credentials := containsString(groups, "credentials")
+	network := containsString(groups, "network")
+	if (credentials || network) != (password != "") {
+		return errors.New("选择加密项目时需要设置迁移口令")
+	}
+	manifest := migrationManifest{Format: "vrc-library-migration", Version: 2, AppVersion: sourceVersion, Created: time.Now().UTC(), Credentials: credentials, Groups: groups}
+	// A full export without HTTPS is readable by the original migration tool.
+	if !network && len(groups) == len(defaultMigrationGroups(credentials)) {
+		manifest.Version, manifest.Groups = 1, nil
+	}
 	zw := zip.NewWriter(dst)
 	var total int64
 	add := func(name string, r io.Reader) error {
@@ -163,11 +182,11 @@ func exportMigration(dir string, dst io.Writer, password, sourceVersion string) 
 		}
 		return add(name, bytes.NewReader(b))
 	}
-	if err := put("manifest.json", migrationManifest{"vrc-library-migration", 1, sourceVersion, time.Now().UTC(), password != ""}); err != nil {
+	if err := put("manifest.json", manifest); err != nil {
 		return err
 	}
 	for _, name := range migrationFiles {
-		if name == "migration-dates.json" {
+		if name == "migration-dates.json" || !migrationIncludes(groups, name) {
 			continue
 		}
 		b, err := migrationRead(filepath.Join(dir, name), migrationJSON)
@@ -197,27 +216,32 @@ func exportMigration(dir string, dst io.Writer, password, sourceVersion string) 
 			return err
 		}
 	}
-	dates := migrationDates{map[string]int64{}, map[string]int64{}}
-	if b, err := migrationRead(filepath.Join(dir, "index.json"), migrationJSON); err == nil {
-		var idx Index
-		if err = json.Unmarshal(b, &idx); err != nil {
-			return err
-		}
-		for _, it := range idx.Items {
-			if it != nil && it.Added != 0 {
-				dates.IDs[it.ID] = it.Added
-				if k := contentKey(it); k != "" {
-					dates.Files[k] = it.Added
+	if containsString(groups, "records") {
+		dates := migrationDates{map[string]int64{}, map[string]int64{}}
+		if b, err := migrationRead(filepath.Join(dir, "index.json"), migrationJSON); err == nil {
+			var idx Index
+			if err = json.Unmarshal(b, &idx); err != nil {
+				return err
+			}
+			for _, it := range idx.Items {
+				if it != nil && it.Added != 0 {
+					dates.IDs[it.ID] = it.Added
+					if k := contentKey(it); k != "" {
+						dates.Files[k] = it.Added
+					}
 				}
 			}
+		} else if !os.IsNotExist(err) {
+			return err
 		}
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	if err := put("migration-dates.json", dates); err != nil {
-		return err
+		if err := put("migration-dates.json", dates); err != nil {
+			return err
+		}
 	}
 	for _, folder := range migrationDirs {
+		if !migrationIncludes(groups, folder) {
+			continue
+		}
 		base := filepath.Join(dir, folder)
 		err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -251,7 +275,7 @@ func exportMigration(dir string, dst io.Writer, password, sourceVersion string) 
 			return err
 		}
 	}
-	if password != "" {
+	if credentials {
 		secret := map[string]json.RawMessage{}
 		for _, name := range migrationSecrets {
 			b, err := migrationRead(filepath.Join(dir, name), 1<<20)
@@ -267,11 +291,24 @@ func exportMigration(dir string, dst io.Writer, password, sourceVersion string) 
 		if err != nil {
 			return err
 		}
-		b, err = migrationCrypt(b, password, true)
+		b, err = migrationCrypt(b, password, "credentials", true)
 		if err != nil {
 			return err
 		}
 		if err = add("credentials.bin", bytes.NewReader(b)); err != nil {
+			return err
+		}
+	}
+	if network {
+		b, err := readMigrationNetwork(dir, https)
+		if err != nil {
+			return err
+		}
+		b, err = migrationCrypt(b, password, "network", true)
+		if err != nil {
+			return err
+		}
+		if err = add("network.bin", bytes.NewReader(b)); err != nil {
 			return err
 		}
 	}
@@ -436,7 +473,7 @@ func stageMigration(archive, dir, password, bootstrapSig string) (s migrationSum
 			return s, manifest, errors.New("迁移包包含未知、重复或过大的文件")
 		}
 		seen[name] = true
-		if name == "manifest.json" || name == "credentials.bin" {
+		if name == "manifest.json" || name == "credentials.bin" || name == "network.bin" {
 			continue
 		}
 		path := filepath.Join(dir, filepath.FromSlash(name))
@@ -450,8 +487,8 @@ func stageMigration(archive, dir, password, bootstrapSig string) (s migrationSum
 			return s, manifest, fmt.Errorf("无法校验 %s：%w", name, e)
 		}
 	}
-	if !seen["manifest.json"] || !seen["accounts.json"] {
-		return s, manifest, errors.New("迁移包缺少清单或账号")
+	if !seen["manifest.json"] {
+		return s, manifest, errors.New("迁移包缺少清单")
 	}
 	for name := range seen {
 		if strings.HasPrefix(name, "boards/") {
@@ -473,15 +510,38 @@ func stageMigration(archive, dir, password, bootstrapSig string) (s migrationSum
 	if e != nil {
 		return s, manifest, e
 	}
-	if json.Unmarshal(b, &manifest) != nil || manifest.Format != "vrc-library-migration" || manifest.Version != 1 || manifest.Credentials != seen["credentials.bin"] {
+	if json.Unmarshal(b, &manifest) != nil || manifest.Format != "vrc-library-migration" || manifest.Credentials != seen["credentials.bin"] {
 		return s, manifest, errors.New("迁移包版本或凭证清单无效")
+	}
+	switch manifest.Version {
+	case 1:
+		if manifest.Groups != nil {
+			return s, manifest, errors.New("旧版迁移包范围无效")
+		}
+		manifest.Groups = defaultMigrationGroups(manifest.Credentials)
+	case 2:
+		if e = validateMigrationGroups(manifest.Groups); e != nil {
+			return s, manifest, e
+		}
+	default:
+		return s, manifest, errors.New("不支持此迁移包版本")
+	}
+	for name := range seen {
+		if name != "manifest.json" && !migrationIncludes(manifest.Groups, name) {
+			return s, manifest, errors.New("迁移包包含所选范围之外的文件")
+		}
+	}
+	for _, name := range []string{"accounts.json", "credentials.bin", "network.bin", "migration-dates.json"} {
+		if migrationIncludes(manifest.Groups, name) && !seen[name] {
+			return s, manifest, fmt.Errorf("迁移包缺少 %s", name)
+		}
 	}
 	if manifest.Credentials {
 		b, e = read("credentials.bin")
 		if e != nil {
 			return s, manifest, e
 		}
-		b, e = migrationCrypt(b, password, false)
+		b, e = migrationCrypt(b, password, "credentials", false)
 		if e != nil {
 			return s, manifest, e
 		}
@@ -496,6 +556,19 @@ func stageMigration(archive, dir, password, bootstrapSig string) (s migrationSum
 			if e = os.WriteFile(filepath.Join(dir, name), value, 0600); e != nil {
 				return s, manifest, e
 			}
+		}
+	}
+	if seen["network.bin"] {
+		b, e = read("network.bin")
+		if e != nil {
+			return s, manifest, e
+		}
+		b, e = migrationCrypt(b, password, "network", false)
+		if e != nil {
+			return s, manifest, e
+		}
+		if e = stageMigrationNetwork(dir, b); e != nil {
+			return s, manifest, e
 		}
 	}
 	return s, manifest, nil

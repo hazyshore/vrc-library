@@ -44,7 +44,7 @@ namespace Hazyshore.VrcLibrary.Editor
             public string Key => (Grabbable ? "grab:" : "") + string.Join(",", Bones.Select(b => b.GetInstanceID()).OrderBy(id => id));
         }
 
-        static Type FindType(string name) =>
+        internal static Type FindType(string name) =>
             AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).FirstOrDefault(t => t != null);
 
         internal static Component AvatarDescriptor(GameObject scope)

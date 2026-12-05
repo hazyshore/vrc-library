@@ -303,11 +303,11 @@ try {
         const pathname = location.pathname;
         link.click();
         await __t.until(() => $('deskDownloads').textContent.includes(formatSize(2048) + ' / ' + formatSize(8192)) &&
-          !$('deskDownloads').querySelector('button').disabled, 5000, '后台下载进度');
+          !$('deskDownloads').querySelector(':scope > div:not([hidden]) > button').disabled, 5000, '后台下载进度');
         closeDetail();
         await __t.until(() => $('detail').hidden);
         const stillRunning = !$('deskDownloads').hidden && location.pathname === pathname;
-        $('deskDownloads').querySelector('button').click();
+        $('deskDownloads').querySelector(':scope > div:not([hidden]) > button').click();
         await __t.until(() => $('deskDownloads').hidden, 5000, '取消后台下载');
         await openDetail(item);
         $('detailFiles').querySelector('a[download]').click();
@@ -2028,7 +2028,7 @@ try {
     `);
     expect(Object.values(r).every(Boolean), JSON.stringify(r));
     writeFileSync(join(here, '../../build/board-credit.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-    await page.eval(`const s = window.__boardSaved; Object.assign(board, { cards: s.cards, theme: s.theme, color: s.color, photo: s.photo, sel: s.sel, text: 1 }); closeBoard(); return true`);
+    await page.eval(`const s = window.__boardSaved; Object.assign(board, { cards: s.cards, theme: s.theme, color: s.color, photo: s.photo, sel: s.sel, text: 1 }); closeBoard(); saveBoardDraft(true); return true`);
   });
 
   await test('搭配图：左边「添加素材」能整栏收起（画布变宽）；填了署名就在照片底部中间印一行字，字体 / 位置 / 颜色可换', async () => {
@@ -2086,7 +2086,7 @@ try {
       renderBoardSide(); r.bcOff = document.querySelector('[data-board-sign-pos="bc"]').getAttribute('aria-pressed') !== 'true'; return r`);
     expect(Math.abs(dragged.x - 0.25) < 0.03 && Math.abs(dragged.y - 0.3) < 0.03 && dragged.saved === dragged.x && dragged.bcOff, '署名应能拖动：' + JSON.stringify(dragged));
     writeFileSync(join(here, '../../build/board-sign.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-    await page.eval(`const s = window.__boardSaved2; Object.assign(board, { cards: s.cards, theme: s.theme, photo: s.photo, sign: s.sign }); board.fold.finder = s.fold; renderBoardFold(); closeBoard(); return true`);
+    await page.eval(`const s = window.__boardSaved2; Object.assign(board, { cards: s.cards, theme: s.theme, photo: s.photo, sign: s.sign }); board.fold.finder = s.fold; renderBoardFold(); closeBoard(); saveBoardDraft(true); return true`);
   });
 
   await test('照图找件：选图后开始找，按部位显示库里和 BOOTH 的候选、分件标记；「选这个」排进拼装清单，能复制成文字',async()=>{

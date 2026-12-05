@@ -183,14 +183,14 @@ func (lib *library) nextCoverItem() *Item {
 // fillCover 给一个素材补图；旧缓存没有图片地址时先读一次商品 JSON。
 func (lib *library) fillCover(item *Item) error {
 	lib.mu.Lock()
-	if lib.coverTried[item.ID] || !lib.needsCoverWriteLocked(item) || item.Root >= len(lib.roots) ||
+	if lib.coverTried[item.ID] || !lib.needsCoverWriteLocked(item) || item.Root >= len(lib.rootPaths()) ||
 		lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteCover, item, time.Now()) {
 		lib.mu.Unlock()
 		return nil
 	}
 	lib.coverTried[item.ID] = true
 	info := lib.boothCache[item.Booth]
-	base := displayPath(lib.roots[item.Root], item.Base)
+	base := displayPath(lib.rootPaths()[item.Root], item.Base)
 	lib.mu.Unlock()
 	if info == nil || info.Status != "ok" {
 		return nil

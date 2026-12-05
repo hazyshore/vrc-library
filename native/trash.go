@@ -97,8 +97,8 @@ func (lib *library) moveToTrashAs(root int, targets []trashTarget, rescan bool, 
 	lib.mu.RLock()
 	scanning := lib.scanning
 	rootDir := ""
-	if root >= 0 && root < len(lib.roots) {
-		rootDir = lib.roots[root]
+	if root >= 0 && root < len(lib.rootPaths()) {
+		rootDir = lib.rootPaths()[root]
 	}
 	lib.mu.RUnlock()
 	if scanning {
@@ -344,7 +344,7 @@ func (lib *library) deleteEmptyDirs(treePaths []string) (int, *trashBatch, error
 		root, rel, err := lib.parseTreePath(p)
 		rootDir := ""
 		if err == nil {
-			rootDir = lib.roots[root]
+			rootDir = lib.rootPaths()[root]
 		}
 		lib.mu.RUnlock()
 		if err != nil || rel == "" || rel == trashDirName || strings.HasPrefix(rel, trashDirName+"/") {
@@ -405,7 +405,7 @@ func (lib *library) deleteEmptyDirs(treePaths []string) (int, *trashBatch, error
 // listTrash 读各授权目录回收站里的批次（新的在前）。
 func (lib *library) listTrash() []*trashBatch {
 	lib.mu.RLock()
-	roots := append([]string(nil), lib.roots...)
+	roots := append([]string(nil), lib.rootPaths()...)
 	lib.mu.RUnlock()
 	var out []*trashBatch
 	for root, rootDir := range roots {
@@ -438,7 +438,7 @@ func (lib *library) findTrash(id string) (*trashBatch, string) {
 		if b.ID == id {
 			lib.mu.RLock()
 			defer lib.mu.RUnlock()
-			return b, lib.roots[b.Root]
+			return b, lib.rootPaths()[b.Root]
 		}
 	}
 	return nil, ""
@@ -525,7 +525,7 @@ func (lib *library) purgeTrash(id string) (int, error) {
 	purged := 0
 	for _, b := range batches {
 		lib.mu.RLock()
-		rootDir := lib.roots[b.Root]
+		rootDir := lib.rootPaths()[b.Root]
 		lib.mu.RUnlock()
 		if err := os.RemoveAll(displayPath(rootDir, trashBatchDir(b.ID))); err != nil {
 			return purged, describeRenameError(err, "回收站")
@@ -653,10 +653,10 @@ func (lib *library) handleTrashFile(w http.ResponseWriter, r *http.Request) {
 	root, err := strconv.Atoi(r.URL.Query().Get("root"))
 	p := r.URL.Query().Get("p")
 	lib.mu.RLock()
-	ok := err == nil && root >= 0 && root < len(lib.roots)
+	ok := err == nil && root >= 0 && root < len(lib.rootPaths())
 	rootDir := ""
 	if ok {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	lib.mu.RUnlock()
 	if !ok || !strings.HasPrefix(p, trashDirName+"/") || strings.Contains(p, "\\") {

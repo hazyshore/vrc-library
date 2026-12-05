@@ -59,6 +59,10 @@ type library struct {
 	walked       int
 	scanErr      string
 
+	addedRoots    atomic.Pointer[[]string] // immutable snapshots, in root ID order
+	rootPickerKey string
+	rootConfigMu  sync.Mutex
+
 	// 扫描流程（见 scanflow.go）
 	settling     bool // 两轮扫描之间，等待导入完成
 	settleUntil  time.Time
@@ -203,15 +207,24 @@ func main() {
 	lib.support.record("服务启动 · " + version)
 	defer lib.support.flush()
 	lib.packagePreviewWake = make(chan struct{}, 1)
+	lib.https = newHTTPSManager(*dataDir)
+	if *desktopLocal {
+		lib.https.desktopHTTP = &desktopHTTPListener{port: 18891}
+		if *rootsFlag != "" {
+			// The desktop picker supplies one literal path, which may contain a semicolon.
+			lib.roots = []string{filepath.Clean(*rootsFlag)}
+			lib.rootPickerKey = os.Getenv("VRC_DESKTOP_PICKER_KEY")
+			os.Unsetenv("VRC_DESKTOP_PICKER_KEY")
+			if err := lib.loadDesktopRoots(); err != nil {
+				log.Fatalf("无法读取桌面素材目录：%v", err)
+			}
+		}
+	}
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
 	lib.activity = loadActivity(lib.dataPath("activity.json"))
 	lib.contribs = loadContrib(lib.dataPath("contrib.json"))
 	lib.bot = loadBotStore(lib.dataPath("bot.json"))
-	lib.https = newHTTPSManager(*dataDir)
-	if *desktopLocal {
-		lib.https.desktopHTTP = &desktopHTTPListener{port: 18891}
-	}
 	boothNet.load(lib.dataPath("network.json"))
 	extensionSettings.load(lib.dataPath("extension.json"))
 	lib.bootstrapAdmin(*adminFlag)
@@ -258,7 +271,7 @@ func main() {
 		defer cancel()
 		_ = server.Shutdown(ctx)
 	}()
-	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, *listen, strings.Join(lib.roots, "；"))
+	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, *listen, strings.Join(lib.rootPaths(), "；"))
 	if err := server.ListenAndServe(); err == http.ErrServerClosed {
 		<-shutdownDone
 	} else if err != nil {
@@ -324,7 +337,12 @@ func (lib *library) loadIndex() {
 		return
 	}
 	var index Index
-	if json.Unmarshal(data, &index) != nil || index.Version != indexVersion || !sameRoots(index.Roots, lib.roots) {
+	if json.Unmarshal(data, &index) != nil || index.Version != indexVersion {
+		return
+	}
+	roots := lib.rootPaths()
+	if len(index.Roots) > len(roots) || !sameRoots(index.Roots, roots[:len(index.Roots)]) ||
+		(len(index.Roots) != len(roots) && lib.addedRoots.Load() == nil) {
 		return
 	}
 	lib.install(&index)
@@ -536,6 +554,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/subplan", lib.handleSubPlan)
 	mux.HandleFunc("/api/avatars", lib.handleAvatars)
 	mux.HandleFunc("/api/settings", lib.handleSettings)
+	mux.HandleFunc("/api/desktop-roots", lib.handleDesktopRoots)
 	mux.HandleFunc("/api/insights", lib.handleInsights)
 	mux.HandleFunc("/api/candidate", lib.handleCandidate)
 	mux.HandleFunc("/api/preview", lib.handlePreview)
@@ -656,7 +675,7 @@ func (lib *library) handleState(w http.ResponseWriter, r *http.Request) {
 	state := map[string]any{
 		"revision": revision,
 		"version":     version,
-		"roots":       lib.roots,
+		"roots":       lib.rootPaths(),
 		"scanning":    lib.scanning,
 		"settling":    lib.settling,
 		"pending":     lib.rescanWait,
@@ -723,7 +742,7 @@ func (lib *library) handleTree(w http.ResponseWriter, r *http.Request) {
 	defer lib.mu.RUnlock()
 	if lib.tree == nil {
 		if r.URL.Query().Get("destinations") == "1" {
-			roots := buildTree(&Index{Roots: lib.roots})
+			roots := buildTree(&Index{Roots: lib.rootPaths()})
 			vis := lib.visibilityFor(r)
 			exclude := map[string]bool{}
 			for _, root := range roots.Children {
@@ -1108,8 +1127,8 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RLock()
 	item := lib.item(r.URL.Query().Get("id"))
 	var nasPath string
-	if item != nil && item.Root < len(lib.roots) {
-		nasPath = displayPath(lib.roots[item.Root], item.Base)
+	if item != nil && item.Root < len(lib.rootPaths()) {
+		nasPath = displayPath(lib.rootPaths()[item.Root], item.Base)
 	}
 	vis := lib.visibilityFor(r)
 	if !vis.allows(lib, item) {
@@ -1240,7 +1259,7 @@ func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 	defer lib.mu.RUnlock()
 	item := lib.item(id)
 	// 解压文件夹 / 图片包里的文件带子路径（Texture/x.png）；只接受索引登记过的相对路径，不许 .. 或绝对路径。
-	if item == nil || item.Root >= len(lib.roots) || name == "" || strings.Contains(name, "\\") || strings.HasPrefix(name, "/") {
+	if item == nil || item.Root >= len(lib.rootPaths()) || name == "" || strings.Contains(name, "\\") || strings.HasPrefix(name, "/") {
 		return "", nil, false
 	}
 	for _, part := range strings.Split(name, "/") {
@@ -1264,7 +1283,7 @@ func (lib *library) resolveFile(id, name string) (string, *Item, bool) {
 	if !allowed {
 		return "", nil, false
 	}
-	return filepath.Join(displayPath(lib.roots[item.Root], item.Base), filepath.FromSlash(name)), item, true
+	return filepath.Join(displayPath(lib.rootPaths()[item.Root], item.Base), filepath.FromSlash(name)), item, true
 }
 
 func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
@@ -1298,7 +1317,7 @@ func (lib *library) handleRaw(w http.ResponseWriter, r *http.Request) {
 	var handle *os.File
 	var err error
 	if isPreviewDocument(ext) {
-		handle, err = openPreviewDocument(lib.roots[item.Root], file)
+		handle, err = openPreviewDocument(lib.rootPaths()[item.Root], file)
 	} else {
 		handle, err = os.Open(file)
 	}

@@ -1171,6 +1171,7 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .companion-core-help li + li { margin-top: 4px; }
 .no-booth-summary { min-width: 0; overflow-wrap: anywhere; }
 .set-actions.start { justify-content: flex-start; }
+#desktopRootsList { margin: 6px 0; padding-left: 1.4em; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .migration-options { border: 0; padding: 0; margin: 16px 0; min-width: 0; }
 .migration-options legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .migration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 6px; }

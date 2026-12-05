@@ -206,10 +206,10 @@ func newUploadID() string {
 func (lib *library) uploadStaging(root int) string {
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()
-	if root < 0 || root >= len(lib.roots) {
+	if root < 0 || root >= len(lib.rootPaths()) {
 		return ""
 	}
-	return filepath.Join(lib.roots[root], uploadDirName)
+	return filepath.Join(lib.rootPaths()[root], uploadDirName)
 }
 
 func readUploadMeta(dir string) (*uploadMeta, error) {
@@ -232,7 +232,7 @@ func (lib *library) findUpload(id, user string) (string, *uploadMeta, error) {
 		return "", nil, errors.New("上传编号不对")
 	}
 	lib.mu.RLock()
-	n := len(lib.roots)
+	n := len(lib.rootPaths())
 	lib.mu.RUnlock()
 	for root := 0; root < n; root++ {
 		dir := filepath.Join(lib.uploadStaging(root), id)
@@ -249,7 +249,7 @@ func (lib *library) findUpload(id, user string) (string, *uploadMeta, error) {
 // cleanStaleUploads：清掉超过 24 小时没动静的上传；临时文件夹空了就删掉。
 func (lib *library) cleanStaleUploads() {
 	lib.mu.RLock()
-	n := len(lib.roots)
+	n := len(lib.rootPaths())
 	lib.mu.RUnlock()
 	for root := 0; root < n; root++ {
 		base := lib.uploadStaging(root)
@@ -349,7 +349,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	root, rel, err := lib.parseTreePath(body.Target)
 	rootDir := ""
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	lib.mu.RUnlock()
 	if err != nil {
@@ -601,8 +601,8 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.mu.RLock()
 	rootDir := ""
-	if m.Root < len(lib.roots) {
-		rootDir = lib.roots[m.Root]
+	if m.Root < len(lib.rootPaths()) {
+		rootDir = lib.rootPaths()[m.Root]
 	}
 	lib.mu.RUnlock()
 	targetDir := displayPath(rootDir, m.Target)

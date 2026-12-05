@@ -502,7 +502,7 @@ func requiredRole(method, path string) string {
 		"/icon.svg", "/api/login", "/api/logout", "/api/me",
 		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"
-	case "/api/trash", "/api/trash-file", "/api/backup", "/api/migration", "/api/candidate", "/api/folder-mode",
+	case "/api/trash", "/api/trash-file", "/api/backup", "/api/migration", "/api/desktop-roots", "/api/candidate", "/api/folder-mode",
 		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/extension-settings", "/api/bot-admin", "/api/category-template":
 		return roleAdmin
 	case "/api/live2d/core":

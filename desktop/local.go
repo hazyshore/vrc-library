@@ -6,6 +6,10 @@ package main
 // 桌面程序意外退出时，Windows 的作业对象（Job Object）也会把它结束，不会留下没人管的后台进程。
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -20,6 +24,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
 )
 
@@ -29,13 +34,14 @@ const (
 )
 
 type localServer struct {
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	root    string
-	port    int
-	exited  chan struct{}
-	logFile *os.File
-	job     windows.Handle
+	mu        sync.Mutex
+	cmd       *exec.Cmd
+	root      string
+	pickerKey string
+	port      int
+	exited    chan struct{}
+	logFile   *os.File
+	job       windows.Handle
 }
 
 // localDataDir：本地素材库的应用数据（索引、设置、账号）。
@@ -84,6 +90,8 @@ func (a *desktopApp) startLocal(root, admin, password string) (string, error) {
 	port := freePort(preferredPort)
 	logFile, _ := os.OpenFile(filepath.Join(a.dataDir, "local-server.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	cmd := exec.Command(bin, "-desktop-local", "-listen", "127.0.0.1:"+strconv.Itoa(port), "-data", dataDir, "-roots", root)
+	pickerKey := rand.Text()
+	cmd.Env = append(os.Environ(), "VRC_DESKTOP_PICKER_KEY="+pickerKey)
 	cmd.Dir = dataDir
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
@@ -95,6 +103,7 @@ func (a *desktopApp) startLocal(root, admin, password string) (string, error) {
 	}
 	s.job = killWithParent(s.job, cmd.Process.Pid)
 	s.cmd, s.root, s.port, s.logFile = cmd, root, port, logFile
+	s.pickerKey = pickerKey
 	s.exited = make(chan struct{})
 	go func(done chan struct{}) { _ = cmd.Wait(); close(done) }(s.exited)
 
@@ -118,6 +127,31 @@ func (a *desktopApp) startLocal(root, admin, password string) (string, error) {
 	}
 	s.stopLocked()
 	return "", errors.New("本地素材库 30 秒还没准备好，详情见数据目录里的 local-server.log")
+}
+
+// Only attest paths chosen by the user in the running local library's own window.
+func (a *desktopApp) pickAdditionalRoot(w http.ResponseWriter, r *http.Request) {
+	s := &a.local
+	s.mu.Lock()
+	allowed := s.cmd != nil && r.Header.Get("Origin") == strings.TrimSuffix(localURL(s.port), "/")
+	key := s.pickerKey
+	s.mu.Unlock()
+	if !allowed || key == "" {
+		writeJSON(w, 403, map[string]string{"error": "请在桌面本地库中选择文件夹"})
+		return
+	}
+	dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "添加素材文件夹"})
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	if dir == "" {
+		writeJSON(w, 200, map[string]string{"path": ""})
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(dir))
+	writeJSON(w, 200, map[string]string{"path": dir, "proof": hex.EncodeToString(mac.Sum(nil))})
 }
 
 func (a *desktopApp) stopLocal() {

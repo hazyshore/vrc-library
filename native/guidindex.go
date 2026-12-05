@@ -99,10 +99,10 @@ func (lib *library) guidFiles() map[string][]string {
 		return out
 	}
 	for _, item := range lib.index.Items {
-		if item.Root >= len(lib.roots) {
+		if item.Root >= len(lib.rootPaths()) {
 			continue
 		}
-		base := displayPath(lib.roots[item.Root], item.Base)
+		base := displayPath(lib.rootPaths()[item.Root], item.Base)
 		for _, f := range item.Files {
 			if strings.EqualFold(path.Ext(f.Name), ".unitypackage") || listable(f.Name) {
 				abs := filepath.Join(base, filepath.FromSlash(f.Name))

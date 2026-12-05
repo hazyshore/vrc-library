@@ -68,7 +68,7 @@ func (lib *library) fixNames(ids []string) (batches []*moveBatch, renamed, skipp
 
 	lib.mu.RLock()
 	scanning := lib.scanning
-	roots := lib.roots
+	roots := lib.rootPaths()
 	var items []*Item
 	if lib.index != nil {
 		if len(ids) == 0 {

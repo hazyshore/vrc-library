@@ -75,7 +75,7 @@ func (lib *library) dupReviewGroups() []dupReviewGroup {
 		conflictingBooth := false
 		for _, id := range ids {
 			item, ref := lib.byID[id], lib.dups[id]
-			if item != nil && ref != nil && ref.Kind != "merge" && item.Root >= 0 && item.Root < len(lib.roots) {
+			if item != nil && ref != nil && ref.Kind != "merge" && item.Root >= 0 && item.Root < len(lib.rootPaths()) {
 				// 重新识别期间也不能对 BOOTH 号已经变化的旧分组执行删除。
 				if item.Booth != "" {
 					if booth != "" && booth != item.Booth {
@@ -102,7 +102,7 @@ func (lib *library) dupReviewGroups() []dupReviewGroup {
 				Size, MTime         int64
 				Count               int
 				Files               []FileEntry
-			}{item.ID, item.Dir, item.Base, lib.roots[item.Root], item.Size, item.MTime, item.Count, item.Files})
+			}{item.ID, item.Dir, item.Base, lib.rootPaths()[item.Root], item.Size, item.MTime, item.Count, item.Files})
 			title := item.Title
 			if info := lib.boothCache[item.Booth]; info != nil && info.Name != "" {
 				title = info.Name
@@ -111,7 +111,7 @@ func (lib *library) dupReviewGroups() []dupReviewGroup {
 			if len(item.Files) > 0 {
 				m.FirstFile = item.Files[0].Name
 			}
-			m.Location = filepath.ToSlash(displayPath(lib.roots[item.Root], item.Base))
+			m.Location = filepath.ToSlash(displayPath(lib.rootPaths()[item.Root], item.Base))
 			if _, err := itemPaths(item); err != nil {
 				m.Locked = err.Error()
 			}
@@ -165,7 +165,7 @@ func (lib *library) dupReviewInventory(ctx context.Context, key string) (any, er
 			break
 		}
 	}
-	roots := append([]string(nil), lib.roots...)
+	roots := append([]string(nil), lib.rootPaths()...)
 	lib.mu.RUnlock()
 	if len(items) < 2 {
 		return nil, errors.New("这组素材已发生变化，请刷新后核对")
@@ -450,13 +450,13 @@ func (lib *library) handleDupReview(w http.ResponseWriter, r *http.Request) {
 				item := lib.byID[member.ID]
 				for _, file := range item.Files {
 					checks = append(checks, fileCheck{
-						path:  filepath.Join(displayPath(lib.roots[item.Root], item.Base), filepath.FromSlash(file.Name)),
+						path:  filepath.Join(displayPath(lib.rootPaths()[item.Root], item.Base), filepath.FromSlash(file.Name)),
 						title: item.Title, size: file.Size,
 					})
 				}
 				paths, _ := itemPaths(item)
 				for _, relative := range paths {
-					absolute := filepath.ToSlash(filepath.Clean(displayPath(lib.roots[item.Root], relative)))
+					absolute := filepath.ToSlash(filepath.Clean(displayPath(lib.rootPaths()[item.Root], relative)))
 					if filepath.Separator == '\\' {
 						absolute = strings.ToLower(absolute)
 					}

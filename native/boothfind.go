@@ -744,10 +744,10 @@ func (lib *library) applyArchiveBooth(items []*Item) int {
 	found := map[*Item]string{}
 	titles := map[string]map[string]bool{}
 	for _, item := range items {
-		if item.Booth != "" || lib.confirmedSource(item) != nil || item.Root >= len(lib.roots) {
+		if item.Booth != "" || lib.confirmedSource(item) != nil || item.Root >= len(lib.rootPaths()) {
 			continue
 		}
-		base := displayPath(lib.roots[item.Root], item.Base)
+		base := displayPath(lib.rootPaths()[item.Root], item.Base)
 		id := ""
 		for _, f := range item.Files {
 			entry := lib.listings[filepath.Join(base, f.Name)]

@@ -158,8 +158,8 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 	var base string
 	var files []FileEntry
 	var title, id string
-	if item != nil && item.Root < len(lib.roots) {
-		base = displayPath(lib.roots[item.Root], item.Base)
+	if item != nil && item.Root < len(lib.rootPaths()) {
+		base = displayPath(lib.rootPaths()[item.Root], item.Base)
 		files = append(files, item.Files...)
 		title, id = item.Title, item.ID
 	}
@@ -217,7 +217,7 @@ func (lib *library) handleDesktopDL(w http.ResponseWriter, r *http.Request) {
 		var info os.FileInfo
 		var err error
 		if entry == "" && isPreviewDocument(strings.ToLower(path.Ext(name))) {
-			handle, err = openPreviewDocument(lib.roots[material.Root], file)
+			handle, err = openPreviewDocument(lib.rootPaths()[material.Root], file)
 			if err == nil {
 				defer handle.Close()
 				info, err = handle.Stat()

@@ -54,7 +54,7 @@ func (lib *library) changedOnDisk() bool {
 	for k, v := range lib.index.Watch {
 		watch[k] = v
 	}
-	roots := lib.roots
+	roots := lib.rootPaths()
 	lib.mu.RUnlock()
 	for key, mtime := range watch {
 		root, rel, err := lib.parseTreePath(key)
@@ -79,14 +79,14 @@ func (lib *library) autoSyncOff() bool {
 func (lib *library) touchWatch(root int, rel string) {
 	lib.mu.Lock()
 	defer lib.mu.Unlock()
-	if lib.index == nil || root >= len(lib.roots) {
+	if lib.index == nil || root >= len(lib.rootPaths()) {
 		return
 	}
 	key := treePath(root, rel)
 	if _, ok := lib.index.Watch[key]; !ok {
 		return
 	}
-	if info, err := os.Stat(displayPath(lib.roots[root], rel)); err == nil {
+	if info, err := os.Stat(displayPath(lib.rootPaths()[root], rel)); err == nil {
 		lib.index.Watch[key] = info.ModTime().UnixNano()
 	}
 }

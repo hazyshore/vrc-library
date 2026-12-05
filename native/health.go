@@ -40,10 +40,10 @@ func (h healthIssue) isProblem() bool { return h.Kind != "encrypted" }
 // itemHealth：一个素材的问题。调用方需持有读锁。
 func (lib *library) itemHealth(item *Item) []healthIssue {
 	var issues []healthIssue
-	if item.Root >= len(lib.roots) {
+	if item.Root >= len(lib.rootPaths()) {
 		return nil
 	}
-	base := displayPath(lib.roots[item.Root], item.Base)
+	base := displayPath(lib.rootPaths()[item.Root], item.Base)
 	volumes := map[string][]int{}
 	for _, f := range item.Files {
 		if f.Size == 0 {

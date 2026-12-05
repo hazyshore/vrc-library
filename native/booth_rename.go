@@ -228,7 +228,7 @@ func (lib *library) renameForBooth(reqs []boothRenameReq) ([]boothRenameDone, []
 	defer fileOpsMu.Unlock()
 	lib.mu.RLock()
 	scanning := lib.scanning
-	roots := lib.roots
+	roots := lib.rootPaths()
 	lib.mu.RUnlock()
 	if scanning {
 		return nil, nil, errors.New("正在扫描资源库，这次没有改名（绑定照常），扫描完成后可以重新绑定来改名")

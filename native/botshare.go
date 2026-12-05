@@ -347,12 +347,12 @@ func (lib *library) botCreateShare(w http.ResponseWriter, r *http.Request, c *bo
 		botErr(w, status, code, msg)
 		return
 	}
-	if len(item.Files) != 1 || item.Root >= len(lib.roots) {
+	if len(item.Files) != 1 || item.Root >= len(lib.rootPaths()) {
 		lib.mu.RUnlock()
 		botErr(w, 409, "not_single_file", "这个素材不是单个文件（多个文件或只有图片），不能直接发送")
 		return
 	}
-	root := lib.roots[item.Root]
+	root := lib.rootPaths()[item.Root]
 	rel := strings.TrimPrefix(path.Join(item.Base, item.Files[0].Name), "./")
 	share := &botShare{ID: "share_" + randomHex(8), TokenID: c.tok.ID, TokenName: c.tok.Name, User: c.acct.Name, ItemKey: bindKey(item), ItemID: item.ID,
 		Title: item.Title, Root: item.Root, Rel: rel, Name: path.Base(item.Files[0].Name), Audience: aud, Idem: body.IdempotencyKey}
@@ -529,8 +529,8 @@ func (lib *library) handleBotDownload(w http.ResponseWriter, r *http.Request) {
 	caller := &botCaller{tok: tok, acct: acct}
 	lib.mu.RLock()
 	allowed, root := false, ""
-	if lib.index != nil && share.Root < len(lib.roots) {
-		root = lib.roots[share.Root]
+	if lib.index != nil && share.Root < len(lib.rootPaths()) {
+		root = lib.rootPaths()[share.Root]
 		for _, item := range lib.index.Items {
 			if bindKey(item) == share.ItemKey && item.Root == share.Root && lib.botVisible(caller, item) {
 				allowed = true

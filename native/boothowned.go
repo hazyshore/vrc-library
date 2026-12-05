@@ -885,7 +885,7 @@ func (lib *library) downloadOwnedFile(ctx context.Context, d *boothDownload) (st
 	root, rel, err := lib.parseTreePath(target)
 	rootDir := ""
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	lib.mu.RUnlock()
 	if err != nil {
@@ -1219,7 +1219,7 @@ func (lib *library) setOwnedTarget(user, target string) error {
 	root, rel, err := lib.parseTreePath(target)
 	dir := ""
 	if err == nil {
-		dir = displayPath(lib.roots[root], rel)
+		dir = displayPath(lib.rootPaths()[root], rel)
 	}
 	lib.mu.RUnlock()
 	if err != nil {

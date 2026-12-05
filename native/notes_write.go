@@ -268,12 +268,12 @@ func (lib *library) writeNotesFor(id string) bool {
 	now := time.Now()
 	if info != nil && lib.index != nil && !blocked {
 		for _, item := range lib.index.Items {
-			if item.Booth == id && item.Kind != "image" && item.Root < len(lib.roots) {
+			if item.Booth == id && item.Kind != "image" && item.Root < len(lib.rootPaths()) {
 				if lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteNote, item, now) {
 					pending = true
 					continue
 				}
-				targets = append(targets, target{item, displayPath(lib.roots[item.Root], item.Base)})
+				targets = append(targets, target{item, displayPath(lib.rootPaths()[item.Root], item.Base)})
 			}
 		}
 	}
@@ -337,7 +337,7 @@ func (lib *library) nextNoteBackfill() string {
 		}
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || cooling[item.Booth] || item.Kind == "image" || item.Root >= len(lib.roots) ||
+		if item.Booth == "" || cooling[item.Booth] || item.Kind == "image" || item.Root >= len(lib.rootPaths()) ||
 			lib.renameHeldLocked(item.ID) {
 			continue
 		}
@@ -359,13 +359,13 @@ func (lib *library) importNoteBooth() int {
 	if lib.index != nil {
 		seen := map[string]bool{}
 		for _, item := range lib.index.Items {
-			if item.Booth == "" || seen[item.Booth] || lib.boothCache[item.Booth] != nil || item.Root >= len(lib.roots) {
+			if item.Booth == "" || seen[item.Booth] || lib.boothCache[item.Booth] != nil || item.Root >= len(lib.rootPaths()) {
 				continue
 			}
 			var files []string
 			for _, n := range item.Notes {
 				if strings.ToLower(filepath.Ext(n)) == ".txt" {
-					files = append(files, filepath.Join(displayPath(lib.roots[item.Root], item.Base), n))
+					files = append(files, filepath.Join(displayPath(lib.rootPaths()[item.Root], item.Base), n))
 				}
 			}
 			if len(files) > 0 {

@@ -229,8 +229,8 @@ func (lib *library) startPartProfiles(user string) (*partProfileJob, error) {
 			continue
 		}
 		c := partProfileCand{key: key, kind: kind, item: item, info: lib.boothCache[item.Booth]}
-		if item.Root < len(lib.roots) {
-			base := displayPath(lib.roots[item.Root], item.Base)
+		if item.Root < len(lib.rootPaths()) {
+			base := displayPath(lib.rootPaths()[item.Root], item.Base)
 			for _, f := range item.Files {
 				if entry := lib.listings[filepath.Join(base, f.Name)]; entry != nil {
 					c.paths = append(c.paths, entry.Paths...)
@@ -870,8 +870,8 @@ func (lib *library) partSearchOne(ctx context.Context, conf assistantConfig, ref
 		if len(look) >= partFindLocal {
 			break
 		}
-		if item := lib.byID[local[i].ID]; item != nil && item.Cover != "" && item.Root < len(lib.roots) {
-			local[i].image = filepath.Join(displayPath(lib.roots[item.Root], item.Base), filepath.FromSlash(item.Cover))
+		if item := lib.byID[local[i].ID]; item != nil && item.Cover != "" && item.Root < len(lib.rootPaths()) {
+			local[i].image = filepath.Join(displayPath(lib.rootPaths()[item.Root], item.Base), filepath.FromSlash(item.Cover))
 			look = append(look, &local[i])
 		}
 	}

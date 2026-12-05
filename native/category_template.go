@@ -90,7 +90,7 @@ func categoryTemplateSelection(selected []string) ([]string, error) {
 }
 
 func (lib *library) createCategoryTemplate(rootID int, dirs []string) ([]string, error) {
-	root, err := os.OpenRoot(lib.roots[rootID])
+	root, err := os.OpenRoot(lib.rootPaths()[rootID])
 	if err != nil {
 		return nil, errors.New("无法打开授权目录，请检查目录是否可访问")
 	}
@@ -137,8 +137,8 @@ func (lib *library) handleCategoryTemplate(w http.ResponseWriter, r *http.Reques
 	}
 	switch r.Method {
 	case http.MethodGet:
-		roots := make([]categoryTemplateRoot, 0, len(lib.roots))
-		for i, dir := range lib.roots {
+		roots := make([]categoryTemplateRoot, 0, len(lib.rootPaths()))
+		for i, dir := range lib.rootPaths() {
 			roots = append(roots, readCategoryTemplateRoot(i, dir))
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"roots": roots, "groups": categoryTemplate(), "modelFolders": defaultSubRows()})
@@ -153,7 +153,7 @@ func (lib *library) handleCategoryTemplate(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		dirs, err := categoryTemplateSelection(body.Paths)
-		if err != nil || len(dirs) > 0 && (body.Root == nil || *body.Root < 0 || *body.Root >= len(lib.roots)) {
+		if err != nil || len(dirs) > 0 && (body.Root == nil || *body.Root < 0 || *body.Root >= len(lib.rootPaths())) {
 			msg := "请选择有效的授权目录"
 			if err != nil {
 				msg = err.Error()

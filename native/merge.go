@@ -186,8 +186,8 @@ func (lib *library) buildMergePlan(id string) (*mergePlan, error) {
 	m := newMatcher(lib.singleNames, lib.aliasText())
 	plan := &mergePlan{Booth: item.Booth, Root: item.Root, AllowDelete: lib.settings.AllowDelete,
 		Conflicts: []mergeConflict{}, Variations: []mergeVariation{}, Redundant: []mergeExtra{}}
-	if item.Root < len(lib.roots) {
-		plan.rootDir = lib.roots[item.Root]
+	if item.Root < len(lib.rootPaths()) {
+		plan.rootDir = lib.rootPaths()[item.Root]
 	}
 	lib.mu.RUnlock()
 

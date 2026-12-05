@@ -24,6 +24,8 @@ async function openSettings() {
   $('singleDirName').textContent = settingsData.singleDir || '单模型适配 Single';
   $('boothStore').innerHTML = '补到的资料写进各素材自己的下载说明末尾（「BOOTH 资料」区块，原有内容不动；没有说明的素材新建 <code>包名-下载说明.txt</code> 或文件夹里的 <code>下载说明.txt</code>）。应用数据丢失或重装后，从说明里读回，不用重新访问 BOOTH。需要把授权目录设为「读写」。';
   $('mergeToggle').checked = Boolean(settingsData.mergeFolders);
+  $('desktopRootsBlock').hidden = !(inDesktop && settingsData.desktopRootPicker);
+  if (!$('desktopRootsBlock').hidden) renderDesktopRoots(settingsData.roots);
   renderSettingsExtras();
   const saved = store.get('settingsTab', 'general');
   showSettingsTab(guest && !['general', 'account', 'contrib', 'pointshop', 'about'].includes(saved) ? 'general' : saved);

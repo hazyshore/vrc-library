@@ -216,10 +216,10 @@ func (lib *library) pendingArchives() (jobs []archiveJob, total int) {
 		return nil, 0
 	}
 	for _, item := range lib.order {
-		if item.Root >= len(lib.roots) {
+		if item.Root >= len(lib.rootPaths()) {
 			continue
 		}
-		base := displayPath(lib.roots[item.Root], item.Base)
+		base := displayPath(lib.rootPaths()[item.Root], item.Base)
 		for _, f := range item.Files {
 			if !listable(f.Name) {
 				continue
@@ -328,10 +328,10 @@ func (lib *library) rematch() {
 			texts = append(texts, f.Name)
 		}
 		mark(m.findAll(texts), "name")
-		if single == "" && item.Root < len(lib.roots) && len(item.Files) > 0 {
+		if single == "" && item.Root < len(lib.rootPaths()) && len(item.Files) > 0 {
 			// 每个压缩包各自装了哪些模型：文件名 + 包内路径；只有一个包、又都看不出时用素材名
 			per := map[string][]string{}
-			base := displayPath(lib.roots[item.Root], item.Base)
+			base := displayPath(lib.rootPaths()[item.Root], item.Base)
 			for _, f := range item.Files {
 				texts := []string{f.Name}
 				if entry := lib.listings[filepath.Join(base, f.Name)]; entry != nil {
@@ -350,8 +350,8 @@ func (lib *library) rematch() {
 				fileAv[item.ID] = per
 			}
 		}
-		if single == "" && item.Root < len(lib.roots) {
-			base := displayPath(lib.roots[item.Root], item.Base)
+		if single == "" && item.Root < len(lib.rootPaths()) {
+			base := displayPath(lib.rootPaths()[item.Root], item.Base)
 			for _, f := range item.Files {
 				entry := lib.listings[filepath.Join(base, f.Name)]
 				if entry == nil || len(entry.Paths) == 0 {
@@ -695,7 +695,8 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"noSuggestDirs": nonNil(lib.settings.NoSuggestDirs),
 		"topDirs":       lib.topDirs(),
 		"version":       version,
-		"roots":         lib.roots,
+		"roots":         lib.rootPaths(),
+		"desktopRootPicker": lib.rootPickerKey != "" && r.Host == lib.listen && isAdmin(r),
 	}
 	out["noBoothFolderPaths"] = noBoothPaths
 	out["noBoothUnmatched"] = noBoothUnmatched
@@ -769,11 +770,11 @@ func (lib *library) analysisState() map[string]any {
 	listed := 0
 	if lib.index != nil {
 		for _, item := range lib.index.Items {
-			if item.Root >= len(lib.roots) {
+			if item.Root >= len(lib.rootPaths()) {
 				continue
 			}
 			for _, f := range item.Files {
-				if listable(f.Name) && lib.listings[filepath.Join(displayPath(lib.roots[item.Root], item.Base), f.Name)] != nil {
+				if listable(f.Name) && lib.listings[filepath.Join(displayPath(lib.rootPaths()[item.Root], item.Base), f.Name)] != nil {
 					listed++
 				}
 			}

@@ -68,7 +68,7 @@ func (lib *library) replaceCheck(r *http.Request, id, file string) (*Item, int, 
 	if !containsString(fileNames(item), file) || strings.Contains(file, "..") {
 		return nil, 400, errors.New("这个文件不属于该素材，请刷新后重试")
 	}
-	if item.Root >= len(lib.roots) {
+	if item.Root >= len(lib.rootPaths()) {
 		return nil, 409, errors.New("授权目录不存在")
 	}
 	return item, 200, nil
@@ -99,7 +99,7 @@ func (lib *library) replaceFile(r *http.Request, m *uploadMeta, data string) (st
 	}
 	lib.mu.RLock()
 	scanning := lib.scanning
-	rootDir := lib.roots[item.Root]
+	rootDir := lib.rootPaths()[item.Root]
 	lib.mu.RUnlock()
 	if scanning {
 		return "", 409, errors.New("正在扫描资源库，扫描完成后再替换")

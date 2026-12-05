@@ -48,11 +48,11 @@ func (lib *library) checkOwnedExisting(d *boothDownload) error {
 	if err != nil {
 		return err
 	}
-	base, err := filepath.EvalSymlinks(lib.roots[root])
+	base, err := filepath.EvalSymlinks(lib.rootPaths()[root])
 	if err != nil {
 		return errors.New("原商品目录不可用，请刷新清单后重新下载")
 	}
-	dest, err := filepath.EvalSymlinks(displayPath(lib.roots[root], rel))
+	dest, err := filepath.EvalSymlinks(displayPath(lib.rootPaths()[root], rel))
 	if err != nil {
 		return errors.New("原商品目录已不存在，请刷新清单后重新下载")
 	}

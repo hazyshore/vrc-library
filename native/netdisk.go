@@ -286,7 +286,7 @@ func (lib *library) netdiskDestination(target string, user *account) (string, er
 		lib.mu.RUnlock()
 		return "", errors.New("请选分类文件夹")
 	}
-	root := lib.roots[idx]
+	root := lib.rootPaths()[idx]
 	lib.mu.RUnlock()
 	root, err = filepath.EvalSymlinks(root)
 	if err != nil {

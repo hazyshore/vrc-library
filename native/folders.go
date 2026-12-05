@@ -90,7 +90,7 @@ func (lib *library) handleRmdir(w http.ResponseWriter, r *http.Request) {
 	root, rel, err := lib.parseTreePath(body.Path)
 	rootDir := ""
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	blocked := lib.visibilityFor(r).blockedPath(treePath(root, rel))
 	lib.mu.RUnlock()

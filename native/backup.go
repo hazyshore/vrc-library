@@ -164,13 +164,13 @@ func (lib *library) restoreBackup(b *backupFile) (restoreResult, error) {
 /* ---------- 自动备份到资源库 ---------- */
 
 func (lib *library) backupDir() string {
-	if len(lib.roots) == 0 {
+	if len(lib.rootPaths()) == 0 {
 		return ""
 	}
 	if deployment == fnosTestDeployment {
-		return filepath.Join(lib.roots[0], ".vrc-library-test")
+		return filepath.Join(lib.rootPaths()[0], ".vrc-library-test")
 	}
-	return filepath.Join(lib.roots[0], backupDirName)
+	return filepath.Join(lib.rootPaths()[0], backupDirName)
 }
 
 // autoBackupLoop：启动 10 分钟后、之后每天备份一次。
@@ -242,7 +242,7 @@ func (lib *library) libraryBackupPath() string {
 	path := filepath.Join(dir, backupLatest)
 	if deployment == fnosTestDeployment {
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			return filepath.Join(lib.roots[0], backupDirName, backupLatest)
+			return filepath.Join(lib.rootPaths()[0], backupDirName, backupLatest)
 		}
 	}
 	return path

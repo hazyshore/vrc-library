@@ -92,7 +92,7 @@ func (lib *library) handleDeletePreview(w http.ResponseWriter, r *http.Request) 
 	defer fileOpsMu.Unlock()
 	lib.mu.RLock()
 	item := lib.item(body.ID)
-	if item == nil || !lib.visibilityFor(r).allows(lib, item) || item.Root < 0 || item.Root >= len(lib.roots) {
+	if item == nil || !lib.visibilityFor(r).allows(lib, item) || item.Root < 0 || item.Root >= len(lib.rootPaths()) {
 		lib.mu.RUnlock()
 		writeJSON(w, 404, map[string]string{"error": "素材不存在或不可见"})
 		return
@@ -106,7 +106,7 @@ func (lib *library) handleDeletePreview(w http.ResponseWriter, r *http.Request) 
 	root := item.Root
 	rel := path.Join(item.Base, body.Name)
 	title := item.Title + " · " + path.Base(body.Name)
-	abs := displayPath(lib.roots[root], rel)
+	abs := displayPath(lib.rootPaths()[root], rel)
 	lib.mu.RUnlock()
 	st, err := os.Lstat(abs)
 	if err != nil || !st.Mode().IsRegular() {

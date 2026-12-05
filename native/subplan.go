@@ -189,8 +189,8 @@ func (lib *library) handleSubPlan(w http.ResponseWriter, r *http.Request) {
 	saved := lib.settings.SubPlan != nil
 	singleRoot, singleDir := lib.singleRoot, lib.singleDir
 	var rootDir string
-	if singleRoot >= 0 && singleRoot < len(lib.roots) {
-		rootDir = lib.roots[singleRoot]
+	if singleRoot >= 0 && singleRoot < len(lib.rootPaths()) {
+		rootDir = lib.rootPaths()[singleRoot]
 	}
 	lib.mu.RUnlock()
 	switch {

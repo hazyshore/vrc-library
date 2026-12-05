@@ -306,8 +306,8 @@ func (lib *library) suggestInputs() *suggestInputs {
 			continue
 		}
 		var paths []string
-		if item.Root < len(lib.roots) {
-			base := displayPath(lib.roots[item.Root], item.Base)
+		if item.Root < len(lib.rootPaths()) {
+			base := displayPath(lib.rootPaths()[item.Root], item.Base)
 			for _, f := range item.Files {
 				if entry := lib.listings[filepath.Join(base, f.Name)]; entry != nil {
 					paths = append(paths, entry.Paths...)

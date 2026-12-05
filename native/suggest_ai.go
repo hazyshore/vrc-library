@@ -166,8 +166,8 @@ func (lib *library) startAISuggest(dir, user string, vis *visibility) (*aiSugges
 		if inbox {
 			c.allowed = in.inboxAllowed(item, nodes)
 		}
-		if item.Root < len(lib.roots) {
-			base := displayPath(lib.roots[item.Root], item.Base)
+		if item.Root < len(lib.rootPaths()) {
+			base := displayPath(lib.rootPaths()[item.Root], item.Base)
 			for _, f := range item.Files {
 				if entry := lib.listings[filepath.Join(base, f.Name)]; entry != nil {
 					c.paths = append(c.paths, entry.Paths...)

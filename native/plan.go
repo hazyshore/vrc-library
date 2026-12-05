@@ -284,7 +284,7 @@ func (lib *library) planMerge(parent string, row planRow, dryRun bool) mergePlan
 	root, parentRel, err := lib.parseTreePath(parent)
 	var rootDir string
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	tree := lib.tree
 	lib.mu.RUnlock()
@@ -429,7 +429,7 @@ func (lib *library) createPlanFolders(parent string) ([]string, error) {
 	root, rel, err := lib.parseTreePath(parent)
 	rootDir := ""
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	single := lib.singleDir != "" && parent == treePath(lib.singleRoot, lib.singleDir)
 	lib.mu.RUnlock()

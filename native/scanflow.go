@@ -122,7 +122,7 @@ func (lib *library) rescan() {
 		opts.BoothImages = lib.boothImageCatalog()
 		cache.full = full && round == 1
 		opts.Cache = cache
-		index = scanLibrary(lib.roots, previous, func(n int) {
+		index = scanLibrary(lib.rootPaths(), previous, func(n int) {
 			lib.mu.Lock()
 			lib.walked = n
 			lib.mu.Unlock()
@@ -196,7 +196,13 @@ func (lib *library) rescan() {
 	lib.mu.Lock()
 	lib.scanning, lib.settling = false, false
 	lib.lastScan = &summary
+	// An append during the last settling check can arrive after the scan
+	// decided to finish. Pick it up even with automatic scanning disabled.
+	rootsChanged := !sameRoots(index.Roots, lib.rootPaths())
 	lib.mu.Unlock()
+	if rootsChanged {
+		go lib.rescan()
+	}
 	lib.requestAnalyze()
 	select {
 	case lib.packagePreviewWake <- struct{}{}:

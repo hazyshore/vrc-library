@@ -284,6 +284,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.URL.Path == "/local/pick-additional" {
+		a.pickAdditionalRoot(w, r)
+		return
+	}
 	var body struct{ Server, Name, Root, Admin, Password string }
 	if r.URL.Path != "/local/pick" {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
@@ -396,6 +400,7 @@ func (a *desktopApp) handleStartGuide(w http.ResponseWriter, r *http.Request) {
 
 // corsPaths：素材库页面可访问的桌面接口（另外还有 /api/mod/ 下的全部）。
 var corsPaths = map[string]bool{
+	"/local/pick-additional": true,
 	"/api/start-guide":       true,
 	"/api/netdisk-clipboard": true,
 	"/api/create/options":    true, "/api/create/pick-folder": true, "/api/create": true,

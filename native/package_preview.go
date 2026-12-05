@@ -82,7 +82,7 @@ func (lib *library) packagePreviewJobs() []packagePreviewJob {
 	defer lib.mu.RUnlock()
 	var jobs []packagePreviewJob
 	for _, item := range lib.order {
-		if item.Cover != "" || item.Root < 0 || item.Root >= len(lib.roots) {
+		if item.Cover != "" || item.Root < 0 || item.Root >= len(lib.rootPaths()) {
 			continue
 		}
 		if slices.ContainsFunc(item.Files, func(file FileEntry) bool { return isPackagePreviewSource(file.Name) }) {
@@ -110,7 +110,7 @@ func (lib *library) updatePackagePreviews() {
 		if lib.scanBusy() {
 			return
 		}
-		_, key := job.sources(lib.roots[job.root])
+		_, key := job.sources(lib.rootPaths()[job.root])
 		if info, err := os.Stat(packagePreviewPath(dir, key, true)); err == nil && info.Size() > 0 {
 			lib.publishPackagePreview(job, key, true)
 			continue
@@ -129,7 +129,7 @@ func (lib *library) updatePackagePreviews() {
 		if lib.scanBusy() {
 			return
 		}
-		root := lib.roots[job.root]
+		root := lib.rootPaths()[job.root]
 		sources, key := job.sources(root)
 		if len(sources) == 0 {
 			continue

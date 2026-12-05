@@ -27,11 +27,11 @@ type boothPurge struct {
 func (lib *library) purgeBoothData(item *Item, oldID string) boothPurge {
 	var out boothPurge
 	lib.mu.RLock()
-	if item.Root >= len(lib.roots) || oldID == "" {
+	if item.Root >= len(lib.rootPaths()) || oldID == "" {
 		lib.mu.RUnlock()
 		return out
 	}
-	base := displayPath(lib.roots[item.Root], item.Base)
+	base := displayPath(lib.rootPaths()[item.Root], item.Base)
 	images := append([]string(nil), item.Images...)
 	var firstURL string
 	if info := lib.boothCache[oldID]; info != nil && len(info.Images) > 0 {

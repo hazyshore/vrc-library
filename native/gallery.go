@@ -123,14 +123,14 @@ func (lib *library) galleryPendingCount() int {
 func (lib *library) fillGallery(item *Item) error {
 	key := galleryKey(item)
 	lib.mu.Lock()
-	if lib.galleryTried[key] || item.Root >= len(lib.roots) || lib.renameHeldLocked(item.ID) || lib.autoPreviewPausedLocked(item) ||
+	if lib.galleryTried[key] || item.Root >= len(lib.rootPaths()) || lib.renameHeldLocked(item.ID) || lib.autoPreviewPausedLocked(item) ||
 		lib.boothWriteDelayedLocked(boothWriteGallery, item, time.Now()) {
 		lib.mu.Unlock()
 		return nil
 	}
 	lib.galleryTried[key] = true
 	info := lib.boothCache[item.Booth]
-	base := displayPath(lib.roots[item.Root], item.Base)
+	base := displayPath(lib.rootPaths()[item.Root], item.Base)
 	hadImages := len(item.Images) > 0
 	lib.mu.Unlock()
 	if info == nil || info.Status != "ok" {

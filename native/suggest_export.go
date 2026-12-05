@@ -49,8 +49,8 @@ func (lib *library) handleSuggestExport(w http.ResponseWriter, r *http.Request) 
 		var paths []string
 		for _, f := range item.Files {
 			e.Files = append(e.Files, f.Name)
-			if item.Root < len(lib.roots) {
-				if entry := lib.listings[filepath.Join(displayPath(lib.roots[item.Root], item.Base), f.Name)]; entry != nil {
+			if item.Root < len(lib.rootPaths()) {
+				if entry := lib.listings[filepath.Join(displayPath(lib.rootPaths()[item.Root], item.Base), f.Name)]; entry != nil {
 					paths = append(paths, entry.Paths...)
 				}
 			}

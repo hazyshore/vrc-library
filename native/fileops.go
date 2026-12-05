@@ -79,7 +79,7 @@ func (lib *library) parseTreePath(p string) (int, string, error) {
 	p = strings.Trim(p, "/")
 	head, rest, _ := strings.Cut(p, "/")
 	root, err := strconv.Atoi(head)
-	if err != nil || root < 0 || root >= len(lib.roots) {
+	if err != nil || root < 0 || root >= len(lib.rootPaths()) {
 		return 0, "", errors.New("目标文件夹无效")
 	}
 	if rest != "" {
@@ -412,7 +412,7 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan, suggested
 	}
 	rootDir := ""
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	lib.mu.RUnlock()
 	if err != nil {
@@ -614,7 +614,7 @@ func (lib *library) undoMoveWith(id string, rescan bool) error {
 	fileOpsMu.Lock()
 	defer fileOpsMu.Unlock()
 	lib.mu.RLock() // 同 moveItemsWith：持有 fileOpsMu 时不会有扫描正在读
-	roots := lib.roots
+	roots := lib.rootPaths()
 	lib.mu.RUnlock()
 	batches := lib.loadMoves()
 	var batch *moveBatch
@@ -728,7 +728,7 @@ func (lib *library) handleDirs(w http.ResponseWriter, r *http.Request) {
 	p := strings.Trim(r.URL.Query().Get("path"), "/")
 	onlyCategories := r.URL.Query().Get("only") == "category" // 只列分类文件夹，不列素材自己的文件夹
 	lib.mu.RLock()
-	roots := lib.roots
+	roots := lib.rootPaths()
 	vis := lib.visibilityFor(r)
 	tree := lib.treeFor(vis)
 	products := map[string]bool{}
@@ -763,7 +763,7 @@ func (lib *library) handleDirs(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "分类不可见"})
 		return
 	}
-	entries, err := os.ReadDir(displayPath(roots[root], rel))
+	entries, err := os.ReadDir(displayPath(lib.rootPaths()[root], rel))
 	if err != nil {
 		writeJSON(w, 404, map[string]string{"error": "文件夹无法读取"})
 		return
@@ -815,7 +815,7 @@ func (lib *library) handleMkdir(w http.ResponseWriter, r *http.Request) {
 	root, rel, err := lib.parseTreePath(body.Parent)
 	rootDir := ""
 	if err == nil {
-		rootDir = lib.roots[root]
+		rootDir = lib.rootPaths()[root]
 	}
 	blocked := lib.visibilityFor(r).blockedPath(treePath(root, rel))
 	lib.mu.RUnlock()

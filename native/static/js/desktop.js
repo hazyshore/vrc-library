@@ -30,6 +30,31 @@ if (inDesktop) {
 const DESK_ORIGIN = 'http://wails.localhost';
 const desk = { current: null, flow: null, opening: false, imported: new Set(), importedFor: '' };
 
+function renderDesktopRoots(roots) {
+  $('desktopRootsList').replaceChildren(...roots.map(path => {
+    const li = document.createElement('li');
+    li.textContent = path;
+    return li;
+  }));
+}
+
+$('desktopRootAdd').addEventListener('click', async () => {
+  const btn = $('desktopRootAdd'), status = $('desktopRootsStatus');
+  btn.disabled = true;
+  status.textContent = '';
+  try {
+    const choice = await deskFetch('/local/pick-additional', {});
+    if (!choice.path) return;
+    const result = await api('api/desktop-roots', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(choice)});
+    settingsData.roots = result.roots;
+    renderDesktopRoots(result.roots);
+    status.textContent = '已添加文件夹，扫描后可在「全部素材」查看。';
+    void refreshState();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally { btn.disabled = false; }
+});
+
 function deskModActions(item) {
   if (!inDesktop || isGuestUser() || !canDownload(item) || !(item.files || []).length) return '';
   return `<span class="desk-acts" id="deskActs">${deskActsHTML(item)}</span>`;

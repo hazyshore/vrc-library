@@ -37,7 +37,7 @@ var (
 		regexp.MustCompile(`(?i)\d{4}[./-]\d{1,2}[./-]\d{1,2}\s*(update\s*(ver(sion)?)?)?`),
 		regexp.MustCompile(`(?i)\bupdate\s*ver(sion)?\b`),
 		regexp.MustCompile(`(?i)\d+\s*(アバター|avatars?)\s*(対応)?`),
-		regexp.MustCompile(`(?i)(?:(?:発売(?:開始)?|販売(?:開始|再開)?|リリース|オープン)記念|初日限定|(?:^|[\s|/])[\p{Han}\p{Hiragana}\p{Katakana}ー・]{1,24}記念)\s*(?:セール|sale\b)(?:\s*を)?\s*(?:開催中|実施中|開催|実施|中)?[!！]*`),
+		regexp.MustCompile(`(?i)(?:(?:新作\s*)?発売(?:開始)?(?:\s*記念)?|(?:販売(?:開始|再開)?|リリース|オープン)記念|初日限定|(?:^|[\s|/])[\p{Han}\p{Hiragana}\p{Katakana}ー・]{1,24}記念)\s*(?:セール|sale\b)(?:\s*を)?\s*(?:開催中|実施中|開催|実施|中)?[!！]*`),
 		regexp.MustCompile(`^\s*[\p{Katakana}ー]+(?:・[\p{Katakana}ー]+)+\s*セール(?:開催中|実施中|中)`), // 多模型促销前缀
 		regexp.MustCompile(`(?i)\b(?:(?:open|big)\s*)?sale\b\s*!*|(?:(?:限定|ビッグ|big)\s*)?セール(?:を?(?:開催|実施))?中?\s*!*|\d*日間限定|三日間限定|期間限定|発売間近|新作`),
 		regexp.MustCompile(`(?i)full\s*set|fullset|full\s*package|full\s*pack|fullpack|\bgift\b`),

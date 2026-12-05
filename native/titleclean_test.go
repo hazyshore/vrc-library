@@ -50,6 +50,9 @@ func TestCleanTitle(t *testing.T) {
 
 func TestCleanTitleSaleLabels(t *testing.T) {
 	cases := map[string]string{
+		"✨新作発売セール中✨VaV【16アバター対応】":                                            "VaV",
+		"VaV ✨発売セール開催中✨":                                                     "VaV",
+		"発売日のジャケット":                                                          "発売日のジャケット",
 		"✨30%OFF SALE✨ Marsh Chord【15アバター対応】":                                "Marsh Chord",
 		"✨ソルト記念セール中✨🌙🐇お月見バニー🐇🌙18アバター対応":                                      "お月見バニー",
 		"✨ソルトちゆ記念セール中✨🌙🐇お月見バニー🐇🌙18アバター対応":                                    "お月見バニー",
@@ -60,6 +63,7 @@ func TestCleanTitleSaleLabels(t *testing.T) {
 		"🖤 BLACK FRIDAY SPECIAL SALE 🖤🌸Foxia 🌸 [25Avatars] +SiuSiu [UPDATE]": "Foxia",
 		"【５０％ ＯＦＦ】 Party Knit (Color Pack)":                                  "Party Knit (Color Pack)",
 		"【BLACK FRIDAY 50% OFF SALE!!!】 DRIFTER":                             "DRIFTER",
+
 		"【30%OFF!】Marsh Chord":              "Marsh Chord",
 		"⚡ 期間限定｜50% OFF ⚡DRIFTER『15アバター対応』": "DRIFTER",
 		"Moon Cape — 60～70%OFF":             "Moon Cape",

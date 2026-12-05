@@ -177,7 +177,7 @@ func (s *accountStore) saveLocked() error {
 	return writeBytesAtomic(s.path(), data)
 }
 
-func (s *accountStore) saveSessionsLocked() {
+func (s *accountStore) saveSessionsLocked() error {
 	now := time.Now().Unix()
 	for k, v := range s.sessions {
 		if v.Expires < now {
@@ -191,6 +191,7 @@ func (s *accountStore) saveSessionsLocked() {
 	if err != nil {
 		log.Printf("登录状态保存失败：%v", err)
 	}
+	return err
 }
 
 func hashPassword(password string, salt []byte, iter int) string {
@@ -344,6 +345,9 @@ func (s *accountStore) login(name, password, ip string) (string, *account, error
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ok && (s.findLocked(name) != a || a.Hash != snap.Hash) {
+		return "", nil, errors.New("账号已更新，请重新登录")
+	}
 	if !ok || a == nil || a.Disabled {
 		for k, limit := range map[string]int{nameKey: maxNameFails, ipKey: maxIPFails, globalKey: maxGlobalFails} {
 			f := s.fails[k]
@@ -699,7 +703,7 @@ func (lib *library) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (lib *library) handleMe(w http.ResponseWriter, r *http.Request) {
 	user := currentUser(r)
 	if user == nil {
-		writeJSON(w, 401, map[string]any{"error": "请先登录", "login": "1", "setup": lib.accounts.empty()})
+		writeJSON(w, 401, map[string]any{"error": "请先登录", "login": "1", "setup": lib.accounts.empty(), "localRecovery": lib.localRecovery && r.Host == lib.listen})
 		return
 	}
 	if r.Method == http.MethodPost {

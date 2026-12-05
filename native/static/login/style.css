@@ -111,6 +111,10 @@ input {
   font-size: 13px;
 }
 .register:hover { color: var(--ink); }
+#recoveryHelp { margin-top: 10px; font-size: 13px; color: var(--muted); }
+#recoveryHelp summary { cursor: pointer; }
+#recoveryHelp p { margin: 6px 0; }
+#recoverLocal { color: var(--ink); }
 .msg, .caps, .setup { margin: 10px 0; font-size: 14px; line-height: 1.65; }
 .msg { color: #ffada8; }
 .msg:empty { margin: 0; }

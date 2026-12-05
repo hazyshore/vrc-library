@@ -47,6 +47,11 @@
         </button>
         <button class="register" id="register" type="button">注册</button>
       </form>
+      <details id="recoveryHelp">
+        <summary>忘记账号或密码？</summary>
+        <p>成员或访客可请库管理员在「设置 → 账号」查看用户名，或为原账号重设密码。</p>
+        <a id="recoverLocal" href="http://wails.localhost/?switch=1&amp;recover=1" hidden>找回本地管理员</a>
+      </details>
       <p class="setup" id="setup" hidden>还没有管理员账号。请 NAS 管理员在飞牛 <b>应用中心 → {{appTitle}} → 应用设置</b> 里填写管理员用户名和密码，保存后应用会自动重启，再回来登录。</p>
     </section>
     <button class="skip" type="button" hidden>跳过动画</button>

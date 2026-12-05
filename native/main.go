@@ -61,6 +61,7 @@ type library struct {
 
 	addedRoots    atomic.Pointer[[]string] // immutable snapshots, in root ID order
 	rootPickerKey string
+	localRecovery bool
 	rootConfigMu  sync.Mutex
 
 	// 扫描流程（见 scanflow.go）
@@ -163,6 +164,7 @@ func (n *treeNode) takeCover(item *Item) {
 func main() {
 	listen := flag.String("listen", ":18891", "监听地址")
 	desktopLocal := flag.Bool("desktop-local", false, "桌面本地库模式，允许管理员单独启用 HTTP 共享端口")
+	recoveryStdio := flag.Bool("desktop-recovery-stdio", false, "通过桌面启动器的进程管道恢复本地管理员")
 	dataDir := flag.String("data", "", "应用数据目录")
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
@@ -228,6 +230,10 @@ func main() {
 	boothNet.load(lib.dataPath("network.json"))
 	extensionSettings.load(lib.dataPath("extension.json"))
 	lib.bootstrapAdmin(*adminFlag)
+	if *desktopLocal && *recoveryStdio {
+		lib.localRecovery = true
+		go lib.accounts.serveLocalRecovery(os.Stdin, os.Stdout)
+	}
 	setPlanKeywords(lib.allPlans()) // 分类树还没读，内置方案在算整理建议时（suggestInputs）补上
 	setResourceTypes(lib.currentSubPlan())
 	setNoBoothDirs(lib.currentNoBoothDirs(), lib.settings.NoBoothFolderPaths)

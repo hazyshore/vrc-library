@@ -30,6 +30,8 @@
   label { display: block; margin: 0 0 6px; font-weight: 600; }
   input { box-sizing: border-box; width: 100%; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
   input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+  #recoveryName { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--field); font: inherit; }
+  #recoveryForm h2 { font-size: 16px; }
   .hint { margin: 7px 0 16px; color: var(--muted); font-size: 12.5px; }
   .hint code { padding: 1px 5px; border-radius: 5px; background: var(--line); font-family: Consolas, monospace; }
   .folder { display: flex; gap: 8px; }
@@ -142,6 +144,18 @@
   </form>
 
   <div class="status" id="status" role="status"></div>
+  <form id="recoveryForm" class="panel" hidden>
+    <h2>找回本地管理员</h2>
+    <label for="recoveryName">这台电脑上的管理员账号</label>
+    <select id="recoveryName" required></select>
+    <p class="hint">只忘了用户名，可以记下账号后直接返回登录。成员和访客请联系库管理员。</p>
+    <div class="pair">
+      <div><label for="recoveryPassword">新密码</label><input id="recoveryPassword" type="password" required minlength="6" autocomplete="new-password"></div>
+      <div><label for="recoveryRepeat">再次输入新密码</label><input id="recoveryRepeat" type="password" required autocomplete="new-password"></div>
+    </div>
+    <p class="hint">重设后，原账号保留收藏和搭配，已登录设备需要重新登录。</p>
+    <div class="row"><button class="btn primary" type="submit" id="recoverySave">重设密码</button><button class="btn" type="button" id="recoveryBack">返回登录</button></div>
+  </form>
   <div class="foot"><a href="/projects" title="ALCOM / VCC 里的 Unity 工程和装了哪些包（只读）">Unity 工程 →</a><div><span id="ver"></span> · <button id="checkDesktopUpdate" type="button">检查更新</button></div></div>
   <p class="update" id="desktopUpdateResult" hidden><span id="desktopUpdateStatus" role="status"></span> <a id="desktopUpdateLink" target="_blank" rel="noopener noreferrer" hidden>获取新版 ↗</a></p>
 </main>
@@ -210,6 +224,8 @@ async function post(path, body) {
 }
 
 function choose(mode) {
+  $('recoveryForm').reset();
+  $('recoveryForm').hidden = true;
   document.querySelectorAll('.choice').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   $('serverPanel').hidden = mode !== 'server';
   $('localPanel').hidden = mode !== 'local';
@@ -364,6 +380,30 @@ $('pick').addEventListener('click', async () => {
 });
 $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); openLocal(); });
 
+async function showRecovery() {
+  try {
+    const result = await post('/local/recovery', {action:'list'});
+    if (!result.names?.length) throw Error('本地库中没有已启用的管理员账号');
+    $('recoveryName').replaceChildren(...result.names.map(name => new Option(name, name)));
+    $('localPanel').hidden = true;
+    $('recoveryForm').hidden = false;
+    $('recoveryName').focus();
+  } catch (error) { status(error.message, true); }
+}
+$('recoveryBack').addEventListener('click', () => { $('recoveryForm').reset(); openLocal(); });
+$('recoveryForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const password = $('recoveryPassword').value, name = $('recoveryName').value;
+  if (password !== $('recoveryRepeat').value) { status('两次输入的密码不一致', true); return; }
+  busy(true);
+  try {
+    await post('/local/recovery', {action:'reset', name, password});
+    choose('local');
+    status('已重设「' + name + '」的密码。点「打开本地素材库」用新密码登录。');
+  } catch (error) { status(error.message, true); }
+  finally { busy(false); }
+});
+
 (async () => {
   if (lastLibrary) {
     await openServer(lastLibrary, true);
@@ -377,6 +417,10 @@ $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); 
   renderSaved();
   $('root').value = cfg.root || '';
   choose(cfg.mode || 'server');
+  if (switching && launchParams.has('recover') && cfg.mode === 'local' && cfg.created) {
+    await showRecovery();
+    return;
+  }
   // 记过用哪种方式：直接进去（从菜单「切换素材库」进来时不自动）
   if (!switching && cfg.mode === 'server' && cfg.server) openServer(cfg.server, true);
   else if (!switching && cfg.mode === 'local' && cfg.root && cfg.created) openLocal();

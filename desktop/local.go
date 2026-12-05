@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -38,6 +39,7 @@ type localServer struct {
 	cmd       *exec.Cmd
 	root      string
 	pickerKey string
+	recovery  *localRecoveryClient
 	port      int
 	exited    chan struct{}
 	logFile   *os.File
@@ -89,12 +91,27 @@ func (a *desktopApp) startLocal(root, admin, password string) (string, error) {
 	}
 	port := freePort(preferredPort)
 	logFile, _ := os.OpenFile(filepath.Join(a.dataDir, "local-server.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	cmd := exec.Command(bin, "-desktop-local", "-listen", "127.0.0.1:"+strconv.Itoa(port), "-data", dataDir, "-roots", root)
+	cmd := exec.Command(bin, "-desktop-local", "-desktop-recovery-stdio", "-listen", "127.0.0.1:"+strconv.Itoa(port), "-data", dataDir, "-roots", root)
 	pickerKey := rand.Text()
 	cmd.Env = append(os.Environ(), "VRC_DESKTOP_PICKER_KEY="+pickerKey)
 	cmd.Dir = dataDir
-	cmd.Stdout, cmd.Stderr = logFile, logFile
+	cmd.Stderr = logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		if logFile != nil {
+			logFile.Close()
+		}
+		return "", err
+	}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		input.Close()
+		if logFile != nil {
+			logFile.Close()
+		}
+		return "", err
+	}
 	if err := cmd.Start(); err != nil {
 		if logFile != nil {
 			logFile.Close()
@@ -104,6 +121,7 @@ func (a *desktopApp) startLocal(root, admin, password string) (string, error) {
 	s.job = killWithParent(s.job, cmd.Process.Pid)
 	s.cmd, s.root, s.port, s.logFile = cmd, root, port, logFile
 	s.pickerKey = pickerKey
+	s.recovery = &localRecoveryClient{send: json.NewEncoder(input), receive: json.NewDecoder(output)}
 	s.exited = make(chan struct{})
 	go func(done chan struct{}) { _ = cmd.Wait(); close(done) }(s.exited)
 

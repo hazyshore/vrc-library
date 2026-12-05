@@ -203,6 +203,10 @@ func (a *desktopApp) writeConfig(cfg config) error {
 //	POST /local/pick  弹系统的选文件夹窗口，返回 {root}（取消时为空）
 //	POST /local       {root, admin, password}：保存并启动本地素材库，返回 {url}；第一次建库要填管理员用户名和密码
 func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/local/recovery" {
+		a.handleLocalRecovery(w, r)
+		return
+	}
 	// 只向窗口内的素材库开放下方列出的桌面接口和改模接口。
 	if o := r.Header.Get("Origin"); o != "" && o != strings.TrimSuffix(homeURL, "/") {
 		if !corsPaths[r.URL.Path] && !strings.HasPrefix(r.URL.Path, "/api/mod/") || !a.libraryOrigins()[o] {
@@ -256,6 +260,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/projects" {
 				_, _ = w.Write(projectsPage)
 			} else {
+				w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 				_, _ = w.Write(homePage)
 			}
 		case "/api/projects":

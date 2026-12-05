@@ -18,6 +18,7 @@ function enterLibrary() {
 
 function showSetup() {
   form.hidden = true;
+  $('recoveryHelp').hidden = true;
   $('setup').hidden = false;
 }
 
@@ -36,6 +37,7 @@ try {
 fetch('api/me').then((r) => r.json()).then((account) => {
   if (account.name) enterLibrary();
   else if (account.setup) showSetup();
+  else if (account.localRecovery && !$('deskSwitch').hidden) $('recoverLocal').hidden = false;
 }).catch(() => {});
 
 if (scene) {

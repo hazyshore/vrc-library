@@ -158,6 +158,7 @@ func (n *treeNode) takeCover(item *Item) {
 
 func main() {
 	listen := flag.String("listen", ":18891", "监听地址")
+	desktopLocal := flag.Bool("desktop-local", false, "桌面本地库模式，允许管理员单独启用 HTTP 共享端口")
 	dataDir := flag.String("data", "", "应用数据目录")
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
@@ -208,6 +209,9 @@ func main() {
 	lib.contribs = loadContrib(lib.dataPath("contrib.json"))
 	lib.bot = loadBotStore(lib.dataPath("bot.json"))
 	lib.https = newHTTPSManager(*dataDir)
+	if *desktopLocal {
+		lib.https.desktopHTTP = &desktopHTTPListener{port: 18891}
+	}
 	boothNet.load(lib.dataPath("network.json"))
 	extensionSettings.load(lib.dataPath("extension.json"))
 	lib.bootstrapAdmin(*adminFlag)

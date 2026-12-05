@@ -20,6 +20,14 @@ function renderHTTPS() {
   // 局域网地址：192.168 优先（172.x 常是虚拟网卡）
   const names = d.names || [];
   const lan = names.find((n) => n.startsWith('192.168.')) || names.find((n) => /^(10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n)) || location.hostname;
+  const share = d.desktopHTTP;
+  $('desktopHTTPBlock').hidden = !share;
+  if (share) {
+    $('desktopHTTPToggle').checked = share.enabled;
+    const status = $('desktopHTTPStatus');
+    status.classList.toggle('warn', Boolean(share.error));
+    status.textContent = share.error || (share.running ? '已开启，访问时使用素材库账号登录。' : '已关闭');
+  }
   status.textContent = d.error
     ? d.error
     : d.running
@@ -43,7 +51,7 @@ function renderHTTPS() {
 [[proxies]]
 name = "vrc-library"
 type = "tcp"
-localIP = "127.0.0.1"   # frpc 装在 NAS 上时；装在路由器等别的机器上就填 NAS 的局域网 IP
+localIP = "127.0.0.1"   # frpc 与素材库在同一设备时使用；在其他设备上运行时填素材库的局域网 IP
 localPort = ${d.port}
 remotePort = 18487        # 换成服务商分配给你的远程端口
 ${d.proxyProtocol ? '' : '# 想让素材库看到访客真实 IP：加上下面这行，再打开上面的「代理协议」\n# '}transport.proxyProtocolVersion = "v2"
@@ -95,6 +103,19 @@ async function saveHTTPS(body, message) {
 }
 
 function bindHTTPS() {
+  $('desktopHTTPToggle').addEventListener('change', async (e) => {
+    const toggle = e.target;
+    toggle.disabled = true;
+    try {
+      httpsData = await api('api/https', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({desktopHTTP: toggle.checked})});
+      renderHTTPS();
+    } catch (error) {
+      await loadHTTPS();
+      $('desktopHTTPStatus').textContent = error.message;
+      $('desktopHTTPStatus').classList.add('warn');
+    } finally { toggle.disabled = false; }
+  });
   $('httpsToggle').addEventListener('change', (e) => saveHTTPS({ enabled: e.target.checked }, e.target.checked ? 'HTTPS 端口已开启' : 'HTTPS 端口已关闭'));
   $('httpsProxyToggle').addEventListener('change', (e) => {
     if (e.target.checked && !confirm('打开后这个端口只接受 frpc 带「代理协议」的连接。frpc 里已经加上 transport.proxyProtocolVersion = "v2" 了吗？')) { e.target.checked = false; return; }

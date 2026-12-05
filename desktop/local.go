@@ -1,7 +1,7 @@
 package main
 
 // 本地素材库：桌面程序在后台启动同目录下的 vrc-library-server.exe（就是 NAS 版素材库的 Windows 版，build-desktop.ps1 一起编译），
-// 只监听 127.0.0.1，窗口直接打开它的页面（不经过 Wails 转发，下载大文件也不占桌面程序的内存）。
+// 窗口始终使用回环地址；管理员可在「外网访问」另开局域网或隧道使用的 HTTP 端口。
 // 素材文件留在用户选的文件夹里；索引、设置、账号存在数据目录的 local\ 下。退出桌面程序时一起关掉。
 // 桌面程序意外退出时，Windows 的作业对象（Job Object）也会把它结束，不会留下没人管的后台进程。
 
@@ -83,7 +83,7 @@ func (a *desktopApp) startLocal(root, admin, password string) (string, error) {
 	}
 	port := freePort(preferredPort)
 	logFile, _ := os.OpenFile(filepath.Join(a.dataDir, "local-server.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	cmd := exec.Command(bin, "-listen", "127.0.0.1:"+strconv.Itoa(port), "-data", dataDir, "-roots", root)
+	cmd := exec.Command(bin, "-desktop-local", "-listen", "127.0.0.1:"+strconv.Itoa(port), "-data", dataDir, "-roots", root)
 	cmd.Dir = dataDir
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}

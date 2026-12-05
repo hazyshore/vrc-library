@@ -42,6 +42,7 @@ const (
 )
 
 type httpsConfig struct {
+	DesktopHTTP   bool     `json:"desktopHTTP,omitempty"`
 	Enabled       bool     `json:"enabled"`
 	Port          int      `json:"port"`
 	ProxyProtocol bool     `json:"proxyProtocol"`
@@ -64,17 +65,18 @@ type certInfo struct {
 }
 
 type httpsManager struct {
-	mu      sync.Mutex
-	dir     string
-	conf    httpsConfig
-	cert    *tls.Certificate
-	info    *certInfo
-	caInfo  *certInfo
-	server  *http.Server
-	handler http.Handler
-	running bool
-	err     string
-	acme    acmeStatus
+	mu          sync.Mutex
+	dir         string
+	conf        httpsConfig
+	cert        *tls.Certificate
+	info        *certInfo
+	caInfo      *certInfo
+	server      *http.Server
+	handler     http.Handler
+	running     bool
+	err         string
+	acme        acmeStatus
+	desktopHTTP *desktopHTTPListener
 }
 
 func newHTTPSManager(dataDir string) *httpsManager {
@@ -102,6 +104,11 @@ func (m *httpsManager) start(handler http.Handler) {
 		m.handler = handler
 	}
 	m.restartLocked()
+	if m.desktopHTTP != nil && m.conf.DesktopHTTP {
+		if err := m.setDesktopHTTPLocked(true); err != nil {
+			log.Print(err)
+		}
+	}
 }
 
 func (m *httpsManager) restartLocked() {
@@ -410,6 +417,9 @@ func (m *httpsManager) state() map[string]any {
 	if out["hosts"] == nil {
 		out["hosts"] = []string{}
 	}
+	if h := m.desktopHTTP; h != nil {
+		out["desktopHTTP"] = map[string]any{"enabled": m.conf.DesktopHTTP, "running": h.listener != nil, "port": h.port, "error": h.err}
+	}
 	if m.info != nil {
 		out["cert"] = m.info
 	}
@@ -432,6 +442,7 @@ func (lib *library) handleHTTPS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
+		DesktopHTTP   *bool     `json:"desktopHTTP"`
 		Enabled       *bool     `json:"enabled"`
 		Port          *int      `json:"port"`
 		ProxyProtocol *bool     `json:"proxyProtocol"`
@@ -449,6 +460,17 @@ func (lib *library) handleHTTPS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.mu.Lock()
+	if body.DesktopHTTP != nil {
+		err := m.setDesktopHTTPLocked(*body.DesktopHTTP)
+		m.mu.Unlock()
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		lib.note(r, "settings", fmt.Sprintf("桌面本地库 HTTP 共享：%s", map[bool]string{true: "开启", false: "关闭"}[*body.DesktopHTTP]))
+		writeJSON(w, 200, m.state())
+		return
+	}
 	conf := m.conf
 	if body.Enabled != nil {
 		conf.Enabled = *body.Enabled
@@ -460,6 +482,11 @@ func (lib *library) handleHTTPS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		conf.Port = *body.Port
+	}
+	if h := m.desktopHTTP; h != nil && m.conf.DesktopHTTP && conf.Enabled && conf.Port == h.port {
+		m.mu.Unlock()
+		writeJSON(w, 400, map[string]string{"error": "HTTP 共享已配置使用该端口，请为 HTTPS 选择其他端口"})
+		return
 	}
 	if body.ProxyProtocol != nil {
 		conf.ProxyProtocol = *body.ProxyProtocol

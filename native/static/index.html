@@ -1050,9 +1050,20 @@
         </section>
 
         <section class="set-page" data-page="https" role="tabpanel" hidden>
+          <div class="set-block" id="desktopHTTPBlock" hidden>
+            <h3>桌面本地库共享</h3>
+            <div class="set-line">
+              <div>
+                <span>开放 HTTP 端口 18891</span>
+                <p class="set-help">局域网内用这台电脑的 IP 和端口 18891 访问。同机 TCP 隧道的本地目标填 <code>127.0.0.1:18891</code>，外网打开 <code>http://公网地址:分配的端口</code>。这样转发的仍是明文 HTTP。访问期间请保持桌面本地库运行。</p>
+                <p class="set-status" id="desktopHTTPStatus" role="status"></p>
+              </div>
+              <label class="switch" for="desktopHTTPToggle"><input id="desktopHTTPToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">开放桌面本地库 HTTP 端口 18891</span></label>
+            </div>
+          </div>
           <div class="set-block">
             <h3>HTTPS 加密访问</h3>
-            <p class="set-help">没有公网 IP、用 FRP 之类的内网穿透从外面访问时打开。素材库会另开一个 HTTPS 端口，加解密只在 NAS 上做：穿透服务器只转发加密后的数据，看不到你浏览的内容、上传下载的文件和登录密码（只能看到连接的 IP、流量大小和时间）。原来的端口不变，飞牛桌面和局域网照常用。</p>
+            <p class="set-help">使用 FRP 等 TCP 隧道时，可将隧道指向素材库的 HTTPS 端口。连接直接在运行素材库的设备上解密。</p>
             <div class="set-line">
               <div>
                 <span>开启 HTTPS 端口</span>
@@ -1129,7 +1140,7 @@
             </details>
           </div>
           <div class="set-block">
-            <h3>FRP 怎么配</h3>
+            <h3>用 FRP 转发 HTTPS</h3>
             <p class="set-help">隧道类型用 <b>TCP</b>，本地端口指向上面的 HTTPS 端口。<b>不要用服务商的「HTTPS 隧道」或在服务商面板上传证书</b>——那样解密在他们的服务器上，等于没加密。frpc 的 FRP 自带「加密传输」只管 NAS 到穿透服务器这一段，不能代替这里的 HTTPS。</p>
             <pre class="https-frpc" id="httpsFrpc"></pre>
             <p class="set-help">启用后，管理员和成员的密码都换一次（之前用 http 访问时，密码是明文经过穿透服务器的）。</p>

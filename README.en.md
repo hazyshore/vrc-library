@@ -5,9 +5,8 @@
 <h1 align="center">VRC Asset Library</h1>
 
 <p align="center">
-  Host your VRChat asset folders on your own NAS with fnOS or Docker.
-  <br>Browse covers, check avatar compatibility, and favorite outfits on your phone. Connect the Windows app to the same library to import your picks into Unity.
-  <br>You can also start with a local folder on your PC.
+  Start with an existing folder on Windows to browse your VRChat assets by cover, compatible avatar, and BOOTH listing.
+  <br>Keep your files on a NAS? Host the library with fnOS or Docker, favorite an outfit on your phone, then import it into Unity from the same library on Windows.
   <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -37,24 +36,32 @@
 <p align="center">
   <img src="docs/readme/library-desktop.png" width="950" alt="VRC Asset Library for Windows showing an avatar category tree and a grid of asset covers">
   <br>
-  <sub>Windows desktop app shown in Simplified Chinese.</sub>
+  <sub>Windows desktop app shown in Simplified Chinese. The maintainer’s own library holds about 15,000 assets across 3.2 TB.</sub>
 </p>
 
 <a name="what-you-can-do"></a>
 
-## From picking assets to sharing a look
+<a name="from-picking-assets-to-sharing-a-look"></a>
 
-**One collection across devices, with access by account.** Favorite outfits in your phone’s browser and pick up the same list on your PC. Give a guest access to previews and product links, or grant a member download, upload, and organization permissions separately.
+## When is VRC Asset Library a good fit?
 
-**See why an outfit shows up for Airi.** Filter by avatar and open a card to see whether the match came from BOOTH product details, the asset name, or files inside the archive. Enable shared-body matches to see separately labeled outfits made for avatars with the same base body. Check the creator’s notes when deciding what to try.
+| What I want to do | How it works in v1.0.6 |
+| --- | --- |
+| Can I use it on one Windows PC? | Unzip the desktop app and select a local asset folder. Pick an outfit you know, check its cover and BOOTH listing, then import it into the current Unity project. |
+| Can I pick outfits on my phone and use them on my PC? | Connect your phone browser and Windows app to the same NAS library. Your favorites follow your account. Guests can browse previews, and members can have separate download, upload, and organizing permissions. |
+| Which copy of an outfit should I keep? | Compare the folders and files. If one archive has the Airi edition and another adds Manuka, preview the merge before combining them. Connect your BOOTH account to check purchases and gifts. |
+| Why is this outfit listed for Airi? | Each card shows whether the evidence came from BOOTH, the asset name, or a file in the archive. Shared-body matches have a separate label. You can also review batch BOOTH search results before linking a product. |
+| How do I credit the assets in a finished look? | Manage VCC or ALCOM projects, VPM packages, and backups on Windows. Copy credits from the project’s asset list, or send it to an outfit board to label your photo with covers and BOOTH links. |
 
 **Work from a reference photo.** With an AI provider configured, the reference search (照图找件) breaks a look into parts such as bangs, back hair, and ponytails, then finds similar candidates in your library and on BOOTH. If it’s the low twintails you like, pick just that part for your parts list.
 
-**Find out what the second download adds.** Compare folders and file differences in the duplicate review. Two downloads of the same BOOTH outfit can contain different avatar editions. Preview a suggested merge before combining the folders. Connect your BOOTH account to check purchases and gifts against your collection.
-
-**Keep track of what went into the Unity project.** The Windows app manages VCC and ALCOM projects, VPM packages, and project backups. Import your picks into the current project, then use its asset list to check sources, copy credits, or send the list to an outfit board for the finished photo.
-
 **Connect your workflow.** Import a VTube Studio model or assets from Baidu Netdisk, and use the HTTP API with QQ, Discord, Telegram, or a custom bot.
+
+### Release and development versions
+
+**New on `main`** are multiple folders, HTTP sharing, and local admin recovery for Windows local libraries, plus selective migration backups. Batch BOOTH search tries Japanese and English titles separately and checks for ambiguous names. Editable outfit boards can reload high-resolution covers from BOOTH links. The Unity plugin adds PhysBone wind and a local MMD player.
+
+[Download v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [Compare v1.0.6 with main](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [Replay the BOOTH matching samples (Chinese guide)](docs/booth-match-samples.md)
 
 ## Unity plugin and AI avatar editing
 
@@ -67,8 +74,8 @@ In the Windows app, open Unity Projects → Manage (Unity 工程 → 管理) and
 | Project cleanup | Trace scene dependencies and mark potentially unused assets in the Project window. Protect folders, review batches before removal, and restore from backup. |
 | T-pose repair | Select the model and check the scope before restoring its bone pose. |
 | Merge matching PhysBones | Preview matching components on clothing, hair, or an avatar and generate an optimization configuration for your selection. Requires the VRChat Avatars SDK and Avatar Optimizer. |
-| PhysBone wind (PhysBone 风场) | Adjust the wind direction, strength, and gusts in Unity Play mode to pose hair and skirts for a photo. With the VRChat Avatars SDK and Modular Avatar, you can also upload the wind source with your avatar and control it from the in-game expression menu. |
-| Local MMD player (MMD 本地播放器) | Preview a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Scrub or loop the motion to pick a pose, or enter Play mode to check hair and skirt physics. |
+| PhysBone wind (PhysBone 风场) (`main`) | Adjust the wind direction, strength, and gusts in Unity Play mode to pose hair and skirts for a photo. With the VRChat Avatars SDK and Modular Avatar, you can also upload the wind source with your avatar and control it from the in-game expression menu. |
+| Local MMD player (MMD 本地播放器) (`main`) | Preview a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Scrub or loop the motion to pick a pose, or enter Play mode to check hair and skirt physics. |
 | Plugin localization | Enable Simplified Chinese for installed copies of EreMorph, MochiFitter, Fuwa Shadow Shader, AvaPo!, and Mesh Separator, or restore their original language. |
 | Animator information | See animation clips, Blend Trees, parameter types, and mixed Write Defaults warnings in the native Animator graph. |
 | Workspace tools | Color, label with icons, and bookmark Project folders and Hierarchy objects. Use hierarchy guides and the scene selector to navigate. |

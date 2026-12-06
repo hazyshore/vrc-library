@@ -14,6 +14,8 @@
 
 ## 修改与验证
 
+推送到 `main` 或向 `main` 提交 PR 会触发 [Tests 工作流](.github/workflows/tests.yml)。它在 Windows 上运行服务端、桌面端和浏览器回归。反馈 BOOTH 批量匹配问题时，可以用相同的输入在本机复现，再把失败用例附在 Issue 里。[BOOTH 匹配样本与复测命令](docs/booth-match-samples.md)
+
 从自己的 fork 创建分支，在仓库根目录工作。服务端和网页界面在 `native/`，Windows 客户端和 Unity 插件在 `desktop/`，飞牛打包配置在 `fnos/`，文档站在 `website/`。
 
 | 改动范围 | 建议运行的检查 |

@@ -5,7 +5,7 @@ import { launchBrowser, openPage } from './cdp.mjs';
 const tray = readFileSync('native/static/index.html', 'utf8').match(/<aside class="desk-downloads"[\s\S]*?<\/aside>/)[0];
 const fixture = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link rel="stylesheet" href="/styles.css"><body>
   <button class="btn" id="browse">继续浏览素材</button><button id="desktopSwitchBtn" hidden>切换</button>
-  <div id="detailActions"></div><button id="deskFitBtn" hidden></button>${tray}
+  <div id="detailActions"></div><button id="deskFitBtn" hidden></button><button id="desktopRootAdd" hidden></button>${tray}
   <script>
     const $ = id => document.getElementById(id);
     const state = { items: [] };
@@ -13,6 +13,7 @@ const fixture = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link r
     const isGuestUser = () => true;
     const formatSize = n => n + ' B';
     const notices = [];
+    const recordSupportRequest = () => {};
     const toast = text => notices.push(text);
     const api = async () => ({ ticket: 'fixture-ticket' });
     const mock = { ready: false, missing: true, calls: [], unityReply: null, startReply: null };

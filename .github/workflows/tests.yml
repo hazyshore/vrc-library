@@ -1,0 +1,70 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: '0'
+  GOTOOLCHAIN: local
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: |
+            native/go.sum
+            desktop/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Replay BOOTH matching samples
+        run: go -C native test -count=1 -v -run '^TestBoothMatchSamples$' .
+      - name: Server tests
+        run: go -C native test ./...
+      - name: Server vet
+        run: go -C native vet ./...
+      - name: Desktop tests
+        run: go -C desktop test -tags production .
+      - name: Desktop vet
+        run: go -C desktop vet -tags production .
+
+      - name: Build preview for browser tests
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          New-Item -ItemType Directory -Force build | Out-Null
+          go -C native build -trimpath -ldflags "-s -w -X main.version=$version" -o ../build/vrc-library-preview.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item CHANGELOG.md build/
+      - name: Library UI on desktop, mobile and tablet
+        run: node tests/ui/run.mjs build/vrc-library-preview.exe
+      - name: Migration and editable PNG
+        run: |
+          foreach ($suite in 'migration', 'board-png') {
+            node "tests/ui/$suite.mjs" build/vrc-library-preview.exe
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Desktop UI
+        run: |
+          foreach ($suite in 'ai-drafts', 'ai-library-links', 'ai-issue-batch', 'import-flow', 'plugin-favorites', 'texture-cleanup-entry') {
+            node "tests/ui/$suite.mjs"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }

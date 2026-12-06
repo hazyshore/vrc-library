@@ -1,0 +1,52 @@
+{
+  "titles": {
+    "7997763": "ほわいとカーディガン 〖19アバター対応〗/ WHITE Cardigan",
+    "7745311": "〖愛莉(Airi用〗歯列矯正装置 Braces",
+    "6082686": "オリジナル3Ｄモデル「愛莉」Ver.1.01",
+    "8950174": "〖ミダリス専用〗追加シェイプキー+885種 MMDギミック付き 〖For MIDARIS〗+885 Additional Shape Keys — MMD Gimmick Included",
+    "6451274": "〖ショコラ-Chocolat〗★ 𝐌𝐀𝐑𝐔 EYES(20colors)&MAKE UP PACK",
+    "900000001": "ほわいとカーディガン 〖19アバター対応〗/ WHITE Cardigan",
+    "900000002": "ほわいとカーディガン 〖19アバター対応〗/ WHITE Cardigan 用テクスチャ"
+  },
+  "samples": [
+    {
+      "name": "bilingual-cover", "file": "ほわいとカーディガン WHITE Cardigan.zip",
+      "truth": "7997763", "query": "WHITE Cardigan", "candidates": ["900000002", "7997763"],
+      "matchingCovers": ["7997763"], "expect": "matched"
+    },
+    {
+      "name": "bilingual-title-only", "file": "ほわいとカーディガン WHITE Cardigan.zip",
+      "truth": "7997763", "query": "WHITE Cardigan", "candidates": ["7997763"],
+      "expect": "review"
+    },
+    {
+      "name": "two-listings-same-title", "file": "ほわいとカーディガン WHITE Cardigan.zip",
+      "truth": "7997763", "query": "WHITE Cardigan", "candidates": ["900000001", "7997763"],
+      "expect": "miss"
+    },
+    {
+      "name": "texture-only", "file": "ほわいとカーディガン WHITE Cardigan.zip",
+      "truth": "7997763", "query": "WHITE Cardigan", "candidates": ["900000002"],
+      "expect": "miss"
+    },
+    {
+      "name": "shared-cover", "file": "ほわいとカーディガン WHITE Cardigan.zip",
+      "truth": "7997763", "query": "WHITE Cardigan", "candidates": ["7997763", "900000002"],
+      "matchingCovers": ["7997763", "900000002"], "expect": "review"
+    },
+    {
+      "name": "accessory-or-avatar", "file": "Braces_for_Airi_V.0.1.zip",
+      "truth": "7745311", "query": "Braces for Airi", "candidates": ["6082686", "7745311"],
+      "matchingCovers": ["7745311"], "expect": "matched"
+    },
+    {
+      "name": "shapekeys-or-makeup", "file": "Midaris_shapekeyplus.zip",
+      "truth": "8950174", "query": "Midaris shapekeyplus", "candidates": ["6451274", "8950174"],
+      "matchingCovers": ["8950174"], "expect": "matched"
+    },
+    {
+      "name": "no-local-cover", "file": "Braces_for_Airi_V.0.1.zip",
+      "truth": "7745311", "noCover": true, "expect": "skipped"
+    }
+  ]
+}

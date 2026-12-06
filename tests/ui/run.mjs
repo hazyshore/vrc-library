@@ -62,7 +62,7 @@ server.stderr.on('data', (d) => { serverLog += d; });
 const HELPERS = `
 window.__t = {
   wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-  async until(fn, ms = 20000, what = '条件') {
+  async until(fn, ms = 20000, what = String(fn)) {
     const end = Date.now() + ms;
     while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch {} await __t.wait(100); }
     throw new Error('等待超时：' + what);

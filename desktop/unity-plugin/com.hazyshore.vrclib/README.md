@@ -1,6 +1,14 @@
-# VRC 素材库工具 · 风场
+# VRC 素材库工具
 
 在 Unity 2022.3 的 **Window → Package Manager** 点 **＋ → Add package from tarball**，选择发来的 `.tgz`。如果之前通过 VRC 素材库桌面版安装了插件，在桌面版「Unity 工程 → 管理」更新即可。
+
+## MMD 本地播放器
+
+在编辑模式中选中带 Humanoid Animator 的角色，打开 **VRC 素材库 → MMD 本地播放器**。选择舞蹈 VMD 或已转换的 AnimationClip，按需添加镜头 VMD 和项目中的 AudioClip，点「载入预览」后播放。VMD 可从磁盘选择或直接拖入。底部支持暂停、循环和拖动进度。
+
+要看头发、衣摆和尾巴的物理效果，选择 Hierarchy 里的角色后点 **进入 Play 并跳舞**，在 Game 视图观看。默认勾选「随 Unity Play 开始」，选好角色和动作后也可以直接点 Unity 顶部的 Play。场景播放使用角色现有的 PhysBone 等组件和临时摄像机，播放器窗口仍可暂停、拖动和循环。点「结束场景播放」可留在 Play 模式继续调试，退出 Play 会清理播放会话。
+
+编辑模式预览使用临时场景中的角色副本。VMD 按标准日文骨名映射躯干、四肢、手指和足 IK，表情使用同名 BlendShape。需要自定义骨骼或表情映射时，可先将动作转换为 AnimationClip。
 
 ## VRChat 模型风源
 

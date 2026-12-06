@@ -87,7 +87,7 @@ var packageNotes = map[string]packageNote{
 	"cc.moyuer.avatartoolkit":            {"VRChat Avatar 改模辅助工具箱，集中提供常用编辑工具。", ""},
 	"com.coplaydev.unity-mcp":            {"让支持 MCP 的 AI 助手读取和操作 Unity 编辑器。", "https://github.com/CoplayDev/unity-mcp"},
 	"com.dreadscripts.hierarchyplus":     {"增强 Unity 层级面板，提供组件图标、引导线、行配色等。", ""},
-	"com.hazyshore.vrclib":               {"提供 Avatar 性能检查、工程瘦身、工作区增强和插件汉化。", ""},
+	"com.hazyshore.vrclib":               {"提供 MMD 本地播放器、Avatar 性能检查、工程瘦身、工作区增强和插件汉化。", ""},
 	"com.pmx2vrc.converter":              {"把 PMX 模型转换为 FBX 并辅助配置为 VRChat Avatar。", ""},
 	"com.triturbo.blendshare":            {"单独导出和应用形态键数据，方便分享改动。", ""},
 	"com.triturbo.facetrackingframework": {"为 VRChat Avatar 模块化配置面捕形态键、动画和参数。", ""},

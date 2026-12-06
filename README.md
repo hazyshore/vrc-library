@@ -49,11 +49,10 @@
 | --- | --- |
 | 只有一台 Windows 电脑，能直接用吗？ | 解压桌面版，选本机素材文件夹。打开一件熟悉的衣服，核对封面和 BOOTH 来源，再导入当前 Unity 工程。 |
 | 手机上挑好的衣服，回电脑能接着用吗？ | 手机浏览器和 Windows 桌面端连同一个 NAS 库，用同一账号打开收藏。朋友可以用访客账号看封面，成员的下载、上传和整理权限分别设置。 |
-| 两包同款衣服，哪一包该留？ | 先对照目录和文件。如果一包有 Airi 版、另一包多了 Manuka 版，就在「可补全」里预览合并方案。连接 BOOTH 账号还可核对已购商品和礼物。 |
+| BOOTH 买过的素材，能直接下载到库里吗？ | 可以。在「BOOTH 已购与免费鸡蛋」连接自己的账号，读取已购、礼物和免费下载记录。已有文件可核对后绑定商品；缺的文件可单个或批量下载到指定分类。入库后，在 Windows 桌面版选中素材包，导入当前 Unity 工程。 [从 BOOTH 已购到 Unity 工程](#booth-to-unity) |
+| 两包同款衣服，哪一包该留？ | 先对照目录和文件。如果一包有 Airi 版、另一包多了 Manuka 版，就在「可补全」里预览合并方案。 |
 | 它为什么说这件衣服适配 Airi？ | 卡片会标明依据来自 BOOTH 商品资料、素材名还是压缩包内文件。「共通素体」会单独标出其他同素体模型的衣服。批量找 BOOTH 时也能核对候选商品后再绑定。 |
 | 发成片时，怎么列出衣服和发饰的出处？ | Windows 端管理 VCC / ALCOM 工程、VPM 包和备份。从当前工程的素材清单复制署名，或把清单送进搭配图，给照片配上商品封面和 BOOTH 链接。 |
-
-**只有参考图，也能从自己已有的素材拼起。** 在「照图找件」放入参考图，配置好的 AI 会把发型拆成前发、后发、马尾等部位，分别在本地库和 BOOTH 寻找相似候选。比如你只喜欢图里的低双马尾，就可以单挑这个部位，把喜欢的候选加入拼装清单。
 
 **接到自己的工作流。** 支持导入 VTube Studio 模型和百度网盘素材，也为 QQ、Discord、Telegram 等机器人提供 HTTP API。
 
@@ -62,6 +61,74 @@
 **`main` 已新增**桌面本地库多目录、HTTP 共享和本地管理员找回，迁移备份可按类别导出。批量找 BOOTH 支持日英标题拆分检索、同名候选核对；重新编辑搭配图时可按 BOOTH 链接恢复高清封面。Unity 工具新增 PhysBone 风场和 MMD 本地播放器。
 
 [下载正式版 v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [查看 v1.0.6 之后的改动](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
+
+## 侧边栏能做什么
+
+分类树上方的七个图标从左到右排列。分类树对应库里的文件夹；有整理权限时，选中分类后点「＋」可建子分类，也可以把素材拖到目标分类。
+
+| 入口 | 什么时候用 |
+| --- | --- |
+| 公告板 | 看管理员发布、置顶的通知和未读提醒，也能读到从 GitHub 配置的远程公告。 |
+| 浏览（标签 · 店铺 · 模型） | 按风格、服装、发型等标签翻已有素材，按店铺看收藏了这位作者的哪些作品，或打开模型素材表看各模型有哪些类别、各有多少件。 |
+| 以图搜源 | 本地压缩包只有封面、忘了出处时，用配置好的 AI 搜源或 Google 识图 API 找候选商品页。把本地封面和商品图并排核对，再确认来源；也可手动补链接，或标记无公开来源。 |
+| 照图找件 | 拿一张参考图找造型时，AI 可以拆出前发、马尾、上衣等部位，分别在本地库和 BOOTH 找相似素材，选中的部件组成拼装清单。配置 BOOTH Lens 后还可框选衣服或发型找同款。 |
+| 搭配图 | 把 Avatar 成片和工程素材清单放在一起，用连线标出衣服、发饰和道具，导出带商品信息的 PNG。勾选附加底图和编辑数据后，以后还能重新排版。 |
+| BOOTH 已购与免费鸡蛋 | 读取自己买过、收到或免费下载过的商品，核对哪些文件已经在库里，绑定或排队补下缺件；也可浏览免费素材、查看档位和可下载文件。 |
+| BOOTH 商店 | 按分类、标签、价格筛选商品，看库内是否已有对应素材。连接账号后可看关注店铺的新品和愿望单降价，也能回看最近浏览的商品。打开商店需要「商品来源与 BOOTH」权限。 |
+
+<a name="sidebar-screenshots"></a>
+
+<p align="center">
+  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="内置 BOOTH 商店把库内来源匹配和账号的已购、礼物标记显示在商品封面上。"></a>
+  <br><sub>内置 BOOTH 商店把库内来源匹配和账号的已购、礼物标记显示在商品封面上。</sub>
+</p>
+
+<details>
+<summary>展开免费鸡蛋浏览与下载界面</summary>
+
+<p align="center">
+  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="筛选 ¥0 商品后，可在右侧查看免费档位的文件名、大小和下载按钮。"></a>
+  <br><sub>筛选 ¥0 商品后，可在右侧查看免费档位的文件名、大小和下载按钮。</sub>
+</p>
+
+</details>
+
+<details>
+<summary>展开本地素材的三种浏览视图：标签、店铺、模型素材表</summary>
+
+<p align="center">
+  <a href="docs/readme/browse-tags.png"><img src="docs/readme/browse-tags.png" width="950" alt="标签页把圣诞、冬天等当季标签与热门服装标签放在一起，卡片上的数字是本地素材数。"></a>
+  <br><sub>标签页把圣诞、冬天等当季标签与热门服装标签放在一起，卡片上的数字是本地素材数。</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/browse-shops.png"><img src="docs/readme/browse-shops.png" width="950" alt="店铺页列出每家店在库里的素材数量、标签和代表封面。"></a>
+  <br><sub>店铺页列出每家店在库里的素材数量、标签和代表封面。</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/browse-avatars.png"><img src="docs/readme/browse-avatars.png" width="950" alt="模型素材表按行列出模型、按列统计素材类型，可以横向查看 Airi 的衣服、发型和饰品数量。"></a>
+  <br><sub>模型素材表按行列出模型、按列统计素材类型，可以横向查看 Airi 的衣服、发型和饰品数量。</sub>
+</p>
+
+</details>
+
+<a name="booth-to-unity"></a>
+
+## 从 BOOTH 已购到 Unity 工程
+
+1. **先盘点已有文件。** 例如一件衣服同时提供 Airi 和 Manuka 版。打开「BOOTH 已购与免费鸡蛋」，连接自己的 BOOTH 账号并读取清单；对照商品下的文件，把库里已有的包绑定到商品。需要的版本缺了，可以单独下载，也能把「库里没有」的文件批量加入队列。确认目标分类后，文件直接进素材库。下载入库需要上传权限。
+
+2. **再选工程和包。** 回到 Windows 桌面版，打开这件衣服的详情，点「导入到当前工程」，也可切换到另一项 VCC / ALCOM 工程。界面会列出可读取的 `.unitypackage`、所在压缩包和大小，并标出材质包或应先导入的包。给 Airi 改模时，可只勾 Airi 版及它需要的共用材质；导入前可选备份工程。
+
+3. **检查依赖，再交给 Unity。** 桌面版准备所选文件，列出识别到的依赖和工程已有文件。缺少且可安装的插件可逐项确认安装，SDK 提示可到工程管理里核对。目标工程收到包后，在 Unity 里按顺序确认导入窗口；回到工程的「管理」可查看导入记录。
+
+<p align="center">
+  <a href="docs/readme/booth-purchases.png"><img src="docs/readme/booth-purchases.png" width="950" alt="已购清单按商品列出文件。同一套衣服的 Airi 版、Manuka 版和共用材质可以分别下载。"></a>
+  <br><sub>已购清单按商品列出文件。同一套衣服的 Airi 版、Manuka 版和共用材质可以分别下载。</sub>
+</p>
+
+[已购与下载指南](GUIDE.md#浏览商店核对已购)
 
 ## Unity 插件与 AI 改模
 

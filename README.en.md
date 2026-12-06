@@ -49,11 +49,10 @@
 | --- | --- |
 | Can I use it on one Windows PC? | Unzip the desktop app and select a local asset folder. Pick an outfit you know, check its cover and BOOTH listing, then import it into the current Unity project. |
 | Can I pick outfits on my phone and use them on my PC? | Connect your phone browser and Windows app to the same NAS library. Your favorites follow your account. Guests can browse previews, and members can have separate download, upload, and organizing permissions. |
-| Which copy of an outfit should I keep? | Compare the folders and files. If one archive has the Airi edition and another adds Manuka, preview the merge before combining them. Connect your BOOTH account to check purchases and gifts. |
+| Can I download my BOOTH purchases directly into the library? | Yes. Connect your account in **BOOTH 已购与免费鸡蛋** to read your purchases, gifts, and free download history. Review and link files you already have, or download missing files individually or in bulk to a category you choose. Then select the packages in the Windows app to import them into your current Unity project. [From a BOOTH purchase to a Unity project](#booth-to-unity) |
+| Which copy of an outfit should I keep? | Compare the folders and files. If one archive has the Airi edition and another adds Manuka, preview the merge before combining them. |
 | Why is this outfit listed for Airi? | Each card shows whether the evidence came from BOOTH, the asset name, or a file in the archive. Shared-body matches have a separate label. You can also review batch BOOTH search results before linking a product. |
 | How do I credit the assets in a finished look? | Manage VCC or ALCOM projects, VPM packages, and backups on Windows. Copy credits from the project’s asset list, or send it to an outfit board to label your photo with covers and BOOTH links. |
-
-**Work from a reference photo.** With an AI provider configured, the reference search (照图找件) breaks a look into parts such as bangs, back hair, and ponytails, then finds similar candidates in your library and on BOOTH. If it’s the low twintails you like, pick just that part for your parts list.
 
 **Connect your workflow.** Import a VTube Studio model or assets from Baidu Netdisk, and use the HTTP API with QQ, Discord, Telegram, or a custom bot.
 
@@ -62,6 +61,74 @@
 **New on `main`** are multiple folders, HTTP sharing, and local admin recovery for Windows local libraries, plus selective migration backups. Batch BOOTH search tries Japanese and English titles separately and checks for ambiguous names. Editable outfit boards can reload high-resolution covers from BOOTH links. The Unity plugin adds PhysBone wind and a local MMD player.
 
 [Download v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [Compare v1.0.6 with main](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [Replay the BOOTH matching samples (Chinese guide)](docs/booth-match-samples.md)
+
+## What’s in the sidebar?
+
+The seven shortcuts sit above the folder tree, in the order shown below. With permission to organize assets, select a folder and click **+** to create a subfolder, or drag an asset into its destination.
+
+| Shortcut | What you can do |
+| --- | --- |
+| Notices | Read pinned announcements from the admin, see what’s unread, and view remote notices configured from GitHub. |
+| Browse | Explore the assets you already have by tag or shop. The avatar inventory shows the categories and number of assets available for each avatar. |
+| Find a source | Start with the cover of a local archive. Use a configured AI search provider or the Google image recognition API to find product pages, compare the images side by side, and confirm the source. You can also enter a link or mark an asset as having no public source. |
+| Find parts from a reference | Pick out bangs, a ponytail, or a top from a reference image. AI searches your library and BOOTH for candidates for each part. Save your picks to a parts list, or configure BOOTH Lens and crop the image to search for a specific outfit or hairstyle. |
+| Outfit boards | Place product cards beside your avatar photo and draw lines to the clothes, accessories, and props they identify. Export a PNG with product details and optionally embed the original photo and editing data for later changes. |
+| BOOTH purchases and freebies | Review purchases, gifts, and free downloads. Link files already in your library and queue missing ones. You can also browse free products and inspect the variants and files available to download. |
+| BOOTH store | Filter by category, tag, or price and check whether you already have an item. Connect your account for new releases from followed shops and price drops on your wishlist. Recently viewed products are also available. Store access requires the BOOTH and product sources permission. |
+
+<a name="sidebar-screenshots"></a>
+
+<p align="center">
+  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="The built-in BOOTH store shows library matches, purchases, and gifts directly on product covers."></a>
+  <br><sub>The built-in BOOTH store shows library matches, purchases, and gifts directly on product covers.</sub>
+</p>
+
+<details>
+<summary>Show the free item browser and download panel</summary>
+
+<p align="center">
+  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="Filter for ¥0 listings, then check the free variant’s filename, size, and download button in the detail panel."></a>
+  <br><sub>Filter for ¥0 listings, then check the free variant’s filename, size, and download button in the detail panel.</sub>
+</p>
+
+</details>
+
+<details>
+<summary>Show the three library views: tags, shops, and avatar inventory</summary>
+
+<p align="center">
+  <a href="docs/readme/browse-tags.png"><img src="docs/readme/browse-tags.png" width="950" alt="Seasonal tags such as Christmas and winter appear alongside popular clothing tags. Each card shows the local asset count."></a>
+  <br><sub>Seasonal tags such as Christmas and winter appear alongside popular clothing tags. Each card shows the local asset count.</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/browse-shops.png"><img src="docs/readme/browse-shops.png" width="950" alt="Each shop lists its asset count in your library, tags, and sample covers."></a>
+  <br><sub>Each shop lists its asset count in your library, tags, and sample covers.</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/browse-avatars.png"><img src="docs/readme/browse-avatars.png" width="950" alt="Read across an avatar’s row to see how many outfits, hairstyles, and accessories you have for it."></a>
+  <br><sub>Read across an avatar’s row to see how many outfits, hairstyles, and accessories you have for it.</sub>
+</p>
+
+</details>
+
+<a name="booth-to-unity"></a>
+
+## From a BOOTH purchase to a Unity project
+
+1. **Check what you already have.** Suppose an outfit comes in editions for Airi and Manuka. Open **BOOTH 已购与免费鸡蛋**, connect your BOOTH account, and load your list. Review the files for that product and link any local copies. Download one missing file, or queue the missing files in bulk. Confirm the destination category to save them directly into the library. This requires upload permission.
+
+2. **Choose the project and packages.** In the Windows app, open the outfit and choose **导入到当前工程**. Keep the current project or select another VCC or ALCOM project. The picker lists readable `.unitypackage` files with their source archives and sizes, and marks material packages and packages to import first. For Airi, select her edition and any shared materials it needs. You can back up the project before importing.
+
+3. **Review dependencies and finish in Unity.** The app prepares the selected files and lists recognized dependencies and files already in the project. You can approve installation of individual missing plugins when available, and review SDK hints in project management. Confirm the import dialogs in Unity in order. The project’s management panel keeps the import history.
+
+<p align="center">
+  <a href="docs/readme/booth-purchases.png"><img src="docs/readme/booth-purchases.png" width="950" alt="Purchases are grouped by product. The Airi and Manuka editions of an outfit and its shared materials each have their own download button."></a>
+  <br><sub>Purchases are grouped by product. The Airi and Manuka editions of an outfit and its shared materials each have their own download button.</sub>
+</p>
+
+[BOOTH purchase guide (Chinese)](GUIDE.md#浏览商店核对已购)
 
 ## Unity plugin and AI avatar editing
 

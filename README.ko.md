@@ -67,6 +67,8 @@ Windows 앱의 ‘Unity 工程 → 管理’에서 대상 프로젝트에 **VRC 
 | 프로젝트 정리 | 씬의 의존성을 추적해 미사용 후보를 Project 창에 표시합니다. 보호 폴더를 지정하고 후보를 확인한 뒤 정리하며 백업에서 복원할 수 있습니다. |
 | T 포즈 복구 | 모델과 적용 범위를 확인한 뒤 본의 자세를 복구합니다. |
 | 동일 PhysBone 병합 | 의상, 헤어 또는 아바타에서 병합 후보를 미리 보고 선택한 항목의 최적화 설정을 생성합니다. VRChat Avatars SDK와 Avatar Optimizer가 필요합니다. |
+| PhysBone 바람 효과 (PhysBone 风场) | Unity Play 모드에서 풍향과 세기, 돌풍을 조절하며 머리카락과 치맛자락이 날리는 모습을 촬영할 수 있습니다. VRChat Avatars SDK와 Modular Avatar가 있으면 바람 효과를 아바타와 함께 업로드해 게임 내 표정 메뉴에서도 조절할 수 있습니다. |
+| 로컬 MMD 플레이어 (MMD 本地播放器) | Humanoid 아바타에 댄스 VMD나 AnimationClip을 적용해 재생하고, 카메라 VMD와 음악을 함께 사용할 수 있습니다. 재생 위치를 옮기거나 반복 재생해 포즈를 고르고, Play 모드에서 머리카락과 옷자락의 움직임을 확인하세요. |
 | 플러그인 중국어화 | 설치된 EreMorph, MochiFitter, Fuwa Shadow Shader, AvaPo!, Mesh Separator의 인터페이스를 중국어 간체로 전환하거나 원래 언어로 되돌립니다. |
 | Animator 정보 | 기본 Animator 그래프에 애니메이션 클립, Blend Tree, 파라미터 유형과 Write Defaults 혼용 경고를 표시합니다. |
 | 작업 공간 확장 | Project 폴더와 Hierarchy 오브젝트에 색상, 아이콘, 북마크를 지정합니다. 계층 안내선과 씬 선택기로 이동할 수 있습니다. |

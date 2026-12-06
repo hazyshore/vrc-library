@@ -67,6 +67,8 @@ Windows 版の「Unity 工程 → 管理」で対象プロジェクトに **VRC 
 | プロジェクトの整理 | シーンの依存関係を追って未使用候補を Project ウィンドウに表示。保護フォルダを指定し、確認してから回収でき、バックアップから復元できます。 |
 | T ポーズ修復 | モデルと対象範囲を確認してボーンの姿勢を戻します。 |
 | 同一 PhysBone の統合 | 衣装・髪・アバター内の統合候補を確認し、選んだ項目の最適化設定を生成します。VRChat Avatars SDK と Avatar Optimizer が必要です。 |
+| PhysBone 風源（PhysBone 风场） | Unity の Play モードで風向き・強さ・突風を調整し、髪やスカートのなびき方を見ながら撮影できます。VRChat Avatars SDK と Modular Avatar があれば、風源をアバターと一緒にアップロードしてゲーム内の表情メニューから操作できます。 |
+| ローカル MMD プレイヤー（MMD 本地播放器） | Humanoid アバターでダンス VMD や AnimationClip を再生し、カメラ VMD や音源も合わせられます。シークやループでポーズを選び、Play モードで髪やスカートの揺れを確認できます。 |
 | プラグインの中国語化 | インストール済みの EreMorph、MochiFitter、ふんわり影シェーダー、AvaPo!、Mesh Separator を簡体字中国語に切り替え、元の言語にも戻せます。 |
 | Animator 情報 | 標準 Animator 上にクリップ、Blend Tree、パラメーターの型、Write Defaults の混在警告を表示します。 |
 | ワークスペース拡張 | フォルダや Hierarchy のオブジェクトに色・アイコン・ブックマークを設定し、ガイド線やシーンセレクターで移動できます。 |

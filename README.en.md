@@ -67,6 +67,8 @@ In the Windows app, open Unity Projects → Manage (Unity 工程 → 管理) and
 | Project cleanup | Trace scene dependencies and mark potentially unused assets in the Project window. Protect folders, review batches before removal, and restore from backup. |
 | T-pose repair | Select the model and check the scope before restoring its bone pose. |
 | Merge matching PhysBones | Preview matching components on clothing, hair, or an avatar and generate an optimization configuration for your selection. Requires the VRChat Avatars SDK and Avatar Optimizer. |
+| PhysBone wind (PhysBone 风场) | Adjust the wind direction, strength, and gusts in Unity Play mode to pose hair and skirts for a photo. With the VRChat Avatars SDK and Modular Avatar, you can also upload the wind source with your avatar and control it from the in-game expression menu. |
+| Local MMD player (MMD 本地播放器) | Preview a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Scrub or loop the motion to pick a pose, or enter Play mode to check hair and skirt physics. |
 | Plugin localization | Enable Simplified Chinese for installed copies of EreMorph, MochiFitter, Fuwa Shadow Shader, AvaPo!, and Mesh Separator, or restore their original language. |
 | Animator information | See animation clips, Blend Trees, parameter types, and mixed Write Defaults warnings in the native Animator graph. |
 | Workspace tools | Color, label with icons, and bookmark Project folders and Hierarchy objects. Use hierarchy guides and the scene selector to navigate. |

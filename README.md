@@ -67,6 +67,8 @@
 | 工程瘦身 | 从场景依赖找出疑似未用资源，在 Project 窗口标记候选。可先保护指定目录，核对后分批回收，误收时从备份恢复。 |
 | 修复 T-Pose | 选择模型并确认范围，恢复骨骼姿势。 |
 | 合并相同 PhysBone | 预览衣服、头发或整个 Avatar 上可合并的组件，勾选后生成优化配置。需要 VRChat Avatars SDK 和 Avatar Optimizer。 |
+| PhysBone 风场 | 拍照时可在 Unity Play 模式调风向、风力和阵风，观察头发和衣摆的摆动。安装 VRChat Avatars SDK 和 Modular Avatar 后，还能把风源随模型上传，在游戏里的「拍照自然风」菜单调节。 |
+| MMD 本地播放器 | 选中 Humanoid 角色，载入舞蹈 VMD 或 AnimationClip，可配上镜头 VMD 和音乐。拖动进度或循环播放来挑姿势，进入 Play 模式还能检查头发、衣摆的物理效果。 |
 | 插件汉化 | 给已安装的 EreMorph、MochiFitter、柔影着色器、AvaPo! 和 Mesh Separator 启用简体中文，也可恢复原语言。 |
 | Animator 信息 | 在原生 Animator 图中直接看动画片段、Blend Tree、参数类型和 Write Defaults 混用提醒。 |
 | 工作区增强 | 给 Project 文件夹和 Hierarchy 物体设颜色、图标和书签，用层级引导线、场景选择器快速找到常改的对象。 |

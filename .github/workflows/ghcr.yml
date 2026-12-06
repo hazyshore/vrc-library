@@ -1,0 +1,78 @@
+name: Mirror Docker Hub release to GHCR
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag (for example v1.0.6)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: mirror-ghcr
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'hazyshore/vrc-library' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      IMAGE: hazyshore/vrc-library
+    steps:
+      - name: Check stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          status=$(gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')
+          [[ "$status" == false ]]
+      - name: Install registry client
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes skopeo
+          fi
+      - name: Copy and verify the published image
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          version=${RELEASE_TAG#v}
+          source="docker://docker.io/$IMAGE"
+          target="docker://ghcr.io/$IMAGE"
+          # Hash the top-level manifest, including the platform and attestation descriptors.
+          digest() { skopeo inspect --raw "$1" | skopeo manifest-digest /dev/stdin; }
+          # Docker Hub publication may finish after the GitHub release event.
+          for attempt in {1..20}; do
+            if pinned=$(digest "$source:$version"); then break; fi
+            if [[ "$attempt" == 20 ]]; then exit 1; fi
+            sleep 30
+          done
+          mirror() {
+            skopeo copy --retry-times 3 --all --preserve-digests "$source@$pinned" "$target:$1"
+            [[ "$(digest "$target:$1")" == "$pinned" ]]
+            echo "Verified \`ghcr.io/$IMAGE:$1\` at \`$pinned\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+          mirror "$version"
+          # Replaying an older release must not move the current latest tag back.
+          current=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ "$current" == "$RELEASE_TAG" ]]; then
+            for attempt in {1..20}; do
+              if [[ "$(digest "$source:latest")" == "$pinned" ]]; then break; fi
+              if [[ "$attempt" == 20 ]]; then
+                echo "::error::Docker Hub latest does not match $version; rerun after publishing both tags."
+                exit 1
+              fi
+              sleep 15
+            done
+            mirror latest
+          fi

@@ -135,6 +135,7 @@ export async function openPage(port) {
       }
       await send('Emulation.setEmulatedMedia', { features: [
         { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
+        { name: 'prefers-reduced-motion', value: 'no-preference' },
         { name: 'hover', value: fine ? 'hover' : 'none' },
         { name: 'any-hover', value: fine ? 'hover' : 'none' },
         { name: 'pointer', value: fine ? 'fine' : 'coarse' },

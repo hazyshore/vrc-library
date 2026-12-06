@@ -4,11 +4,18 @@
 
 ## 使用发布镜像
 
-从 GitHub Releases 下载与版本对应的 `compose.release.yaml`，先确认下文的目录挂载、运行账号和管理员初始化方式，再执行以下命令。这里以 `1.0.0` 为例。[GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) · [Docker Hub](https://hub.docker.com/r/hazyshore/vrc-library)
+从 GitHub Releases 下载对应版本的 `compose.release.yaml`，确认目录挂载、运行账号和管理员初始化方式后，选择一个镜像仓库拉取。以下以 `1.0.6` 为例。[GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) · [Docker Hub](https://hub.docker.com/r/hazyshore/vrc-library) · [GitHub Packages](https://github.com/hazyshore/vrc-library/pkgs/container/vrc-library)
 
 ```sh
-docker pull hazyshore/vrc-library:1.0.0
-VRC_IMAGE=hazyshore/vrc-library:1.0.0 docker compose -f compose.release.yaml up -d
+docker pull hazyshore/vrc-library:1.0.6
+VRC_IMAGE=hazyshore/vrc-library:1.0.6 docker compose -f compose.release.yaml up -d
+```
+
+也可从 GitHub Container Registry（GHCR）拉取同一镜像。
+
+```sh
+docker pull ghcr.io/hazyshore/vrc-library:1.0.6
+VRC_IMAGE=ghcr.io/hazyshore/vrc-library:1.0.6 docker compose -f compose.release.yaml up -d
 ```
 
 离线安装时，从同一 GitHub 发布页下载 `vrc-library_<版本>_docker-linux-amd64.tar.gz` 并导入镜像。文件名中的 `<版本>` 换成实际版本号。

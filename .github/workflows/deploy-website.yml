@@ -66,8 +66,35 @@ jobs:
         if: env.PUBLISH_WEBSITE != 'true'
         run: echo 'Static site built and checked. COS publishing was not requested or configured.' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish to COS
+      - uses: actions/upload-artifact@v4
         if: env.PUBLISH_WEBSITE == 'true'
+        with:
+          name: website
+          path: website/.vitepress/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: website
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.VRCLIB_COS_BUCKET != '') || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://vrclib.hazyshore.com
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: website/.vitepress/dist/
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Publish to COS
         env:
           VRCLIB_COS_BUCKET: ${{ vars.VRCLIB_COS_BUCKET }}
           VRCLIB_COS_REGION: ${{ vars.VRCLIB_COS_REGION }}
@@ -78,5 +105,4 @@ jobs:
           python .github/scripts/deploy_website.py publish
 
       - name: Verify HTTPS, direct document URLs, and directory indexes through EdgeOne
-        if: env.PUBLISH_WEBSITE == 'true'
         run: python .github/scripts/deploy_website.py verify

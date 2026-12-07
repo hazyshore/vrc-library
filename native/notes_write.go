@@ -268,7 +268,7 @@ func (lib *library) writeNotesFor(id string) bool {
 	now := time.Now()
 	if info != nil && lib.index != nil && !blocked {
 		for _, item := range lib.index.Items {
-			if item.Booth == id && item.Kind != "image" && item.Root < len(lib.rootPaths()) {
+			if item.Booth == id && !lib.keepImportOriginalLocked(item) && item.Kind != "image" && item.Root < len(lib.rootPaths()) {
 				if lib.renameHeldLocked(item.ID) || lib.boothWriteDelayedLocked(boothWriteNote, item, now) {
 					pending = true
 					continue
@@ -337,7 +337,7 @@ func (lib *library) nextNoteBackfill() string {
 		}
 	}
 	for _, item := range lib.order {
-		if item.Booth == "" || cooling[item.Booth] || item.Kind == "image" || item.Root >= len(lib.rootPaths()) ||
+		if item.Booth == "" || lib.keepImportOriginalLocked(item) || cooling[item.Booth] || item.Kind == "image" || item.Root >= len(lib.rootPaths()) ||
 			lib.renameHeldLocked(item.ID) {
 			continue
 		}

@@ -5,6 +5,21 @@ function bindSourceMigrationPreview() {
   const results = $('sourcePreviewResults'), rows = $('sourcePreviewRows');
   const filter = $('sourcePreviewFilter'), check = $('sourcePreviewCheck');
   let worker, request, backup, mappings, page = 0, view = [];
+  const selected = new Map(); // asset → chosen BOOTH ID, empty means files only
+  const dest = $('sourceImportDest'), review = $('sourceImportReview'), confirmBox = $('sourceImportConfirmBox');
+  let importing = false, plan = null, radioSequence = 0;
+  function showSelectionPage() {
+    const list = $('sourceImportSelections'), start = list.children.length;
+    for (const t of plan.slice(start, start + 40)) {
+      const li = element('li', t.asset.name + ' · ');
+      if (t.booth) {
+        const link = element('a', 'BOOTH #' + t.booth);
+        link.href = boothURL(t.booth); link.target = '_blank'; link.rel = 'noopener noreferrer'; li.append(link);
+      } else li.append('只迁入素材');
+      list.append(li);
+    }
+    $('sourceImportMore').hidden = list.children.length >= plan.length;
+  }
   const pageSize = 40;
 
   function element(tag, text, className) {
@@ -15,6 +30,7 @@ function bindSourceMigrationPreview() {
   }
 
   function invalidate() {
+    selected.clear(); invalidatePlan();
     request?.abort();
     request = null;
     for (const asset of backup?.assets || []) for (const f of asset.files) {
@@ -24,6 +40,13 @@ function bindSourceMigrationPreview() {
     check.disabled = false;
     page = 0;
     if (backup) render();
+  }
+
+  function invalidatePlan() {
+    plan = null;
+    confirmBox.hidden = true;
+    review.disabled = !selected.size;
+    review.textContent = selected.size ? '核对迁入清单（' + selected.size + ' 件）' : '核对迁入清单';
   }
 
   function counts(asset) {
@@ -36,6 +59,10 @@ function bindSourceMigrationPreview() {
     rows.replaceChildren();
     if (!view.length) rows.append(element('p', '没有符合条件的素材。', 'set-help'));
     for (const { asset, n } of view.slice(page * pageSize, (page + 1) * pageSize)) {
+      const row = element('div', null, 'source-import-row');
+      const choose = element('input');
+      choose.type = 'checkbox'; choose.checked = selected.has(asset); choose.disabled = !n.found;
+      choose.setAttribute('aria-label', '迁入 ' + asset.name);
       const detail = element('details', null, 'source-preview-item');
       const head = element('summary');
       head.append(element('strong', asset.name));
@@ -44,16 +71,33 @@ function bindSourceMigrationPreview() {
       if (n.missing) parts.push('缺失 ' + n.missing);
       if (n.unknown || !asset.files.length) parts.push('待核对' + (n.unknown ? ' ' + n.unknown : ''));
       if (asset.links.length) parts.push('BOOTH ' + asset.links.length);
+      if (asset.importStatus) parts.push(asset.importStatus);
       head.append(element('small', parts.join(' · '), n.missing ? 'source-preview-warn' : 'set-help'));
       detail.append(head);
+      choose.onchange = () => {
+        if (choose.checked) selected.set(asset, ''); else selected.delete(asset);
+        for (const input of detail.querySelectorAll('input[type=radio]')) {
+          input.disabled = !choose.checked; input.checked = input.value === '';
+        }
+        invalidatePlan();
+      };
       detail.addEventListener('toggle', () => {
         if (!detail.open || detail.children.length > 1) return;
+        const radioName = 'source-booth-' + (++radioSequence);
+        function choice(id, text) {
+          const label = element('label'), input = element('input');
+          input.type = 'radio'; input.name = radioName; input.value = id;
+          input.disabled = !selected.has(asset); input.checked = (selected.get(asset) || '') === id;
+          input.onchange = () => { if (input.checked) { selected.set(asset, id); invalidatePlan(); } };
+          label.append(input, document.createTextNode(' ' + text));
+          const p = element('p'); p.append(label); detail.append(p); return p;
+        }
+        if (asset.links.length) choice('', '只迁入素材');
         for (const link of asset.links) {
           const a = element('a', 'BOOTH #' + link.id);
           a.href = boothURL(link.id);
           a.target = '_blank'; a.rel = 'noopener noreferrer';
-          const p = element('p', link.label + ' · ');
-          p.append(a); detail.append(p);
+          choice(link.id, '绑定 · ' + link.label + ' ').append(a);
         }
         if (!asset.links.length) detail.append(element('p', '备份中没有可用的 BOOTH 链接。', 'set-help'));
         if (!asset.files.length) detail.append(element('p', '备份中没有本地文件位置。', 'set-help'));
@@ -67,7 +111,7 @@ function bindSourceMigrationPreview() {
           detail.append(line);
         }
       });
-      rows.append(detail);
+      row.append(choose, detail); rows.append(row);
     }
     const pages = Math.ceil(view.length / pageSize);
     $('sourcePreviewPages').hidden = pages < 2;
@@ -119,7 +163,7 @@ function bindSourceMigrationPreview() {
     local.setAttribute('aria-label', '为 ' + old + ' 选择本机文件夹');
     const sub = element('input'); sub.type = 'text';
     sub.placeholder = '子目录（可选）'; sub.setAttribute('aria-label', old + ' 在授权目录下的相对位置');
-    const m = { select, sub, localFiles: null };
+    const m = { select, sub, localFiles: null, blobs: new Map() };
     function change() {
       local.hidden = select.value !== '@local';
       sub.hidden = !select.value || !local.hidden || select.value === '@archive';
@@ -129,8 +173,10 @@ function bindSourceMigrationPreview() {
     select.onchange = change; sub.oninput = change;
     local.onchange = () => {
       const names = new Map();
+      m.blobs.clear();
       for (const file of local.files) {
         const parts = file.webkitRelativePath.split('/').slice(1);
+        m.blobs.set(parts.join('/'), file);
         let path = '';
         parts.forEach((part, idx) => {
           path += (idx ? '/' : '') + part;
@@ -145,6 +191,8 @@ function bindSourceMigrationPreview() {
   }
 
   picker.onchange = () => {
+    if (importing) return;
+    selected.clear(); invalidatePlan(); $('sourceImportReport').replaceChildren(); $('sourceImportProgress').textContent = '';
     worker?.terminate(); request?.abort(); request = null; backup = null;
     mappings = []; page = 0; view = []; filter.value = 'all';
     $('sourcePreviewMapping').hidden = true; results.hidden = true; rows.replaceChildren();
@@ -159,6 +207,7 @@ function bindSourceMigrationPreview() {
       current.terminate(); worker = null;
       if (error) { status.textContent = '读取失败：' + error; return; }
       backup = data;
+      dest.replaceChildren(...(settingsData?.roots || []).map(root => new Option(root + ' / 迁入素材', root)));
       status.textContent = data.source + ' · ' + file.name;
       $('sourcePreviewRoots').replaceChildren(...data.roots.map(mappingRow));
       $('sourcePreviewMapping').hidden = !data.roots.length;
@@ -213,6 +262,7 @@ function bindSourceMigrationPreview() {
           batch.forEach((p, j) => {
             for (const f of group.get(p)) {
               const actual = kinds[j];
+              f.checkedKind = actual;
               if (actual === f.kind || (f.kind === 'path' && ['file', 'dir'].includes(actual))) f.state = 'found';
               else if (actual === 'unknown' || (target === '@local' && f.kind !== 'file' && actual === 'missing')) f.state = 'unknown';
               else f.state = 'missing';
@@ -229,6 +279,96 @@ function bindSourceMigrationPreview() {
     status.textContent = problems.length ? problems.join('；') : '核对完成。未映射或无法读取的位置显示为「待核对」。';
   };
   filter.onchange = () => { page = 0; render(); };
+  $('sourceSelectVisible').onclick = () => {
+    for (const {asset,n} of view) if (n.found && !selected.has(asset)) selected.set(asset, '');
+    invalidatePlan(); showRows();
+  };
+  $('sourceClearSelected').onclick = () => { selected.clear(); invalidatePlan(); showRows(); };
+  dest.onchange = invalidatePlan;
+  $('sourceImportMore').onclick = showSelectionPage;
+  $('sourceImportBack').onclick = invalidatePlan;
+  review.onclick = () => {
+    if (!selected.size || !dest.value || importing) return;
+    plan = [...selected].map(([asset, booth]) => ({ asset, booth, ...sourceImportManifest(asset, mappings) }));
+    const count = key => plan.reduce((sum, p) => sum + p[key].length, 0);
+    $('sourceImportSummary').textContent = '已选 ' + plan.length + ' 件素材、' + plan.filter(p => p.booth).length +
+      ' 个 BOOTH 绑定。库内路径 ' + count('existing') + ' 个，本机或备份中待校验 ' + count('files') +
+      ' 个文件，跳过缺失或未核对的位置 ' + plan.reduce((sum,p) => sum + p.skipped, 0) +
+      ' 个。新文件将复制到 ' + dest.value + ' / 迁入素材。';
+    $('sourceImportSelections').replaceChildren();
+    showSelectionPage();
+    confirmBox.hidden = false; $('sourceImportConfirm').focus();
+  };
+  $('sourceImportConfirm').onclick = async () => {
+    if (!plan || importing) return;
+    const tasks = plan, destRoot = dest.value, rootIndex = settingsData.roots.indexOf(destRoot);
+    if (rootIndex < 0) { invalidatePlan(); return; }
+    importing = true;
+    const controls = [...$('sourcePreviewPage').querySelectorAll('button,input,select')].filter(el => !el.disabled);
+    controls.forEach(el => { el.disabled = true; });
+    rows.inert = true;
+    const report = $('sourceImportReport'), progress = $('sourceImportProgress');
+    report.replaceChildren(); confirmBox.hidden = true;
+    let zip, hasher, hashBackup, copied = 0, reused = 0, bound = 0, skipped = 0, failed = 0;
+    try {
+      if (tasks.some(t => t.files.some(f => f.archive))) {
+        const { openModelZip } = await import('../live2d/model-zip-v1.js');
+        zip = await openModelZip(picker.files[0]);
+        hashBackup = picker.files[0];
+      }
+      if (tasks.some(t => t.files.length)) hasher = new Worker('js/source-import-hash.js');
+      for (const [i,t] of tasks.entries()) {
+        const staged = [], uploads = [];
+        const update = message => { progress.textContent = (i + 1) + ' / ' + tasks.length + ' · ' + t.asset.name + ' · ' + message; };
+        update('正在处理');
+        skipped += t.skipped;
+        try {
+          update('正在校验原件');
+          let proofs = t.files.length ? await sourceImportHashes(hasher,t.files,hashBackup,update) : [];
+          if (t.files.length) hashBackup = null;
+          skipped += t.files.length - proofs.length;
+          const apply = () => api('api/source-migration/import', { method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ title: t.asset.name, booth: t.booth, destination: destRoot, existing: t.existing, proofs, uploads }) });
+          update('正在查找库内相同原件');
+          let result = await apply();
+          if (result.need?.length) {
+            const need = new Set(result.need);
+            for (const file of t.files.filter(f => need.has(f.path))) {
+              try {
+                const upload = await stageSourceMember(file, zip, String(rootIndex), staged, update);
+                if (!upload) throw new DOMException('找不到原件','NotFoundError');
+                uploads.push(upload);
+              } catch (err) {
+                if (!['NotFoundError','NotReadableError'].includes(err.name)) throw err;
+                proofs = proofs.filter(p => p.path !== file.path); skipped++;
+              }
+            }
+            result = await apply();
+            if (result.need?.length) throw new Error('核对期间库内原件发生变化，请重试');
+          }
+          copied += result.copied; reused += result.reused; bound += result.bound; skipped += result.skipped;
+          t.asset.importStatus = result.folder ? '已复制到 ' + result.folder :
+            result.reused ? ('已复用 ' + result.reused + ' 件') : '已跳过';
+          if (result.bound) t.asset.importStatus += ' · 已绑定 #' + t.booth;
+          selected.delete(t.asset);
+        } catch (error) {
+          failed++; report.append(element('li', t.asset.name + ' · ' + error.message));
+        } finally {
+          for (const id of staged) await uploadPost('api/upload/cancel', { id }).catch(() => {});
+        }
+      }
+      progress.textContent = '迁入完成 · 新复制 ' + copied + ' 个文件 · 原位复用 ' + reused + ' 件素材 · 绑定 ' + bound +
+        ' 件 · 跳过 ' + skipped + ' 个位置' + (failed ? ' · ' + failed + ' 件需要处理' : '');
+      if (copied || reused) void softReload();
+    } catch (error) { progress.textContent = '迁入中断：' + error.message; }
+    finally {
+      hasher?.terminate();
+      try { await zip?.close(); } finally {
+        controls.forEach(el => { el.disabled = false; }); rows.inert = false; importing = false;
+        invalidatePlan(); render();
+      }
+    }
+  };
   $('sourcePreviewPrev').onclick = () => { if (page > 0) { page--; showRows(); } };
   $('sourcePreviewNext').onclick = () => { if ((page + 1) * pageSize < view.length) { page++; showRows(); } };
 }

@@ -14,6 +14,8 @@ import (
 )
 
 type settings struct {
+	ImportBindings map[string]string `json:"importBindings,omitempty"` // 迁入原件的树路径 → 可选商品号，仅保存在应用数据中
+	ImportFiles map[string]string `json:"importFiles,omitempty"` // 现有扫描规则未收录的单个原件，树路径 → 标题
 	KeptDuplicates map[string]bool         `json:"keptDuplicates,omitempty"`
 	SourceReviews  map[string]sourceReview `json:"sourceReviews,omitempty"`
 	BoothEnabled   bool                    `json:"boothEnabled"`

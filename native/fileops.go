@@ -520,6 +520,9 @@ func describeRenameError(err error, title string) error {
 func (lib *library) migrateListings(rootDir string, records []moveItemRecord, reverse bool) {
 	lib.mu.Lock()
 	defer lib.mu.Unlock()
+	if err := lib.moveImportLocationsLocked(rootDir, records, reverse); err != nil {
+		log.Printf("移动后的迁入绑定保存失败：%v", err)
+	}
 	for _, rec := range records {
 		for _, e := range rec.Entries {
 			from, to := displayPath(rootDir, e.From), displayPath(rootDir, e.To)

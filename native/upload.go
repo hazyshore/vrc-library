@@ -52,6 +52,7 @@ var uploadFolderExts = map[string]bool{
 }
 
 type uploadMeta struct {
+	Migration bool   `json:"migration,omitempty"`
 	ID       string `json:"id"`
 	User     string `json:"user"`
 	Root     int    `json:"root"`
@@ -294,6 +295,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
+		Migration bool `json:"migration"`
 		Target string `json:"target"`
 		Dir    string `json:"dir"`
 		Name   string `json:"name"`
@@ -311,11 +313,19 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	if err := uploadAllowed(body.Name, sub != ""); err != nil {
+	if body.Migration && (!isAdmin(r) || body.Item != "" || body.Booth != "" || sub != "") {
+		writeJSON(w, 403, map[string]string{"error": "迁入暂存只供管理员使用"})
+		return
+	}
+	if body.Migration && (!importPathOK(body.Name) || strings.Contains(body.Name, "/")) {
+		writeJSON(w, 400, map[string]string{"error": "迁入文件名无效"})
+		return
+	}
+	if err := uploadAllowed(body.Name, sub != ""); !body.Migration && err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	if body.Size <= 0 || body.Size > uploadMaxSize {
+	if body.Size < 0 || body.Size == 0 && !body.Migration || body.Size > uploadMaxSize {
 		writeJSON(w, 400, map[string]string{"error": "文件大小不对（单个文件最大 64 GB）"})
 		return
 	}
@@ -361,7 +371,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 同一位置已经有同名、同样大小的文件：当作已经传过，不再传
-	if info, err := os.Stat(filepath.Join(displayPath(rootDir, rel), filepath.FromSlash(sub), body.Name)); err == nil && body.Item == "" && info.Mode().IsRegular() && info.Size() == body.Size {
+	if info, err := os.Stat(filepath.Join(displayPath(rootDir, rel), filepath.FromSlash(sub), body.Name)); !body.Migration && err == nil && body.Item == "" && info.Mode().IsRegular() && info.Size() == body.Size {
 		writeJSON(w, 200, map[string]any{"exists": true})
 		return
 	}
@@ -375,10 +385,10 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	defer uploadMu.Unlock()
 	base := lib.uploadStaging(root)
 	// 接着上次的进度
-	if entries, err := os.ReadDir(base); err == nil {
+	if entries, err := os.ReadDir(base); !body.Migration && err == nil {
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
-			if m, err := readUploadMeta(dir); err == nil && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Item == body.Item && m.File == body.File {
+			if m, err := readUploadMeta(dir); err == nil && !m.Migration && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Item == body.Item && m.File == body.File {
 				unlock, ok := lockUpload(dir, false)
 				if !ok {
 					writeJSON(w, 409, map[string]string{"error": "这个文件正在提交上传块，请稍后重试"})
@@ -401,7 +411,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth, Item: body.Item, File: body.File,
-		Created: time.Now().Unix(), Updated: time.Now().Unix()}
+		Migration: body.Migration, Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
 	// meta.json 写好之前别的请求的 cleanStaleUploads 会把它当坏数据清掉，先占住这个会话。
 	unlock, _ := lockUpload(dir, true)
@@ -583,6 +593,10 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 			got = info.Size()
 		}
 		writeJSON(w, 409, map[string]any{"error": "文件还没传完", "received": got})
+		return
+	}
+	if m.Migration {
+		writeJSON(w, 409, map[string]string{"error": "请在迁库页面确认入库"})
 		return
 	}
 	if m.Item != "" {

@@ -582,11 +582,13 @@ func bindKey(item *Item) string {
 
 // applyBinds：扫描完装入索引时，用手动绑定的商品号覆盖自动识别的。调用方持有写锁。
 func (lib *library) applyBinds(items []*Item) {
-	if len(lib.settings.BoothBinds) == 0 {
+	if len(lib.settings.BoothBinds) == 0 && len(lib.settings.ImportBindings) == 0 {
 		return
 	}
 	for _, item := range items {
 		if id := lib.settings.BoothBinds[bindKey(item)]; id != "" {
+			item.Booth = id
+		} else if id := lib.settings.ImportBindings[importBindingKey(item)]; id != "" {
 			item.Booth = id
 		}
 	}
@@ -631,6 +633,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if booth == "" {
+		delete(lib.settings.ImportBindings, importBindingKey(item))
 		delete(lib.settings.BoothBinds, key)
 	} else if !body.SyncName {
 		if lib.settings.BoothBinds == nil {

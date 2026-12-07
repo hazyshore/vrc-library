@@ -179,6 +179,6 @@ func (lib *library) scanOptions() scanOptions {
 			titles[id] = info.Name
 		}
 	}
-	return scanOptions{MergeFolders: lib.settings.MergeFolders, FolderModes: modes,
+	return scanOptions{MergeFolders: lib.settings.MergeFolders, FolderModes: modes, ImportFiles: maps.Clone(lib.settings.ImportFiles),
 		BoothTitles: titles, BoothBinds: maps.Clone(lib.settings.BoothBinds)}
 }

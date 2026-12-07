@@ -6,6 +6,7 @@ Third-party components retain their original licenses and copyright notices. Tra
 
 | 组件 / Component | 许可与出处 / License and source |
 | --- | --- |
+| js-sha256 0.11.1 | 迁入时在本机分块校验原件。 [MIT 许可](native/static/js/vendor/js-sha256/LICENSE.txt) · [上游源码](https://github.com/emn178/js-sha256/tree/v0.11.1) |
 | Live2D Cubism SDK for Web 5-r.4 | 随包提供的 Framework 和着色器适用 Live2D Open Software License。部署者自行配置的 Core 适用 Live2D Proprietary Software License。[许可与来源](native/static/live2d/THIRD-PARTY-NOTICES.txt) · [发行条款](https://www.live2d.com/en/sdk/license/expandable/) |
 | zip.js 2.25.0 | BSD-3-Clause。[上游](https://github.com/gildas-lormeau/zip.js) · [随包 JavaScript 开头的版权和许可](native/static/live2d/model-zip-v1.js) |
 | Mozilla PDF.js 6.5.438 | Apache-2.0。CMap、ICC 色彩配置、字体和图像解码器的许可随资源提供。[上游](https://github.com/mozilla/pdf.js/releases/tag/v6.5.438) · [许可与资源目录](native/static/pdfjs/6.5.438/) |

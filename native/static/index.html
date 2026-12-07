@@ -787,7 +787,7 @@
         <section class="set-page" id="sourcePreviewPage" data-page="migration-preview" role="tabpanel" aria-labelledby="sourcePreviewTab" hidden>
           <div class="set-block">
             <h3>从其他素材库迁入</h3>
-            <p class="set-help">换素材库、换硬盘或搬到 NAS 前，可以用旧库记录核对原件和 BOOTH 链接。此页只读预览，素材和绑定都保持原样。</p>
+            <p class="set-help">先用旧库备份核对原件，再勾选素材和要绑定的 BOOTH 商品。确认后复用库内原件，新文件复制到目标库，缺失文件跳过。</p>
             <details class="source-preview-guide">
               <summary>使用方法 · 从旧软件选择哪个文件？</summary>
               <dl>
@@ -796,7 +796,7 @@
                 <dt>ItemManager</dt><dd>打开 <code>Item Manager.exe</code> 所在文件夹，进入 <code>data</code>，选择 <code>items.json</code>。有些条目只登记了商品链接或文件夹。</dd>
                 <dt>AvatarVault</dt><dd>使用「导出整库」，选择生成的 ZIP，或导出文件夹里的 <code>index.json</code>。ZIP 内的原件会直接核对；选择索引时，请对应到包含 <code>orig</code> 的那一层。外部引用的文件夹需另外指定位置。</dd>
               </dl>
-              <p class="set-help">选好备份后，给旧目录指定现在的位置，再点「核对文件」。展开素材可逐项查看路径，以及 BOOTH 链接来自人工关联、扫描还是备注。</p>
+              <p class="set-help">给旧目录指定现在的位置，点击「核对文件」。勾选素材后，展开选择要绑定的 BOOTH 商品，每张卡最多绑定一个。点击「核对迁入清单」，确认目标目录和数量后再入库。</p>
             </details>
             <label for="sourcePreviewFile">素材库备份</label>
             <input type="file" id="sourcePreviewFile" accept=".json,.zip">
@@ -812,6 +812,10 @@
             <h3>预览结果</h3>
             <p class="set-help">「已找到」表示记录的路径存在。「缺失」表示在所选位置没找到，改名或移动过也会出现。「待核对」表示尚未选目录、无法读取，或旧库没有记录本地位置。</p>
             <p class="set-help" id="sourcePreviewTotals" aria-live="polite"></p>
+            <div class="set-actions start">
+              <button type="button" class="btn" id="sourceSelectVisible">勾选筛选结果</button>
+              <button type="button" class="text-btn" id="sourceClearSelected">清空选择</button>
+            </div>
             <label for="sourcePreviewFilter">显示素材</label>
             <select id="sourcePreviewFilter">
               <option value="all">全部</option><option value="found">可找回</option>
@@ -823,6 +827,23 @@
               <button type="button" class="btn" id="sourcePreviewPrev">上一页</button>
               <span id="sourcePreviewPageCount" class="set-help"></span>
               <button type="button" class="btn" id="sourcePreviewNext">下一页</button>
+            </div>
+            <div class="source-import-actions">
+              <label for="sourceImportDest">新文件复制到</label>
+              <select id="sourceImportDest"></select>
+              <p class="set-help">本机按内容校验，库中已有的原件直接复用。独立压缩包逐份比对，工程目录按整组文件核对，保留内部路径。已有其他 BOOTH 绑定的素材会跳过。</p>
+              <button class="btn primary" type="button" id="sourceImportReview" disabled>核对迁入清单</button>
+              <div id="sourceImportConfirmBox" hidden>
+                <p id="sourceImportSummary"></p>
+                <details><summary>查看已选素材和 BOOTH 链接</summary>
+                  <ol id="sourceImportSelections"></ol>
+                  <button type="button" class="text-btn" id="sourceImportMore" hidden>显示更多</button>
+                </details>
+                <button class="btn primary" type="button" id="sourceImportConfirm">确认迁入</button>
+                <button class="btn" type="button" id="sourceImportBack">返回选择</button>
+              </div>
+              <p id="sourceImportProgress" role="status"></p>
+              <ul id="sourceImportReport"></ul>
             </div>
           </div>
         </section>
@@ -2370,6 +2391,7 @@
 <script src="js/about.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/migration.js"></script>
+<script src="js/source-import.js"></script>
 <script src="js/migration-preview.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>

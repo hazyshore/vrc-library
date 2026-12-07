@@ -1,6 +1,6 @@
 // Run with the preview server binary. All data and passwords are disposable.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { launchBrowser, openPage, sleep } from './cdp.mjs';
@@ -75,6 +75,21 @@ try {
   const vrcal = { format: 'vrchat-asset-library', version: 2, settings: { roots: [old] },
     assets: [{ name: 'Hair', kind: 'archive', path: old + '/Manuka.zip', manual: { sourceUrl: url },
       localEvidence: [{ files: [old + '/Manuka.zip!/Assets/Manuka.prefab', old + '/Shinra.zip'] }] }] };
+  async function confirmAsset(assetName, expected) {
+    await page.eval(`
+      const row = [...$('sourcePreviewRows').children].find(el=>el.querySelector('strong')?.textContent === ${JSON.stringify(assetName)});
+      row.querySelector('input[type=checkbox]').click();
+      row.querySelector('details').open=true;
+      for(let i=0;i<80 && !row.querySelector('input[type=radio][value="123456"]');i++) await new Promise(r=>setTimeout(r,25));
+      row.querySelector('input[value="123456"]').click();
+      $('sourceImportReview').click();
+      if ($('sourceImportConfirmBox').hidden || !$('sourceImportSummary').textContent.includes('1 个 BOOTH')) throw Error('missing confirmation');
+      $('sourceImportConfirm').click();
+      for(let i=0;i<400 && $('sourcePreviewFile').disabled;i++) await new Promise(r=>setTimeout(r,50));
+      const summary=$('sourceImportProgress').textContent;
+      if (!summary.includes(${JSON.stringify(expected)}) || !summary.includes('绑定 1 件') || $('sourceImportReport').children.length) throw Error(summary+' '+$('sourceImportReport').textContent);
+    `,25000);
+  }
   for (const [name, bytes] of [['old.vrclib.json', Buffer.from(JSON.stringify(vrcal))],
     ['MioVRCA.zip', makeZip(Object.keys(mioFiles), mioFiles)]]) {
     await page.eval(`
@@ -103,6 +118,7 @@ try {
           !details.textContent.includes('已找到 · Manuka.zip') || !details.textContent.includes('缺失 · Shinra.zip') ||
           !$('sourcePreviewTotals').textContent.includes('缺失文件 1 项')) throw Error(details.textContent);
     `, 15000);
+    await confirmAsset('Hair','原位复用 1 件素材');
   }
   const vault = { version: 1, collections: [], items: [
     { id: 'abc', name: 'Manuka', storedPath: 'orig/abc/Manuka.zip', notes: url + '/。' },
@@ -143,8 +159,15 @@ try {
       if (file !== 'items.json' && !all.some(d => d.textContent.includes('World') && d.textContent.includes('待核对'))) throw Error('external ref incorrectly resolved');
       if (!$('sourcePreviewPage').querySelector('.source-preview-guide').textContent.includes('ItemManager')) throw Error('missing instructions');
     `, 15000);
+    await confirmAsset('Manuka',file === 'vault.zip' ? '新复制 1 个文件' : '原位复用 1 件素材');
+    if (file === 'vault.zip') {
+      await confirmAsset('Manuka','新复制 0 个文件');
+      if (readFileSync(join(root,'迁入素材','Manuka','Manuka.zip'),'utf8')!=='fixture' ||
+          existsSync(join(root,'迁入素材','Manuka (2)'))) throw Error('archive import or retry failed');
+    }
   }
+  if (!readFileSync(join(root,'Manuka.zip')).equals(makeZip([])) || existsSync(join(root,'Shinra.zip'))) throw Error('original changed or missing file was created');
   if(page.errors.length)throw Error(page.errors.join('\n'));
-  console.log('PASS: four source previews, remapped roots, archived originals, external references and BOOTH links');
+  console.log('PASS: preview and confirmed import from all four sources, in-place linking, archive copy, missing files and repeat import');
   console.log('PASS: encrypted export, wrong password, preview, confirmation and cancellation through the backup UI');
 } finally {page?.close();if(browser)await browser.close();server.kill();await exited;rmSync(dir,{recursive:true,force:true});}

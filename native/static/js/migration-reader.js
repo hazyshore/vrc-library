@@ -147,7 +147,10 @@ function avatarVault(data, archive, prefix = '') {
   if (archive && hasStored) {
     result.archiveRoot = 0;
     for (const a of result.assets) for (const f of a.files) {
-      if (f.root === 0) f.inArchive = archive.has(prefix + f.rel);
+      if (f.root === 0) {
+        f.archivePath = prefix + f.rel;
+        f.inArchive = archive.has(f.archivePath);
+      }
     }
   }
   return result;

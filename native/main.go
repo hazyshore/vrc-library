@@ -535,6 +535,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/backup", lib.handleBackup)
 	mux.HandleFunc("/api/migration", lib.handleMigration)
 	mux.HandleFunc("/api/migration-preview/paths", lib.handleMigrationPaths)
+	mux.HandleFunc("/api/source-migration/import", lib.handleLibraryMigrationImport)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
 	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
 	mux.HandleFunc("/api/sources", lib.handleSources)
@@ -864,7 +865,7 @@ func (lib *library) view(item *Item) itemView {
 	view.Health = lib.health[item.ID]
 	view.Update = lib.updates[item.ID]
 	view.Gone = lib.gone[item.ID]
-	view.Bound = lib.settings.BoothBinds[bindKey(item)] != ""
+	view.Bound = lib.settings.BoothBinds[bindKey(item)] != "" || lib.importBindingLocked(item)
 	view.Adult = lib.isAdultLocked(item)
 	view.AdultMark = lib.settings.AdultMarks[bindKey(item)]
 	if info := lib.boothCache[item.Booth]; item.Booth != "" && info != nil {

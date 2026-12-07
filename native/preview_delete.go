@@ -56,6 +56,9 @@ func confirmablePreviewCover(item *Item) string {
 
 // 调用方持有 lib.mu。按实际位置保存，同一压缩包在别处的副本仍可以自动补图。
 func (lib *library) autoPreviewPausedLocked(item *Item) bool {
+	if lib.keepImportOriginalLocked(item) {
+		return true
+	}
 	return len(lib.settings.PausedPreviewBooth) > 0 && item.Booth != "" &&
 		lib.settings.PausedPreviewBooth[predictID(item)] == item.Booth
 }

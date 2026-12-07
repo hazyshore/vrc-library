@@ -150,6 +150,7 @@ type scanner struct {
 // scanOptions：MergeFolders 启用新规则；FolderModes 是用户手动指定的文件夹（树路径 → item | category）；
 // Cache 不为空时增量扫描：文件夹自身修改时间没变的，直接用上次读到的文件列表，不再逐个读取文件信息。
 type scanOptions struct {
+	ImportFiles map[string]string
 	BoothTitles map[string]string
 	BoothBinds  map[string]string
 	BoothImages boothImageCatalog
@@ -235,6 +236,7 @@ func scanLibrary(roots []string, previous *Index, progress func(int), opts ...sc
 			})
 		}
 	}
+	items = appendImportFiles(items, roots, s.opts.ImportFiles)
 	assignAdded(items, previous, started)
 	sortByAdded(items)
 	return &Index{Version: indexVersion, Roots: roots, Items: items, ScanTime: time.Now(), Took: time.Since(started).Seconds(),

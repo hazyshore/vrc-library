@@ -1514,6 +1514,13 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .source-preview-item summary { cursor: pointer; }
 .source-preview-item summary small { display: block; margin: 4px 0 0 16px; }
 .source-preview-item p { margin: 6px 0 0 16px; }
+.source-import-row { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: start; gap: 6px; }
+.source-import-row > input { margin: 14px 0 0; }
+.source-import-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.source-import-actions select { display: block; margin: 6px 0; width: 100%; }
+#sourceImportConfirmBox { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+#sourceImportConfirmBox p { margin-top: 0; }
+#sourceImportReport { overflow-wrap: anywhere; color: var(--warn); max-height: 12em; overflow: auto; }
 .source-preview-warn { color: var(--warn); }
 .set-block h3 { margin: 0 0 6px; font-size: 14px; }
 .set-help { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.6; max-width: 62ch; }

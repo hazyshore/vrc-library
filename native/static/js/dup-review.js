@@ -3,7 +3,7 @@
 const dupReview = {
   groups: [], selected: new Map(), skipped: new Set(), undo: [],
   files: new Map(), fileRequests: new Map(), page: 0, pageSize: 20, activeKey: '', onlyDifferences: false, scope: '', busy: false,
-  loading: false, initialized: false, allowDelete: false, request: 0,
+  loading: false, reloadPending: false, initialized: false, allowDelete: false, request: 0,
   memberLimits: new Map(), fileLimits: new Map(), searchTimer: 0,
 };
 const DUP_REVIEW_KIND = {
@@ -53,7 +53,7 @@ function openDupReview() {
   if (dupReview.groups.length) renderDupReview();
   document.body.style.overflow = 'hidden';
   $('dupReviewSearch').focus();
-  if (!dupReview.busy) loadDupReview();
+  loadDupReview();
 }
 
 function closeDupReview() {
@@ -71,6 +71,10 @@ function closeDupReview() {
 }
 
 async function loadDupReview() {
+  if (dupReview.busy) {
+    dupReview.reloadPending = true;
+    return;
+  }
   const request = ++dupReview.request;
   dupReview.loading = true;
   if (!dupReview.groups.length) renderDupReview();
@@ -98,7 +102,7 @@ async function loadDupReview() {
     saveDupReview();
     renderDupReview();
   } catch (error) {
-    dupReviewStatus(error.message);
+    if (request === dupReview.request) dupReviewStatus(error.message);
   } finally {
     if (request === dupReview.request) {
       dupReview.loading = false;
@@ -106,6 +110,24 @@ async function loadDupReview() {
       renderDupReviewFooter();
     }
   }
+}
+
+function beginDupReviewWrite() {
+  // 写入前发出的列表请求可能带着旧状态，等操作结束后重新读取。
+  if (dupReview.loading) {
+    dupReview.request++;
+    dupReview.loading = false;
+    dupReview.reloadPending = true;
+  }
+  dupReview.busy = true;
+  renderDupReviewFooter();
+}
+
+function finishDupReviewWrite() {
+  dupReview.busy = false;
+  if (!dupReview.reloadPending) return;
+  dupReview.reloadPending = false;
+  if (!$('dupReviewDialog').hidden) loadDupReview();
 }
 
 function dupReviewFiltered() {
@@ -362,8 +384,7 @@ async function dupReviewAction(action, key) {
     renderDupReview();
     return;
   }
-  dupReview.busy = true;
-  renderDupReviewFooter();
+  beginDupReviewWrite();
   try {
     await api('api/dup-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, group: key }) });
     group.kept = action === 'keep';
@@ -374,7 +395,7 @@ async function dupReviewAction(action, key) {
     refreshState();
     softReload();
   } catch (error) { dupReviewStatus(error.message); }
-  finally { dupReview.busy = false; renderDupReview(); }
+  finally { finishDupReviewWrite(); renderDupReview(); }
 }
 
 async function deleteDupReviewSelection() {
@@ -382,8 +403,7 @@ async function deleteDupReviewSelection() {
   const selected = [...dupReview.selected.values()];
   if (!selected.length) return;
   const allGroups = dupReview.groups.filter(g => g.members.every(m => dupReview.selected.has(m.id))).length;
-  dupReview.busy = true;
-  renderDupReviewFooter();
+  beginDupReviewWrite();
   try {
     const ok = await confirmDelete({
       title: '移入回收站 ' + selected.length + ' 个副本',
@@ -414,15 +434,14 @@ async function deleteDupReviewSelection() {
   } catch (error) {
     dupReviewStatus(error.message + '。请刷新后核对；已完成的删除记录可在回收站查看。');
   } finally {
-    dupReview.busy = false;
+    finishDupReviewWrite();
     renderDupReview();
   }
 }
 
 async function undoDupReview() {
   if (dupReview.busy || !dupReview.undo.length) return;
-  dupReview.busy = true;
-  renderDupReviewFooter();
+  beginDupReviewWrite();
   try {
     const data = await api('api/dup-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore', batches: dupReview.undo }) });
     dupReview.undo = dupReview.undo.filter(id => !data.restored.includes(id));
@@ -431,7 +450,7 @@ async function undoDupReview() {
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
   } catch (error) { dupReviewStatus(error.message); }
-  finally { dupReview.busy = false; renderDupReviewFooter(); }
+  finally { finishDupReviewWrite(); renderDupReviewFooter(); }
 }
 
 function bindDupReview() {

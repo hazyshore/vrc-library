@@ -3178,14 +3178,58 @@ try {
       $('dupReviewView').value='skipped';$('dupReviewView').dispatchEvent(new Event('change'));
       $('dupReviewGroups').querySelector('[data-review-action="unskip"]').click();
       $('dupReviewView').value='pending';$('dupReviewView').dispatchEvent(new Event('change'));
-      $('dupReviewGroups').querySelector('[data-review-action="keep"]').click();
-      await __t.until(() => !dupReview.busy && dupReview.groups.find(g=>g.key===key).kept);
+      // 固定后台列表响应的顺序，复现旧列表分别在两次操作的响应前后抵达。
+      const markWithStaleList = async (action, beforeWriteResponse) => {
+        const originalApi = api;
+        let firstRead = true, readReady = false, writeReady = false;
+        let releaseRead, releaseWrite;
+        const readGate = new Promise(resolve => { releaseRead = resolve; });
+        const writeGate = new Promise(resolve => { releaseWrite = resolve; });
+        api = async (path, options) => {
+          if (path !== 'api/dup-review') return originalApi(path, options);
+          const staleRead = !options?.method && firstRead;
+          if (staleRead) firstRead = false;
+          const result = await originalApi(path, options);
+          if (staleRead) {
+            readReady = true;
+            await readGate;
+          } else if (beforeWriteResponse && options?.method === 'POST' && JSON.parse(options.body).action === action) {
+            writeReady = true;
+            await writeGate;
+          }
+          return result;
+        };
+        try {
+          const refresh = loadDupReview();
+          await __t.until(() => readReady, 5000, '收到操作前的重复组列表');
+          const button = $('dupReviewGroups').querySelector('[data-review-action="' + action + '"]');
+          if (!button) throw Error('应显示重复组操作按钮 ' + action);
+          button.click();
+          if (beforeWriteResponse) {
+            await __t.until(() => writeReady || !dupReview.busy, 5000, '保留请求返回');
+            if (!writeReady) throw Error('保留请求失败 ' + $('dupReviewStatus').textContent);
+          } else {
+            await __t.until(() => !dupReview.busy, 5000, '撤销保留操作完成');
+          }
+          releaseRead();
+          await refresh;
+          releaseWrite();
+          await __t.until(() => !dupReview.busy && !dupReview.loading, 5000, '重复组操作和刷新完成');
+          if (dupReview.groups.find(g => g.key === key)?.kept !== (action === 'keep')) {
+            throw Error('旧列表覆盖了重复组操作 ' + action + '，' + $('dupReviewStatus').textContent);
+          }
+        } finally {
+          releaseRead();
+          releaseWrite();
+          api = originalApi;
+        }
+      };
+      await markWithStaleList('keep', true);
       const kept = dupReview.groups.find(g=>g.key===key);
       const list = await api('api/items?kind=dup&limit=500');
       if(list.items.some(item=>kept.members.some(m=>m.id===item.id)))throw Error('保留组应退出普通重复提示');
       $('dupReviewView').value='kept';$('dupReviewView').dispatchEvent(new Event('change'));
-      $('dupReviewGroups').querySelector('[data-review-action="unkeep"]').click();
-      await __t.until(() => !dupReview.busy);
+      await markWithStaleList('unkeep', false);
       $('dupReviewView').value='pending';$('dupReviewView').dispatchEvent(new Event('change'));
       const checkbox=$('dupReviewGroups').querySelector('[data-review-select]');
       checkbox.click();
@@ -3216,10 +3260,15 @@ try {
     expect(existsSync(preview), '隐藏的预览图应从回收站恢复');
     await page.device({width:402,height:874,mobile:true,touch:true});
     const fit = await page.eval(`
+      const row = await __t.until(() => {
+        if (dupReview.loading) return null;
+        const group = dupReviewFiltered().find(g => g.members.some(m => m.id === ${JSON.stringify(chosen.id)}));
+        return group && [...$('dupReviewQueue').querySelectorAll('[data-review-pick]')].find(button => button.dataset.reviewPick === group.key);
+      }, 10000, '恢复后的重复组出现在手机列表');
       const panel=$('dupReviewDialog').querySelector('.dup-review-panel');
       const sidebar=panel.querySelector('.dup-review-sidebar'),detail=panel.querySelector('.dup-review-detail');
       const initial=getComputedStyle(detail).display==='none';
-      $('dupReviewQueue').querySelector('[data-review-pick]').click();
+      row.click();
       const opened=getComputedStyle(sidebar).display==='none'&&getComputedStyle(detail).display!=='none';
       $('dupReviewBack').click();
       return initial&&opened&&getComputedStyle(detail).display==='none'&&panel.getBoundingClientRect().right<=innerWidth&&panel.scrollWidth<=panel.clientWidth+1;

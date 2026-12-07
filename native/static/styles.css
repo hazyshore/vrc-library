@@ -1478,6 +1478,28 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 @media (max-width: 860px) { .plan-row { grid-template-columns: minmax(0, 1fr); } .plan-row .fields { grid-template-columns: minmax(0, 1fr); } .plan-row .side { align-items: flex-start; } }
 .avatar-list .ja, #fitChips .ja { color: var(--faint); font-size: .9em; margin-left: 4px; font-weight: 400; }
 .set-block:last-child { border-bottom: 0; }
+#sourcePreviewPage { overflow-wrap: anywhere; }
+#sourcePreviewPage input, #sourcePreviewPage select { max-width: 100%; }
+#sourcePreviewPage input[type=file] { display: block; margin: 6px 0; }
+#sourcePreviewPage input::file-selector-button, #sourcePreviewPage input[type=text] {
+  font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface); color: var(--ink);
+}
+#sourcePreviewPage input::file-selector-button { cursor: pointer; margin-right: 8px; }
+#sourcePreviewPage [hidden] { display: none; }
+.source-preview-map { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 12px 0; }
+.source-preview-map > * { min-width: 0; }
+.source-preview-guide { margin: 8px 0 14px; }
+.source-preview-guide summary { cursor: pointer; color: var(--shop-accent); }
+.source-preview-guide dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+.source-preview-guide dt { font-weight: 600; }
+.source-preview-guide dd { margin: 0; line-height: 1.6; }
+.source-preview-map label, .source-preview-path { font-family: var(--font-data); font-size: 12px; }
+.source-preview-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.source-preview-item summary { cursor: pointer; }
+.source-preview-item summary small { display: block; margin: 4px 0 0 16px; }
+.source-preview-item p { margin: 6px 0 0 16px; }
+.source-preview-warn { color: var(--warn); }
 .set-block h3 { margin: 0 0 6px; font-size: 14px; }
 .set-help { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.6; max-width: 62ch; }
 .set-help code { font: 12px var(--font-data); background: var(--sunken); padding: 1px 4px; border-radius: 4px; }

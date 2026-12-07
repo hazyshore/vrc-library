@@ -408,6 +408,7 @@
         <button type="button" role="tab" data-tab="moves" aria-selected="false">移动记录</button>
         <button class="admin-only" type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
         <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
+        <button class="admin-only" type="button" role="tab" data-tab="migration-preview" id="sourcePreviewTab" aria-controls="sourcePreviewPage" aria-selected="false">从其他素材库迁入</button>
         <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
         <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
         <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">机器人接入</button>
@@ -774,6 +775,48 @@
           </div>
         </section>
 
+        <section class="set-page" id="sourcePreviewPage" data-page="migration-preview" role="tabpanel" aria-labelledby="sourcePreviewTab" hidden>
+          <div class="set-block">
+            <h3>从其他素材库迁入</h3>
+            <p class="set-help">换素材库、换硬盘或搬到 NAS 前，可以用旧库记录核对原件和 BOOTH 链接。此页只读预览，素材和绑定都保持原样。</p>
+            <details class="source-preview-guide">
+              <summary>使用方法 · 从旧软件选择哪个文件？</summary>
+              <dl>
+                <dt>VRCAL</dt><dd>在「设置与备份」导出备份，选择 <code>*.vrclib.json</code>。</dd>
+                <dt>MioVRCA</dt><dd>在设置的「迁移到另一台电脑」点击「导出素材库」，选择生成的 ZIP。</dd>
+                <dt>ItemManager</dt><dd>打开 <code>Item Manager.exe</code> 所在文件夹，进入 <code>data</code>，选择 <code>items.json</code>。有些条目只登记了商品链接或文件夹。</dd>
+                <dt>AvatarVault</dt><dd>使用「导出整库」，选择生成的 ZIP，或导出文件夹里的 <code>index.json</code>。ZIP 内的原件会直接核对；选择索引时，请对应到包含 <code>orig</code> 的那一层。外部引用的文件夹需另外指定位置。</dd>
+              </dl>
+              <p class="set-help">选好备份后，给旧目录指定现在的位置，再点「核对文件」。展开素材可逐项查看路径，以及 BOOTH 链接来自人工关联、扫描还是备注。</p>
+            </details>
+            <label for="sourcePreviewFile">素材库备份</label>
+            <input type="file" id="sourcePreviewFile" accept=".json,.zip">
+            <p class="set-status" id="sourcePreviewStatus" role="status"></p>
+          </div>
+          <div class="set-block" id="sourcePreviewMapping" hidden>
+            <h3>核对素材目录</h3>
+            <p class="set-help">为每个旧目录选择本机文件夹或素材库的授权目录。例如原来是 D:\素材\头发，搬到 NAS 后就对应到现在的「头发」文件夹；位于授权目录内时可填写子目录。</p>
+            <div id="sourcePreviewRoots"></div>
+            <button class="btn primary" id="sourcePreviewCheck" type="button">核对文件</button>
+          </div>
+          <div class="set-block" id="sourcePreviewResults" hidden>
+            <h3>预览结果</h3>
+            <p class="set-help">「已找到」表示记录的路径存在。「缺失」表示在所选位置没找到，改名或移动过也会出现。「待核对」表示尚未选目录、无法读取，或旧库没有记录本地位置。</p>
+            <p class="set-help" id="sourcePreviewTotals" aria-live="polite"></p>
+            <label for="sourcePreviewFilter">显示素材</label>
+            <select id="sourcePreviewFilter">
+              <option value="all">全部</option><option value="found">可找回</option>
+              <option value="missing">有文件缺失</option><option value="unknown">待核对</option>
+              <option value="links">有 BOOTH 链接</option>
+            </select>
+            <div id="sourcePreviewRows"></div>
+            <div class="set-actions start" id="sourcePreviewPages">
+              <button type="button" class="btn" id="sourcePreviewPrev">上一页</button>
+              <span id="sourcePreviewPageCount" class="set-help"></span>
+              <button type="button" class="btn" id="sourcePreviewNext">下一页</button>
+            </div>
+          </div>
+        </section>
         <section class="set-page" data-page="backup" role="tabpanel" hidden>
           <div class="set-block">
             <h3>日常备份</h3>
@@ -2313,6 +2356,7 @@
 <script src="js/about.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/migration.js"></script>
+<script src="js/migration-preview.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>
 <script src="js/upload.js"></script>

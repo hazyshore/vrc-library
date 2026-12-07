@@ -46,6 +46,7 @@ async function checkRestoreOffer() {
 
 function bindSettingsPages() {
   bindMigrationBackup();
+  bindSourceMigrationPreview();
   $('appUpdateCheck').hidden = isGuestUser();
   $('appUpdateCheck').addEventListener('click', () => checkAppUpdate(true));
   $('aboutReleases').addEventListener('toggle', loadAboutReleases);

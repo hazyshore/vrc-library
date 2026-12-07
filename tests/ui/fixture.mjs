@@ -15,13 +15,13 @@ function crc32(buf) {
 }
 
 // 不压缩的 zip，文件名按 UTF-8 标记
-export function makeZip(entries) {
+export function makeZip(entries, contents = {}) {
   const locals = [];
   const centrals = [];
   let offset = 0;
   for (const name of entries) {
     const nameBuf = Buffer.from(name, 'utf8');
-    const data = Buffer.from(name.endsWith('/') ? '' : 'x');
+    const data = Buffer.from(Object.hasOwn(contents, name) ? contents[name] : (name.endsWith('/') ? '' : 'x'));
     const crc = crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6);

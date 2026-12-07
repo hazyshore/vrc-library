@@ -534,6 +534,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/suggest-export", lib.handleSuggestExport)
 	mux.HandleFunc("/api/backup", lib.handleBackup)
 	mux.HandleFunc("/api/migration", lib.handleMigration)
+	mux.HandleFunc("/api/migration-preview/paths", lib.handleMigrationPaths)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
 	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
 	mux.HandleFunc("/api/sources", lib.handleSources)

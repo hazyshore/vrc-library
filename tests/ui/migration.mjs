@@ -1,13 +1,15 @@
 // Run with the preview server binary. All data and passwords are disposable.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { launchBrowser, openPage, sleep } from './cdp.mjs';
+import { makeZip } from './fixture.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'vrc-migration-'));
 const root = join(dir, 'library');
 mkdirSync(root);
+writeFileSync(join(root, 'Manuka.zip'), makeZip([]));
 const port = 19300 + Math.floor(Math.random() * 100);
 const base = 'http://127.0.0.1:' + port + '/';
 const server = spawn(resolve(process.argv[2]), ['-listen', '127.0.0.1:' + port, '-data', join(dir, 'data'), '-roots', root, '-admin', 'tester:fixture-password'], {windowsHide:true,stdio:'ignore'});
@@ -63,6 +65,86 @@ try {
     $('migrationCancel').click(); await wait(()=>$('migrationCancel').hidden);
     if((await api('api/migration?action=status')).pending)throw Error('cancel failed');
   `,45000);
+  const old = 'D:/old';
+  const url = 'https://booth.pm/ja/items/123456';
+  const mioFiles = {
+    'manifest.json': JSON.stringify({ app: 'MioVRCA', kind: 'library-export', format: 1, roots: [old] }),
+    'library.json': JSON.stringify({ assets: [{ key: 'hair', name: 'Hair', archives: [old + '/Manuka.zip', old + '/Shinra.zip'] }],
+      user: { hair: { boothUrl: url } } }),
+  };
+  const vrcal = { format: 'vrchat-asset-library', version: 2, settings: { roots: [old] },
+    assets: [{ name: 'Hair', kind: 'archive', path: old + '/Manuka.zip', manual: { sourceUrl: url },
+      localEvidence: [{ files: [old + '/Manuka.zip!/Assets/Manuka.prefab', old + '/Shinra.zip'] }] }] };
+  for (const [name, bytes] of [['old.vrclib.json', Buffer.from(JSON.stringify(vrcal))],
+    ['MioVRCA.zip', makeZip(Object.keys(mioFiles), mioFiles)]]) {
+    await page.eval(`
+      function wait(fn) { return new Promise((ok, fail) => {
+        const started = Date.now(), timer = setInterval(() => {
+          if (fn()) { clearInterval(timer); ok(); }
+          else if (Date.now() - started > 8000) { clearInterval(timer); fail(Error('timeout: '+fn)); }
+        }, 40);
+      }); }
+      showSettingsTab('migration-preview');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}), c=>c.charCodeAt(0))], ${JSON.stringify(name)}));
+      $('sourcePreviewFile').files = transfer.files;
+      $('sourcePreviewFile').dispatchEvent(new Event('change'));
+      await wait(()=>!$('sourcePreviewMapping').hidden);
+      if (!$('sourcePreviewRows').textContent.includes('待核对')) throw Error('unmapped paths marked missing');
+      const select = $('sourcePreviewRoot0');
+      select.value = ${JSON.stringify(root)};
+      select.dispatchEvent(new Event('change'));
+      $('sourcePreviewCheck').click();
+      await wait(()=>$('sourcePreviewStatus').textContent.includes('核对完成'));
+      const details = $('sourcePreviewRows').querySelector('details');
+      details.open = true;
+      await wait(()=>details.querySelector('a'));
+      if (details.querySelector('a').href !== ${JSON.stringify(url)} ||
+          !details.textContent.includes('已找到 · Manuka.zip') || !details.textContent.includes('缺失 · Shinra.zip') ||
+          !$('sourcePreviewTotals').textContent.includes('缺失文件 1 项')) throw Error(details.textContent);
+    `, 15000);
+  }
+  const vault = { version: 1, collections: [], items: [
+    { id: 'abc', name: 'Manuka', storedPath: 'orig/abc/Manuka.zip', notes: url + '/。' },
+    { id: 'def', name: 'Shinra', storedPath: 'orig/def/Shinra.zip' },
+    { id: 'ref', name: 'World', refOnly: true, originPath: old + '/World' },
+  ] };
+  const itemManager = [
+    { id: 'one', title: 'Manuka', localPath: old + '/Manuka.zip', url },
+    { id: 'two', title: 'Shinra', localPath: old + '/Shinra.zip' },
+  ];
+  const vaultZip = { 'backup/index.json': JSON.stringify(vault), 'backup/orig/abc/Manuka.zip': 'fixture' };
+  mkdirSync(join(root, 'orig', 'abc'), { recursive: true });
+  writeFileSync(join(root, 'orig', 'abc', 'Manuka.zip'), makeZip([]));
+  for (const [file, bytes] of [['items.json', Buffer.from(JSON.stringify(itemManager))],
+    ['index.json', Buffer.from(JSON.stringify(vault))], ['vault.zip', makeZip(Object.keys(vaultZip), vaultZip)]]) {
+    await page.eval(`
+      const until = async fn => {
+        for (let i = 0; i < 160; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 50)); }
+        throw Error('Timed out: ' + fn);
+      };
+      const dt = new DataTransfer(), file = ${JSON.stringify(file)};
+      dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}), c => c.charCodeAt(0))], file));
+      $('sourcePreviewFile').files = dt.files; $('sourcePreviewFile').dispatchEvent(new Event('change'));
+      await until(() => !$('sourcePreviewMapping').hidden);
+      if (file !== 'vault.zip') {
+        const root = $('sourcePreviewRoot0');
+        root.value = ${JSON.stringify(root)}; root.dispatchEvent(new Event('change'));
+        $('sourcePreviewCheck').click();
+        await until(() => $('sourcePreviewStatus').textContent.includes('核对完成'));
+      }
+      if (!$('sourcePreviewTotals').textContent.includes('缺失文件 1 项')) throw Error($('sourcePreviewTotals').textContent);
+      const all = [...$('sourcePreviewRows').querySelectorAll('details')];
+      const hair = all.find(d => d.querySelector('strong').textContent === 'Manuka');
+      hair.open = true;
+      await until(() => hair.querySelector('a'));
+      if (hair.querySelector('a').href !== ${JSON.stringify(url)} ||
+          !hair.textContent.includes(file === 'vault.zip' ? 'ZIP 内已找到' : '已找到')) throw Error(hair.textContent);
+      if (file !== 'items.json' && !all.some(d => d.textContent.includes('World') && d.textContent.includes('待核对'))) throw Error('external ref incorrectly resolved');
+      if (!$('sourcePreviewPage').querySelector('.source-preview-guide').textContent.includes('ItemManager')) throw Error('missing instructions');
+    `, 15000);
+  }
   if(page.errors.length)throw Error(page.errors.join('\n'));
+  console.log('PASS: four source previews, remapped roots, archived originals, external references and BOOTH links');
   console.log('PASS: encrypted export, wrong password, preview, confirmation and cancellation through the backup UI');
 } finally {page?.close();if(browser)await browser.close();server.kill();await exited;rmSync(dir,{recursive:true,force:true});}

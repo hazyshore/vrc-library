@@ -1,0 +1,59 @@
+name: 报告故障
+description: 反馈正式版或 Preview 中遇到的问题。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索[已有 Issues](https://github.com/hazyshore/vrc-library/issues)。如果已有相同问题，可以在原帖补充复现信息。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 可在「设置 → 关于」查看。桌面端连接服务器时，请填写客户端和服务端版本。涉及 Unity 时请注明 Unity 和插件版本。
+      placeholder: 例如 Windows 1.0.7-preview.1，飞牛测试版 0.1.10
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: 运行方式
+      options:
+        - Windows 桌面本地库
+        - Windows 桌面版连接服务器
+        - 飞牛 fnOS
+        - Docker
+        - 浏览器连接素材库
+        - Unity 编辑器插件
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 写下从哪个页面或功能开始、做了哪些操作，以及问题是否每次都发生。
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 出现……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 如有错误提示，请贴出提示原文。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图、日志或其他信息
+      description: 可从「设置 → 关于 → 诊断与支持」导出日志。附件会公开，请先移除账号凭据、私人路径和未经授权的素材。

@@ -7,6 +7,7 @@
 <p align="center">
   在一台 Windows 电脑上直接扫描已有的 VRChat 素材文件夹，沿用原文件。看封面、查适配、核对 BOOTH 候选，再把选中的包导入指定的 Unity 工程。
   <br>素材放在 NAS？用飞牛 fnOS 或 Docker 自托管，手机上挑衣服、加收藏，回到电脑就能从同一个库导入 Unity。
+  <br>已在维护者日常使用的真实素材库中实测，约 <strong>1.5 万项 VRChat 素材</strong>，总计 <strong>3.2 TB</strong>。
   <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -37,7 +38,7 @@
 <p align="center">
   <img src="docs/readme/library-desktop.png" width="950" alt="VRC 素材库 Windows 桌面版实机截图，左侧是模型分类树，右侧是带商品封面的素材卡片">
   <br>
-  <sub>Windows 桌面版实际界面。 维护者日常使用的素材库约有 1.5 万项素材，占用 3.2 TB。</sub>
+  <sub>Windows 桌面版实际界面。</sub>
 </p>
 
 <a name="能做什么"></a>

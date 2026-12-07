@@ -7,6 +7,7 @@
 <p align="center">
   Windows PC 한 대에서 기존 VRChat 에셋 폴더를 그대로 스캔할 수 있습니다. 표지와 대응 아바타, BOOTH 상품 후보를 확인하고 선택한 패키지를 Unity 프로젝트로 가져오세요.
   <br>파일이 NAS에 있다면 fnOS나 Docker로 직접 라이브러리를 운영하세요. 휴대폰에서 의상을 즐겨찾기에 담고 Windows에서 같은 라이브러리를 열어 Unity로 가져올 수 있습니다.
+  <br>관리자가 일상적으로 사용하는 라이브러리에서 검증했습니다. 실제 VRChat 에셋 <strong>약 1만 5천 개</strong>의 총 용량은 <strong>3.2 TB</strong>입니다.
   <br><sub>프로젝트 관리자 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -37,7 +38,7 @@
 <p align="center">
   <img src="docs/readme/library-desktop.png" width="950" alt="Windows 앱에서 왼쪽에 아바타 분류가, 오른쪽에 에셋 표지 이미지가 표시된 화면">
   <br>
-  <sub>Windows 앱의 실제 화면입니다. 표시 언어는 중국어 간체입니다. 관리자가 실제로 사용하는 라이브러리에는 약 1만 5천 개의 에셋이 있으며 용량은 3.2 TB입니다.</sub>
+  <sub>Windows 앱의 실제 화면입니다. 표시 언어는 중국어 간체입니다.</sub>
 </p>
 
 <a name="주요-기능"></a>

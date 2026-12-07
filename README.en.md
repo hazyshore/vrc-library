@@ -7,6 +7,7 @@
 <p align="center">
   Scan your existing VRChat asset folder on a Windows PC and keep your files where they are. Browse covers, check avatar compatibility and BOOTH matches, then import selected packages into a Unity project.
   <br>Keep your files on a NAS? Host the library with fnOS or Docker, favorite an outfit on your phone, then import it into Unity from the same library on Windows.
+  <br>Tested on the maintainer’s day-to-day library of about <strong>15,000 real VRChat assets</strong> totaling <strong>3.2 TB</strong>.
   <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -37,7 +38,7 @@
 <p align="center">
   <img src="docs/readme/library-desktop.png" width="950" alt="VRC Asset Library for Windows showing an avatar category tree and a grid of asset covers">
   <br>
-  <sub>Windows desktop app shown in Simplified Chinese. The maintainer’s own library holds about 15,000 assets across 3.2 TB.</sub>
+  <sub>Windows desktop app shown in Simplified Chinese.</sub>
 </p>
 
 <a name="what-you-can-do"></a>

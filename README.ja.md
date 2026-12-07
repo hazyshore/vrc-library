@@ -7,6 +7,7 @@
 <p align="center">
   Windows PC 1 台で、手持ちの VRChat 素材フォルダーをそのままスキャンできます。商品画像や対応アバター、BOOTH の候補を確認し、選んだパッケージを Unity プロジェクトに取り込めます。
   <br>素材を NAS に置いているなら、fnOS や Docker でライブラリを自分で運用できます。スマホで衣装をお気に入りに入れ、Windows で同じライブラリから Unity へ取り込めます。
+  <br>メンテナーが日常的に使うライブラリで動作を確認しています。VRChat 素材は<strong>約 1.5 万件</strong>、容量は<strong>合計 3.2 TB</strong>です。
   <br><sub>メンテナー · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -37,7 +38,7 @@
 <p align="center">
   <img src="docs/readme/library-desktop.png" width="950" alt="左側にアバターのカテゴリツリー、右側に素材のサムネイルを表示した Windows 版の画面">
   <br>
-  <sub>Windows デスクトップ版の実際の画面です。表示は簡体字中国語です。 メンテナーが普段使っているライブラリの規模は約 1.5 万件、3.2 TB です。</sub>
+  <sub>Windows デスクトップ版の実際の画面です。表示は簡体字中国語です。</sub>
 </p>
 
 <a name="主な機能"></a>

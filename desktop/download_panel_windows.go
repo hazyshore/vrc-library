@@ -59,6 +59,9 @@ func (h *downloadHost) attach(sender *edge.ICoreWebView2, source string) {
 	if origin == "" {
 		return
 	}
+	if !h.app.inboxFrame.Load() {
+		h.app.inboxFrame.Store(enableInboxFrameRequests(sender))
+	}
 	if !h.installed {
 		var core *combridge.IUnknownImpl
 		iid, _ := windows.GUIDFromString("{20d02d59-6df2-42dc-bd06-f98a694b1302}")
@@ -84,6 +87,25 @@ func (h *downloadHost) attach(sender *edge.ICoreWebView2, source string) {
 		h.installed = true
 	}
 	h.view.Eval("if(location.origin===" + jsString(origin) + "){" + downloadPanelScript + "}")
+}
+
+// Wails v2 uses the older, top-document-only request filter. Register only the
+// trusted inbox endpoint for requests initiated by the embedded settings frame.
+func enableInboxFrameRequests(sender *edge.ICoreWebView2) bool {
+	var core *combridge.IUnknownImpl
+	iid, _ := windows.GUIDFromString("{DB75DFC7-A857-4632-A398-6969DDE26C0A}")
+	if combridge.IUnknownFromPointer(unsafe.Pointer(sender)).QueryInterface(&iid, &core) != nil {
+		return false
+	}
+	defer core.Release()
+	// WebView2.h: ICoreWebView2_22Vtbl inherits 123 entries through _21.
+	vtbl := *(**struct {
+		inherited [123]uintptr
+		addFilter uintptr
+	})(unsafe.Pointer(core))
+	path, _ := windows.UTF16PtrFromString(homeURL + "api/inbox")
+	hr, _, _ := syscall.SyscallN(vtbl.addFilter, uintptr(unsafe.Pointer(core)), uintptr(unsafe.Pointer(path)), 0, 1) // ALL contexts, DOCUMENT sources
+	return int32(hr) >= 0
 }
 
 func (h *downloadHost) start(sender *edge.ICoreWebView2, args *startingArgs) uintptr {
@@ -148,8 +170,12 @@ func (h *downloadHost) start(sender *edge.ICoreWebView2, args *startingArgs) uin
 				}
 			}
 		}
+		completedPath := job.path
 		d.mu.Unlock()
 		if finished {
+			if completedPath != "" {
+				go h.app.inbox.excludeExport(completedPath)
+			}
 			stop()
 			op.vtbl.Release(unsafe.Pointer(op))
 			return

@@ -73,6 +73,7 @@ async function loadMergePreview() {
 }
 
 function closeSettings() {
+  renderDownloadInboxSettings('');
   $('settings').hidden = true;
   document.body.style.overflow = '';
 }

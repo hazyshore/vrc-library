@@ -121,7 +121,15 @@ func (a *desktopApp) handleSaveDownload(w http.ResponseWriter, r *http.Request) 
 	d.mu.Unlock()
 	u := base + "desktop-dl/file?" + url.Values{"t": {body.Ticket}, "n": {body.File}}.Encode()
 	a.notifyDownload(job.origin)
-	go d.run(ctx, job, u, dir)
+	go func() {
+		d.run(ctx, job, u, dir)
+		d.mu.Lock()
+		path := job.path
+		d.mu.Unlock()
+		if path != "" {
+			a.inbox.excludeExport(path)
+		}
+	}()
 	writeJSON(w, 200, state)
 }
 

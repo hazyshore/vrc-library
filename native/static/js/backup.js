@@ -67,7 +67,7 @@ function bindSettingsPages() {
   });
   document.querySelector('.settings-nav').addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const tabs = [...document.querySelectorAll('.settings-nav [data-tab]')];
+    const tabs = [...document.querySelectorAll('.settings-nav [data-tab]')].filter(button => button.getClientRects().length);
     const at = tabs.indexOf(document.activeElement);
     if (at < 0) return;
     event.preventDefault();

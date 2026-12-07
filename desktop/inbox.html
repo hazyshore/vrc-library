@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载待入库 · VRC 素材库</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #16202a; --muted: #5b6876; --line: #d8e0e8; --surface: #fff;
+  --accent: #1a83d0; --sunken: #e4eaf0;
+  --avatar: #6945a3; --world: #136957; --bundle: #86561f; --asset: #375f85;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e8edf3; --muted: #a9b4c2; --line: #2b333e; --surface: #151a21;
+  --accent: #62b1f5; --sunken: #1e242d;
+  --avatar: #c5a7ff; --world: #7ed5bd; --bundle: #eac38e; --asset: #a2c7ea;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); font: 14px/1.55 "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif; }
+body.standalone { max-width: 820px; margin: auto; padding: 20px; background: var(--surface); }
+section { padding: 16px 0; }
+section + section { border-top: 1px solid var(--line); }
+h2 { font-size: 14px; margin: 0; }
+p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+ul { list-style: none; padding: 0; margin: 8px 0 0; }
+ul:empty, p:empty { display: none; }
+.row, .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row { padding: 10px 0; }
+.row + .row { border-top: 1px dashed var(--line); }
+.description { min-width: 0; overflow-wrap: anywhere; }
+.name { font-size: 13.5px; font-weight: 600; }
+.file-heading, .file-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.type-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px;
+  color: var(--tone, var(--muted)); background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 600; font-size: 11.5px; line-height: 1.5; }
+.type-tag svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.type-tag.avatar { --tone: var(--avatar); } .type-tag.world { --tone: var(--world); }
+.type-tag.bundle { --tone: var(--bundle); } .type-tag.asset { --tone: var(--asset); }
+.file-meta { flex-wrap: nowrap; margin-top: 5px; font-size: 12px; color: var(--muted); }
+.file-meta .bytes { flex: none; font-variant-numeric: tabular-nums; }
+.file-meta .path { min-width: 0; border-inline-start: 1px solid var(--line); padding-inline-start: 8px; }
+.review { margin-top: 12px; }
+.review summary { color: var(--muted); font-size: 13px; cursor: pointer; }
+.path { font: 12px/1.5 "Cascadia Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: flex; gap: 8px; align-items: center; flex: none; }
+button { font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
+.btn:hover { border-color: var(--accent); }
+.text-btn { padding: 5px 2px; border: 0; background: transparent; color: var(--accent); }
+.text-btn:hover { text-decoration: underline; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 430px) { .row { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<section aria-labelledby="filesHeading">
+  <div class="heading"><h2 id="filesHeading">待入库文件</h2><button class="text-btn" id="history">扫描已有下载</button></div>
+  <p id="empty">正在读取下载记录…</p>
+  <ul id="items" aria-label="待入库文件"></ul>
+  <details class="review" id="review" hidden><summary id="reviewHeading">待确认</summary><ul id="reviewItems" aria-label="待确认文件"></ul></details>
+</section>
+<section aria-labelledby="foldersHeading">
+  <div class="heading"><h2 id="foldersHeading">监听目录</h2><button class="btn" id="pick">添加文件夹</button></div>
+  <p>下载完成后检查压缩包的文件清单。疑似 VRChat 素材会提示，其他文件可在「待确认」中查看。</p>
+  <ul id="folders" aria-label="监听目录"></ul>
+  <p id="discovery" role="status"></p>
+</section>
+<p id="message" role="status"></p>
+<script>
+const el = id => document.getElementById(id);
+const theme = new URLSearchParams(location.search).get('theme');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  document.documentElement.dataset.theme = theme === 'dark' || (theme !== 'light' && dark.matches) ? 'dark' : 'light';
+}
+applyTheme();
+dark.addEventListener('change', applyTheme);
+if (parent === window) document.body.classList.add('standalone');
+else new ResizeObserver(() => {
+  parent.postMessage({type: 'inbox-height', height: Math.ceil(document.body.getBoundingClientRect().height) + 1}, '*');
+}).observe(document.body);
+
+async function api(body) {
+  const response = await fetch('/api/inbox', {
+    method: body ? 'POST' : 'GET',
+    headers: {'Content-Type': 'application/json', 'X-VRC-Desktop': '1'},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || '读取失败');
+  return data;
+}
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+function action(label, primary, body) {
+  const button = node('button', primary ? 'btn' : 'text-btn', label);
+  button.onclick = () => act(body);
+  return button;
+}
+function row(description, buttons) {
+  const li = node('li', 'row');
+  const actions = node('div', 'actions');
+  actions.append(...buttons);
+  li.append(description, actions);
+  return li;
+}
+
+// Project labels are also present in records saved by older desktop builds.
+const projectTags = new Map([
+  ['Unity 模型工程', 'avatar'], ['Unity 模型工程资源包', 'avatar'],
+  ['Unity 世界工程', 'world'], ['Unity 世界工程资源包', 'world'],
+]);
+const typeIcons = {
+  avatar: 'M12 2.5 21 7.5v9l-9 5-9-5v-9z M3.4 7.8 12 12.5l8.6-4.7 M12 12.5v8.5',
+  world: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M2 12h20 M12 2c5 5 5 15 0 20-5-5-5-15 0-20z',
+  bundle: 'M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z',
+  asset: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h4',
+  review: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v6 M12 16h.01',
+};
+function fileTag(item) {
+  const project = projectTags.get(item.Reason);
+  const kind = project || (item.Members?.length ? 'bundle' : item.Likely ? 'asset' : 'review');
+  const label = project ? item.Reason : {bundle:'商品目录', asset:'素材包', review:'待确认'}[kind];
+  const tag = node('span', 'type-tag ' + kind, label);
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', typeIcons[kind]);
+  icon.append(path);
+  tag.prepend(icon);
+  return tag;
+}
+function fileSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return Number(value.toFixed(1)) + ' ' + units[unit];
+}
+let previous = '', busy = false, reading = false;
+async function act(body) {
+  if (busy) return;
+  busy = true;
+  try {
+    const data = await api(body);
+    if (data.url) {
+      const target = new URL(data.url);
+      if (parent === window) location.assign(target.href);
+      else parent.postMessage({type:'inbox-import', token:new URLSearchParams(target.hash.slice(1)).get('inbox')}, target.origin);
+      return;
+    }
+    el('message').textContent = body.action === 'history' ? '正在检查已有下载…' : '';
+  } catch (error) {
+    el('message').textContent = error.message;
+  } finally {
+    busy = false;
+    void refresh();
+  }
+}
+async function refresh() {
+  if (reading || busy) return;
+  reading = true;
+  try {
+    const data = await api();
+    const encoded = JSON.stringify(data);
+    if (encoded === previous) return;
+    previous = encoded;
+    const likely = data.items.filter(item => item.Likely);
+    const review = data.items.filter(item => !item.Likely);
+    el('empty').hidden = likely.length > 0;
+    el('empty').textContent = review.length ? '暂无已识别的 VRChat 素材' : '暂无待入库文件';
+    el('filesHeading').textContent = likely.length ? '待入库文件 · ' + likely.length : '待入库文件';
+    el('review').hidden = !review.length;
+    el('reviewHeading').textContent = '待确认 · ' + review.length;
+    function fileRow(item) {
+      const detail = node('div', 'description');
+      const heading = node('div', 'file-heading');
+      heading.append(node('strong', 'name', item.Name), fileTag(item));
+      detail.append(heading);
+      if (item.Reason && !projectTags.has(item.Reason)) detail.append(node('p', '', item.Reason));
+      const metadata = node('div', 'file-meta');
+      const directory = node('span', 'path', item.Path.slice(0, -item.Name.length) || item.Path);
+      directory.title = item.Path;
+      metadata.append(node('span', 'bytes', fileSize(item.Size)), directory);
+      detail.append(metadata);
+      if (item.Members?.length) {
+        const members = node('details', 'review');
+        members.append(node('summary', '', '查看目录内的 ' + item.Members.length + ' 个文件'));
+        const list = node('ul', '');
+        for (const name of item.Members) list.append(node('li', 'path', name));
+        members.append(list);
+        detail.append(members);
+      }
+      const choose = action('选择分类入库', true, {action:'import', id:item.ID});
+      choose.disabled = !data.library;
+      return row(detail, [choose, action('忽略', false, {action:'ignore', id:item.ID})]);
+    }
+    el('items').replaceChildren(...likely.map(fileRow));
+    el('reviewItems').replaceChildren(...review.map(fileRow));
+    el('folders').replaceChildren(...data.folders.map(path => {
+      const label = node('span', 'description path', path);
+      label.title = path;
+      return row(label, [action('更改', false, {action:'pick', path}), action('移除', false, {action:'remove', path})]);
+    }));
+    el('discovery').textContent = data.discovering ? '正在后台查找百度网盘下载目录…' : '';
+    if (data.error) el('message').textContent = data.error;
+  } catch (error) {
+    el('message').textContent = error.message;
+  } finally {
+    reading = false;
+  }
+}
+el('pick').onclick = () => act({action:'pick'});
+el('history').onclick = () => act({action:'history'});
+refresh();
+setInterval(() => { if (!document.hidden) void refresh(); }, 3000);
+</script>
+</body>
+</html>

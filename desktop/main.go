@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v2"
@@ -33,6 +34,9 @@ var version = "dev"
 
 //go:embed home.html
 var homePage []byte
+
+//go:embed inbox.html
+var inboxPage []byte
 
 //go:embed connection.html
 var connectionPage []byte
@@ -72,6 +76,9 @@ type config struct {
 }
 
 type desktopApp struct {
+	inboxFrame       atomic.Bool
+	inbox            downloadInbox
+	stopInbox        context.CancelFunc
 	ctx              context.Context
 	dataDir          string
 	mu               sync.Mutex
@@ -119,6 +126,9 @@ func main() {
 		AssetServer:      &assetserver.Options{Handler: app},
 		OnStartup: func(ctx context.Context) {
 			app.ctx = ctx
+			inboxCtx, cancel := context.WithCancel(ctx)
+			app.stopInbox = cancel
+			go app.startInbox(inboxCtx)
 			app.installConnectionRecovery(ctx)
 			go app.runTray(ctx)
 			app.startHotkeys()
@@ -129,6 +139,9 @@ func main() {
 		},
 		OnBeforeClose: app.closeToTray,
 		OnShutdown: func(context.Context) {
+			if app.stopInbox != nil {
+				app.stopInbox()
+			}
 			app.stopTray()
 			app.stopLocal()
 		},
@@ -227,6 +240,9 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// （带自定义头要先过 CORS 预检，这里从不放行）
 	if r.Method != http.MethodGet && r.Header.Get("X-VRC-Desktop") != "1" {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
+		return
+	}
+	if a.handleInbox(w, r) {
 		return
 	}
 	if r.URL.Path == "/api/start-guide" {
@@ -405,6 +421,7 @@ func (a *desktopApp) handleStartGuide(w http.ResponseWriter, r *http.Request) {
 
 // corsPaths：素材库页面可访问的桌面接口（另外还有 /api/mod/ 下的全部）。
 var corsPaths = map[string]bool{
+	"/api/inbox-count": true, "/api/inbox-transfer": true,
 	"/local/pick-additional": true,
 	"/api/start-guide":       true,
 	"/api/netdisk-clipboard": true,

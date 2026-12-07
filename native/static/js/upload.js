@@ -240,6 +240,7 @@ function renderUploadList() {
       <span class="state" data-group-state="${i}">${esc(groupStateLabel(g))}</span>
       ${editable && !g.files.some((f) => f.status === 'run' || f.status === 'done') ? `<button class="text-btn" type="button" data-upload-remove="${i}">移除</button>` : files.some(f => uploadCancelable(f) || f.cancelError) ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-group="${i}">${st === 'cancel' ? '重试取消' : many ? '取消此素材' : '取消此项'}</button>` : ''}
       <span class="bar"><i data-group-bar="${i}" style="width:${st === 'done' ? 100 : pct}%"></i></span>
+      ${g.inboxMatch ? `<span class="upload-gnote">${esc(g.inboxMatch)}</span>` : ''}
       ${g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
       ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span>${uploadCancelable(f) || f.cancelError ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-file="${upload.files.indexOf(f)}" aria-label="取消 ${esc(f.file.name)}">${f.cancelError ? '重试取消' : '取消'}</button>` : '<span></span>'}</li>`).join('')}</ul></details>` : ''}
     </li>`;
@@ -441,7 +442,8 @@ async function uploadOne(f, booth) {
     uploadCheck(f);
     const end = Math.min(file.size, f.received + upload.chunk);
     try {
-      const response = await uploadChunk(f, file.slice(f.received, end));
+      const chunk = file.inboxRead ? await file.inboxRead(f.received, end, f.controller.signal) : file.slice(f.received, end);
+      const response = await uploadChunk(f, chunk);
       uploadCheck(f);
       const data = response.data;
       if (response.status === 413 && upload.chunk > (512 << 10)) { upload.chunk = Math.floor(upload.chunk / 2); continue; }
@@ -522,6 +524,9 @@ async function startUpload() {
       await uploadOne(f, f.group.booth.trim());
       if (f.status === 'cancel' && !f.committed) continue;
       f.status = 'done';
+      if (f.file.inboxDone) {
+        try { await f.file.inboxDone(); } catch { toast('素材已入库，待入库列表未能同步，可手动忽略该项'); }
+      }
       ok++;
       groups.add(f.group);
       if (f.group.booth.trim()) booths++;

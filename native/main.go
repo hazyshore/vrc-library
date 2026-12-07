@@ -169,9 +169,16 @@ func main() {
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
 	printVersion := flag.Bool("print-version", false, "打印版本号并退出")
+	inspectDownload := flag.String("inspect-download", "", "识别本地下载的素材包并输出 JSON")
 	adminFlag := flag.String("admin", "", "管理员「用户名:密码」（本机预览和测试用；飞牛上在应用设置里填）")
 	exportZip := flag.String("export-migration", "", "从 -data 指定的离线应用数据目录导出迁移 ZIP")
 	flag.Parse()
+	if *inspectDownload != "" {
+		if err := json.NewEncoder(os.Stdout).Encode(classifyDownload(*inspectDownload)); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *exportZip != "" {
 		if *dataDir == "" {
 			log.Fatal("请用 -data 指定停用后复制的应用数据目录")

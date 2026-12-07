@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"vrclibrary/productfolder"
 )
 
 // 资源库的三种存放方式（2026-10 读取飞牛 VRChat Resource Library 确认）：
@@ -542,6 +543,11 @@ func (s *scanner) classify(root int, n *dirNode) {
 		}
 	}
 
+	if n.rel != "" && mode != "category" && !isAvatarFolder(n) && variantProduct(n) {
+		s.addProduct(root, n, ownDir, "folder")
+		s.watchProduct(root, n)
+		return
+	}
 	archiveStems := map[string]bool{}
 	for _, file := range n.archives {
 		archiveStems[pairStem(file.name, file.ext)] = true
@@ -628,6 +634,31 @@ func boothBoundary(n *dirNode) bool {
 		return false
 	}
 	return !otherProduct(n)
+}
+
+func variantProduct(n *dirNode) bool {
+	if n.subArch < 2 {
+		return false
+	}
+	var names []string
+	var collect func(*dirNode, string)
+	collect = func(node *dirNode, prefix string) {
+		for _, f := range node.archives {
+			names = append(names, path.Join(prefix, f.name))
+		}
+		for _, c := range node.children {
+			if c.subArch > 0 {
+				collect(c, path.Join(prefix, c.name))
+			}
+		}
+	}
+	for _, c := range n.children {
+		if c.subArch > 0 && !productfolder.ComponentDir(c.name) {
+			return false
+		}
+	}
+	collect(n, "")
+	return productfolder.Match(names)
 }
 
 func (s *scanner) watchProduct(root int, n *dirNode) {

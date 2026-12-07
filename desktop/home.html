@@ -206,6 +206,7 @@ function openLibrary(url) {
   target.hash = MARK;
   remember(target.href);
   if (boardShortcut) target.hash += '&open=board';
+  if (launchParams.get('open') === 'inbox') target.hash += '&open=inbox';
   location.replace(target.href);
 }
 

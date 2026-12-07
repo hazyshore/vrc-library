@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"fmt"
 	"log"
 	"runtime"
 	"sync/atomic"
@@ -121,6 +122,16 @@ func (a *desktopApp) retainOnClose() bool {
 	return !a.cfg.ExitOnClose
 }
 
+func (a *desktopApp) notifyInbox(count int) {
+	if hwnd := a.tray.window.Load(); hwnd != 0 && a.tray.available.Load() {
+		data := trayIconFor(hwnd)
+		data.Flags = 0x10 // NIF_INFO
+		copy(data.InfoTitle[:], windows.StringToUTF16("下载待入库"))
+		copy(data.Info[:], windows.StringToUTF16(fmt.Sprintf("%d 个素材已下载完成，点击选择入库位置。", count)))
+		data.notify(trayNIMModify)
+	}
+}
+
 func (a *desktopApp) closeToTray(ctx context.Context) bool {
 	if a.tray.exiting.Load() || !a.tray.available.Load() || !a.retainOnClose() {
 		return false
@@ -187,6 +198,8 @@ func (a *desktopApp) runTray(ctx context.Context) {
 			}
 			event := uint16(lParam)
 			switch {
+			case event == 0x0405: // NIN_BALLOONUSERCLICK
+				go openTrayTool(ctx, "if(typeof openDownloadInboxSettings==='function'){openDownloadInboxSettings()}else{location.href='http://wails.localhost/?open=inbox'}")
 			case event == trayNINSelect || event == trayNINKeySelect || event == trayWMLButtonUp:
 				go wailsruntime.WindowShow(ctx)
 			case event == trayWMContextMenu || !v4 && event == trayWMRButtonUp:

@@ -6,11 +6,15 @@
 // 顶栏显示「切换」，回到桌面版的起始页换素材库（Mica 窗口里看不到菜单栏，快捷键 Ctrl+L 也能回去）。
 // 其余和浏览器里一样：登录、下载都直接连这台素材库。
 const deskImportLink = location.hash.startsWith('#vrc-desktop&importItem=') ? new URLSearchParams(location.hash.slice(1)) : null;
+const deskInboxToken = /^#vrc-desktop&inbox=([a-zA-Z0-9]{26})$/.exec(location.hash)?.[1];
+const deskInboxShortcut = location.hash === '#vrc-desktop&open=inbox';
 const inDesktop = (() => {
   try {
     const marker = /^#vrc-desktop(?:&netdisk=([0-9a-f]{32}))?$/.exec(location.hash);
-    if (marker || deskImportLink) {
+    if (marker || deskImportLink || deskInboxToken || deskInboxShortcut) {
       sessionStorage.setItem('vrc-desktop', '1');
+      if (deskInboxToken) sessionStorage.setItem('vrc-inbox-token', deskInboxToken);
+      if (deskInboxShortcut) sessionStorage.setItem('vrc-inbox-settings', '1');
       if (marker?.[1]) sessionStorage.setItem('vrc-netdisk-token', marker[1]);
       history.replaceState(null, '', location.pathname + location.search);
     }
@@ -29,6 +33,96 @@ if (inDesktop) {
 // 顶栏的「正在改：…」也是这里直接问桌面程序（/api/mod/state）。只认 wails.localhost 发来的消息，也只把票据发给它。
 const DESK_ORIGIN = 'http://wails.localhost';
 const desk = { current: null, flow: null, opening: false, imported: new Set(), importedFor: '' };
+
+let inboxEmbedded = false;
+
+function renderDownloadInboxSettings(tab) {
+  const content = $('desktopInboxContent');
+  if (tab !== 'inbox') {
+    content.replaceChildren();
+    return;
+  }
+  if (content.childElementCount) return;
+  if (!inboxEmbedded) {
+    const link = document.createElement('a');
+    link.className = 'btn'; link.href = DESK_ORIGIN + '/inbox'; link.textContent = '在桌面客户端打开下载待入库';
+    content.append(link);
+    return;
+  }
+  const frame = document.createElement('iframe');
+  frame.title = '待处理文件和监听目录';
+  frame.src = DESK_ORIGIN + '/inbox?theme=' + encodeURIComponent(document.documentElement.dataset.theme || 'system');
+  content.append(frame);
+}
+
+async function openDownloadInboxSettings() {
+  await openSettings();
+  showSettingsTab('inbox');
+}
+
+async function initDownloadInbox() {
+  try {
+    const { count, embedded } = await deskFetch('/api/inbox-count');
+    if (!Number.isInteger(count)) return;
+    inboxEmbedded = embedded === true;
+    $('desktopInboxTab').hidden = false;
+  } catch { return; }
+  if (sessionStorage.getItem('vrc-inbox-settings')) {
+    sessionStorage.removeItem('vrc-inbox-settings');
+    await openDownloadInboxSettings();
+  }
+  const token = deskInboxToken || sessionStorage.getItem('vrc-inbox-token');
+  if (!token) return;
+  sessionStorage.removeItem('vrc-inbox-token');
+  await importInboxFile(token);
+}
+
+window.addEventListener('message', event => {
+  const frame = $('desktopInboxContent').querySelector('iframe');
+  if (!frame || event.origin !== DESK_ORIGIN || event.source !== frame.contentWindow) return;
+  const data = event.data;
+  if (data?.type === 'inbox-height' && Number.isFinite(data.height)) {
+    frame.style.height = Math.max(160, Math.min(5000, data.height)) + 'px';
+  }
+  if (data?.type === 'inbox-import' && /^[A-Z2-7]{26}$/.test(data.token)) {
+    void importInboxFile(data.token);
+  }
+});
+
+async function importInboxFile(token) {
+  if (!can('upload')) { toast('此账号没有上传权限，文件仍在下载待入库中'); return; }
+  try {
+    const path = '/api/inbox-transfer';
+    const info = await deskFetch(path, { token, action: 'info' });
+    const entries = (info.files || [{ ...info, token }]).map(({ name, size, rel, token: fileToken }) => ({ rel, file: {
+      name, size,
+      async inboxRead(start, end, signal) {
+        const response = await nativeFetch(DESK_ORIGIN + path, {
+          method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' },
+          body: JSON.stringify({ token: fileToken, action: 'read', offset: start, length: end - start }),
+        });
+        if (!response.ok) throw Object.assign(new Error((await response.json()).error || '读取下载文件失败'), { status: response.status });
+        const chunk = await response.blob();
+        if (chunk.size !== end - start) throw Error('下载文件读取不完整');
+        return chunk;
+      },
+      inboxDone: () => deskFetch(path, { token: fileToken, action: 'done' }),
+    } }));
+    if (!$('settings').hidden) closeSettings();
+    openUpload(entries);
+    if (info.files) return;
+    const file = entries[0].file;
+    const name = file.name;
+    const group = upload.files.find(entry => entry.file === file)?.group;
+    if (!group) return;
+    const result = await api('api/items?limit=30&q=' + encodeURIComponent(uploadStem(name)));
+    const matches = result.items.filter(item => item.files?.some(f => f.name.toLowerCase() === name.toLowerCase()));
+    if (matches.length) {
+      group.inboxMatch = '库内同名候选 · ' + matches.slice(0, 3).map(item => item.base || item.title).join('、');
+      renderUploadList();
+    }
+  } catch (error) { toast(error.message); }
+}
 
 function renderDesktopRoots(roots) {
   $('desktopRootsList').replaceChildren(...roots.map(path => {

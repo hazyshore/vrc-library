@@ -405,7 +405,9 @@ async function init() {
   const linkedPartFind = new URLSearchParams(location.search).get('partfind') === '1';
   if (linkedPartFind) openPartFind();
   bindNetdiskClipboard();
-  if (!linkedItem && !view?.detail && !boardIds.length && !linkedPartFind) void maybeOpenStartGuide();
+  const openingInbox = inDesktop && (deskInboxShortcut || sessionStorage.getItem('vrc-inbox-settings'));
+  if (inDesktop) void initDownloadInbox();
+  if (!openingInbox && !deskInboxToken && !linkedItem && !view?.detail && !boardIds.length && !linkedPartFind) void maybeOpenStartGuide();
   startAppUpdateChecks();
 }
 

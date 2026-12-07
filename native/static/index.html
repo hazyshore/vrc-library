@@ -398,6 +398,7 @@
     <div class="settings-layout">
       <nav class="settings-nav" role="tablist" aria-label="设置分页">
         <button type="button" role="tab" data-tab="general" aria-selected="true">常规</button>
+        <button id="desktopInboxTab" type="button" role="tab" data-tab="inbox" aria-selected="false" aria-controls="desktopInboxPage" hidden>下载待入库</button>
         <button type="button" role="tab" data-tab="account" aria-selected="false">账号</button>
         <button type="button" role="tab" data-tab="contrib" aria-selected="false">贡献</button>
         <button type="button" role="tab" data-tab="pointshop" aria-selected="false">积分商店</button>
@@ -415,6 +416,9 @@
         <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
       </nav>
       <div class="settings-body">
+        <section class="set-page" id="desktopInboxPage" data-page="inbox" role="tabpanel" aria-labelledby="desktopInboxTab" hidden>
+          <div id="desktopInboxContent"></div>
+        </section>
 
         <section class="set-page" data-page="general" role="tabpanel">
           <div class="set-block" id="desktopRootsBlock" hidden>

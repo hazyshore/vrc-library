@@ -9,7 +9,7 @@ const submitLabel = $('submitLabel');
 const scene = window.loginScene;
 
 function importFragment() {
-  return location.hash.startsWith('#vrc-desktop&importItem=') ? location.hash : '';
+  return location.hash.startsWith('#vrc-desktop&importItem=') || location.hash === '#vrc-desktop&open=inbox' || /^#vrc-desktop&inbox=[a-zA-Z0-9]{26}$/.test(location.hash) ? location.hash : '';
 }
 
 function enterLibrary() {

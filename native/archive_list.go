@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -103,6 +104,10 @@ func listable(name string) bool {
 }
 
 func listArchive(file string) (paths []string, booth string, err error) {
+	return inspectArchive(file, true, nil)
+}
+
+func inspectArchive(file string, readNotes bool, inspectNames func([]string)) (paths []string, booth string, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			paths, booth, err = nil, "", fmt.Errorf("压缩包结构无法解析")
@@ -111,6 +116,27 @@ func listArchive(file string) (paths []string, booth string, err error) {
 	lower := strings.ToLower(file)
 	var names []string
 	texts := map[string][]byte{}
+	manifests := 0
+	readProjectManifest := func(name string, size int64, open func() (io.ReadCloser, error)) {
+		if inspectNames == nil || manifests >= 8 || size <= 0 || size > maxNoteEntry {
+			return
+		}
+		clean := strings.ToLower(strings.ReplaceAll(name, "\\", "/"))
+		dir := path.Dir(clean)
+		if path.Base(dir) != "packages" || (path.Base(clean) != "manifest.json" && path.Base(clean) != "vpm-manifest.json") {
+			return
+		}
+		manifests++
+		var manifest struct{ Dependencies, Locked map[string]json.RawMessage }
+		if json.Unmarshal(readEntry(open), &manifest) != nil {
+			return
+		}
+		for _, sdk := range []string{"com.vrchat.avatars", "com.vrchat.worlds"} {
+			if manifest.Dependencies[sdk] != nil || manifest.Locked[sdk] != nil {
+				names = append(names, dir+"/"+sdk+"/package.json")
+			}
+		}
+	}
 	switch {
 	case strings.HasSuffix(lower, ".zip"):
 		reader, openErr := zip.OpenReader(file)
@@ -121,7 +147,10 @@ func listArchive(file string) (paths []string, booth string, err error) {
 		for _, f := range reader.File {
 			name := zipName(f, file)
 			names = append(names, name)
-			if len(texts) < maxNoteReads && noteEntry(name, int64(f.UncompressedSize64)) && f.Flags&0x1 == 0 { // 0x1：加密
+			if f.Flags&1 == 0 {
+				readProjectManifest(name, int64(f.UncompressedSize64), f.Open)
+			}
+			if readNotes && len(texts) < maxNoteReads && noteEntry(name, int64(f.UncompressedSize64)) && f.Flags&0x1 == 0 { // 0x1：加密
 				texts[name] = readEntry(f.Open)
 			}
 		}
@@ -136,7 +165,10 @@ func listArchive(file string) (paths []string, booth string, err error) {
 				name += "/"
 			}
 			names = append(names, name)
-			if len(texts) < maxNoteReads && !f.IsDir && !f.Solid && !f.Encrypted && noteEntry(name, f.UnPackedSize) {
+			if !f.IsDir && !f.Solid && !f.Encrypted {
+				readProjectManifest(name, f.UnPackedSize, f.Open)
+			}
+			if readNotes && len(texts) < maxNoteReads && !f.IsDir && !f.Solid && !f.Encrypted && noteEntry(name, f.UnPackedSize) {
 				texts[name] = readEntry(f.Open)
 			}
 		}
@@ -155,6 +187,9 @@ func listArchive(file string) (paths []string, booth string, err error) {
 		}
 	default:
 		return nil, "", nil
+	}
+	if inspectNames != nil {
+		inspectNames(names)
 	}
 	return relevantPaths(names), archiveBooth(texts), nil
 }

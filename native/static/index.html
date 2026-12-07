@@ -798,8 +798,11 @@
               </dl>
               <p class="set-help">给旧目录指定现在的位置，点击「核对文件」。勾选素材后，展开选择要绑定的 BOOTH 商品，每张卡最多绑定一个。点击「核对迁入清单」，确认目标目录和数量后再入库。</p>
             </details>
-            <label for="sourcePreviewFile">素材库备份</label>
-            <input type="file" id="sourcePreviewFile" accept=".json,.zip">
+            <label class="source-backup-drop" id="sourceBackupDrop">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M13 3l5 5h-5zM18 12v8m-3-3 3 3 3-3"/></svg>
+              <span><strong id="sourceBackupLabel">选择或拖入素材库备份</strong><small>JSON 或 ZIP 文件</small></span>
+              <input type="file" id="sourcePreviewFile" aria-label="选择素材库备份" accept=".json,.zip">
+            </label>
             <p class="set-status" id="sourcePreviewStatus" role="status"></p>
           </div>
           <div class="set-block" id="sourcePreviewMapping" hidden>

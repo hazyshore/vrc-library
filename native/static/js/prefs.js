@@ -77,8 +77,20 @@ function bindSettingsNavigation() {
 }
 
 function selectSettingsButton(button, selected) {
+  if (!selected) button.classList.remove('settings-tab-moving');
   button.setAttribute('aria-selected', String(selected));
   button.tabIndex = selected ? 0 : -1;
+}
+
+// Move just the highlight; the tabs and their hit targets stay in place.
+function moveSettingsHighlight(previous, next) {
+  if (!previous || previous === next || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const a = previous.getBoundingClientRect(), b = next.getBoundingClientRect();
+  if (!a.width || !b.width || !b.height) return;
+  next.style.setProperty('--tab-from-x', (a.left - b.left) + 'px');
+  next.style.setProperty('--tab-from-y', (a.top - b.top) + 'px');
+  next.style.setProperty('--tab-from-scale', a.width / b.width);
+  next.classList.add('settings-tab-moving');
 }
 
 // Store the leaf so saved preferences and shortcuts still open the exact setting.
@@ -89,6 +101,8 @@ function showSettingsTab(target) {
   const sections = settingsSections.filter(b => b.dataset.owner === group.dataset.group && settingsAllowed(b));
   const selected = sections.find(b => b === leaf) || sections.find(b => b.dataset.tab === lastGroupSection.get(group.dataset.group)) || sections[0] || group;
   const tab = selected.dataset.tab;
+  const previousGroup = settingsGroups.find(b => b.getAttribute('aria-selected') === 'true');
+  const previousSection = settingsSections.find(b => b.getAttribute('aria-selected') === 'true');
   lastGroupSection.set(group.dataset.group, tab);
   settingsGroups.forEach(b => selectSettingsButton(b, b === group));
   settingsSections.forEach(b => {
@@ -96,6 +110,8 @@ function showSettingsTab(target) {
     selectSettingsButton(b, b === selected);
   });
   $('settingsSubnav').hidden = sections.length < 2;
+  moveSettingsHighlight(previousGroup, group);
+  if (previousGroup === group && selected !== group) moveSettingsHighlight(previousSection, selected);
   $('settingsGroupName').textContent = group.textContent;
   $('settingsGroupPanel').setAttribute('aria-labelledby', group.id);
   for (const panel of $('settingsGroupPanel').querySelectorAll('.set-page')) panel.hidden = panel.dataset.page !== tab;

@@ -190,6 +190,24 @@ function bindSourceMigrationPreview() {
     return row;
   }
 
+  const drop = $('sourceBackupDrop'), dropLabel = $('sourceBackupLabel');
+  for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+    drop.addEventListener(type, event => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (type === 'dragleave' && drop.contains(event.relatedTarget)) return;
+      drop.classList.toggle('drag-over', !picker.disabled && (type === 'dragenter' || type === 'dragover'));
+      if (type !== 'drop' || picker.disabled) return;
+      const files = event.dataTransfer.files;
+      if (files.length !== 1 || !/\.(json|zip)$/i.test(files[0].name)) {
+        status.textContent = '请一次拖入一个 JSON 或 ZIP 备份文件。';
+        return;
+      }
+      picker.files = files;
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
   picker.onchange = () => {
     if (importing) return;
     selected.clear(); invalidatePlan(); $('sourceImportReport').replaceChildren(); $('sourceImportProgress').textContent = '';
@@ -198,6 +216,8 @@ function bindSourceMigrationPreview() {
     $('sourcePreviewMapping').hidden = true; results.hidden = true; rows.replaceChildren();
     $('sourcePreviewRoots').replaceChildren(); status.textContent = '';
     const file = picker.files[0];
+    dropLabel.textContent = file?.name || '选择或拖入素材库备份';
+    drop.dataset.state = file ? 'reading' : '';
     if (!file) return;
     status.textContent = '正在读取备份…';
     worker = new Worker('js/migration-reader.js', { type: 'module' });
@@ -205,6 +225,7 @@ function bindSourceMigrationPreview() {
     function finish(data, error) {
       if (current !== worker) return;
       current.terminate(); worker = null;
+      drop.dataset.state = error ? 'error' : 'ready';
       if (error) { status.textContent = '读取失败：' + error; return; }
       backup = data;
       dest.replaceChildren(...(settingsData?.roots || []).map(root => new Option(root + ' / 迁入素材', root)));

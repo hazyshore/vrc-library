@@ -7,7 +7,7 @@
 <p align="center">
   在一台 Windows 电脑上直接扫描已有的 VRChat 素材文件夹，沿用原文件。看封面、查适配、核对 BOOTH 候选，再把选中的包导入指定的 Unity 工程。
   <br>素材放在 NAS？用飞牛 fnOS 或 Docker 自托管，手机上挑衣服、加收藏，回到电脑就能从同一个库导入 Unity。
-  <br>已在维护者日常使用的真实素材库中实测，约 <strong>1.5 万项 VRChat 素材</strong>，总计 <strong>3.2 TB</strong>。
+  <br>维护者的日常素材库含 <strong>15,408 项 VRChat 素材，共 3.2 TB</strong>。 <a href="#nas-indexing">查看 NAS 索引实测</a>
   <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -57,6 +57,15 @@
 | 发成片时，怎么列出衣服和发饰的出处？ | Windows 端管理 VCC / ALCOM 工程、VPM 包和备份。从当前工程的素材清单复制署名，或把清单送进搭配图，给照片配上商品封面和 BOOTH 链接。 |
 
 **接到自己的工作流。** 支持导入 VTube Studio 模型和百度网盘素材，也为 QQ、Discord、Telegram 等机器人提供 HTTP API。
+
+<a id="nas-indexing"></a>
+
+### NAS 索引实测
+
+实测使用维护者日常运行的飞牛 fnOS NAS，配备 AMD Ryzen 5 5600GT 和 16 GB 内存。以下耗时取自服务端目录索引日志。
+
+- **2026 年 12 月 4 日（测试版 `0.1.7`）** — 首次授权素材目录后，服务端读取了 8,658 个文件夹，未复用文件夹索引，用时 **5.1 秒**。
+- **2026 年 12 月 7 日（测试版 `0.1.9`）** — 当日库中有 15,408 项素材，共 3.2 TB。这次更新重读了 8 个文件夹，索引新增和移除各 2 项，用时 **1.4 秒**。
 
 ### 正式版与 Preview
 

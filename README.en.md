@@ -7,7 +7,7 @@
 <p align="center">
   Scan your existing VRChat asset folder on a Windows PC and keep your files where they are. Browse covers, check avatar compatibility and BOOTH matches, then import selected packages into a Unity project.
   <br>Keep your files on a NAS? Host the library with fnOS or Docker, favorite an outfit on your phone, then import it into Unity from the same library on Windows.
-  <br>Tested on the maintainer’s day-to-day library of about <strong>15,000 real VRChat assets</strong> totaling <strong>3.2 TB</strong>.
+  <br>The maintainer’s everyday library holds <strong>15,408 VRChat assets totaling 3.2 TB</strong>. <a href="#nas-indexing">See NAS indexing times</a>
   <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
 
@@ -57,6 +57,15 @@
 | How do I credit the assets in a finished look? | Manage VCC or ALCOM projects, VPM packages, and backups on Windows. Copy credits from the project’s asset list, or send it to an outfit board to label your photo with covers and BOOTH links. |
 
 **Connect your workflow.** Import a VTube Studio model or assets from Baidu Netdisk, and use the HTTP API with QQ, Discord, Telegram, or a custom bot.
+
+<a id="nas-indexing"></a>
+
+### NAS indexing times
+
+The maintainer runs this library on an fnOS NAS with an AMD Ryzen 5 5600GT and 16 GB of RAM. Both timings come from the server’s directory indexing log.
+
+- **December 4, 2026 (test build `0.1.7`)** — On its first scan of the authorized asset directory, the server read 8,658 folders in **5.1 seconds**, with no folder index entries reused.
+- **December 7, 2026 (test build `0.1.9`)** — The library held 15,408 assets totaling 3.2 TB. An update reread 8 folders, added 2 index entries and removed 2 in **1.4 seconds**.
 
 ### Stable release and Preview
 

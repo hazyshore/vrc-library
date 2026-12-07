@@ -38,10 +38,17 @@ try {
     ctx.putImageData(pixels, 0, 0); return c.toDataURL().split(',')[1];
   `);
   await page.send('Fetch.enable', {patterns:[{urlPattern:'*api/board-image?booth=*'}]});
+  const pendingCovers = [];
+  let holdCovers = true;
   page.on(msg => {
     if (msg.method !== 'Fetch.requestPaused') return;
     const {requestId, request} = msg.params;
-    const ok = new URL(request.url).searchParams.get('booth') === '7654321';
+    const booth = new URL(request.url).searchParams.get('booth');
+    if (holdCovers && booth.startsWith('888000')) {
+      pendingCovers.push(requestId);
+      return;
+    }
+    const ok = booth === '7654321';
     void page.send('Fetch.fulfillRequest', {requestId, responseCode: ok ? 200 : 404,
       responseHeaders:[{name:'Content-Type',value:'image/png'}],body:ok ? linkedPNG : ''});
   });
@@ -184,13 +191,17 @@ try {
     // Construct a v1 file as written by the old exporter, without using the new encoder.
     const data = {format:'vrc-library.board',version:1,name:'旧图',cards:[{id:'old-local-id',title:'衣装',
       image:small,link:'https://fixture.booth.pm/ja/items/7654321',x:.25,y:.5,px:.5,py:.5}]};
-    const json = new TextEncoder().encode(JSON.stringify(data));
-    const photo = await boardCanvasPNG(c), size = 4 + json.length + photo.size;
-    const chunk = new Uint8Array(size + 12), view = new DataView(chunk.buffer);
-    view.setUint32(0,size); view.setUint32(4,BOARD_PNG_TYPE); view.setUint32(8,json.length);
-    chunk.set(json,12); chunk.set(new Uint8Array(await photo.arrayBuffer()),12 + json.length);
-    view.setUint32(size+8,boardCRC(chunk.subarray(4,size+8)));
-    await importPortableBoard(new Blob([photo.slice(0,-12),chunk,photo.slice(-12)]));
+    const photo = await boardCanvasPNG(c);
+    async function legacyPNG(meta) {
+      const json = new TextEncoder().encode(JSON.stringify(meta));
+      const size = 4 + json.length + photo.size;
+      const chunk = new Uint8Array(size + 12), view = new DataView(chunk.buffer);
+      view.setUint32(0,size); view.setUint32(4,BOARD_PNG_TYPE); view.setUint32(8,json.length);
+      chunk.set(json,12); chunk.set(new Uint8Array(await photo.arrayBuffer()),12 + json.length);
+      view.setUint32(size+8,boardCRC(chunk.subarray(4,size+8)));
+      return new Blob([photo.slice(0,-12),chunk,photo.slice(-12)]);
+    }
+    await importPortableBoard(await legacyPNG(data));
     const card = board.cards[0];
     await boardCoverEntry(card).linked.decode();
     check(boardCover(card).naturalWidth===960 && card.image===small,'old PNG failed to restore BOOTH cover from link');
@@ -213,7 +224,20 @@ try {
     check(await saveBoard(true),'high resolution board failed to save');
     const saved=await api('api/boards?id='+board.savedId);
     check(saved.cards[0].image===meta.cards[0].image,'server dropped the embedded cover');
+    const cards = Array.from({length:8}, (_, i) => ({
+      ...data.cards[0], id:'old-' + i, link:'https://booth.pm/items/888000' + i,
+    }));
+    await importPortableBoard(await legacyPNG({...data, cards}));
+    $('boardSave').click();
+    while ($('boardSave').disabled) await new Promise(resolve => setTimeout(resolve, 20));
+    check(board.savedId, 'immediate save after PNG import failed');
+    const immediate = await api('api/boards?id=' + board.savedId);
+    check(immediate.cards.length === 8 && immediate.cards.every(card => card.image === small), 'embedded covers lost on immediate save');
+    check((await boardBlob(true)).size > 0, 'editable export with pending BOOTH covers failed');
   `);
+  if (pendingCovers.length !== 2) throw Error('Expected two pending background cover requests, got ' + pendingCovers.length);
+  holdCovers = false;
+  await Promise.all(pendingCovers.map(requestId => page.send('Fetch.fulfillRequest', {requestId, responseCode:404})));
   await page.device({ width: 390, height: 844, mobile: true, touch: true });
   await page.eval(`
     for (const id of ['boardImport', 'boardEmbed', 'boardExport', 'boardSaveExport', 'boardSaveQuery', 'boardName']) {

@@ -273,6 +273,20 @@ function boardLinkedCover(card) {
   return id ? 'api/board-image?booth=' + id : '';
 }
 
+// 导入旧搭配时用内嵌封面立即编辑，补高清图的请求给保存等操作留出连接。
+const boardLinkedCoverQueue = [];
+let boardLinkedCoverLoads = 0;
+function pumpBoardLinkedCovers() {
+  while (boardLinkedCoverLoads < 2 && boardLinkedCoverQueue.length) {
+    const load = boardLinkedCoverQueue.shift();
+    boardLinkedCoverLoads++;
+    load().finally(() => {
+      boardLinkedCoverLoads--;
+      pumpBoardLinkedCovers();
+    });
+  }
+}
+
 function boardCoverEntry(card) {
   let entry = board.covers.get(card);
   if (entry && entry.link === card.link && entry.image === card.image && entry.cover === card.cover) return entry;
@@ -304,7 +318,19 @@ function boardCoverEntry(card) {
     return img;
   }
   entry.fallback = load(fallback);
-  entry.linked = linked && linked !== fallback ? load(linked) : null;
+  if (linked && linked !== fallback) {
+    entry.linkedReady = new Promise(resolve => {
+      boardLinkedCoverQueue.push(async () => {
+        try {
+          if (board.covers.get(card) !== entry || !board.cards.includes(card)) return;
+          entry.linked = load(linked);
+          await entry.linked.decode();
+        } catch { /* 远端图片不可用时继续使用已有封面。 */ }
+        finally { resolve(); }
+      });
+      pumpBoardLinkedCovers();
+    });
+  }
   return entry;
 }
 
@@ -1904,8 +1930,10 @@ async function prepareBoardExportCovers(W, embed = false) {
           image.src = boardCardSrc(card, width);
           try { await image.decode(); covers.set(card, image); } catch { /* Use the preview. */ }
         } else {
-          const image = entry.linked || entry.fallback;
-          if (image && !image.complete) await image.decode().catch(() => {});
+          if (!boardCover(card)) {
+            if (entry.linkedReady) await entry.linkedReady;
+            else if (entry.fallback) await entry.fallback.decode().catch(() => {});
+          }
           const best = boardCover(card);
           if (best) covers.set(card, best);
         }

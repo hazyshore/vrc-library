@@ -5,7 +5,7 @@
 <h1 align="center">VRC 에셋 라이브러리</h1>
 
 <p align="center">
-  Windows에서 기존 폴더를 선택하면 표지, 대응 아바타, BOOTH 상품으로 VRChat 에셋을 찾을 수 있습니다.
+  Windows PC 한 대에서 기존 VRChat 에셋 폴더를 그대로 스캔할 수 있습니다. 표지와 대응 아바타, BOOTH 상품 후보를 확인하고 선택한 패키지를 Unity 프로젝트로 가져오세요.
   <br>파일이 NAS에 있다면 fnOS나 Docker로 직접 라이브러리를 운영하세요. 휴대폰에서 의상을 즐겨찾기에 담고 Windows에서 같은 라이브러리를 열어 Unity로 가져올 수 있습니다.
   <br><sub>프로젝트 관리자 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>앱 다운로드</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>정식 버전 다운로드</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">Preview 다운로드</a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="#코디-이미지">코디 이미지</a> ·
   <a href="#unity-플러그인과-ai-아바타-편집">Unity 플러그인과 AI 아바타 편집</a> ·
@@ -47,7 +48,7 @@
 
 | 하고 싶은 일 | 정식 버전 v1.0.6에서 하는 방법 |
 | --- | --- |
-| Windows PC 한 대로 시작하고 싶어요 | 데스크톱 앱의 압축을 풀고 에셋 폴더를 선택하세요. 익숙한 의상의 표지와 BOOTH 출처를 확인한 뒤 현재 Unity 프로젝트로 가져올 수 있습니다. |
+| Windows PC 한 대로 시작하고 싶어요 | 데스크톱 앱의 압축을 풀고 ‘本地素材库’(로컬 라이브러리)에서 기존 에셋 폴더를 선택하세요. 처음에는 원래 위치의 파일을 그대로 스캔합니다. 에셋 상세 화면에서 BOOTH 출처를 확인하고 Unity로 가져올 패키지를 선택할 수 있습니다. |
 | 휴대폰에서 고른 의상을 PC에서 쓰고 싶어요 | 휴대폰 브라우저와 Windows 앱에서 같은 NAS 라이브러리에 연결하면 같은 계정의 즐겨찾기를 열 수 있습니다. 게스트에게 미리보기를 보여 주고 회원별 다운로드·업로드·정리 권한을 따로 설정할 수 있습니다. |
 | BOOTH에서 구매한 에셋을 라이브러리로 바로 받을 수 있나요? | ‘BOOTH 已购与免费鸡蛋’에서 내 계정을 연결하면 구매·선물·무료 다운로드 내역을 불러옵니다. 이미 있는 파일은 확인 후 상품에 연결하고, 빠진 파일은 원하는 카테고리에 개별 또는 일괄 다운로드할 수 있습니다. 그런 다음 Windows 앱에서 필요한 패키지를 골라 현재 Unity 프로젝트로 가져오세요. [BOOTH 구매 파일을 Unity 프로젝트로 가져오는 과정](#booth-to-unity) |
 | 같은 의상의 ZIP 파일이 두 개예요 | 폴더와 파일을 비교하세요. 한쪽에는 아이리 버전, 다른 쪽에는 마누카 버전도 있다면 병합 결과를 미리 보고 합칠 수 있습니다. |
@@ -56,11 +57,11 @@
 
 **다른 도구와 연동.** VTube Studio 모델과 바이두 넷디스크의 에셋을 가져올 수 있습니다. QQ, Discord, Telegram 봇과 연동할 수 있는 HTTP API도 제공합니다.
 
-### 정식 버전과 개발 버전
+### 정식 버전과 Preview
 
-**`main`에 추가된 기능**으로는 Windows 로컬 라이브러리의 여러 폴더 등록, HTTP 공유, 로컬 관리자 계정 복구, 항목별 마이그레이션 백업이 있습니다. BOOTH 일괄 검색은 일본어·영어 제목을 나누어 검색하고 동명 후보를 확인합니다. 코디 이미지를 다시 편집할 때 BOOTH 링크에서 고해상도 표지를 불러올 수 있습니다. Unity 플러그인에는 PhysBone 바람 효과와 로컬 MMD 플레이어가 추가됐습니다.
+**Windows Preview**에서는 여러 드라이브나 폴더의 에셋을 하나의 로컬 라이브러리에 등록해 한 번에 검색할 수 있습니다. HTTP 공유, 로컬 관리자 계정 복구, 항목별 마이그레이션 백업도 지원합니다. BOOTH 일괄 검색은 일본어·영어 제목을 나누어 검색하고 동명 후보를 확인합니다. 코디 이미지를 다시 편집할 때 BOOTH 링크에서 고해상도 표지를 불러올 수 있습니다. Windows 버전에 포함된 Unity 플러그인에는 PhysBone 바람 효과와 로컬 MMD 플레이어가 추가됐습니다.
 
-[정식 버전 v1.0.6 다운로드](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [v1.0.6 이후 변경 사항](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [BOOTH 매칭 샘플 재현 방법(중국어)](docs/booth-match-samples.md)
+[정식 버전 v1.0.6 다운로드](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [v1.0.7-preview.1 다운로드(Windows, fnOS)](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [v1.0.6 이후 변경 사항](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [BOOTH 매칭 샘플 재현 방법(중국어)](docs/booth-match-samples.md)
 
 ## 사이드바에서 할 수 있는 일
 
@@ -141,8 +142,8 @@ Windows 앱의 ‘Unity 工程 → 管理’에서 대상 프로젝트에 **VRC 
 | 프로젝트 정리 | 씬의 의존성을 추적해 미사용 후보를 Project 창에 표시합니다. 보호 폴더를 지정하고 후보를 확인한 뒤 정리하며 백업에서 복원할 수 있습니다. |
 | T 포즈 복구 | 모델과 적용 범위를 확인한 뒤 본의 자세를 복구합니다. |
 | 동일 PhysBone 병합 | 의상, 헤어 또는 아바타에서 병합 후보를 미리 보고 선택한 항목의 최적화 설정을 생성합니다. VRChat Avatars SDK와 Avatar Optimizer가 필요합니다. |
-| PhysBone 바람 효과 (PhysBone 风场) (`main`) | Unity Play 모드에서 풍향과 세기, 돌풍을 조절하며 머리카락과 치맛자락이 날리는 모습을 촬영할 수 있습니다. VRChat Avatars SDK와 Modular Avatar가 있으면 바람 효과를 아바타와 함께 업로드해 게임 내 표정 메뉴에서도 조절할 수 있습니다. |
-| 로컬 MMD 플레이어 (MMD 本地播放器) (`main`) | Humanoid 아바타에 댄스 VMD나 AnimationClip을 적용해 재생하고, 카메라 VMD와 음악을 함께 사용할 수 있습니다. 재생 위치를 옮기거나 반복 재생해 포즈를 고르고, Play 모드에서 머리카락과 옷자락의 움직임을 확인하세요. |
+| PhysBone 바람 효과 (PhysBone 风场) (Preview) | Unity Play 모드에서 풍향과 세기, 돌풍을 조절하며 머리카락과 치맛자락이 날리는 모습을 촬영할 수 있습니다. VRChat Avatars SDK와 Modular Avatar가 있으면 바람 효과를 아바타와 함께 업로드해 게임 내 표정 메뉴에서도 조절할 수 있습니다. |
+| 로컬 MMD 플레이어 (MMD 本地播放器) (Preview) | Humanoid 아바타에 댄스 VMD나 AnimationClip을 적용해 재생하고, 카메라 VMD와 음악을 함께 사용할 수 있습니다. 재생 위치를 옮기거나 반복 재생해 포즈를 고르고, Play 모드에서 머리카락과 옷자락의 움직임을 확인하세요. |
 | 플러그인 중국어화 | 설치된 EreMorph, MochiFitter, Fuwa Shadow Shader, AvaPo!, Mesh Separator의 인터페이스를 중국어 간체로 전환하거나 원래 언어로 되돌립니다. |
 | Animator 정보 | 기본 Animator 그래프에 애니메이션 클립, Blend Tree, 파라미터 유형과 Write Defaults 혼용 경고를 표시합니다. |
 | 작업 공간 확장 | Project 폴더와 Hierarchy 오브젝트에 색상, 아이콘, 북마크를 지정합니다. 계층 안내선과 씬 선택기로 이동할 수 있습니다. |

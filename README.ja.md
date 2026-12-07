@@ -5,7 +5,7 @@
 <h1 align="center">VRC 素材ライブラリ</h1>
 
 <p align="center">
-  Windows で手持ちのフォルダーを選ぶと、VRChat 素材を商品画像・対応アバター・BOOTH 商品から探せます。
+  Windows PC 1 台で、手持ちの VRChat 素材フォルダーをそのままスキャンできます。商品画像や対応アバター、BOOTH の候補を確認し、選んだパッケージを Unity プロジェクトに取り込めます。
   <br>素材を NAS に置いているなら、fnOS や Docker でライブラリを自分で運用できます。スマホで衣装をお気に入りに入れ、Windows で同じライブラリから Unity へ取り込めます。
   <br><sub>メンテナー · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>ダウンロード</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>正式版のダウンロード</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">Preview のダウンロード</a> ·
   <a href="#クイックスタート">クイックスタート</a> ·
   <a href="#コーデ紹介画像">コーデ紹介画像</a> ·
   <a href="#unity-プラグインと-ai-改変">Unity プラグインと AI 改変</a> ·
@@ -47,7 +48,7 @@
 
 | やりたいこと | 正式版 v1.0.6 での使い方 |
 | --- | --- |
-| Windows PC 1 台で始めたい | デスクトップ版を展開し、素材フォルダーを選びます。見覚えのある衣装の画像と BOOTH の出典を確認し、開いている Unity プロジェクトへ取り込めます。 |
+| Windows PC 1 台で始めたい | デスクトップ版を展開し、「本地素材库」（ローカルライブラリ）で手持ちの素材フォルダーを選びます。初回は元のフォルダーをそのままスキャンします。素材の詳細で BOOTH の出典を確認し、Unity に取り込むパッケージを選べます。 |
 | スマホで選んだ衣装を PC で使いたい | スマホのブラウザーと Windows 版から同じ NAS に接続すれば、同じアカウントのお気に入りを開けます。ゲストにはプレビューを公開し、メンバーのダウンロード・アップロード・整理権限は個別に設定できます。 |
 | BOOTH の購入品をライブラリに直接ダウンロードできますか？ | 「BOOTH 已购与免费鸡蛋」で自分のアカウントを連携すると、購入品・ギフト・無料ダウンロードの履歴を読み込めます。手元にあるファイルは確認して商品と紐付け、足りないファイルは指定したカテゴリに個別または一括でダウンロードできます。その後、Windows 版で必要なパッケージを選んで現在の Unity プロジェクトに取り込みます。 [BOOTH の購入品を Unity プロジェクトに取り込むまで](#booth-to-unity) |
 | 同じ衣装の ZIP が二つある | フォルダーとファイルを比較します。片方は愛莉用、もう片方にはマヌカ用もある場合は、統合後の内容を確認してからまとめられます。 |
@@ -56,11 +57,11 @@
 
 **普段の運用と連携。** VTube Studio のモデルや百度網盤の素材を取り込めます。QQ、Discord、Telegram などのボットから利用できる HTTP API も用意しています。
 
-### 正式版と開発版
+### 正式版と Preview
 
-**`main` で追加された機能**には、Windows ローカルライブラリの複数フォルダー対応、HTTP 共有、ローカル管理者アカウントの復旧、項目を選べる移行バックアップがあります。BOOTH の一括検索では日英のタイトルを個別に検索して同名候補を照合でき、コーデ紹介画像の再編集時には BOOTH リンクから高解像度の画像を再取得できます。Unity プラグインには PhysBone 風源とローカル MMD プレイヤーが加わりました。
+**Windows Preview** では、複数のドライブやフォルダーにある素材を一つのローカルライブラリに登録し、まとめて検索できます。HTTP 共有やローカル管理者アカウントの復旧、項目を選べる移行バックアップにも対応しました。BOOTH の一括検索では日英のタイトルを個別に検索して同名候補を照合でき、コーデ紹介画像の再編集時には BOOTH リンクから高解像度の画像を再取得できます。Windows 版の Unity プラグインには PhysBone 風源とローカル MMD プレイヤーが加わりました。
 
-[正式版 v1.0.6 をダウンロード](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [v1.0.6 以降の差分](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [BOOTH 照合テストの再現手順（中国語）](docs/booth-match-samples.md)
+[正式版 v1.0.6 をダウンロード](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [v1.0.7-preview.1 をダウンロード（Windows、fnOS）](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [v1.0.6 以降の差分](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [BOOTH 照合テストの再現手順（中国語）](docs/booth-match-samples.md)
 
 ## サイドバーの使い方
 
@@ -141,8 +142,8 @@ Windows 版の「Unity 工程 → 管理」で対象プロジェクトに **VRC 
 | プロジェクトの整理 | シーンの依存関係を追って未使用候補を Project ウィンドウに表示。保護フォルダを指定し、確認してから回収でき、バックアップから復元できます。 |
 | T ポーズ修復 | モデルと対象範囲を確認してボーンの姿勢を戻します。 |
 | 同一 PhysBone の統合 | 衣装・髪・アバター内の統合候補を確認し、選んだ項目の最適化設定を生成します。VRChat Avatars SDK と Avatar Optimizer が必要です。 |
-| PhysBone 風源（PhysBone 风场） (`main`) | Unity の Play モードで風向き・強さ・突風を調整し、髪やスカートのなびき方を見ながら撮影できます。VRChat Avatars SDK と Modular Avatar があれば、風源をアバターと一緒にアップロードしてゲーム内の表情メニューから操作できます。 |
-| ローカル MMD プレイヤー（MMD 本地播放器） (`main`) | Humanoid アバターでダンス VMD や AnimationClip を再生し、カメラ VMD や音源も合わせられます。シークやループでポーズを選び、Play モードで髪やスカートの揺れを確認できます。 |
+| PhysBone 風源（PhysBone 风场） (Preview) | Unity の Play モードで風向き・強さ・突風を調整し、髪やスカートのなびき方を見ながら撮影できます。VRChat Avatars SDK と Modular Avatar があれば、風源をアバターと一緒にアップロードしてゲーム内の表情メニューから操作できます。 |
+| ローカル MMD プレイヤー（MMD 本地播放器） (Preview) | Humanoid アバターでダンス VMD や AnimationClip を再生し、カメラ VMD や音源も合わせられます。シークやループでポーズを選び、Play モードで髪やスカートの揺れを確認できます。 |
 | プラグインの中国語化 | インストール済みの EreMorph、MochiFitter、ふんわり影シェーダー、AvaPo!、Mesh Separator を簡体字中国語に切り替え、元の言語にも戻せます。 |
 | Animator 情報 | 標準 Animator 上にクリップ、Blend Tree、パラメーターの型、Write Defaults の混在警告を表示します。 |
 | ワークスペース拡張 | フォルダや Hierarchy のオブジェクトに色・アイコン・ブックマークを設定し、ガイド線やシーンセレクターで移動できます。 |

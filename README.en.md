@@ -5,7 +5,7 @@
 <h1 align="center">VRC Asset Library</h1>
 
 <p align="center">
-  Start with an existing folder on Windows to browse your VRChat assets by cover, compatible avatar, and BOOTH listing.
+  Scan your existing VRChat asset folder on a Windows PC and keep your files where they are. Browse covers, check avatar compatibility and BOOTH matches, then import selected packages into a Unity project.
   <br>Keep your files on a NAS? Host the library with fnOS or Docker, favorite an outfit on your phone, then import it into Unity from the same library on Windows.
   <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Download the app</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Download the stable release</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">Download Preview</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#outfit-boards">Outfit boards</a> ·
   <a href="#unity-plugin-and-ai-avatar-editing">Unity plugin and AI avatar editing</a> ·
@@ -47,7 +48,7 @@
 
 | What I want to do | How it works in v1.0.6 |
 | --- | --- |
-| Can I use it on one Windows PC? | Unzip the desktop app and select a local asset folder. Pick an outfit you know, check its cover and BOOTH listing, then import it into the current Unity project. |
+| Can I use it on one Windows PC? | Unzip the desktop app, choose **本地素材库** (Local library), and select your existing asset folder. The first scan uses the files in place. Open an asset to check its BOOTH listing and choose the packages to import into Unity. |
 | Can I pick outfits on my phone and use them on my PC? | Connect your phone browser and Windows app to the same NAS library. Your favorites follow your account. Guests can browse previews, and members can have separate download, upload, and organizing permissions. |
 | Can I download my BOOTH purchases directly into the library? | Yes. Connect your account in **BOOTH 已购与免费鸡蛋** to read your purchases, gifts, and free download history. Review and link files you already have, or download missing files individually or in bulk to a category you choose. Then select the packages in the Windows app to import them into your current Unity project. [From a BOOTH purchase to a Unity project](#booth-to-unity) |
 | Which copy of an outfit should I keep? | Compare the folders and files. If one archive has the Airi edition and another adds Manuka, preview the merge before combining them. |
@@ -56,11 +57,11 @@
 
 **Connect your workflow.** Import a VTube Studio model or assets from Baidu Netdisk, and use the HTTP API with QQ, Discord, Telegram, or a custom bot.
 
-### Release and development versions
+### Stable release and Preview
 
-**New on `main`** are multiple folders, HTTP sharing, and local admin recovery for Windows local libraries, plus selective migration backups. Batch BOOTH search tries Japanese and English titles separately and checks for ambiguous names. Editable outfit boards can reload high-resolution covers from BOOTH links. The Unity plugin adds PhysBone wind and a local MMD player.
+**Windows Preview** lets you add folders from multiple drives to one local library and search across them. It also supports HTTP sharing and local admin recovery. Preview adds selective migration backups, separate Japanese and English queries in batch BOOTH search, and checks for listings with the same name. Editable outfit boards can reload high-resolution covers from BOOTH links. The Windows package includes the Unity plugin with PhysBone wind and a local MMD player.
 
-[Download v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [Compare v1.0.6 with main](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [Replay the BOOTH matching samples (Chinese guide)](docs/booth-match-samples.md)
+[Download v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [Download v1.0.7-preview.1 (Windows and fnOS)](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [Compare v1.0.6 with main](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [Replay the BOOTH matching samples (Chinese guide)](docs/booth-match-samples.md)
 
 ## What’s in the sidebar?
 
@@ -141,8 +142,8 @@ In the Windows app, open Unity Projects → Manage (Unity 工程 → 管理) and
 | Project cleanup | Trace scene dependencies and mark potentially unused assets in the Project window. Protect folders, review batches before removal, and restore from backup. |
 | T-pose repair | Select the model and check the scope before restoring its bone pose. |
 | Merge matching PhysBones | Preview matching components on clothing, hair, or an avatar and generate an optimization configuration for your selection. Requires the VRChat Avatars SDK and Avatar Optimizer. |
-| PhysBone wind (PhysBone 风场) (`main`) | Adjust the wind direction, strength, and gusts in Unity Play mode to pose hair and skirts for a photo. With the VRChat Avatars SDK and Modular Avatar, you can also upload the wind source with your avatar and control it from the in-game expression menu. |
-| Local MMD player (MMD 本地播放器) (`main`) | Preview a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Scrub or loop the motion to pick a pose, or enter Play mode to check hair and skirt physics. |
+| PhysBone wind (PhysBone 风场) (Preview) | Adjust the wind direction, strength, and gusts in Unity Play mode to pose hair and skirts for a photo. With the VRChat Avatars SDK and Modular Avatar, you can also upload the wind source with your avatar and control it from the in-game expression menu. |
+| Local MMD player (MMD 本地播放器) (Preview) | Preview a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Scrub or loop the motion to pick a pose, or enter Play mode to check hair and skirt physics. |
 | Plugin localization | Enable Simplified Chinese for installed copies of EreMorph, MochiFitter, Fuwa Shadow Shader, AvaPo!, and Mesh Separator, or restore their original language. |
 | Animator information | See animation clips, Blend Trees, parameter types, and mixed Write Defaults warnings in the native Animator graph. |
 | Workspace tools | Color, label with icons, and bookmark Project folders and Hierarchy objects. Use hierarchy guides and the scene selector to navigate. |

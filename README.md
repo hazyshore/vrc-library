@@ -5,7 +5,7 @@
 <h1 align="center">VRC 素材库</h1>
 
 <p align="center">
-  在 Windows 上选一个已有的文件夹，就能把 VRChat 素材按封面、适配模型和 BOOTH 商品整理成库。
+  在一台 Windows 电脑上直接扫描已有的 VRChat 素材文件夹，沿用原文件。看封面、查适配、核对 BOOTH 候选，再把选中的包导入指定的 Unity 工程。
   <br>素材放在 NAS？用飞牛 fnOS 或 Docker 自托管，手机上挑衣服、加收藏，回到电脑就能从同一个库导入 Unity。
   <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>下载安装包</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>下载正式版</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">下载 Preview</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#搭配图">搭配图</a> ·
   <a href="#unity-插件与-ai-改模">Unity 插件与 AI 改模</a> ·
@@ -47,7 +48,7 @@
 
 | 我想做什么 | 正式版 v1.0.6 可以怎么做 |
 | --- | --- |
-| 只有一台 Windows 电脑，能直接用吗？ | 解压桌面版，选本机素材文件夹。打开一件熟悉的衣服，核对封面和 BOOTH 来源，再导入当前 Unity 工程。 |
+| 只有一台 Windows 电脑，能直接用吗？ | 解压桌面版，点「本地素材库」，选已有的素材文件夹。首次扫描沿用原目录和素材文件。打开素材详情，核对 BOOTH 来源后，选择要导入 Unity 的包。 |
 | 手机上挑好的衣服，回电脑能接着用吗？ | 手机浏览器和 Windows 桌面端连同一个 NAS 库，用同一账号打开收藏。朋友可以用访客账号看封面，成员的下载、上传和整理权限分别设置。 |
 | BOOTH 买过的素材，能直接下载到库里吗？ | 可以。在「BOOTH 已购与免费鸡蛋」连接自己的账号，读取已购、礼物和免费下载记录。已有文件可核对后绑定商品；缺的文件可单个或批量下载到指定分类。入库后，在 Windows 桌面版选中素材包，导入当前 Unity 工程。 [从 BOOTH 已购到 Unity 工程](#booth-to-unity) |
 | 两包同款衣服，哪一包该留？ | 先对照目录和文件。如果一包有 Airi 版、另一包多了 Manuka 版，就在「可补全」里预览合并方案。 |
@@ -56,11 +57,11 @@
 
 **接到自己的工作流。** 支持导入 VTube Studio 模型和百度网盘素材，也为 QQ、Discord、Telegram 等机器人提供 HTTP API。
 
-### 正式版与开发版
+### 正式版与 Preview
 
-**`main` 已新增**桌面本地库多目录、HTTP 共享和本地管理员找回，迁移备份可按类别导出。批量找 BOOTH 支持日英标题拆分检索、同名候选核对；重新编辑搭配图时可按 BOOTH 链接恢复高清封面。Unity 工具新增 PhysBone 风场和 MMD 本地播放器。
+**Windows Preview** 可把分散在多个硬盘或文件夹的素材加到同一个本地库，跨目录搜索。桌面本地库还支持 HTTP 共享和管理员找回。Preview 可按类别导出迁移备份，批量找 BOOTH 时按日英标题分别检索并核对同名候选，重新编辑搭配图时也可按 BOOTH 链接恢复高清封面。Windows 版附带的 Unity 工具新增 PhysBone 风场和 MMD 本地播放器。
 
-[下载正式版 v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [查看 v1.0.6 之后的改动](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
+[下载正式版 v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [下载 v1.0.7-preview.1（Windows、飞牛）](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [查看 v1.0.6 之后的改动](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
 
 ## 侧边栏能做什么
 
@@ -141,8 +142,8 @@
 | 工程瘦身 | 从场景依赖找出疑似未用资源，在 Project 窗口标记候选。可先保护指定目录，核对后分批回收，误收时从备份恢复。 |
 | 修复 T-Pose | 选择模型并确认范围，恢复骨骼姿势。 |
 | 合并相同 PhysBone | 预览衣服、头发或整个 Avatar 上可合并的组件，勾选后生成优化配置。需要 VRChat Avatars SDK 和 Avatar Optimizer。 |
-| PhysBone 风场 (`main`) | 拍照时可在 Unity Play 模式调风向、风力和阵风，观察头发和衣摆的摆动。安装 VRChat Avatars SDK 和 Modular Avatar 后，还能把风源随模型上传，在游戏里的「拍照自然风」菜单调节。 |
-| MMD 本地播放器 (`main`) | 选中 Humanoid 角色，载入舞蹈 VMD 或 AnimationClip，可配上镜头 VMD 和音乐。拖动进度或循环播放来挑姿势，进入 Play 模式还能检查头发、衣摆的物理效果。 |
+| PhysBone 风场（Preview） | 拍照时可在 Unity Play 模式调风向、风力和阵风，观察头发和衣摆的摆动。安装 VRChat Avatars SDK 和 Modular Avatar 后，还能把风源随模型上传，在游戏里的「拍照自然风」菜单调节。 |
+| MMD 本地播放器（Preview） | 选中 Humanoid 角色，载入舞蹈 VMD 或 AnimationClip，可配上镜头 VMD 和音乐。拖动进度或循环播放来挑姿势，进入 Play 模式还能检查头发、衣摆的物理效果。 |
 | 插件汉化 | 给已安装的 EreMorph、MochiFitter、柔影着色器、AvaPo! 和 Mesh Separator 启用简体中文，也可恢复原语言。 |
 | Animator 信息 | 在原生 Animator 图中直接看动画片段、Blend Tree、参数类型和 Write Defaults 混用提醒。 |
 | 工作区增强 | 给 Project 文件夹和 Hierarchy 物体设颜色、图标和书签，用层级引导线、场景选择器快速找到常改的对象。 |

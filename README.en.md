@@ -6,7 +6,7 @@
 
 <p align="center">
   Scan your existing VRChat asset folder on a Windows PC and keep your files where they are. Browse covers, check avatar compatibility and BOOTH matches, then import selected packages into a Unity project.
-  <br>Keep your files on a NAS? Host the library with fnOS or Docker, favorite an outfit on your phone, then import it into Unity from the same library on Windows.
+  <br>Host the library on a NAS with fnOS or Docker, or enable sharing for a local Windows library. Open the same library from a phone or PC browser or the Windows desktop app, using its LAN address or configured public URL.
   <br>The maintainer’s everyday library holds <strong>15,408 VRChat assets totaling 3.2 TB</strong>. <a href="#nas-indexing">See NAS indexing times</a>
   <br><sub>Maintained by <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
@@ -50,7 +50,7 @@
 | What I want to do | How it works in v1.0.6 |
 | --- | --- |
 | Can I use it on one Windows PC? | Unzip the desktop app, choose **本地素材库** (Local library), and select your existing asset folder. The first scan uses the files in place. Open an asset to check its BOOTH listing and choose the packages to import into Unity. |
-| Can I pick outfits on my phone and use them on my PC? | Connect your phone browser and Windows app to the same NAS library. Your favorites follow your account. Guests can browse previews, and members can have separate download, upload, and organizing permissions. |
+| Can I pick outfits on my phone and use them on my PC? | Open the library address in your phone browser and enter the same address under Connect to Server in the Windows app. Sign in with the same account to favorite outfits on your phone and import them into Unity on your PC. Guest and member permissions can be set separately. |
 | Can I download my BOOTH purchases directly into the library? | Yes. Connect your account in **BOOTH 已购与免费鸡蛋** to read your purchases, gifts, and free download history. Review and link files you already have, or download missing files individually or in bulk to a category you choose. Then select the packages in the Windows app to import them into your current Unity project. [From a BOOTH purchase to a Unity project](#booth-to-unity) |
 | Which copy of an outfit should I keep? | Compare the folders and files. If one archive has the Airi edition and another adds Manuka, preview the merge before combining them. |
 | Why is this outfit listed for Airi? | Each card shows whether the evidence came from BOOTH, the asset name, or a file in the archive. Shared-body matches have a separate label. You can also review batch BOOTH search results before linking a product. |

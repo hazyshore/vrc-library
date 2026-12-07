@@ -81,7 +81,8 @@ window.addEventListener('message', event => {
   if (!frame || event.origin !== DESK_ORIGIN || event.source !== frame.contentWindow) return;
   const data = event.data;
   if (data?.type === 'inbox-height' && Number.isFinite(data.height)) {
-    frame.style.height = Math.max(160, Math.min(5000, data.height)) + 'px';
+    // 让设置面板负责滚动，包括展开「待确认」后的完整列表。
+    frame.style.height = Math.max(160, Math.ceil(data.height)) + 'px';
   }
   if (data?.type === 'inbox-import' && /^[A-Z2-7]{26}$/.test(data.token)) {
     void importInboxFile(data.token);

@@ -84,7 +84,7 @@ async function loadDupReview() {
     if (request !== dupReview.request) return;
     dupReview.groups = data.groups;
     dupReview.allowDelete = data.allowDelete;
-    if (!data.allowDelete) dupReviewStatus('删除功能尚未开启，请在设置 → 回收站中开启「允许删除」。');
+    if (!data.allowDelete) dupReviewStatus('删除功能尚未开启，请在设置 → 记录与恢复 → 回收站中开启「允许删除」。');
     dupReview.files.clear();
     const current = new Map();
     for (const group of data.groups) {
@@ -308,7 +308,7 @@ function renderDupReviewFooter() {
   const size = selected.reduce((sum, m) => sum + (m.size || 0), 0);
   $('dupReviewSelection').textContent = '已选 ' + selected.length + ' 项 · 素材约 ' + (formatBytes(size) || '0 B');
   $('dupReviewDelete').disabled = !selected.length || !dupReview.allowDelete || dupReview.busy || dupReview.loading || Boolean(lastState?.scanning);
-  $('dupReviewDelete').title = dupReview.allowDelete ? '' : '请在设置 → 回收站开启允许删除';
+  $('dupReviewDelete').title = dupReview.allowDelete ? '' : '请在设置 → 记录与恢复 → 回收站开启允许删除';
   $('dupReviewUndo').hidden = !dupReview.undo.length;
   $('dupReviewUndo').disabled = dupReview.busy;
   $('dupReviewRefresh').disabled = dupReview.busy || dupReview.loading;

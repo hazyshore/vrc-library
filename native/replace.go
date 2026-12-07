@@ -54,7 +54,7 @@ func (lib *library) replaceCheck(r *http.Request, id, file string) (*Item, int, 
 		return nil, 403, errors.New("替换旧版本要有「删除」权限，请找管理员开通")
 	}
 	if !lib.deleteAllowed() {
-		return nil, 403, errors.New("旧版本要进回收站：请在 设置 → 回收站 里打开「允许删除」")
+		return nil, 403, errors.New("旧版本要进回收站：请在 设置 → 记录与恢复 → 回收站 里打开「允许删除」")
 	}
 	lib.mu.RLock()
 	defer lib.mu.RUnlock()

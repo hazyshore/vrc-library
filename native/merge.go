@@ -447,7 +447,7 @@ func (lib *library) applyMerge(id string, choices map[string]string, extra []str
 			return nil, fmt.Errorf("同名文件「%s」还没选怎么处理", c.Name)
 		}
 		if strings.HasPrefix(choices[c.Key], "delete") && !plan.AllowDelete {
-			return nil, errors.New("删除功能没有打开：请在 设置 → 回收站 里打开「允许删除」，或者选「两个都留」")
+			return nil, errors.New("删除功能没有打开：请在 设置 → 记录与恢复 → 回收站 里打开「允许删除」，或者选「两个都留」")
 		}
 	}
 	if len(extra) > 0 {

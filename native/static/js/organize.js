@@ -117,7 +117,7 @@ async function deleteAllStrays() {
     const total = items.reduce((sum, i) => sum + (i.size || 0), 0);
     const ok = await confirmDelete({
       title: `删除 ${items.length} 张残留图片`,
-      intro: `只删这些落单的图片，对应的压缩包不动。移进回收站，共 ${formatSize(total)}，可以在 设置 → 回收站 里恢复。`,
+      intro: `只删这些落单的图片，对应的压缩包不动。移进回收站，共 ${formatSize(total)}，可以在 设置 → 记录与恢复 → 回收站 里恢复。`,
       lines: items.map((i) => ({ name: `${shownTitle(i)} · ${pathLabel(i.path)}`, size: i.size })),
       total,
     });

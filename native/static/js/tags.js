@@ -121,7 +121,7 @@ function renderShopTab() {
         const c = s.covers[i];
         return c ? `<button type="button" data-open-id="${esc(c.id)}" aria-label="打开这个素材"><img src="${thumbURL({ id: c.id }, c.cover, 320)}" alt="" loading="lazy"></button>` : '<span></span>';
       }).join('')}</div>
-    </div>`).join('')}</div>` : `<p class="set-help">${shops.length ? '没有符合的店铺。' : '还没有读到店铺：素材绑上 Booth 号、打开「设置 → BOOTH」读取资料后就有。'}</p>`;
+    </div>`).join('')}</div>` : `<p class="set-help">${shops.length ? '没有符合的店铺。' : '还没有读到店铺：素材绑上 Booth 号、打开「设置 → 识别与分类 → BOOTH」读取资料后就有。'}</p>`;
 }
 
 function renderGapTab() {

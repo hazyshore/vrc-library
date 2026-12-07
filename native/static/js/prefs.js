@@ -35,11 +35,70 @@ function setPref(key, value) {
   applyPrefs();
 }
 
-function showSettingsTab(tab) {
-  if (tab === 'migration-preview' && !isAdminUser()) tab = 'general';
-  if (tab === 'inbox' && $('desktopInboxTab').hidden) tab = 'general';
-  document.querySelectorAll('.settings-nav [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-  document.querySelectorAll('.set-page').forEach((p) => { p.hidden = p.dataset.page !== tab; });
+const settingsGroups = [...document.querySelectorAll('.settings-nav [data-group]')];
+const settingsSections = [...$('settingsSubnav').querySelectorAll('[data-tab]')];
+const lastGroupSection = new Map();
+
+function settingsAllowed(button) {
+  return (!button.classList.contains('admin-only') || isAdminUser()) &&
+    (!button.classList.contains('no-guest') || !isGuestUser());
+}
+
+function bindSettingsNavigation() {
+  for (const panel of $('settingsGroupPanel').querySelectorAll('.set-page')) {
+    const name = panel.dataset.page;
+    const button = settingsSections.find(b => b.dataset.tab === name);
+    if (button) {
+      if (!panel.id) panel.id = 'settingsPage-' + name;
+      button.setAttribute('aria-controls', panel.id);
+      panel.setAttribute('aria-labelledby', button.id);
+    } else {
+      panel.setAttribute('role', 'region');
+      panel.setAttribute('aria-labelledby', settingsGroups.find(b => b.dataset.group === name).id);
+    }
+  }
+  for (const nav of [document.querySelector('.settings-nav'), $('settingsSubnav')]) {
+    nav.addEventListener('click', event => {
+      const button = event.target.closest('[role="tab"]');
+      if (button) showSettingsTab(button.dataset.tab || button.dataset.group);
+    });
+    nav.addEventListener('keydown', event => {
+      const tabs = [...nav.children].filter(b => b.getClientRects().length);
+      const at = tabs.indexOf(event.target);
+      if (at < 0) return;
+      const positions = { Home: 0, End: tabs.length - 1, ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1 };
+      if (!Object.hasOwn(positions, event.key)) return;
+      event.preventDefault();
+      const next = tabs[(positions[event.key] + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  }
+}
+
+function selectSettingsButton(button, selected) {
+  button.setAttribute('aria-selected', String(selected));
+  button.tabIndex = selected ? 0 : -1;
+}
+
+// Store the leaf so saved preferences and shortcuts still open the exact setting.
+function showSettingsTab(target) {
+  const leaf = settingsSections.find(b => b.dataset.tab === target);
+  let group = settingsGroups.find(b => b.dataset.group === (leaf?.dataset.owner || target));
+  if (!group || group.hidden || !settingsAllowed(group) || (leaf && !settingsAllowed(leaf))) group = settingsGroups[0];
+  const sections = settingsSections.filter(b => b.dataset.owner === group.dataset.group && settingsAllowed(b));
+  const selected = sections.find(b => b === leaf) || sections.find(b => b.dataset.tab === lastGroupSection.get(group.dataset.group)) || sections[0] || group;
+  const tab = selected.dataset.tab;
+  lastGroupSection.set(group.dataset.group, tab);
+  settingsGroups.forEach(b => selectSettingsButton(b, b === group));
+  settingsSections.forEach(b => {
+    b.hidden = !sections.includes(b);
+    selectSettingsButton(b, b === selected);
+  });
+  $('settingsSubnav').hidden = sections.length < 2;
+  $('settingsGroupName').textContent = group.textContent;
+  $('settingsGroupPanel').setAttribute('aria-labelledby', group.id);
+  for (const panel of $('settingsGroupPanel').querySelectorAll('.set-page')) panel.hidden = panel.dataset.page !== tab;
   if (tab === 'account') renderAccountPage();
   renderDownloadInboxSettings(tab);
   if (tab === 'contrib') loadContrib();

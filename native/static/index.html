@@ -390,32 +390,41 @@
   <div class="detail-backdrop" data-close-settings></div>
   <article class="settings-panel">
     <header class="settings-head">
-      <h2 id="settingsTitle">设置</h2>
+      <h2 id="settingsTitle">设置 <span id="settingsGroupName">常规</span></h2>
+      <button class="text-btn" id="settingsReturnGuide" type="button" hidden>返回建库引导</button>
       <button class="icon-btn" type="button" data-close-settings aria-label="关闭">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </header>
     <div class="settings-layout">
-      <nav class="settings-nav" role="tablist" aria-label="设置分页">
-        <button type="button" role="tab" data-tab="general" aria-selected="true">常规</button>
-        <button id="desktopInboxTab" type="button" role="tab" data-tab="inbox" aria-selected="false" aria-controls="desktopInboxPage" hidden>下载待入库</button>
-        <button type="button" role="tab" data-tab="account" aria-selected="false">账号</button>
-        <button type="button" role="tab" data-tab="contrib" aria-selected="false">贡献</button>
-        <button type="button" role="tab" data-tab="pointshop" aria-selected="false">积分商店</button>
-        <button class="admin-only" type="button" role="tab" data-tab="booth" aria-selected="false">BOOTH</button>
-        <button class="admin-only" type="button" role="tab" data-tab="fit" aria-selected="false">适配识别</button>
-        <button class="admin-only" type="button" role="tab" data-tab="merge" aria-selected="false">整体识别</button>
-        <button type="button" role="tab" data-tab="moves" aria-selected="false">移动记录</button>
-        <button class="admin-only" type="button" role="tab" data-tab="trash" aria-selected="false">回收站</button>
-        <button class="admin-only" type="button" role="tab" data-tab="backup" aria-selected="false">备份</button>
-        <button class="admin-only" type="button" role="tab" data-tab="migration-preview" id="sourcePreviewTab" aria-controls="sourcePreviewPage" aria-selected="false">从其他素材库迁入</button>
-        <button class="admin-only" type="button" role="tab" data-tab="https" aria-selected="false">外网访问</button>
-        <button class="admin-only" type="button" role="tab" data-tab="extension" aria-selected="false">浏览器扩展</button>
-        <button class="admin-only" type="button" role="tab" data-tab="bot" aria-selected="false">机器人接入</button>
-        <button class="admin-only" type="button" role="tab" data-tab="assistant" aria-selected="false">AI 助手</button>
-        <button class="admin-only" type="button" role="tab" data-tab="plan" aria-selected="false">分类方案</button>
-        <button type="button" role="tab" data-tab="about" aria-selected="false">关于</button>
+      <nav class="settings-nav" role="tablist" aria-label="设置分类">
+        <button id="settingsGroup-general" type="button" role="tab" data-group="general" aria-controls="settingsGroupPanel" aria-selected="true" data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6M7 14v6"/></svg>常规</button>
+        <button id="desktopInboxTab" class="no-guest" type="button" role="tab" data-group="inbox" aria-controls="settingsGroupPanel" aria-selected="false" data-tab="inbox" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m-4-4 4 4 4-4M5 14l-2 5h18l-2-5"/></svg>下载待入库</button>
+        <button id="settingsGroup-recognition" type="button" role="tab" data-group="recognition" aria-controls="settingsGroupPanel" aria-selected="false" class="admin-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>识别与分类</button>
+        <button id="settingsGroup-history" type="button" role="tab" data-group="history" aria-controls="settingsGroupPanel" aria-selected="false" class="no-guest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 5v5h5M12 7v5l3 2"/></svg>记录与恢复</button>
+        <button id="settingsGroup-backups" type="button" role="tab" data-group="backups" aria-controls="settingsGroupPanel" aria-selected="false" class="admin-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg>备份与迁移</button>
+        <button id="settingsGroup-people" type="button" role="tab" data-group="people" aria-controls="settingsGroupPanel" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M5 20v-2a7 7 0 0 1 14 0v2"/></svg>账号与积分</button>
+        <button id="settingsGroup-connections" type="button" role="tab" data-group="connections" aria-controls="settingsGroupPanel" aria-selected="false" class="admin-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4m-5 5-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2"/></svg>连接与集成</button>
+        <button id="settingsGroup-about" type="button" role="tab" data-group="about" aria-controls="settingsGroupPanel" aria-selected="false" data-tab="about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v6m0-10v.3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>关于</button>
       </nav>
+      <div class="settings-content" id="settingsGroupPanel" role="tabpanel" aria-labelledby="settingsGroup-general">
+        <div class="settings-subnav" id="settingsSubnav" role="tablist" aria-label="分类内设置" hidden>
+          <button id="settingsTab-booth" type="button" role="tab" data-owner="recognition" data-tab="booth" aria-selected="false" hidden>BOOTH</button>
+          <button id="settingsTab-fit" type="button" role="tab" data-owner="recognition" data-tab="fit" aria-selected="false" hidden>适配模型</button>
+          <button id="settingsTab-merge" type="button" role="tab" data-owner="recognition" data-tab="merge" aria-selected="false" hidden>文件夹显示为一张卡</button>
+          <button id="settingsTab-plan" type="button" role="tab" data-owner="recognition" data-tab="plan" aria-selected="false" hidden>分类方案</button>
+          <button id="settingsTab-moves" type="button" role="tab" data-owner="history" data-tab="moves" aria-selected="false" hidden>移动记录</button>
+          <button id="settingsTab-trash" type="button" role="tab" data-owner="history" data-tab="trash" aria-selected="false" class="admin-only" hidden>回收站</button>
+          <button id="settingsTab-backup" type="button" role="tab" data-owner="backups" data-tab="backup" aria-selected="false" hidden>本库备份</button>
+          <button id="sourcePreviewTab" type="button" role="tab" data-owner="backups" data-tab="migration-preview" aria-selected="false" hidden>从其他素材库迁入</button>
+          <button id="settingsTab-account" type="button" role="tab" data-owner="people" data-tab="account" aria-selected="false" hidden>账号</button>
+          <button id="settingsTab-contrib" type="button" role="tab" data-owner="people" data-tab="contrib" aria-selected="false" hidden>贡献</button>
+          <button id="settingsTab-pointshop" type="button" role="tab" data-owner="people" data-tab="pointshop" aria-selected="false" hidden>积分商店</button>
+          <button id="settingsTab-https" type="button" role="tab" data-owner="connections" data-tab="https" aria-selected="false" hidden>外网访问</button>
+          <button id="settingsTab-extension" type="button" role="tab" data-owner="connections" data-tab="extension" aria-selected="false" hidden>浏览器扩展</button>
+          <button id="settingsTab-bot" type="button" role="tab" data-owner="connections" data-tab="bot" aria-selected="false" hidden>机器人接入</button>
+          <button id="settingsTab-assistant" type="button" role="tab" data-owner="connections" data-tab="assistant" aria-selected="false" hidden>AI 助手</button>
+        </div>
       <div class="settings-body">
         <section class="set-page" id="desktopInboxPage" data-page="inbox" role="tabpanel" aria-labelledby="desktopInboxTab" hidden>
           <div id="desktopInboxContent"></div>
@@ -668,10 +677,10 @@
           <div class="set-block">
             <div class="set-row">
               <div>
-                <h3>整体识别解压文件夹（测试）</h3>
+                <h3>把同一商品的文件夹显示成一张卡片（测试）</h3>
                 <p class="set-help">解压开的商品文件夹（里面有 Texture、Prefab、.fbx 等）整个算一个素材，不再把里面的贴图拆成一张张「仅图片」；带 Booth 商品号或下载说明的图片文件夹算一个「图片素材包」。关闭时只计算、不生效，可以先看下面的对比。</p>
               </div>
-              <label class="switch" for="mergeToggle"><input id="mergeToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">启用整体识别解压文件夹</span></label>
+              <label class="switch" for="mergeToggle"><input id="mergeToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">把同一商品的文件夹显示成一张卡片</span></label>
             </div>
             <div class="merge-preview" id="mergePreview"></div>
           </div>
@@ -744,7 +753,7 @@
             <p class="set-status" id="planStatus"></p>
             <div class="set-block" id="planEmptyBlock" hidden>
               <h3>空的分类文件夹</h3>
-              <p class="set-help">合并后留下、已经没有任何素材的文件夹。打开「允许删除」（设置 → 回收站）后可以直接删掉；也可以复制位置到飞牛文件管理里删。</p>
+              <p class="set-help">合并后留下、已经没有任何素材的文件夹。打开「允许删除」（设置 → 记录与恢复 → 回收站）后可以直接删掉；也可以复制位置到飞牛文件管理里删。</p>
               <ul class="plan-empty" id="planEmpty"></ul>
               <div class="set-actions start"><button class="btn" id="planEmptyCopy" type="button">复制全部位置</button><button class="btn danger" id="planEmptyDelete" type="button" hidden>全部删除</button></div>
             </div>
@@ -1359,6 +1368,7 @@
         </section>
       </div>
     </div>
+    </div>
   </article>
 </div>
 
@@ -1806,6 +1816,10 @@
           <div class="card-title" id="guidePreviewTitle" aria-live="polite"></div>
           <div class="card-dir" id="guidePreviewDir">服装 / 多模型适配 / Foxfire Grace</div>
         </figure>
+      </div>
+      <div class="guide-migration admin-only">
+        <div><strong>已有其他软件整理的素材库？</strong><p class="guide-help">选择旧库备份，先核对能找回的文件和 BOOTH 链接。</p></div>
+        <button class="btn" id="guideOpenMigration" type="button">从其他素材库迁入</button>
       </div>
     </section>
     <section data-guide="library" hidden>
@@ -2283,7 +2297,7 @@
         <p class="set-help">每项最多两次模型请求，按服务商实际用量计费。封面缩略图、素材名、文件名和相对分类线索会发往所填地址，候选由你核对确认。密钥保存在应用的私有配置中。</p>
       </details>
       <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
-        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
+        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → 识别与分类 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
         <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
       </details>
     </details>

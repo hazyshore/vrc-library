@@ -6,6 +6,7 @@ const guideLibraryInputs = { boothEnabled: 'guideBooth', allowDelete: 'guideDele
 const guideDesktopPath = '/api/start-guide';
 let startGuide = null;
 let guideDesktopStatus = null;
+let guideSettingsReturn = null;
 
 function guideTimeout(ms) {
   if (AbortSignal.timeout) return AbortSignal.timeout(ms);
@@ -36,6 +37,7 @@ async function maybeOpenStartGuide() {
 }
 
 function openStartGuide(desktopPending, onlyCategories = false) {
+  if (guideSettingsReturn) { resumeGuideFromSettings(); return; }
   const dialog = $('startGuide');
   if (dialog.open) return;
   const admin = isAdminUser();
@@ -87,6 +89,7 @@ function renderGuideButtons() {
   $('guideNext').textContent = busy ? '正在保存…' : label;
   $('guideSkip').textContent = !onlyCategories && (me.guidePending || desktopPending) ? '跳过引导' : '关闭';
   for (const id of ['guideBack', 'guideNext', 'guideSkip']) $(id).disabled = busy;
+  $('guideOpenMigration').disabled = busy;
   if (steps[index] === 'categories' && (startGuide.categoryLoading || categoryDraft(startGuide)?.mode === 'template' && !creating)) {
     $('guideNext').disabled = true;
   }
@@ -228,6 +231,18 @@ async function finishStartGuide(save) {
   }
 }
 
+function resumeGuideFromSettings() {
+  if (!guideSettingsReturn) return;
+  const { wasOpen, tab } = guideSettingsReturn;
+  guideSettingsReturn = null;
+  $('settingsReturnGuide').hidden = true;
+  if (wasOpen) showSettingsTab(tab);
+  else closeSettings();
+  $('startGuide').showModal();
+  renderGuideStep();
+  $('guideOpenMigration').focus({ preventScroll: true });
+}
+
 function bindStartGuide() {
   bindGuideCategories();
   $('guideExampleImage').addEventListener('load', event => { event.currentTarget.hidden = false; });
@@ -240,6 +255,18 @@ function bindStartGuide() {
   }
   for (const id of Object.values(guideDisplayInputs)) $(id).addEventListener('change', renderGuidePreview);
   $('guideRetry').addEventListener('click', () => loadGuideLibrary(startGuide));
+  $('guideOpenMigration').addEventListener('click', async () => {
+    if (!isAdminUser() || !startGuide || startGuide.busy) return;
+    const origin = { wasOpen: !$('settings').hidden, tab: store.get('settingsTab', 'general') };
+    guideSettingsReturn = origin;
+    $('startGuide').close();
+    $('settingsReturnGuide').hidden = false;
+    if (await openSettings() && guideSettingsReturn === origin) {
+      showSettingsTab('migration-preview');
+      $('sourcePreviewFile').focus({ preventScroll: true });
+    }
+  });
+  $('settingsReturnGuide').addEventListener('click', resumeGuideFromSettings);
   $('guideSkip').addEventListener('click', () => finishStartGuide(false));
   $('guideBack').addEventListener('click', () => { startGuide.index--; renderGuideStep(); });
   $('guideNext').addEventListener('click', () => {
@@ -247,5 +274,5 @@ function bindStartGuide() {
     else { startGuide.index++; renderGuideStep(); }
   });
   $('startGuide').addEventListener('cancel', event => { if (startGuide?.busy) event.preventDefault(); });
-  $('startGuide').addEventListener('close', () => { if (!$('startGuide').open) startGuide = null; });
+  $('startGuide').addEventListener('close', () => { if (!$('startGuide').open && !guideSettingsReturn) startGuide = null; });
 }

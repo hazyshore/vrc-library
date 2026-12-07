@@ -186,6 +186,13 @@ try {
       if ($('guideSteps').children.length !== 4 || $('guidePreviewTitle').textContent !== 'Foxfire Grace') throw Error('新建素材库应显示四个入门步骤和精简后的 Foxfire Grace');
       $('guideCleanTitle').click();
       $('guideShowDir').click();
+      $('guideOpenMigration').click();
+      await __t.until(() => !$('settings').hidden && !$('sourcePreviewPage').hidden, 5000, '从首次引导直达迁移预览');
+      if ($('settingsGroup-backups').getAttribute('aria-selected') !== 'true' ||
+          !(await api('api/me')).guidePending) throw Error('预览应打开备份与迁移并保留首次引导');
+      $('settingsReturnGuide').click();
+      await __t.until(() => $('startGuide').open && $('settings').hidden);
+      if ($('guideCleanTitle').checked || $('guideShowDir').checked) throw Error('返回引导应保留未保存的选择');
       const preview = $('guidePreviewTitle').textContent === '⭐発売記念セール開催中⭐ Foxfire Grace 『22アバター対応』' && $('guidePreviewDir').hidden;
       $('guideNext').click();
       await __t.until(() => !$('guideLibraryOptions').disabled, 5000, '素材库设置');
@@ -2764,7 +2771,8 @@ try {
     await load(page, '', true);
     const r = await page.eval(`
       $('settingsBtn').click(); await __t.until(() => !$('settings').hidden, 3000, '设置');
-      const tab = (t) => { const b = document.querySelector('.settings-nav [data-tab="' + t + '"]'); return b && b.offsetParent !== null; };
+      $('settingsGroup-people').click();
+      const tab = (t) => { const b = document.querySelector('#settings [data-tab="' + t + '"]'); return b && b.offsetParent !== null; };
       const out = { role: me.role, booth: tab('booth'), trash: tab('trash'), account: tab('account'), deleteOn: deleteOn(),
         del: (await fetch('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"ids":[]}' })).status,
         settings: (await fetch('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status,
@@ -3515,7 +3523,9 @@ try {
       await __t.until(() => !$('boardDialog').hidden, 5000, '直播模式搭配图');
       closeBoard();
       await openSettings();
-      if (!['booth', 'trash', 'plan'].every(tab => visible(document.querySelector('.settings-nav [data-tab="' + tab + '"]')))) return false;
+      if (!['recognition', 'history', 'backups', 'people', 'connections'].every(group => visible($('settingsGroup-' + group)))) return false;
+      $('settingsGroup-recognition').click();
+      if (!['booth', 'merge', 'plan'].every(tab => visible($('settingsTab-' + tab)))) return false;
       showSettingsTab('plan');
       const options = !document.querySelector('[data-page="plan"]').hidden;
       closeSettings();

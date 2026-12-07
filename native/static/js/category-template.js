@@ -26,7 +26,7 @@ async function loadGuideCategories(run) {
     if (startGuide !== run) return;
     run.category = { ...data, root: data.roots[0]?.id, choices: new Map() };
     if (!data.roots.length) {
-      $('guideCategoryLoadStatus').textContent = '添加一个授权目录后，就可以在「设置 → 分类方案」使用模板。';
+      $('guideCategoryLoadStatus').textContent = '添加一个授权目录后，就可以在「设置 → 识别与分类 → 分类方案」使用模板。';
       return;
     }
     $('guideCategoryRoot').innerHTML = data.roots.map((root) =>

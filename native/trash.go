@@ -248,7 +248,7 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !lib.deleteAllowed() {
-		writeJSON(w, 403, map[string]string{"error": "删除功能没有打开：请在 设置 → 回收站 里打开「允许删除」"})
+		writeJSON(w, 403, map[string]string{"error": "删除功能没有打开：请在 设置 → 记录与恢复 → 回收站 里打开「允许删除」"})
 		return
 	}
 	var body struct {

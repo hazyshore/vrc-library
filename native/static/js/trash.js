@@ -77,7 +77,7 @@ async function deleteItems(ids) {
   const total = items.reduce((sum, i) => sum + (i.size || 0), 0);
   const ok = await confirmDelete({
     title: items.length > 1 ? `删除 ${items.length} 个素材` : '删除素材',
-    intro: `连同预览图、下载说明一起移进回收站，共 ${formatSize(total)}。可以在 设置 → 回收站 里恢复。`,
+    intro: `连同预览图、下载说明一起移进回收站，共 ${formatSize(total)}。可以在 设置 → 记录与恢复 → 回收站 里恢复。`,
     lines: items.map((i) => ({ name: shownTitle(i), size: i.size })),
     total,
   });

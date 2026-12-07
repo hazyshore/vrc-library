@@ -62,20 +62,7 @@ function bindSettingsPages() {
     if (file) await restoreFrom(file, '');
   });
   $('restoreLibrary').addEventListener('click', () => restoreFrom(null, '?source=library'));
-  document.querySelector('.settings-nav').addEventListener('click', (event) => {
-    const tab = event.target.closest('[data-tab]');
-    if (tab) showSettingsTab(tab.dataset.tab);
-  });
-  document.querySelector('.settings-nav').addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const tabs = [...document.querySelectorAll('.settings-nav [data-tab]')].filter(button => button.getClientRects().length);
-    const at = tabs.indexOf(document.activeElement);
-    if (at < 0) return;
-    event.preventDefault();
-    const next = tabs[(at + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-    next.focus();
-    showSettingsTab(next.dataset.tab);
-  });
+  bindSettingsNavigation();
   $('themeSelect').addEventListener('change', (e) => setPref('theme', e.target.value));
   $('slideToggle').addEventListener('change', (e) => setPref('slide', e.target.checked));
   $('showDirToggle').addEventListener('change', (e) => setPref('showDir', e.target.checked));

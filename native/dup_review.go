@@ -395,7 +395,7 @@ func (lib *library) handleDupReview(w http.ResponseWriter, r *http.Request) {
 	}
 	if !lib.settings.AllowDelete {
 		lib.mu.Unlock()
-		writeJSON(w, 403, map[string]string{"error": "请先在设置 → 回收站开启允许删除"})
+		writeJSON(w, 403, map[string]string{"error": "请先在设置 → 记录与恢复 → 回收站开启允许删除"})
 		return
 	}
 	byRoot := map[int][]trashTarget{}

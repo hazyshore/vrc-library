@@ -7,7 +7,7 @@
 let settingsData = null;
 let insightsData = null;
 
-async function openSettings() {
+async function openSettings(target) {
   $('settings').hidden = false;
   document.body.style.overflow = 'hidden';
   const guest = isGuestUser();
@@ -27,16 +27,18 @@ async function openSettings() {
   $('desktopRootsBlock').hidden = !(inDesktop && settingsData.desktopRootPicker);
   if (!$('desktopRootsBlock').hidden) renderDesktopRoots(settingsData.roots);
   renderSettingsExtras();
-  const saved = store.get('settingsTab', 'general');
-  showSettingsTab(guest && !['general', 'account', 'contrib', 'pointshop', 'about'].includes(saved) ? 'general' : saved);
-  if (guest) return;
-  renderInsights();
-  renderProgress();
-  loadMergePreview();
+  if ($('settings').hidden) return;
+  showSettingsTab(typeof target === 'string' ? target : store.get('settingsTab', 'general'));
+  if (!guest) {
+    renderInsights();
+    renderProgress();
+  }
+  return true;
 }
 
 async function loadMergePreview() {
   const box = $('mergePreview');
+  if (!isAdminUser() || box.closest('.set-page').hidden) return;
   let data;
   try {
     data = await api('api/preview');
@@ -73,6 +75,7 @@ async function loadMergePreview() {
 }
 
 function closeSettings() {
+  if (guideSettingsReturn) { resumeGuideFromSettings(); return; }
   renderDownloadInboxSettings('');
   $('settings').hidden = true;
   document.body.style.overflow = '';
@@ -208,7 +211,7 @@ function bindFit() {
     if (box) saveSettings({ bodyGroupOn: { id: box.dataset.bodyGroup, on: box.checked } }, box.checked ? '已开启这组共通素体' : '已关闭这组共通素体');
   });
   $('mergeToggle').addEventListener('change', async (event) => {
-    await saveSettings({ mergeFolders: event.target.checked }, event.target.checked ? '已启用整体识别，正在重新扫描' : '已关闭整体识别，正在重新扫描');
+    await saveSettings({ mergeFolders: event.target.checked }, event.target.checked ? '商品文件夹将按单张卡片显示，正在重新扫描' : '已关闭这项识别规则，正在重新扫描');
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
   });

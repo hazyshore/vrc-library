@@ -139,7 +139,7 @@ func (s *accountStore) setLimit(name string, limit int64) error {
 }
 
 func quotaMessage(q quotaState) string {
-	return fmt.Sprintf("今天的下载额度（%s）已用完（今天已下载 %s），明天 0 点后恢复。已经开始的下载不受影响；需要多下可以在「设置 → 贡献」用贡献值兑换今天的额外额度，或找管理员调高额度。",
+	return fmt.Sprintf("今天的下载额度（%s）已用完（今天已下载 %s），明天 0 点后恢复。已经开始的下载不受影响；需要多下可以在「设置 → 账号与积分 → 贡献」用贡献值兑换今天的额外额度，或找管理员调高额度。",
 		formatBytes(q.Limit), formatBytes(q.Used))
 }
 

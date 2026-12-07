@@ -263,7 +263,7 @@ func (lib *library) partAIConf() (assistantConfig, error) {
 	conf := lib.assistant.conf
 	lib.assistant.Unlock()
 	if conf.Key == "" {
-		return conf, errors.New("素材库的 AI 还没开启：请管理员在「设置 → AI 助手」里填 DeepSeek 的 Key")
+		return conf, errors.New("素材库的 AI 还没开启：请管理员在「设置 → 连接与集成 → AI 助手」里填 DeepSeek 的 Key")
 	}
 	conf.Model = aiSuggestModel
 	return conf, nil

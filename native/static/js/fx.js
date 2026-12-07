@@ -543,7 +543,7 @@ function bindDialogFx() {
       ghost.classList.add('dialog-ghost');
       const from = [...dialog.querySelectorAll('*')], to = [...ghost.querySelectorAll('*')];
       from.forEach((el, i) => {
-        if (el.matches('input, textarea, select')) { to[i].value = el.value; if ('checked' in el) to[i].checked = el.checked; }
+        if (el.matches('input:not([type="file"]), textarea, select')) { to[i].value = el.value; if ('checked' in el) to[i].checked = el.checked; }
       });
       ghost.querySelectorAll('video, audio').forEach((el) => el.remove());
       document.body.appendChild(ghost);

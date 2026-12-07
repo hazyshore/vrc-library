@@ -60,7 +60,7 @@ function renderMergePlan(plan) {
         <label class="${off}"><input type="radio" name="mc${i}" value="delete-new" data-key="${esc(c.key)}"${def === 'delete-new' ? ' checked' : ''}${dis}> 删掉新的，留旧的</label>
         <label class="${off}"><input type="radio" name="mc${i}" value="delete-old" data-key="${esc(c.key)}"${dis}> 删掉旧的，留新的</label>
       </div>`;
-    }).join('')}${plan.allowDelete ? '' : '<p class="set-help">要删除其中一个，先在 设置 → 回收站 里打开「允许删除」。</p>'}</section>`);
+    }).join('')}${plan.allowDelete ? '' : '<p class="set-help">要删除其中一个，先在 设置 → 记录与恢复 → 回收站 里打开「允许删除」。</p>'}</section>`);
   }
   if (plan.redundant.length) {
     html.push(`<section class="merge-sec merge-extra"><h4>合并后多余的压缩包<small>里面的模型别的包都有，可能是重复下载或旧版本</small></h4>

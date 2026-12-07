@@ -56,8 +56,7 @@ function renderDownloadInboxSettings(tab) {
 }
 
 async function openDownloadInboxSettings() {
-  await openSettings();
-  showSettingsTab('inbox');
+  await openSettings('inbox');
 }
 
 async function initDownloadInbox() {

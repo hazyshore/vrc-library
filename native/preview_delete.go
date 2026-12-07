@@ -76,7 +76,7 @@ func (lib *library) handleDeletePreview(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !lib.canDelete(r) || !lib.deleteAllowed() {
-		writeJSON(w, 403, map[string]string{"error": "请在「设置 → 回收站」开启允许删除，并确认账号拥有删除权限"})
+		writeJSON(w, 403, map[string]string{"error": "请在「设置 → 记录与恢复 → 回收站」开启允许删除，并确认账号拥有删除权限"})
 		return
 	}
 	var body struct {

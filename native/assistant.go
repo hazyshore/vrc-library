@@ -216,7 +216,7 @@ func (lib *library) handleAssistant(w http.ResponseWriter, r *http.Request) {
 	why := ""
 	switch {
 	case conf.Key == "":
-		why = "素材库的 AI 还没开启：请管理员在「设置 → AI 助手」里填 Key"
+		why = "素材库的 AI 还没开启：请管理员在「设置 → 连接与集成 → AI 助手」里填 Key"
 	case a.Role == roleGuest && !conf.Guests:
 		why = "访客账号不能用 AI 聊天"
 	}

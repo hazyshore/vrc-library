@@ -339,7 +339,7 @@ function renderDetail(item, data) {
   if (!item.booth && !item.noSource) actions.push(`<button class="btn" type="button" data-booth-find title="按标题搜 BOOTH，比对封面后选出对应的商品">${ICON.search}在 BOOTH 上找</button>`);
   if (item.booth) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
   if (canReplace(item) && item.files.length === 1 && !isProductImage(item.files[0])) actions.push(`<button class="btn" type="button" data-replace-file="${esc(item.files[0].n)}" title="选一个新的压缩包替换这个文件：旧文件进回收站，收藏和 BOOTH 绑定保留">${REFRESH_ICON}上传新版本</button>`);
-  if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 回收站 里恢复">${ICON.trash}删除</button>`);
+  if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 记录与恢复 → 回收站 里恢复">${ICON.trash}删除</button>`);
   if (typeof deskModActions === 'function') actions.push(deskModActions(item)); // 桌面版：用它开始改模、导入到当前工程（desktop.js）
   if (can('download') && !isGuestUser() && item.files && item.files.length) actions.push(`<button class="btn" type="button" data-spell-make title="生成一句咒语发给访客，访客念对后就能下载这个素材">✨ 魔法咒语</button>`);
   $('detailActions').innerHTML = actions.join('');

@@ -54,7 +54,7 @@ namespace Hazyshore.VrcLibrary.Editor
             else
             {
                 Row(show,"场景选择器","点场景标题切换或叠加加载场景",options.sceneSelector,v => options.sceneSelector = v);
-                Row(show,"悬停启用开关","鼠标移到行上时左侧显示启用勾选框",options.activation,v => options.activation = v);
+                Row(show,"物体启用开关","行右侧常驻黄色眼睛，按住上下拖动可批量启停物体",options.activation,v => options.activation = v);
                 Row(show,"问题标记","丢失脚本、丢失材质、没有 Mesh 时标红，子物体有问题时父物体也标红点",options.problems,v => options.problems = v);
                 Row(show,"材质数","在网格物体的行尾显示材质数",options.meshStats,v => options.meshStats = v);
             }

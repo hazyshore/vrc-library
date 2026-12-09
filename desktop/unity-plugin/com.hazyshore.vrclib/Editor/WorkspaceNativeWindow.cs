@@ -92,7 +92,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (b.hierarchy) WorkspaceHierarchyActivation.BeforeGUI(b.window);
                 if (!b.navigation)
                 {
-                    InvokeOriginal(b);
+                    DrawOriginal(b,pos,0);
                     if (b.hierarchy) WorkspaceHierarchyActivation.AfterGUI(b.window);
                     return;
                 }
@@ -107,15 +107,32 @@ namespace Hazyshore.VrcLibrary.Editor
                     GUI.BeginGroup(new Rect(0,-20,b.window.position.width,b.window.position.height));
                     try
                     {
-                        if (pos is Rect old) WorkspaceTreeCommands.Set(b.window,"m_Pos",new Rect(old.position,new Vector2(old.width,old.height - 6)));
-                        InvokeOriginal(b);
+                        DrawOriginal(b,pos,6);
                     }
-                    finally { if (pos != null) WorkspaceTreeCommands.Set(b.window,"m_Pos",pos); GUI.EndGroup(); }
+                    finally { GUI.EndGroup(); }
                 }
                 finally { GUI.EndGroup(); }
                 if (b.hierarchy) WorkspaceHierarchyActivation.AfterGUI(b.window);
             }
             finally { Current = previous; hierarchyGuideView = previousGuideView; hierarchySelection = previousSelection; }
+        }
+        static void DrawOriginal(Binding b, object pos, float bottomInset)
+        {
+            bool resized = bottomInset != 0 && pos is Rect;
+            if (resized)
+            {
+                var adjusted = (Rect)pos;
+                adjusted.height = Mathf.Max(0,adjusted.height-bottomInset);
+                WorkspaceTreeCommands.Set(b.window,"m_Pos",adjusted);
+            }
+            try
+            {
+                if (b.hierarchy && WorkspaceAppearanceData.instance.Options(true).activation && Event.current.type == EventType.Repaint &&
+                    WorkspaceTreeCommands.Member(b.window,"treeViewRect") is Rect viewport)
+                    WorkspaceHierarchyActivation.SetViewport(b.window,viewport);
+                InvokeOriginal(b);
+            }
+            finally { if (resized) WorkspaceTreeCommands.Set(b.window,"m_Pos",pos); }
         }
         static void InvokeOriginal(Binding b)
         {

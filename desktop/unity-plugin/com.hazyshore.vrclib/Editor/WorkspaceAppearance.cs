@@ -258,17 +258,21 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (level == 0) EditorGUI.DrawRect(new Rect(x,rect.center.y,Math.Max(1,rect.x - 5 - x),1),line);
             }
         }
-        static void NameAndIcon(Rect rect, int id, string name, string defaultIcon, WorkspaceMark mark, bool minimal, bool selected, EditorWindow window, bool active = true, bool prefab = false, bool painted = false, bool bold = false)
+        static void NameAndIcon(Rect rect, int id, string name, string defaultIcon, WorkspaceMark mark, bool minimal, bool selected, EditorWindow window, bool active, bool prefab, bool painted, bool bold, bool clipName)
         {
             if (Event.current.type != EventType.Repaint || EditorGUIUtility.editingTextField && selected) return;
             bool hasIcon = !string.IsNullOrEmpty(mark?.icon);
-            if (!minimal && !hasIcon && !painted && !bold) return;
+            bool redrawIcon = minimal || hasIcon || painted || bold;
+            if (!redrawIcon && !clipName) return;
             var fill = new Rect(rect.x,rect.y,Math.Min(rect.width,EditorStyles.label.CalcSize(new GUIContent(name)).x + 34),rect.height);
-            if (!painted) RestoreHierarchyRowBackground(fill,id,selected,window);
+            if (!painted && redrawIcon) RestoreHierarchyRowBackground(fill,id,selected,window);
             float x = rect.x;
             if (hasIcon || !minimal)
-            { WorkspaceIcons.Draw(new Rect(x,rect.y,16,16),hasIcon ? mark.icon : defaultIcon,new Color(1,1,1,active ? 1 : .5f)); x += 16; }
-            var style = new GUIStyle(EditorStyles.label) { fontStyle = bold ? FontStyle.Bold : FontStyle.Normal }; style.normal.textColor = selected || painted && EditorGUIUtility.isProSkin ? Color.white : prefab ? new Color(.45f,.68f,.94f) : EditorStyles.label.normal.textColor;
+            {
+                if (redrawIcon) WorkspaceIcons.Draw(new Rect(x,rect.y,16,16),hasIcon ? mark.icon : defaultIcon,new Color(1,1,1,active ? 1 : .5f));
+                x += 16;
+            }
+            var style = new GUIStyle(EditorStyles.label) { fontStyle = bold ? FontStyle.Bold : FontStyle.Normal, clipping = TextClipping.Clip }; style.normal.textColor = selected || painted && EditorGUIUtility.isProSkin ? Color.white : prefab ? new Color(.45f,.68f,.94f) : EditorStyles.label.normal.textColor;
             if (!active) { var c = style.normal.textColor; c.a = .5f; style.normal.textColor = c; }
             GUI.Label(new Rect(x,rect.y,Math.Max(0,rect.xMax - x),rect.height),name,style);
         }
@@ -439,28 +443,51 @@ namespace Hazyshore.VrcLibrary.Editor
             bool hovered = new Rect(0,rect.y,rect.xMax,rect.height).Contains(e.mousePosition);
             bool painted = mark?.color.a > 0;
             bool defaultParent = WorkspaceTreeCommands.DefaultParent == go;
+            var insight = options.problems || options.meshStats ? WorkspaceHierarchyInsight.Get(go) : null;
+            string stats = options.meshStats ? insight?.Stats : null;
+            bool flagged = options.problems && insight != null && insight.problem.Length + insight.childProblem.Length > 0;
+            float nameEnd = options.activation || options.minimap || stats != null || flagged || defaultParent
+                ? rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + 20 : 0;
+            bool prefabButton = PrefabUtility.IsAnyPrefabInstanceRoot(go) && !PrefabUtility.IsPartOfModelPrefab(go);
+            float right = rect.xMax-2-(prefabButton ? prefabColumn : 0);
+            var labelRect = rect;
+            bool clipName = false;
+            if (options.activation)
+            {
+                float size = WorkspaceHierarchyActivation.ToggleSize;
+                // Align the eyes just before the prefab arrow slot, even on rows without an arrow.
+                var button = new Rect(rect.xMax-prefabColumn-2-size,rect.center.y-size/2,size,size);
+                if (button.x >= rect.x && WorkspaceHierarchyActivation.Collect(window,go,button))
+                {
+                    right = button.x-3;
+                    clipName = nameEnd > right;
+                    labelRect.xMax = Mathf.Max(rect.x,right-(clipName && flagged ? 14 : 0));
+                }
+            }
+            if (clipName && !painted && e.type == EventType.Repaint && !(EditorGUIUtility.editingTextField && selected))
+            {
+                // The native tree already drew the name. Clear only its text before redrawing it within the label area.
+                float textStart = rect.x+16;
+                float textEnd = Mathf.Min(nameEnd+4,rect.xMax-(prefabButton ? prefabColumn : 0));
+                if (textEnd > textStart) RestoreHierarchyRowBackground(new Rect(textStart,rect.y,textEnd-textStart,rect.height),id,selected,window);
+            }
             if (painted) ClearName(rect,go.name,selected,window);
             Underlay(rect,mark,options,selected,window,true,true);
             if (e.type == EventType.Repaint)
             {
                 if (options.lines) WorkspaceHierarchyGuides.Draw(rect,go.transform,window);
-                if (painted || options.minimal || defaultParent || !string.IsNullOrEmpty(mark?.icon))
+                if (clipName || painted || options.minimal || defaultParent || !string.IsNullOrEmpty(mark?.icon))
                 {
                     bool prefab = PrefabUtility.IsPartOfPrefabInstance(go);
-                    NameAndIcon(rect,id,go.name,prefab ? "Prefab Icon" : "GameObject Icon",mark,options.minimal,selected,window,go.activeInHierarchy,prefab,painted,defaultParent);
+                    NameAndIcon(labelRect,id,go.name,prefab ? "Prefab Icon" : "GameObject Icon",mark,options.minimal,selected,window,go.activeInHierarchy,prefab,painted,defaultParent,clipName);
                 }
             }
             if (painted) Foldout(rect,id,go.transform.childCount>0,window,true);
-            var insight = options.problems || options.meshStats ? WorkspaceHierarchyInsight.Get(go) : null;
-            string stats = options.meshStats ? insight?.Stats : null;
-            bool flagged = options.problems && insight != null && insight.problem.Length + insight.childProblem.Length > 0;
-            float nameEnd = options.minimap || stats != null || flagged || defaultParent
-                ? rect.x + EditorStyles.label.CalcSize(new GUIContent(go.name)).x + 20 : 0;
-            if (flagged && e.type == EventType.Repaint) ProblemMark(new Rect(nameEnd,rect.y+2,12,12),insight);
+            if (flagged && e.type == EventType.Repaint)
+                ProblemMark(new Rect(clipName ? labelRect.xMax : nameEnd,rect.y+2,12,12),insight);
             if (options.minimap || stats != null)
             {
-                bool prefabButton = PrefabUtility.IsAnyPrefabInstanceRoot(go) && !PrefabUtility.IsPartOfModelPrefab(go);
-                float right = rect.xMax-2-(prefabButton ? prefabColumn : 0), labelEnd = nameEnd + 10 + (flagged ? 14 : 0);
+                float labelEnd = nameEnd + 10 + (flagged ? 14 : 0);
                 float statsWidth = stats != null ? EditorStyles.miniLabel.CalcSize(new GUIContent(stats)).x : 0;
                 if (options.minimap)
                 {
@@ -475,8 +502,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 if (stats != null && e.type == EventType.Repaint && right-statsWidth-4 >= labelEnd)
                     GUI.Label(new Rect(right-statsWidth-4,rect.y,statsWidth,rect.height),stats,StatsStyle);
             }
-            if (options.activation) WorkspaceHierarchyActivation.Collect(window,go,rect);
-            if (defaultParent)
+            if (defaultParent && !clipName)
             {
                 float x = nameEnd - (options.minimal && string.IsNullOrEmpty(mark?.icon) ? 16 : 0);
                 GUI.Label(new Rect(x,rect.y,85,rect.height),"Default parent",EditorStyles.miniLabel);

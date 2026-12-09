@@ -1,7 +1,6 @@
 // 修复 T-Pose：菜单「VRC 素材库 → 修复 T-Pose」，或在层级窗口里右键模型 →「VRC 素材库 → 修复 T-Pose」。
 // 模型在场景里停在某个动作的姿势（预览动画、Gesture Manager、动画窗口录制留下的）时，把骨骼恢复成导入时的姿势。
-//   - 默认「原始姿势」：从模型的 Avatar 资源里记下的导入姿势恢复（不用另外准备模型），
-//     读不到时改读模型 FBX 本身；
+//   - 默认「原始姿势」：优先恢复模型文件中骨骼的原始姿势，找不到模型骨架时使用 Avatar 记录的姿势；
 //   - 「照参照模型」：拖一个姿势正常的同款模型进来，按人形骨骼逐根照抄（Avatar Matcher 的做法）。
 // 默认只恢复旋转和 Hips 的位置，不动缩放（调过胸、头身比的缩放保留）。只动身体的骨骼（Hips 所在的 Armature 下面）：
 // 卡住的姿势只作用在身体骨骼上；衣服、头发自己的 Armature 里有很多同名但不是骨骼的物体（PhysBone 碰撞体、机关）
@@ -30,33 +29,56 @@ namespace Hazyshore.VrcLibrary.Editor
             public string source, error;
         }
 
-        // 原始姿势：骨骼名 → 导入时的本地位置、旋转。先读 Avatar 资源里的 skeleton，读不到读 FBX。
-        internal static Dictionary<string, Pose> Original(GameObject root, out string source)
+        static Dictionary<Transform, Pose> Original(Transform armature, Animator animator, Transform hips, out string source)
         {
             source = null;
-            var animator = root.GetComponent<Animator>();
             var avatar = animator != null ? animator.avatar : null;
-            var map = new Dictionary<string, Pose>();
-            if (avatar != null && avatar.isHuman)
+            var map = new Dictionary<Transform, Pose>();
+            var bones = armature.GetComponentsInChildren<Transform>(true);
+
+            // The Humanoid Avatar can store corrected finger angles that differ from the imported model.
+            var sourceArmature = PrefabUtility.GetCorrespondingObjectFromOriginalSource(armature);
+            if (sourceArmature == null || !PrefabUtility.IsPartOfModelPrefab(sourceArmature))
             {
-                var skeleton = avatar.humanDescription.skeleton;
-                if (skeleton != null)
-                    foreach (var b in skeleton) // 包括模型根物体本身，它的名字对不上骨骼，不影响
-                        if (!string.IsNullOrEmpty(b.name) && !map.ContainsKey(b.name))
-                            map[b.name] = new Pose { position = b.position, rotation = b.rotation };
-                if (map.Count > 0) source = "Avatar「" + avatar.name + "」记下的导入姿势";
+                var model = avatar == null ? null : AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GetAssetPath(avatar));
+                sourceArmature = model == null ? null : Armature(model);
             }
-            if (map.Count == 0 && avatar != null)
+            if (sourceArmature != null)
             {
-                var model = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GetAssetPath(avatar));
-                if (model != null)
+                var imported = sourceArmature.GetComponentsInChildren<Transform>(true)
+                    .ToLookup(t => AnimationUtility.CalculateTransformPath(t, sourceArmature));
+                var byPath = bones.ToLookup(t => AnimationUtility.CalculateTransformPath(t, armature));
+                var hip = hips != null ? hips : bones.FirstOrDefault(t => t.name == "Hips");
+                if (hip != null && imported[AnimationUtility.CalculateTransformPath(hip, armature)].Count() == 1)
                 {
-                    foreach (var t in model.GetComponentsInChildren<Transform>(true))
-                        if (t != model.transform && !map.ContainsKey(t.name))
-                            map[t.name] = new Pose { position = t.localPosition, rotation = t.localRotation };
-                    if (map.Count > 0) source = "模型文件「" + model.name + "」";
+                    foreach (var group in byPath)
+                    {
+                        var matches = imported[group.Key];
+                        if (group.Count() != 1 || matches.Count() != 1) continue;
+                        var from = matches.First();
+                        map[group.First()] = new Pose { position = from.localPosition, rotation = from.localRotation };
+                    }
+                    if (map.Count > 0)
+                    {
+                        source = "模型文件「" + sourceArmature.root.name + "」的原始姿势";
+                        return map;
+                    }
                 }
             }
+
+            if (avatar == null || !avatar.isHuman) return map;
+            var skeleton = avatar.humanDescription.skeleton;
+            if (skeleton == null) return map;
+            var byName = skeleton.ToLookup(b => b.name);
+            var seen = new HashSet<string>();
+            foreach (var t in bones.OrderBy(Depth))
+            {
+                var matches = byName[t.name];
+                if (!matches.Any() || !seen.Add(t.name)) continue;
+                var from = matches.First();
+                map[t] = new Pose { position = from.position, rotation = from.rotation };
+            }
+            if (map.Count > 0) source = "Avatar「" + avatar.name + "」记录的姿势";
             return map;
         }
 
@@ -94,25 +116,22 @@ namespace Hazyshore.VrcLibrary.Editor
         internal static Result Apply(GameObject root, GameObject reference, bool positions, bool dryRun)
         {
             var result = new Result();
-            var targets = new Dictionary<Transform, Pose>();
             var armature = Armature(root);
             if (armature == null) { result.error = "找不到 Hips 骨骼"; return result; }
             var animator = root.GetComponent<Animator>();
             var hips = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
 
+            Dictionary<Transform, Pose> targets;
             if (reference != null)
             {
-                foreach (var pair in FromReference(root, reference, out result.error)) targets[pair.Key] = pair.Value;
+                targets = FromReference(root, reference, out result.error);
                 if (result.error != null) return result;
                 result.source = "参照模型「" + reference.name + "」";
             }
             else
             {
-                var byName = Original(root, out result.source);
-                if (byName.Count == 0) { result.error = "读不到这个模型导入时的姿势（Animator 没有 Avatar，或 Avatar 不是 Humanoid）。可以改用「参照模型的姿势」"; return result; }
-                var seen = new HashSet<string>();
-                foreach (var t in armature.GetComponentsInChildren<Transform>(true).OrderBy(Depth))
-                    if (byName.TryGetValue(t.name, out var p) && seen.Add(t.name)) targets[t] = p; // 同名的取最浅的那根
+                targets = Original(armature, animator, hips, out result.source);
+                if (targets.Count == 0) { result.error = "读不到这个模型的原始姿势。可以改用「参照模型的姿势」"; return result; }
             }
 
             var changed = new List<(Transform t, Pose p)>();
@@ -239,7 +258,7 @@ namespace Hazyshore.VrcLibrary.Editor
             else if (preview != null)
                 EditorGUILayout.HelpBox(preview.bones == 0
                     ? $"姿势和{preview.source}一样，不用修"
-                    : $"按{preview.source}，有 {preview.bones} 根骨骼不一样（最多差 {preview.maxAngle:0}°）。只差几度的多半是手指，模型本来就这样摆的，不修也行",
+                    : $"按{preview.source}，有 {preview.bones} 根骨骼不一样（最多差 {preview.maxAngle:0.#}°）。",
                     preview.bones == 0 ? MessageType.Info : MessageType.Warning);
 
             using (new EditorGUI.DisabledScope(target == null || preview == null || preview.error != null || preview.bones == 0))

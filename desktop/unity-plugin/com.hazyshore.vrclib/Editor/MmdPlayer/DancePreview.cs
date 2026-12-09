@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,6 +9,11 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
     {
         PreviewRenderUtility render;
         DancePlayback playback;
+        AudioSource audio;
+        bool listening;
+        // Edit mode uses the editor listener, which is separate from scene AudioListener components.
+        static readonly MethodInfo SetListener = typeof(AudioImporter).Assembly.GetType("UnityEditor.AudioUtil")
+            ?.GetMethod("SetListenerTransform", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
         internal float Duration => playback.Duration;
 
         internal DancePreview(Animator source, VmdMotion motion, AnimationClip clip, VmdMotion camera, AudioClip music)
@@ -19,6 +25,7 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
                 var stage = new GameObject("MMD Preview") { hideFlags = HideFlags.HideAndDontSave };
                 stage.SetActive(false);
                 render.AddSingleGO(stage);
+                audio = DancePlayback.CreateAudio(stage, music);
                 var model = UnityEngine.Object.Instantiate(source.gameObject, stage.transform, false);
                 model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 model.transform.localScale = source.transform.lossyScale;
@@ -47,7 +54,32 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
             }
         }
 
-        internal void Sample(float seconds) => playback.Sample(seconds, render.camera);
+        internal void Sample(float seconds)
+        {
+            playback.Sample(seconds, render.camera);
+            if (listening && seconds >= audio.clip.length) ReleaseListener();
+        }
+
+        internal void SetSound(float seconds, bool playing, float speed)
+        {
+            if (audio && playing && seconds < audio.clip.length)
+            {
+                SetListener?.Invoke(null, new object[] { audio.transform });
+                listening = SetListener != null;
+            }
+            else ReleaseListener();
+            DancePlayback.SetSound(audio, seconds, playing, speed);
+        }
+
+        void ReleaseListener()
+        {
+            if (!listening) return;
+            Transform original = null;
+            foreach (SceneView view in SceneView.sceneViews)
+                if (view && view.audioPlay && view.camera) { original = view.camera.transform; break; }
+            SetListener.Invoke(null, new object[] { original });
+            listening = false;
+        }
 
         internal void Draw(Rect rect)
         {
@@ -59,6 +91,7 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
 
         public void Dispose()
         {
+            ReleaseListener();
             playback?.Dispose();
             render?.Cleanup();
             render = null;

@@ -16,6 +16,26 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
         AnimationClipPlayable clipPlayer;
         internal float Duration { get; }
 
+        internal static AudioSource CreateAudio(GameObject owner, AudioClip music)
+        {
+            if (!music) return null;
+            var audio = owner.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+            audio.clip = music;
+            audio.spatialBlend = 0;
+            return audio;
+        }
+
+        internal static void SetSound(AudioSource audio, float seconds, bool playing, float speed)
+        {
+            if (!audio) return;
+            audio.Stop();
+            audio.pitch = speed;
+            if (!playing || seconds >= audio.clip.length) return;
+            audio.timeSamples = Mathf.Clamp((int)(seconds * audio.clip.frequency), 0, audio.clip.samples - 1);
+            audio.Play();
+        }
+
         internal static void Validate(Animator source, VmdMotion motion, AnimationClip clip, VmdMotion camera)
         {
             if (!source || !source.avatar || !source.avatar.isValid || !source.avatar.isHuman)

@@ -69,15 +69,9 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
                 camera.depth = depth + 1;
                 camera.clearFlags = CameraClearFlags.Skybox;
                 camera.orthographic = false;
-                if (music)
-                {
-                    audio = stage.AddComponent<AudioSource>();
-                    audio.playOnAwake = false;
-                    audio.clip = music;
-                    audio.spatialBlend = 0;
-                    if (!Array.Exists(Object.FindObjectsOfType<AudioListener>(), l => l.isActiveAndEnabled))
-                        stage.AddComponent<AudioListener>();
-                }
+                audio = DancePlayback.CreateAudio(stage, music);
+                if (audio && !Array.Exists(Object.FindObjectsOfType<AudioListener>(), l => l.isActiveAndEnabled))
+                    stage.AddComponent<AudioListener>();
                 avatar.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 playback = new DancePlayback(avatar, motion, clip, shots, music);
                 Sample(0);
@@ -129,14 +123,8 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
 
         internal void Sample(float seconds) => playback.Sample(seconds, camera);
 
-        internal void SetSound(float seconds, bool playing)
-        {
-            if (!audio) return;
-            audio.Stop();
-            if (!playing || seconds >= audio.clip.length) return;
-            audio.timeSamples = Mathf.Clamp((int)(seconds * audio.clip.frequency), 0, audio.clip.samples - 1);
-            audio.Play();
-        }
+        internal void SetSound(float seconds, bool playing, float speed) =>
+            DancePlayback.SetSound(audio, seconds, playing, speed);
 
         public void Dispose()
         {

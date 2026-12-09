@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
@@ -17,20 +16,18 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
         [SerializeField] bool useClip, loop;
         [SerializeField] bool playWithUnity = true;
         [SerializeField] bool startOnPlay;
+        [SerializeField] int speedIndex = 2;
+        static readonly string[] SpeedLabels = { "0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×" };
+        static readonly float[] Speeds = { .5f, .75f, 1f, 1.25f, 1.5f, 2f };
         DancePreview preview;
         SceneDance scene;
-        bool playing, audioStarted;
+        bool playing;
         float playhead;
         double origin;
         string error;
         float Duration => scene != null ? scene.Duration : preview.Duration;
         double Clock => scene != null ? Time.unscaledTimeAsDouble : EditorApplication.timeSinceStartup;
-
-        // Unity 2022.3 exposes audio asset preview only through its editor AudioUtil.
-        static readonly Type AudioUtil = typeof(AudioImporter).Assembly.GetType("UnityEditor.AudioUtil");
-        static readonly MethodInfo PlayAudio = AudioUtil?.GetMethod("PlayPreviewClip",
-            new[] { typeof(AudioClip), typeof(int), typeof(bool) });
-        static readonly MethodInfo StopAudio = AudioUtil?.GetMethod("StopAllPreviewClips", Type.EmptyTypes);
+        float Speed => Speeds[speedIndex];
 
         [MenuItem("VRC 素材库/MMD 本地播放器", priority = 8)]
         static void Open()
@@ -56,6 +53,7 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
 
         void OnEnable()
         {
+            speedIndex = Mathf.Clamp(speedIndex, 0, Speeds.Length - 1);
             EditorApplication.update += Tick;
             EditorApplication.playModeStateChanged += ModeChanged;
         }
@@ -109,26 +107,9 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
             EditorApplication.EnterPlaymode();
         }
 
-        void StopSound()
-        {
-            if (audioStarted) StopAudio.Invoke(null, null);
-            audioStarted = false;
-        }
-
-        void SetSound()
-        {
-            if (scene != null) { scene.SetSound(playhead, playing); return; }
-            StopSound();
-            if (!playing || !music || playhead >= music.length) return;
-            int sample = Mathf.Clamp((int)(playhead * music.frequency), 0, music.samples - 1);
-            PlayAudio.Invoke(null, new object[] { music, sample, false });
-            audioStarted = true;
-        }
-
         void Clear()
         {
             playing = false;
-            StopSound();
             scene?.Dispose();
             scene = null;
             preview?.Dispose();
@@ -144,7 +125,6 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
             {
                 ResolveAvatar();
                 if (!avatar && avatarOwner) throw new InvalidOperationException($"角色「{avatarOwner.name}」上找不到 Animator。");
-                if (!EditorApplication.isPlaying && music && (PlayAudio == null || StopAudio == null)) throw new NotSupportedException("此 Unity 版本缺少音频预览接口。");
                 if (!useClip && string.IsNullOrEmpty(motionPath)) throw new ArgumentException("请选择舞蹈 VMD。");
                 var motion = useClip ? null : VmdMotion.Read(motionPath);
                 var camera = string.IsNullOrEmpty(cameraPath) ? null : VmdMotion.Read(cameraPath);
@@ -162,10 +142,19 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
         void Seek(float seconds)
         {
             playhead = seconds;
-            origin = Clock - seconds;
+            origin = Clock - seconds / Speed;
             Sample();
-            SetSound();
+            if (scene != null) scene.SetSound(seconds, playing, Speed);
+            else preview.SetSound(seconds, playing, Speed);
             Repaint();
+        }
+
+        void SetSpeed(int index)
+        {
+            if (index == speedIndex) return;
+            if (playing) Advance();
+            speedIndex = index;
+            if (playing) Seek(playhead);
         }
 
         void Tick()
@@ -203,7 +192,7 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
 
         void Advance()
         {
-            float elapsed = Mathf.Max(0, (float)(Clock - origin));
+            float elapsed = Mathf.Max(0, (float)((Clock - origin) * Speed));
             if (elapsed >= Duration)
             {
                 playing = loop && Duration > 0;
@@ -251,6 +240,7 @@ namespace Hazyshore.VrcLibrary.MmdPlayer
         void OnGUI()
         {
             bool inPlay = EditorApplication.isPlaying;
+            SetSpeed(EditorGUILayout.Popup("播放倍速", speedIndex, SpeedLabels));
             using (new EditorGUI.DisabledScope(scene != null || (EditorApplication.isPlayingOrWillChangePlaymode && !inPlay)))
             {
                 EditorGUI.BeginChangeCheck();

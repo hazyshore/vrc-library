@@ -19,7 +19,7 @@
 ## 从素材库导入
 
 1. 在目标工程的「管理」里安装或更新「VRC 素材库工具」，等 Unity 完成脚本编译。连接 NAS 时确保桌面版和服务端可配合工作。
-   使用 Unity 2022.3 或更新版本且已安装兼容 Avatars SDK 的工程，会同时安装 Avatar 构建插件。选中 Avatar 后，可在 Unity 的「VRC 素材库 → Avatar 测试与上传」本地试穿，或打开 SDK 发布页确认上传。
+   工程使用 Unity 2022.3 或更新版本，并已安装 VRChat Avatars SDK 3.10.6 至 3.10.x 正式版时，一键安装也会装上 Avatar 构建插件（`com.hazyshore.avatar-builder`）。
 2. 打开素材详情，点「导入到当前工程」或「导入到 Unity 工程」。模型本体也可以用「用它开始改模」创建新工程。确认目标工程和 Unity 版本。
 3. 压缩包里有多个 `.unitypackage` 时，可展开并勾选需要的子包。若检查提示有缺少的 VPM 依赖，核对包名和来源后再安装。
 4. 在目标 Unity 窗口检查导入清单并确认。若工程插件尚未就绪，可先从工程管理更新，也可以在目标 Unity 窗口用已下载的包手动导入。
@@ -30,13 +30,15 @@
 
 | 工具 | 操作 |
 | --- | --- |
+| Avatar 测试与上传 | 在 Hierarchy 选中场景中的 Avatar，打开「VRC 素材库 → Avatar 测试与上传」。选「本地试穿（Windows）」后，在 VRChat 的 SDK Test Avatars 里试穿。要发布时选「上传到 VRChat…」，在 SDK 的 Builder 页核对后点击 Build & Publish。 [使用说明](../desktop/unity-plugin/com.hazyshore.avatar-builder/README.md) |
 | 性能检查 | 在 Unity 菜单「VRC 素材库 → 性能检查」查看 Avatar 性能项，选中具体对象定位问题。 |
-| 修复 T-Pose | 在「VRC 素材库 → 修复 T-Pose」选择模型，先核对选择范围，再恢复骨骼姿势。 |
+| 修复 T-Pose | 在「VRC 素材库 → 修复 T-Pose」选择模型，核对范围后恢复导入时的 T-Pose 或 A-Pose，也可使用参照模型的姿势。 |
 | 合并相同 PhysBone | 在对应工具中拖入 Avatar 或衣服、头发的父级，预览可合并项，勾选后生成 Avatar Optimizer 配置。需要 VRChat Avatars SDK 和 Avatar Optimizer，操作可用 Ctrl+Z 撤销。 |
 | PhysBone 风场 | 在「VRC 素材库 → PhysBone 风场」创建随 Avatar 上传的拍照风源，或创建 Unity / VRChat World 里的固定场景风源。 |
+| MMD 本地播放器 | 选中 Humanoid 角色，在「VRC 素材库 → MMD 本地播放器」载入舞蹈 VMD 或 AnimationClip，可配镜头 VMD 和音乐。动作、镜头和音乐可以一起变速，进入 Play 模式可查看头发和衣摆的物理效果。 |
 | 插件汉化 | 在 Unity「VRC 素材库 → 插件汉化」管理受支持的插件。部分插件也可在自己的语言菜单选择简体中文。 |
 | Animator 节点内信息 | 用「VRC 素材库 → Animator 信息」设置原生图中的参数标记和动画提示。 [Animator 信息](animator-info.md) |
-| 工作区增强 | 用「VRC 素材库 → 工作区增强」管理文件夹颜色、图标、书签和层级。迁移已有设置时，先在「导入原版数据…」预览。 [工作区增强](workspace-parity.md) |
+| 工作区增强 | 在「VRC 素材库 → 工作区增强」管理颜色、图标和书签。要直接在 Hierarchy 启停物体，开启「层级 → 物体启用开关」。迁移已有设置时，可先在「导入原版数据…」预览。 [工作区增强](workspace-parity.md) |
 
 ### Avatar 拍照风源
 

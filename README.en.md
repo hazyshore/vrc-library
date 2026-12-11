@@ -152,16 +152,17 @@ In the Windows app, open Unity Projects → Manage (Unity 工程 → 管理) and
 
 | Built-in tool | What it does |
 | --- | --- |
+| Avatar testing and publishing (Avatar 测试与上传) | Select an avatar in the scene and build it for local testing on Windows, or open the VRChat SDK Builder to review and confirm publishing. One-click installation requires Unity 2022.3 or later and a stable VRChat Avatars SDK release from 3.10.6 through 3.10.x. [Plugin guide in Chinese](desktop/unity-plugin/com.hazyshore.avatar-builder/README.md) |
 | Performance check | Inspect triangle counts, material slots, and texture memory. Select the relevant object to investigate its cost. |
 | Refresh avatar report | Update the desktop report with meshes, materials, textures, expression parameters, and PhysBones from the current avatar. |
 | Project cleanup | Trace scene dependencies and mark potentially unused assets in the Project window. Protect folders, review batches before removal, and restore from backup. |
-| T-pose repair | Select the model and check the scope before restoring its bone pose. |
+| T-pose repair | Restore the body bones to the imported T-pose or A-pose, or use the pose of a reference model. |
 | Merge matching PhysBones | Preview matching components on clothing, hair, or an avatar and generate an optimization configuration for your selection. Requires the VRChat Avatars SDK and Avatar Optimizer. |
 | PhysBone wind (PhysBone 风场) (Preview) | Adjust the wind direction, strength, and gusts in Unity Play mode to pose hair and skirts for a photo. With the VRChat Avatars SDK and Modular Avatar, you can also upload the wind source with your avatar and control it from the in-game expression menu. |
-| Local MMD player (MMD 本地播放器) (Preview) | Preview a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Scrub or loop the motion to pick a pose, or enter Play mode to check hair and skirt physics. |
+| Local MMD player (MMD 本地播放器) (Preview) | Play a dance VMD or AnimationClip on a Humanoid avatar with an optional camera VMD and audio track. Adjust their speed together, scrub or loop playback, and enter Play mode to check hair and skirt physics. |
 | Plugin localization | Enable Simplified Chinese for installed copies of EreMorph, MochiFitter, Fuwa Shadow Shader, AvaPo!, and Mesh Separator, or restore their original language. |
 | Animator information | See animation clips, Blend Trees, parameter types, and mixed Write Defaults warnings in the native Animator graph. |
-| Workspace tools | Color, label with icons, and bookmark Project folders and Hierarchy objects. Use hierarchy guides and the scene selector to navigate. |
+| Workspace tools | Assign colors, icons, and bookmarks to Project folders and Hierarchy objects. Navigate with hierarchy guides and the scene selector, or toggle objects directly in the Hierarchy. |
 
 <details>
 <summary>Where do other plugins come from?</summary>

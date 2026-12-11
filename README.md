@@ -152,16 +152,17 @@
 
 | 内置工具 | 能用来做什么 |
 | --- | --- |
+| Avatar 测试与上传 | 选中场景中的 Avatar，构建 Windows 本地试穿包，或打开 VRChat SDK 的 Builder 页确认发布。桌面版一键安装需要 Unity 2022.3 或更新版本，以及 VRChat Avatars SDK 3.10.6 至 3.10.x 正式版。 [使用说明](desktop/unity-plugin/com.hazyshore.avatar-builder/README.md) |
 | 性能检查 | 查看 Avatar 的三角面、材质槽、纹理内存等指标，选中对应对象定位开销。 |
 | 更新改模信息 | 把当前 Avatar 的网格、材质、贴图、表情参数和 PhysBone 信息更新到桌面版，方便在工程的「改模信息」里核对。 |
 | 工程瘦身 | 从场景依赖找出疑似未用资源，在 Project 窗口标记候选。可先保护指定目录，核对后分批回收，误收时从备份恢复。 |
-| 修复 T-Pose | 选择模型并确认范围，恢复骨骼姿势。 |
+| 修复 T-Pose | 将身体骨骼恢复到导入时的 T-Pose 或 A-Pose，也可使用参照模型的姿势。 |
 | 合并相同 PhysBone | 预览衣服、头发或整个 Avatar 上可合并的组件，勾选后生成优化配置。需要 VRChat Avatars SDK 和 Avatar Optimizer。 |
 | PhysBone 风场（Preview） | 拍照时可在 Unity Play 模式调风向、风力和阵风，观察头发和衣摆的摆动。安装 VRChat Avatars SDK 和 Modular Avatar 后，还能把风源随模型上传，在游戏里的「拍照自然风」菜单调节。 |
-| MMD 本地播放器（Preview） | 选中 Humanoid 角色，载入舞蹈 VMD 或 AnimationClip，可配上镜头 VMD 和音乐。拖动进度或循环播放来挑姿势，进入 Play 模式还能检查头发、衣摆的物理效果。 |
+| MMD 本地播放器（Preview） | 在 Humanoid 角色上播放舞蹈 VMD 或 AnimationClip，可配镜头 VMD 和音乐。支持同步变速、拖动进度和循环播放，进入 Play 模式还能检查头发、衣摆的物理效果。 |
 | 插件汉化 | 给已安装的 EreMorph、MochiFitter、柔影着色器、AvaPo! 和 Mesh Separator 启用简体中文，也可恢复原语言。 |
 | Animator 信息 | 在原生 Animator 图中直接看动画片段、Blend Tree、参数类型和 Write Defaults 混用提醒。 |
-| 工作区增强 | 给 Project 文件夹和 Hierarchy 物体设颜色、图标和书签，用层级引导线、场景选择器快速找到常改的对象。 |
+| 工作区增强 | 给 Project 文件夹和 Hierarchy 物体设颜色、图标和书签。用层级引导线和场景选择器定位对象，也可直接在 Hierarchy 中启用或停用物体。 |
 
 <details>
 <summary>工程里的其他插件从哪里来？</summary>

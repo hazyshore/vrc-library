@@ -1,0 +1,5 @@
+{
+  "name": "Hazyshore.AvatarBuilder.Editor",
+  "references": ["VRC.SDK3A.Editor", "VRC.SDKBase.Editor"],
+  "includePlatforms": ["Editor"]
+}

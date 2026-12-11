@@ -1,0 +1,9 @@
+{
+  "name": "com.hazyshore.avatar-builder",
+  "displayName": "VRC 素材库 · Avatar 构建",
+  "version": "0.2.2",
+  "unity": "2022.3",
+  "description": "使用 VRChat SDK 构建所选 Avatar，在 Windows 本地测试或通过 SDK 确认发布上传。",
+  "vpmDependencies": { "com.vrchat.avatars": ">=3.10.6 <3.11.0" },
+  "author": { "name": "hazyshore" }
+}

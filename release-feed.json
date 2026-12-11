@@ -1,48 +1,40 @@
 {
   "desktop": {
-    "version": "1.0.6",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library-desktop_1.0.6_windows-x64.zip",
+    "version": "1.0.7",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.7/vrc-library-desktop_1.0.7_windows-x64.zip",
     "changes": [
-      "照图找件的部位档案遇到异常 AI 回复时逐件补试，显示跳过数量，后续素材可以继续建档。",
-      "素材库的更新弹窗会直接列出各平台的新版本改动，升级前就能查看。",
-      "重新设计「可补全」浮窗，便于核对素材和所在分类，底部可以先查看合并方案。",
-      "改进适配模型识别，区分模型本体和配件商品，适配标签使用模型名。",
-      "按实际商品资料补充两轮 BOOTH 标签，新增 33 个规范标签并归类 335 种原始写法。",
-      "公告板支持读取 GitHub 远程公告，发布和修改后沿用未读提醒。",
-      "接入 BOOTH Lens 衣装和发型搜图，优化桌面版 AI 改模工具入口。"
+      "Windows 本地素材库可添加多个硬盘或文件夹，跨目录浏览和搜索，并支持 HTTP 共享与本地管理员找回。",
+      "Windows 新增「下载待入库」，监听浏览器和百度网盘的下载目录，识别素材包、商品目录和 Unity 工程，并在确认后将文件收入本地库或 NAS。",
+      "支持从 VRCAL、MioVRCA、ItemManager 和 AvatarVault 预览并迁入素材。可选择素材和 BOOTH 链接，复用已有原件，跳过缺失文件。",
+      "设置按功能分组，增加切换动效和备份拖放。首次建库引导提供迁入入口，本库迁移备份支持按类别导出。",
+      "改进重复素材核对和 BOOTH 日英批量搜索。搭配图导入后可立即操作，编辑时可按 BOOTH 链接恢复高清封面。",
+      "Unity 工具新增 PhysBone 风场和支持倍速的 MMD 本地播放器，改进层级物体启停并修复 T-Pose 恢复后的拇指外张。",
+      "桌面版一键安装在兼容的 Unity 工程中带上 Avatar 构建插件，提供本地试穿和打开 VRChat SDK 发布页的入口。"
     ]
   },
   "fnos": {
-    "version": "1.0.6",
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library_1.0.6_x86.fpk",
+    "version": "1.0.7",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.7/vrc-library_1.0.7_x86.fpk",
     "changes": [
-      "照图找件的部位档案遇到异常 AI 回复时逐件补试，显示跳过数量，后续素材可以继续建档。",
-      "素材库的更新弹窗会直接列出各平台的新版本改动，升级前就能查看。",
-      "重新设计「可补全」浮窗，便于核对素材和所在分类，底部可以先查看合并方案。",
-      "改进适配模型识别，区分模型本体和配件商品，适配标签使用模型名。",
-      "按实际商品资料补充两轮 BOOTH 标签，新增 33 个规范标签并归类 335 种原始写法。",
-      "公告板支持读取 GitHub 远程公告，发布和修改后沿用未读提醒。",
-      "接入 BOOTH Lens 衣装和发型搜图，优化桌面版 AI 改模工具入口。",
+      "支持从 VRCAL、MioVRCA、ItemManager 和 AvatarVault 预览并迁入素材。可选择素材和 BOOTH 链接，复用已有原件，跳过缺失文件。",
+      "设置按功能分组，增加切换动效和备份拖放。首次建库引导提供迁入入口，本库迁移备份支持按类别导出。",
+      "改进重复素材核对和 BOOTH 日英批量搜索。搭配图导入后可立即操作，编辑时可按 BOOTH 链接恢复高清封面。",
       "飞牛 x86-64 安装包使用飞牛开发者证书签名。"
     ]
   },
   "docker": {
-    "version": "1.0.6",
+    "version": "1.0.7",
+    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.7/vrc-library_1.0.7_docker-linux-amd64.tar.gz",
+    "changes": [
+      "支持从 VRCAL、MioVRCA、ItemManager 和 AvatarVault 预览并迁入素材。可选择素材和 BOOTH 链接，复用已有原件，跳过缺失文件。",
+      "设置按功能分组，增加切换动效和备份拖放。首次建库引导提供迁入入口，本库迁移备份支持按类别导出。",
+      "改进重复素材核对和 BOOTH 日英批量搜索。搭配图导入后可立即操作，编辑时可按 BOOTH 链接恢复高清封面。"
+    ],
     "artifact": {
       "arch": "amd64",
-      "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library-app_1.0.6_linux-amd64.tar.gz",
-      "sha256": "c5afc74d38f56c4ea052c221cc1ebef7b46987e32230b7aa60ded1076c76b4a3",
-      "signature": "24e9a66adc8ae4e983513482c50116d8ca9c01ff7dec2c6231ec7d2bfedd0a574a43a176afcd7805d7b6de529b561140c755f2a9b4d5e8233c26e364a5f06501"
-    },
-    "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.6/vrc-library_1.0.6_docker-linux-amd64.tar.gz",
-    "changes": [
-      "照图找件的部位档案遇到异常 AI 回复时逐件补试，显示跳过数量，后续素材可以继续建档。",
-      "素材库的更新弹窗会直接列出各平台的新版本改动，升级前就能查看。",
-      "重新设计「可补全」浮窗，便于核对素材和所在分类，底部可以先查看合并方案。",
-      "改进适配模型识别，区分模型本体和配件商品，适配标签使用模型名。",
-      "按实际商品资料补充两轮 BOOTH 标签，新增 33 个规范标签并归类 335 种原始写法。",
-      "公告板支持读取 GitHub 远程公告，发布和修改后沿用未读提醒。",
-      "接入 BOOTH Lens 衣装和发型搜图，优化桌面版 AI 改模工具入口。"
-    ]
+      "url": "https://github.com/hazyshore/vrc-library/releases/download/v1.0.7/vrc-library-app_1.0.7_linux-amd64.tar.gz",
+      "sha256": "0573efd9f2901c6b52d9c90deba179e1a3a8e1d435d314a317455b3e9050dc7b",
+      "signature": "10ff5852f0da0838e313107286983f6e9dc701fc130143de8a6250d5b22bfa54a752cc33402977f8d18caa77c6b6d01b5734a05ed8da234d8e8f8c3357c0b20a"
+    }
   }
 }

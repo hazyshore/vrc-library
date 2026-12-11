@@ -11,7 +11,7 @@ body:
     attributes:
       label: 应用版本
       description: 可在「设置 → 关于」查看。桌面端连接服务器时，请填写客户端和服务端版本。涉及 Unity 时请注明 Unity 和插件版本。
-      placeholder: 例如 Windows 1.0.7-preview.1，飞牛测试版 0.1.10
+      placeholder: 例如 Windows 1.0.7，飞牛测试版 0.1.11
     validations:
       required: true
   - type: dropdown

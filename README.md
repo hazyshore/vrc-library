@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>下载正式版</strong></a> ·
-  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">下载 Preview</a> ·
+  <a href="#release-107">查看 1.0.7 的改动</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#搭配图">搭配图</a> ·
   <a href="#unity-插件与-ai-改模">Unity 插件与 AI 改模</a> ·
@@ -47,7 +47,7 @@
 
 ## 什么情况下值得选 VRC 素材库？
 
-| 我想做什么 | 正式版 v1.0.6 可以怎么做 |
+| 我想做什么 | 正式版 v1.0.7 可以怎么做 |
 | --- | --- |
 | 只有一台 Windows 电脑，能直接用吗？ | 解压桌面版，点「本地素材库」，选已有的素材文件夹。首次扫描沿用原目录和素材文件。打开素材详情，核对 BOOTH 来源后，选择要导入 Unity 的包。 |
 | 手机上挑好的衣服，回电脑能接着用吗？ | 手机浏览器打开素材库地址，Windows 桌面版在「连接服务器」里填同一个地址。用同一账号登录，就能在手机收藏衣服，回到电脑从收藏里选包导入 Unity。访客和成员的权限可分别设置。 |
@@ -67,11 +67,16 @@
 - **2026 年 12 月 4 日（测试版 `0.1.7`）** — 首次授权素材目录后，服务端读取了 8,658 个文件夹，未复用文件夹索引，用时 **5.1 秒**。
 - **2026 年 12 月 7 日（测试版 `0.1.9`）** — 当日库中有 15,408 项素材，共 3.2 TB。这次更新重读了 8 个文件夹，索引新增和移除各 2 项，用时 **1.4 秒**。
 
-### 正式版与 Preview
+<a id="release-107"></a>
 
-**Windows Preview** 可把分散在多个硬盘或文件夹的素材加到同一个本地库，跨目录搜索。桌面本地库还支持 HTTP 共享和管理员找回。Preview 可按类别导出迁移备份，批量找 BOOTH 时按日英标题分别检索并核对同名候选，重新编辑搭配图时也可按 BOOTH 链接恢复高清封面。Windows 版附带的 Unity 工具新增 PhysBone 风场和 MMD 本地播放器。
+### 1.0.7 更新内容
 
-[下载正式版 v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [下载 v1.0.7-preview.1（Windows、飞牛）](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [查看 v1.0.6 之后的改动](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
+- **从其他素材库迁入**。支持 VRCAL、MioVRCA、ItemManager 和 AvatarVault。核对目录后逐项选择素材和 BOOTH 链接，复用已有原件，只复制缺少的文件。
+- **下载待入库与多目录**。Windows 本地库可同时索引多个素材目录。监听浏览器下载目录和百度网盘目录，识别待入库的素材包、商品目录和 Unity 工程。
+- **Unity 工具**。兼容的 Avatar 工程可以从桌面端一键安装「Avatar 测试与上传」。MMD 本地播放器支持倍速，加入 PhysBone 风场，并改进层级物体启停和 T-Pose 恢复。
+- **整理与设置**。设置按功能分组，首次建库可直接打开迁入入口。迁移备份可选类别，搭配图可按 BOOTH 链接恢复高清封面。
+
+[下载当前正式版](https://github.com/hazyshore/vrc-library/releases/latest) · [历史 Preview](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [完整更新记录（中文）](CHANGELOG.md) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
 
 ## 侧边栏能做什么
 

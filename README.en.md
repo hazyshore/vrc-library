@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Download the stable release</strong></a> ·
-  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">Download Preview</a> ·
+  <a href="#release-107">What’s new in 1.0.7</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#outfit-boards">Outfit boards</a> ·
   <a href="#unity-plugin-and-ai-avatar-editing">Unity plugin and AI avatar editing</a> ·
@@ -47,7 +47,7 @@
 
 ## When is VRC Asset Library a good fit?
 
-| What I want to do | How it works in v1.0.6 |
+| What I want to do | How it works in v1.0.7 |
 | --- | --- |
 | Can I use it on one Windows PC? | Unzip the desktop app, choose **本地素材库** (Local library), and select your existing asset folder. The first scan uses the files in place. Open an asset to check its BOOTH listing and choose the packages to import into Unity. |
 | Can I pick outfits on my phone and use them on my PC? | Open the library address in your phone browser and enter the same address under Connect to Server in the Windows app. Sign in with the same account to favorite outfits on your phone and import them into Unity on your PC. Guest and member permissions can be set separately. |
@@ -67,11 +67,16 @@ The maintainer runs this library on an fnOS NAS with an AMD Ryzen 5 5600GT and 1
 - **December 4, 2026 (test build `0.1.7`)** — On its first scan of the authorized asset directory, the server read 8,658 folders in **5.1 seconds**, with no folder index entries reused.
 - **December 7, 2026 (test build `0.1.9`)** — The library held 15,408 assets totaling 3.2 TB. An update reread 8 folders, added 2 index entries and removed 2 in **1.4 seconds**.
 
-### Stable release and Preview
+<a id="release-107"></a>
 
-**Windows Preview** lets you add folders from multiple drives to one local library and search across them. It also supports HTTP sharing and local admin recovery. Preview adds selective migration backups, separate Japanese and English queries in batch BOOTH search, and checks for listings with the same name. Editable outfit boards can reload high-resolution covers from BOOTH links. The Windows package includes the Unity plugin with PhysBone wind and a local MMD player.
+### What’s new in 1.0.7
 
-[Download v1.0.6](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [Download v1.0.7-preview.1 (Windows and fnOS)](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [Compare v1.0.6 with main](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [Replay the BOOTH matching samples (Chinese guide)](docs/booth-match-samples.md)
+- **Migrate an existing library.** Preview backups from VRCAL, MioVRCA, ItemManager, or AvatarVault, then select the assets and BOOTH links to import. Existing files are reused, and only new files are copied.
+- **Download inbox and multiple folders.** A Windows local library can index folders across drives. The inbox watches browser and Baidu Netdisk download folders and recognizes asset packages, product folders, and Unity projects.
+- **Unity tools.** Install Avatar testing and publishing tools in compatible projects from the Windows app. The local MMD player has playback speeds. PhysBone wind, Hierarchy activation controls, and T-pose restoration have also been updated.
+- **Organization and settings.** Settings are grouped by task. The first-run guide opens library migration directly, migration backups can be exported by category, and outfit boards can recover high-resolution covers from BOOTH links.
+
+[Download the current stable release](https://github.com/hazyshore/vrc-library/releases/latest) · [Previous Preview](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [Full changelog (Chinese)](CHANGELOG.md) · [Replay the BOOTH matching samples (Chinese guide)](docs/booth-match-samples.md)
 
 ## What’s in the sidebar?
 

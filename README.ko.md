@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>정식 버전 다운로드</strong></a> ·
-  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">Preview 다운로드</a> ·
+  <a href="#release-107">1.0.7 변경 사항</a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="#코디-이미지">코디 이미지</a> ·
   <a href="#unity-플러그인과-ai-아바타-편집">Unity 플러그인과 AI 아바타 편집</a> ·
@@ -47,7 +47,7 @@
 
 ## 어떤 경우에 쓰기 좋을까요?
 
-| 하고 싶은 일 | 정식 버전 v1.0.6에서 하는 방법 |
+| 하고 싶은 일 | 정식 버전 v1.0.7에서 하는 방법 |
 | --- | --- |
 | Windows PC 한 대로 시작하고 싶어요 | 데스크톱 앱의 압축을 풀고 ‘本地素材库’(로컬 라이브러리)에서 기존 에셋 폴더를 선택하세요. 처음에는 원래 위치의 파일을 그대로 스캔합니다. 에셋 상세 화면에서 BOOTH 출처를 확인하고 Unity로 가져올 패키지를 선택할 수 있습니다. |
 | 휴대폰에서 고른 의상을 PC에서 쓰고 싶어요 | 휴대폰 브라우저에서 라이브러리 주소를 열고, Windows 앱의 ‘서버에 연결’에 같은 주소를 입력하세요. 같은 계정으로 로그인하면 휴대폰에서 즐겨찾기에 담은 의상을 PC에서 Unity로 가져올 수 있습니다. 게스트와 멤버의 권한은 따로 설정할 수 있습니다. |
@@ -67,11 +67,16 @@
 - **2026년 12월 4일(테스트 버전 `0.1.7`)** — 에셋 디렉터리에 접근 권한을 부여한 후 처음 스캔할 때 기존 폴더 인덱스를 재사용하지 않고 폴더 8,658개를 읽는 데 **5.1초**가 걸렸습니다.
 - **2026년 12월 7일(테스트 버전 `0.1.9`)** — 이날 라이브러리에는 에셋 15,408개(총 3.2 TB)가 있었습니다. 폴더 8개를 다시 읽고 인덱스에 2개 항목을 추가하고 2개를 제거하는 데 **1.4초**가 걸렸습니다.
 
-### 정식 버전과 Preview
+<a id="release-107"></a>
 
-**Windows Preview**에서는 여러 드라이브나 폴더의 에셋을 하나의 로컬 라이브러리에 등록해 한 번에 검색할 수 있습니다. HTTP 공유, 로컬 관리자 계정 복구, 항목별 마이그레이션 백업도 지원합니다. BOOTH 일괄 검색은 일본어·영어 제목을 나누어 검색하고 동명 후보를 확인합니다. 코디 이미지를 다시 편집할 때 BOOTH 링크에서 고해상도 표지를 불러올 수 있습니다. Windows 버전에 포함된 Unity 플러그인에는 PhysBone 바람 효과와 로컬 MMD 플레이어가 추가됐습니다.
+### 1.0.7 변경 사항
 
-[정식 버전 v1.0.6 다운로드](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [v1.0.7-preview.1 다운로드(Windows, fnOS)](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [v1.0.6 이후 변경 사항](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [BOOTH 매칭 샘플 재현 방법(중국어)](docs/booth-match-samples.md)
+- **기존 라이브러리에서 이전**. VRCAL, MioVRCA, ItemManager, AvatarVault 백업을 미리 보고 가져올 에셋과 BOOTH 링크를 선택할 수 있습니다. 기존 파일을 재사용하고 새 파일만 복사합니다.
+- **다운로드 대기함과 여러 폴더**. Windows 로컬 라이브러리에 여러 드라이브의 폴더를 등록할 수 있습니다. 브라우저와 바이두 넷디스크의 다운로드 폴더를 감시해 에셋 패키지, 상품 폴더, Unity 프로젝트를 구분합니다.
+- **Unity 도구**. 호환되는 Avatar 프로젝트에 테스트 및 업로드 도구를 Windows 앱에서 한 번에 설치할 수 있습니다. 로컬 MMD 플레이어 재생 속도, PhysBone 바람 효과, 계층의 활성화 전환, T 포즈 복원도 업데이트했습니다.
+- **정리와 설정**. 설정을 기능별로 묶고 첫 실행 가이드에서 이전 화면을 바로 열 수 있게 했습니다. 이전용 백업 항목을 선택할 수 있고, 코디 이미지는 BOOTH 링크로 고해상도 표지를 다시 가져올 수 있습니다.
+
+[현재 정식 버전 다운로드](https://github.com/hazyshore/vrc-library/releases/latest) · [이전 Preview](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [전체 변경 기록(중국어)](CHANGELOG.md) · [BOOTH 매칭 샘플 재현 방법(중국어)](docs/booth-match-samples.md)
 
 ## 사이드바에서 할 수 있는 일
 

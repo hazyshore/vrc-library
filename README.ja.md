@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>正式版のダウンロード</strong></a> ·
-  <a href="https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1">Preview のダウンロード</a> ·
+  <a href="#release-107">1.0.7 の変更点</a> ·
   <a href="#クイックスタート">クイックスタート</a> ·
   <a href="#コーデ紹介画像">コーデ紹介画像</a> ·
   <a href="#unity-プラグインと-ai-改変">Unity プラグインと AI 改変</a> ·
@@ -47,7 +47,7 @@
 
 ## こんな使い方に向いています
 
-| やりたいこと | 正式版 v1.0.6 での使い方 |
+| やりたいこと | 正式版 v1.0.7 での使い方 |
 | --- | --- |
 | Windows PC 1 台で始めたい | デスクトップ版を展開し、「本地素材库」（ローカルライブラリ）で手持ちの素材フォルダーを選びます。初回は元のフォルダーをそのままスキャンします。素材の詳細で BOOTH の出典を確認し、Unity に取り込むパッケージを選べます。 |
 | スマホで選んだ衣装を PC で使いたい | スマホのブラウザーでライブラリのアドレスを開き、Windows 版の「サーバーに接続」に同じアドレスを入力します。同じアカウントでログインすれば、スマホでお気に入りに入れた衣装を PC で Unity に取り込めます。ゲストとメンバーの権限は個別に設定できます。 |
@@ -67,11 +67,16 @@
 - **2026 年 12 月 4 日（テスト版 `0.1.7`）** — 素材ディレクトリへのアクセスを許可した後の初回スキャンでは、既存のフォルダー索引を再利用せず、8,658 個のフォルダーを **5.1 秒**で読み取りました。
 - **2026 年 12 月 7 日（テスト版 `0.1.9`）** — この日のライブラリは 15,408 件、合計 3.2 TB でした。更新時に 8 個のフォルダーを再読込し、索引に 2 件追加、2 件削除するまでに **1.4 秒**かかりました。
 
-### 正式版と Preview
+<a id="release-107"></a>
 
-**Windows Preview** では、複数のドライブやフォルダーにある素材を一つのローカルライブラリに登録し、まとめて検索できます。HTTP 共有やローカル管理者アカウントの復旧、項目を選べる移行バックアップにも対応しました。BOOTH の一括検索では日英のタイトルを個別に検索して同名候補を照合でき、コーデ紹介画像の再編集時には BOOTH リンクから高解像度の画像を再取得できます。Windows 版の Unity プラグインには PhysBone 風源とローカル MMD プレイヤーが加わりました。
+### 1.0.7 の変更点
 
-[正式版 v1.0.6 をダウンロード](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.6) · [v1.0.7-preview.1 をダウンロード（Windows、fnOS）](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [v1.0.6 以降の差分](https://github.com/hazyshore/vrc-library/compare/v1.0.6...main) · [BOOTH 照合テストの再現手順（中国語）](docs/booth-match-samples.md)
+- **既存ライブラリから移行**。VRCAL、MioVRCA、ItemManager、AvatarVault のバックアップをプレビューし、移行する素材と BOOTH リンクを選べます。登録済みの原本は再利用し、新しいファイルだけをコピーします。
+- **ダウンロードの取り込みと複数フォルダー**。Windows のローカルライブラリに複数のドライブやフォルダーを登録できます。ブラウザーや百度網盤のダウンロード先を監視し、素材パッケージ、商品フォルダー、Unity プロジェクトを判別します。
+- **Unity ツール**。対応する Avatar プロジェクトにテスト・アップロード用ツールを Windows 版から一括インストールできます。ローカル MMD プレイヤーの再生速度、PhysBone 風源、Hierarchy の有効・無効操作、T ポーズ復元も更新しました。
+- **整理と設定**。設定を用途別にまとめ、初回ガイドから移行画面を開けます。移行バックアップは項目を選んで出力でき、コーデ紹介画像は BOOTH リンクから高解像度の画像を再取得できます。
+
+[現在の正式版をダウンロード](https://github.com/hazyshore/vrc-library/releases/latest) · [過去の Preview](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [更新履歴（中国語）](CHANGELOG.md) · [BOOTH 照合テストの再現手順（中国語）](docs/booth-match-samples.md)
 
 ## サイドバーの使い方
 

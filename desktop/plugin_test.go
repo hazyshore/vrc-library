@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,5 +94,96 @@ func TestPluginInstall(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(other, "package.json")); err != nil {
 		t.Fatal("别人的文件被动了")
+	}
+}
+
+func TestOneClickAvatarBuilderInstall(t *testing.T) {
+	for _, tc := range []struct {
+		name, unity, sdk      string
+		toolsOnly, wantAvatar bool
+	}{
+		{name: "compatible avatar", unity: "2022.3.22f1", sdk: "3.10.6", wantAvatar: true},
+		{name: "newer SDK patch", unity: "2022.3.22f1", sdk: "3.10.12", wantAvatar: true},
+		{name: "no installed SDK", unity: "2022.3.22f1"},
+		{name: "older SDK", unity: "2022.3.22f1", sdk: "3.10.5"},
+		{name: "next SDK minor", unity: "2022.3.22f1", sdk: "3.11.0"},
+		{name: "SDK prerelease", unity: "2022.3.22f1", sdk: "3.10.7-beta.1"},
+		{name: "older Unity", unity: "2019.4.31f1", sdk: "3.10.6"},
+		{name: "automatic tools only", unity: "2022.3.22f1", sdk: "3.10.6", toolsOnly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			t.Setenv("LOCALAPPDATA", t.TempDir())
+			put := func(path, content string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			settings, _ := json.Marshal(map[string]any{"userProjects": []string{project}})
+			put(vccSettingsPath(), string(settings))
+			put(filepath.Join(project, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: "+tc.unity)
+			pkgs := filepath.Join(project, "Packages")
+			put(filepath.Join(pkgs, "vpm-manifest.json"), `{"locked":{"com.vrchat.avatars":{"version":"3.10.6"}}}`)
+			if tc.sdk != "" {
+				put(filepath.Join(pkgs, avatarBuilderSDK, "package.json"), `{"name":"com.vrchat.avatars","version":"`+tc.sdk+`"}`)
+			}
+			request := func(op string, toolsOnly bool) *httptest.ResponseRecorder {
+				t.Helper()
+				body, _ := json.Marshal(map[string]any{"path": project, "toolsOnly": toolsOnly})
+				w := httptest.NewRecorder()
+				handlePluginAPI(w, httptest.NewRequest(http.MethodPost, "/api/plugin/"+op, bytes.NewReader(body)))
+				return w
+			}
+			// A project can already have the current base plugin and still need the Avatar add-on.
+			if w := request("install", true); w.Code != 200 {
+				t.Fatal(w.Body.String())
+			}
+			w := request("install", tc.toolsOnly)
+			var result struct{ AvatarBuilder avatarBuilderStatus }
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+				t.Fatal(w.Body.String())
+			}
+			if installedPluginVersion(project) != pluginVersion() || (result.AvatarBuilder.Installed != "") != tc.wantAvatar {
+				t.Fatalf("unexpected installed versions: %s", w.Body.String())
+			}
+			if tc.wantAvatar {
+				addon := filepath.Join(pkgs, avatarBuilderName)
+				if _, err := os.Stat(filepath.Join(addon, "Editor", "AvatarBuildMenu.cs.meta")); err != nil {
+					t.Fatal(err)
+				}
+				metadata := filepath.Join(addon, "package.json")
+				put(metadata, `{"name":"com.hazyshore.avatar-builder","version":"0.1.0"}`)
+				if w := request("install", false); w.Code != 200 || pluginVersionAt(addon, avatarBuilderName) != bundledPluginVersion(avatarBuilderName) {
+					t.Fatalf("could not update an older addon: %s", w.Body.String())
+				}
+				put(metadata, `{"name":"com.hazyshore.avatar-builder","version":"99.0.0"}`)
+				if w := request("install", false); w.Code != 200 || pluginVersionAt(addon, avatarBuilderName) != "99.0.0" {
+					t.Fatalf("newer addon was overwritten: %s", w.Body.String())
+				}
+				put(metadata, `{"name":"other.package","version":"1.0.0"}`)
+				stale := filepath.Join(pkgs, pluginName, "keep-until-update")
+				put(stale, "keep")
+				if w := request("install", false); w.Code == 200 {
+					t.Fatal("a conflicting addon should block the grouped install")
+				}
+				if _, err := os.Stat(stale); err != nil {
+					t.Fatal("existing tools changed before the conflict was checked", err)
+				}
+				put(metadata, `{"name":"com.hazyshore.avatar-builder","version":"0.1.0"}`)
+			}
+			if w := request("remove", false); w.Code != 200 {
+				t.Fatal(w.Body.String())
+			}
+			if installedPluginVersion(project) != "" || avatarBuilderProjectStatus(project).Installed != "" {
+				t.Fatal("both managed packages should be removed")
+			}
+			if tc.sdk != "" && pluginVersionAt(filepath.Join(pkgs, avatarBuilderSDK), avatarBuilderSDK) != tc.sdk {
+				t.Fatal("SDK installation changed")
+			}
+		})
 	}
 }

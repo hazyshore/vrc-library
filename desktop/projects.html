@@ -484,7 +484,7 @@ function render() {
   const still = listShown; // 第一次显示才播入场动画；之后重画（每 3 秒看 Unity 开没开）不再播，免得卡片一直闪
   listShown = true;
   $('list').innerHTML = projects.map((p, n) => {
-    const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
+    const pkgs = (p.packages || []).filter((x) => !BUNDLED_PLUGINS.has(x.name)).slice().sort((a, b) => (KNOWN[b.name] ? 1 : 0) - (KNOWN[a.name] ? 1 : 0));
     const key = pkgs.filter((x) => KNOWN[x.name]);
     const rest = pkgs.filter((x) => !KNOWN[x.name]);
     const isCur = modCurrent && modCurrent.path.toLowerCase() === p.path.toLowerCase();
@@ -678,25 +678,35 @@ async function openManager(p) {
   await Promise.all([refreshProject(false), refreshBackups(), refreshMigration(), refreshImports(), refreshPlugin()]);
 }
 
-// 我们自己的 Unity 插件（plugin.go）：随桌面版带着，点一下装进工程的 Packages 文件夹（不是 VPM 包，不在「已安装」里列）
-const PLUGIN = 'com.hazyshore.vrclib';
+// 随桌面版分发的 Unity 嵌入式插件。
+const BUNDLED_PLUGINS = new Set(['com.hazyshore.vrclib', 'com.hazyshore.avatar-builder']);
 const plugin = { info: null, busy: false, confirm: false };
 async function refreshPlugin() {
   const path = mgr.path;
-  try { plugin.info = await get('/api/plugin?path=' + encodeURIComponent(path)); } catch (error) { plugin.info = { error: error.message }; }
-  if (path === mgr.path) renderPlugin();
+  let info;
+  try { info = await get('/api/plugin?path=' + encodeURIComponent(path)); } catch (error) { info = { error: error.message }; }
+  if (path !== mgr.path) return;
+  plugin.info = info;
+  renderPlugin();
 }
 function renderPlugin() {
   const i = plugin.info;
   if (!i) { $('dPlugin').innerHTML = '<div class="skel row"></div>'; return; }
   const old = i.installed && i.installed !== i.latest;
+  const avatar = i.avatarBuilder;
+  const avatarState = avatar
+    ? [avatar.installed ? '已装 ' + avatar.installed : '还没装',
+      avatar.reason || (avatar.canUpdate ? '一键安装或更新到 ' + avatar.latest : '')].filter(Boolean).join(' · ')
+    : '';
   const state = i.error ? `<span class="err">${esc(i.error)}</span>` : i.installed ? `已装 <code>${esc(i.installed)}</code>${old ? `，桌面版带的是 <code>${esc(i.latest)}</code>` : ''}` : '还没装';
-  const act = plugin.busy ? '<button class="btn sm" type="button" disabled>处理中…</button>'
-    : !i.installed ? '<button class="btn sm primary" type="button" data-plugin="install">安装</button>'
-    : (old ? '<button class="btn sm primary" type="button" data-plugin="install">更新</button>' : '')
-      + `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? '确认卸载？' : '卸载'}</button>`;
+  const needInstall = !i.installed || old || avatar?.canUpdate;
+  const install = needInstall ? `<button class="btn sm primary" type="button" data-plugin="install">${!i.installed || avatar?.canUpdate && !avatar.installed && !old ? '一键安装' : '更新'}</button>` : '';
+  const remove = i.installed || avatar?.installed
+    ? `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? '确认卸载这组插件？' : '卸载'}</button>` : '';
+  const act = plugin.busy ? '<button class="btn sm" type="button" disabled>处理中…</button>' : install + remove;
   $('dPlugin').innerHTML = `<div class="row pkg-row"><div class="t"><b>VRC 素材库工具</b>
-    <small>${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small></div>
+    <small>${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small>
+    ${avatarState ? `<small>Avatar 测试与上传 · ${esc(avatarState)}</small>` : ''}</div>
     <div class="a">${act}</div>${i.summary ? packageDetails(i) : ''}</div>`;
 }
 $('dPlugin').addEventListener('click', async (event) => {
@@ -712,9 +722,12 @@ $('dPlugin').addEventListener('click', async (event) => {
   plugin.confirm = false;
   plugin.busy = true;
   renderPlugin();
+  const path = mgr.path;
   try {
-    plugin.info = await post('/api/plugin/' + op, { path: mgr.path });
-    toast(op === 'install' ? '插件装好了：Unity 菜单栏多了「VRC 素材库」' : '插件已卸载');
+    const info = await post('/api/plugin/' + op, { path });
+    if (path === mgr.path) plugin.info = info;
+    toast(op === 'remove' ? '插件已卸载' : info.avatarBuilder?.installed && !info.avatarBuilder.reason
+      ? '插件已就绪：Unity → VRC 素材库 → Avatar 测试与上传' : 'VRC 素材库工具已就绪');
   } catch (error) { toast(op === 'install' ? '装插件失败' : '卸载失败', error.message, true); }
   plugin.busy = false;
   renderPlugin();
@@ -769,7 +782,7 @@ function renderManager(flash) {
   const p = mgr.project || {};
   $('dTags').innerHTML = (p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : '') + (p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : '');
   const newer = Object.fromEntries(mgr.outdated.map((o) => [o.package_name, o.newer_version]));
-  const pkgs = (p.packages || []).filter((x) => x.name !== PLUGIN).sort((a, b) =>
+  const pkgs = (p.packages || []).filter((x) => !BUNDLED_PLUGINS.has(x.name)).sort((a, b) =>
     favoritesFirst(a, b) || Number(Boolean(KNOWN[b.name])) - Number(Boolean(KNOWN[a.name])) || displayName(a.name).localeCompare(displayName(b.name)));
   $('dCount').textContent = pkgs.length ? `· ${pkgs.length}` : '';
   $('dUpAll').hidden = !mgr.outdated.length;

@@ -1,6 +1,6 @@
 # VRC 素材库 · Avatar 构建
 
-在已装 VRChat Avatars SDK 的工程里打开 Unity Package Manager，点「+ → Add package from disk」，选择本目录的 `package.json`。已验证 Unity 2022.3.22f1、VRChat SDK 3.10.6 和 Windows x64 本地测试。
+在 Windows 桌面版打开「Unity 工程 → 管理 → Unity 插件」，点「一键安装」或「更新」。工程使用 Unity 2022.3 或更新版本并已安装 VRChat Avatars SDK 3.10.6 至 3.10.x 的正式版本时，桌面版会随「VRC 素材库工具」一起安装 Avatar 构建插件。也可以在 Unity Package Manager 点「+ → Add package from disk」，选择本目录的 `package.json`。已验证 Unity 2022.3.22f1、VRChat SDK 3.10.6 和 Windows x64 本地测试。
 
 在 Unity 左侧的 Hierarchy（层级）选中场景中的 Avatar 或它的子物体，打开「VRC 素材库 → Avatar 测试与上传」。点「怎么用」可在 Unity 里查看简明说明。
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"embed"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -165,6 +167,7 @@ func main() {
 	listen := flag.String("listen", ":18891", "监听地址")
 	desktopLocal := flag.Bool("desktop-local", false, "桌面本地库模式，允许管理员单独启用 HTTP 共享端口")
 	recoveryStdio := flag.Bool("desktop-recovery-stdio", false, "通过桌面启动器的进程管道恢复本地管理员")
+	desktopStdio := flag.Bool("desktop-stdio", false, "由桌面启动器通过进程管道启动并管理本地库")
 	dataDir := flag.String("data", "", "应用数据目录")
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
@@ -195,6 +198,26 @@ func main() {
 	}
 	if *healthcheck {
 		os.Exit(runHealthcheck(*listen))
+	}
+	var desktopInput *bufio.Reader
+	var desktopRequest desktopStart
+	var desktopListener net.Listener
+	if *desktopStdio {
+		if !*desktopLocal || *rootsFlag == "" {
+			log.Fatal("桌面启动器需要指定本地素材目录")
+		}
+		desktopInput = bufio.NewReader(os.Stdin)
+		var err error
+		desktopRequest, err = readDesktopStart(desktopInput)
+		if err != nil {
+			log.Fatalf("无法读取桌面启动设置：%v", err)
+		}
+		desktopListener, err = listenDesktopLoopback(*listen)
+		if err != nil {
+			log.Fatalf("无法监听本地素材库：%v", err)
+		}
+		defer desktopListener.Close()
+		*listen = desktopListener.Addr().String()
 	}
 	if *dataDir == "" {
 		*dataDir = firstNonEmpty(os.Getenv("TRIM_PKGVAR"), "var")
@@ -236,8 +259,17 @@ func main() {
 	lib.bot = loadBotStore(lib.dataPath("bot.json"))
 	boothNet.load(lib.dataPath("network.json"))
 	extensionSettings.load(lib.dataPath("extension.json"))
-	lib.bootstrapAdmin(*adminFlag)
-	if *desktopLocal && *recoveryStdio {
+	if desktopInput != nil {
+		if err := lib.bootstrapDesktopStdio(desktopRequest); err != nil {
+			_ = sendDesktopStartup(os.Stdout, desktopStartup{Error: err.Error()})
+			log.Print(err)
+			return
+		}
+		lib.localRecovery = true
+	} else {
+		lib.bootstrapAdmin(*adminFlag)
+	}
+	if desktopInput == nil && *desktopLocal && *recoveryStdio {
 		lib.localRecovery = true
 		go lib.accounts.serveLocalRecovery(os.Stdin, os.Stdout)
 	}
@@ -285,7 +317,25 @@ func main() {
 		_ = server.Shutdown(ctx)
 	}()
 	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, *listen, strings.Join(lib.rootPaths(), "；"))
-	if err := server.ListenAndServe(); err == http.ErrServerClosed {
+	var err error
+	if desktopListener != nil {
+		if err := sendDesktopStartup(os.Stdout, desktopStartup{URL: "http://" + *listen + "/"}); err != nil {
+			log.Print(err)
+			return
+		}
+		go func() {
+			lib.accounts.serveLocalRecovery(desktopInput, os.Stdout)
+			// Closing the private pipe also stops the server after an unexpected launcher exit.
+			select {
+			case stop <- syscall.SIGTERM:
+			case <-shutdownDone:
+			}
+		}()
+		err = server.Serve(desktopListener)
+	} else {
+		err = server.ListenAndServe()
+	}
+	if err == http.ErrServerClosed {
 		<-shutdownDone
 	} else if err != nil {
 		log.Fatal(err)

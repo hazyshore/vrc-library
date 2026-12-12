@@ -33,13 +33,18 @@ func (lib *library) bootstrapAdmin(flagValue string) {
 		}
 		return
 	}
+	if err := lib.saveBootstrapAdmin(name, password); err != nil {
+		log.Printf("管理员账号设置失败：%v", err)
+	}
+}
+
+func (lib *library) saveBootstrapAdmin(name, password string) error {
 	lib.mu.RLock()
 	mine := append([]string(nil), lib.settings.MyAvatars...)
 	lib.mu.RUnlock()
 	created, err := lib.accounts.bootstrap(name, password, mine)
 	if err != nil {
-		log.Printf("管理员账号设置失败：%v", err)
-		return
+		return err
 	}
 	if created {
 		log.Printf("已按应用设置创建管理员账号 %q", strings.TrimSpace(name))
@@ -50,6 +55,7 @@ func (lib *library) bootstrapAdmin(flagValue string) {
 			_ = lib.saveSettings()
 		}
 	}
+	return nil
 }
 
 func serveLogin(w http.ResponseWriter, static fs.FS) {

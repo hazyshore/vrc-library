@@ -12,6 +12,7 @@
   }
   html, body { height: 100%; margin: 0; }
   body { display: grid; place-items: center; background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .mac-launcher { color-scheme: light dark; background: Canvas; }
   .card { box-sizing: border-box; width: min(620px, calc(100vw - 32px)); padding: 30px 32px 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 20px 60px rgba(0, 0, 0, .12); animation: rise .45s cubic-bezier(.2, .9, .3, 1.1) both; }
   .head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
   .logo { flex: none; width: 48px; height: 48px; filter: drop-shadow(0 8px 14px rgba(252, 77, 80, .35)); }
@@ -156,7 +157,7 @@
     <p class="hint">重设后，原账号保留收藏和搭配，已登录设备需要重新登录。</p>
     <div class="row"><button class="btn primary" type="submit" id="recoverySave">重设密码</button><button class="btn" type="button" id="recoveryBack">返回登录</button></div>
   </form>
-  <div class="foot"><a href="/projects" title="ALCOM / VCC 里的 Unity 工程和装了哪些包（只读）">Unity 工程 →</a><div><span id="ver"></span> · <button id="checkDesktopUpdate" type="button">检查更新</button></div></div>
+  <div class="foot"><a href="/projects" title="ALCOM / VCC 里的 Unity 工程和装了哪些包（只读）">Unity 工程 →</a><div><span id="ver"></span><span id="desktopUpdateActions"> · <button id="checkDesktopUpdate" type="button">检查更新</button></span></div></div>
   <p class="update" id="desktopUpdateResult" hidden><span id="desktopUpdateStatus" role="status"></span> <a id="desktopUpdateLink" target="_blank" rel="noopener noreferrer" hidden>获取新版 ↗</a></p>
 </main>
 <script>
@@ -169,6 +170,13 @@
 }
 'use strict';
 const $ = (id) => document.getElementById(id);
+const macLauncher = window.webkit?.messageHandlers?.vrcLauncher;
+if (macLauncher) {
+  document.documentElement.classList.add('mac-launcher');
+  document.querySelector('.foot a').hidden = true;
+  $('desktopUpdateActions').hidden = true;
+  $('root').placeholder = '例如 ~/Documents/VRChat 素材';
+}
 $('checkDesktopUpdate').addEventListener('click', async () => {
   const button = $('checkDesktopUpdate'), status = $('desktopUpdateStatus'), link = $('desktopUpdateLink');
   button.disabled = link.hidden = true;
@@ -189,7 +197,7 @@ $('desktopUpdateLink').addEventListener('click', event => {
   window.runtime.BrowserOpenURL(event.currentTarget.href);
 });
 const launchParams = new URLSearchParams(location.search);
-const switching = launchParams.has('switch');
+let switching = launchParams.has('switch');
 const boardShortcut = launchParams.get('open') === 'board';
 let cfg = {};
 let servers = []; // 保存的服务器（servers.go）
@@ -199,9 +207,13 @@ const MARK = '#vrc-desktop';
 
 // 记住当前窗口用过的素材库，返回时可直接重连。
 const LAST = 'vrc-last-library';
-const lastLibrary = (() => { try { return switching ? '' : sessionStorage.getItem(LAST) || ''; } catch { return ''; } })();
+const lastLibrary = (() => { try { return macLauncher || switching ? '' : sessionStorage.getItem(LAST) || ''; } catch { return ''; } })();
 function remember(url) { try { sessionStorage.setItem(LAST, url); } catch { /* 记不住就每次检查 */ } }
 function openLibrary(url) {
+  if (macLauncher) {
+    void post('/open', { url }).catch(error => { busy(false); status(error.message, true); });
+    return;
+  }
   const target = new URL(url);
   target.hash = MARK;
   remember(target.href);
@@ -218,6 +230,7 @@ function shake() { $('card').classList.remove('shake'); void $('card').offsetWid
 function busy(on) { document.querySelectorAll('button').forEach((b) => { b.disabled = on; }); }
 
 async function post(path, body) {
+  if (macLauncher) return macLauncher.postMessage({ path, body: body || {} });
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body || {}) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '出错了');
@@ -258,6 +271,7 @@ async function openServer(server, automatic = false) {
   busy(true);
   $('serverAnyway').hidden = true;
   status('正在连接 ' + server + ' …', false, true);
+  if (macLauncher) { openLibrary(server); return; }
   if (await reachable(server)) { openLibrary(server); return; }
   if (automatic) {
     location.replace(boardShortcut ? '/connection?open=board' : '/connection');
@@ -410,23 +424,30 @@ $('recoveryForm').addEventListener('submit', async event => {
     await openServer(lastLibrary, true);
     return;
   }
-  cfg = await (await fetch('/config')).json();
+  cfg = macLauncher ? await post('/config') : await (await fetch('/config')).json();
+  if (macLauncher) switching = cfg.switching;
   $('ver').textContent = '桌面版 ' + cfg.version;
   if (!cfg.mode) $('homeHelp').textContent = '先选择素材放在哪里。连接 NAS 可使用已有的素材库，也可以用电脑上的文件夹创建本地素材库。';
+  else if (macLauncher) $('homeHelp').textContent = '选择要打开的素材库。按 ⌘L 可以随时切换。';
   servers = cfg.servers || [];
   $('server').value = servers.length ? '' : cfg.server || ''; // 有保存的服务器时，这一栏只用来填新的
   renderSaved();
   $('root').value = cfg.root || '';
-  choose(cfg.mode || 'server');
-  if (switching && launchParams.has('recover') && cfg.mode === 'local' && cfg.created) {
+  choose(cfg.mode || (macLauncher ? 'local' : 'server'));
+  if (cfg.failure) status(cfg.failure, true);
+  if (switching && (cfg.recovering || launchParams.has('recover')) && cfg.mode === 'local' && cfg.created) {
     await showRecovery();
     return;
   }
   // 记过用哪种方式：直接进去（从菜单「切换素材库」进来时不自动）
   if (!switching && cfg.mode === 'server' && cfg.server) openServer(cfg.server, true);
   else if (!switching && cfg.mode === 'local' && cfg.root && cfg.created) openLocal();
-})();
+})().catch(error => status(error.message, true));
+if (!macLauncher) {
+  const script = document.createElement('script');
+  script.src = '/clipboard-prompt.js';
+  document.body.append(script);
+}
 </script>
-<script src="/clipboard-prompt.js"></script>
 </body>
 </html>

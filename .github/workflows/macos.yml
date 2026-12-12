@@ -1,0 +1,53 @@
+name: macOS desktop
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/home.html', 'desktop/macos/**', 'native/**', 'tests/macos/**', 'tests/ui/desktop-library-stdio.mjs', 'tests/ui/fixture.mjs', 'build-macos.sh', 'VERSION', '.github/workflows/macos.yml']
+  pull_request:
+    branches: [main]
+    paths: ['desktop/home.html', 'desktop/macos/**', 'native/**', 'tests/macos/**', 'tests/ui/desktop-library-stdio.mjs', 'tests/ui/fixture.mjs', 'build-macos.sh', 'VERSION', '.github/workflows/macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify transparency in macOS WebKit
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          xcrun swiftc -sdk "$sdk" -swift-version 5 -parse-as-library \
+            desktop/macos/LibraryWebView.swift tests/macos/webview-transparency.swift -o "$RUNNER_TEMP/webview-transparency"
+          "$RUNNER_TEMP/webview-transparency"
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Build macOS app and test ZIP
+        id: package
+        run: |
+          bash build-macos.sh
+          version=$(tr -d '\r\n' < VERSION)
+          echo "zip=build/macos/vrc-library-macos-arm64-$version.zip" >> "$GITHUB_OUTPUT"
+      - name: Test the packaged local library
+        run: node tests/ui/desktop-library-stdio.mjs 'build/macos/VRC 素材库.app/Contents/MacOS/vrc-library-server'
+      - name: Server tests
+        run: go -C native test ./...
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          if-no-files-found: error

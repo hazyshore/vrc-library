@@ -57,7 +57,11 @@ func handleReleaseNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	exe, err := os.Executable()
 	if err == nil {
-		if data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "CHANGELOG.md")); err == nil {
+		dir := filepath.Dir(exe)
+		if runtime.GOOS == "darwin" && filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" {
+			dir = filepath.Join(filepath.Dir(dir), "Resources")
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, "CHANGELOG.md")); err == nil {
 			writeJSON(w, http.StatusOK, map[string]any{"releases": recentReleaseNotes(string(data), version)})
 			return
 		}

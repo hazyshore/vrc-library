@@ -70,9 +70,11 @@ func TestMoveAndUndo(t *testing.T) {
 
 	// 撤销（moveItems 会在后台触发重新扫描，这里等扫描结束）
 	waitScan(lib)
-	if err := lib.undoMove(batch.ID); err != nil {
+	// 同步验证撤销和扫描，避免后台扫描与临时目录清理同时写入。
+	if err := lib.undoMoveWith(batch.ID, false); err != nil {
 		t.Fatal(err)
 	}
+	lib.rescan()
 	if !fileExists(root, "未整理/Bikini.zip") || !fileExists(root, "未整理/Hairpin Topic/Hairpin.zip") || fileExists(root, "多模型适配衣服 FullSet/泳装/Bikini.zip") {
 		t.Fatal("撤销后应回到原位置")
 	}

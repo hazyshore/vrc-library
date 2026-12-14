@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>快捷键 · VRC 素材库</title>
+<style>
+  :root { color-scheme: light; --ink: #1d2128; --muted: #515c6b; --line: #dce2eb; --card: rgba(255, 255, 255, .86); --accent: #1769ad; --accent-ink: #fff; --error: #a52731; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --ink: #edf2f7; --muted: #aeb9c6; --line: #39424e; --card: rgba(30, 36, 45, .9); --accent: #76bafd; --accent-ink: #081520; --error: #ff9c9c; }
+  }
+  * { box-sizing: border-box; }
+  body { min-height: 100vh; margin: 0; padding: 20px; display: grid; place-items: center; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  main { width: min(100%, 480px); padding: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  h1 { margin: 14px 0 8px; font-size: 21px; }
+  .help { margin: 0 0 18px; color: var(--muted); }
+  fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  legend { padding: 0; margin-bottom: 7px; font-weight: 600; }
+  .keys, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .keys label, select, button, kbd { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  input { margin: 0 5px 0 0; accent-color: var(--accent); vertical-align: -1px; }
+  button, select { background: var(--card); color: inherit; }
+  button:not(:disabled), select, .keys label { cursor: pointer; }
+  button:disabled { opacity: .55; }
+  [type=submit] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  kbd { padding: 2px 6px; white-space: nowrap; }
+  .current { margin: 0; color: var(--muted); }
+  #status { min-height: 1.6em; margin: 10px 0 0; color: var(--muted); }
+  #status.error { color: var(--error); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <a id="back" href="/?switch=1">← 返回</a>
+  <h1>工具轮盘快捷键</h1>
+  <p class="help">在素材库或 Unity 中按住快捷键打开轮盘，松开时选择光标所在的一格。</p>
+  <form id="shortcutForm">
+    <fieldset id="controls" disabled>
+      <legend>选择组合键</legend>
+      <div class="keys">
+        <label><input type="checkbox" id="ctrl">Ctrl</label>
+        <label><input type="checkbox" id="alt">Alt</label>
+        <label><input type="checkbox" id="shift">Shift</label>
+        <span aria-hidden="true">+</span>
+        <select id="key" aria-label="主键"></select>
+      </div>
+      <p class="current">当前快捷键 <kbd id="current">—</kbd></p>
+      <div class="actions">
+        <button type="submit" id="save" disabled>保存</button>
+        <button type="button" id="restore" disabled>恢复默认</button>
+      </div>
+    </fieldset>
+    <p id="status" role="status">正在读取快捷键…</p>
+  </form>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const fields = ['ctrl', 'alt', 'shift', 'key'];
+  for (const key of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') $('key').add(new Option(key, key));
+  let settings;
+
+  $('back').addEventListener('click', event => {
+    if (history.length <= 1) return;
+    event.preventDefault();
+    history.back();
+  });
+
+  function selected() {
+    return { ctrl: $('ctrl').checked, alt: $('alt').checked, shift: $('shift').checked, key: $('key').value };
+  }
+
+  function same(first, second) {
+    return fields.every(field => first[field] === second[field]);
+  }
+
+  function buttons() {
+    $('save').disabled = same(selected(), settings.current);
+    $('restore').disabled = same(settings.current, settings.default) && same(selected(), settings.default);
+  }
+
+  function render(value) {
+    settings = value;
+    for (const field of fields) {
+      if (field === 'key') $(field).value = value.current[field];
+      else $(field).checked = value.current[field];
+    }
+    $('current').textContent = value.label;
+    $('controls').disabled = false;
+    buttons();
+  }
+
+  function status(message, error = false) {
+    $('status').textContent = message;
+    $('status').classList.toggle('error', error);
+  }
+
+  async function request(shortcut) {
+    const response = await fetch('/api/wheel-shortcut', shortcut ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(shortcut),
+    } : { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '无法读取快捷键。');
+    return result;
+  }
+
+  async function save(shortcut) {
+    $('controls').disabled = true;
+    status('正在保存…');
+    try {
+      render(await request(shortcut));
+      status('已保存，可以立即使用。');
+    } catch (error) {
+      status(error.message, true);
+    } finally {
+      $('controls').disabled = false;
+      buttons();
+    }
+  }
+
+  $('shortcutForm').addEventListener('change', () => { buttons(); status(''); });
+  $('shortcutForm').addEventListener('submit', event => { event.preventDefault(); void save(selected()); });
+  $('restore').addEventListener('click', () => { void save(settings.default); });
+  request().then(value => { render(value); status(''); }).catch(() => status('无法读取快捷键，请返回后重试。', true));
+</script>
+</body>
+</html>

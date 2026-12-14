@@ -47,13 +47,16 @@
   <p id="status" role="status"></p>
   <footer>
     <nav aria-label="桌面工具"><a href="/projects">Unity 工程</a><a href="/ai">AI 改模</a></nav>
-    <p>按住 <kbd>Alt+Q</kbd> 打开工具轮盘</p>
+    <p>按住 <kbd id="wheelShortcut">Alt+Q</kbd> 打开工具轮盘</p>
   </footer>
 </main>
 <script>
   const $ = id => document.getElementById(id);
   const errorText = '暂时无法连接，请检查网络和素材库服务。';
   let connection;
+  fetch('/api/wheel-shortcut').then(response => response.json()).then(data => {
+    if (data.label) $('wheelShortcut').textContent = data.label;
+  }).catch(() => {});
   const fromBoard = new URLSearchParams(location.search).get('open') === 'board';
   fetch(fromBoard ? '/api/connection?open=board' : '/api/connection', { cache: 'no-store' })
     .then(response => { if (!response.ok) throw new Error(); return response.json(); })

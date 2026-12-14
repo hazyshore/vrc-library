@@ -3,7 +3,7 @@ package main
 // VRC 素材库桌面版（Wails v2 + 系统自带的 WebView2）。打开时先显示起始页（home.html），两种用法：
 //   - 连接服务器：填 NAS 上素材库的地址，窗口直接打开那边的页面；
 //   - 本地素材库：选电脑上放素材的文件夹，桌面程序在后台起一个只给本机用的素材库（local.go），窗口打开它。
-// 记住上次用的方式，下次直接进去；素材库顶栏的「切换」、工具轮盘（按住 Alt+Q，hotkey.go）或 Ctrl+L 回到起始页。
+// 记住上次用的方式，下次直接进去；素材库顶栏的「切换」、工具轮盘或 Ctrl+L 回到起始页。
 // 两种方式都是窗口直接打开素材库的页面，不经过 Wails 转发（Wails v2 在 Windows 上会把转发的响应整个读进内存）。
 // 编译：在仓库根目录运行 build-desktop.ps1，输出 build/desktop/。
 
@@ -63,6 +63,8 @@ type config struct {
 	Root         string `json:"root"`                  // 本地素材库的文件夹
 	ExitOnClose  bool   `json:"exitOnClose,omitempty"` // Windows 窗口关闭时退出，默认留在托盘
 	GuidePending bool   `json:"guidePending,omitempty"`
+
+	WheelShortcut *wheelShortcut `json:"wheelShortcut,omitempty"`
 	// 连过的服务器（servers.go），起始页列出来快速切换
 	Servers []savedServer `json:"servers,omitempty"`
 
@@ -93,6 +95,9 @@ type desktopApp struct {
 	netdiskClipboard netdiskClipboard
 	tray             desktopTray
 	connection       desktopConnection
+	wheelShortcut    atomic.Pointer[wheelShortcut]
+	wheelGesture     *wheelGesture   // 只由键盘钩子线程访问
+	wheelAction      <-chan struct{} // 只由键盘钩子线程访问
 }
 
 func main() {
@@ -114,6 +119,9 @@ func main() {
 		_ = json.Unmarshal(data, &app.cfg)
 	} else if os.IsNotExist(err) {
 		app.cfg.GuidePending = true
+	}
+	if shortcut := app.cfg.WheelShortcut; shortcut != nil && shortcut.valid() {
+		app.wheelShortcut.Store(shortcut)
 	}
 
 	err := wails.Run(&options.App{
@@ -191,7 +199,20 @@ func (a *desktopApp) writeConfig(cfg config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(a.cfgPath(), data, 0o600)
+	tmp, err := os.CreateTemp(a.dataDir, ".desktop-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(data)
+	closeErr := tmp.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), a.cfgPath())
 }
 
 // ServeHTTP：起始页和它用的接口（只在 wails.localhost 上；页面跳到素材库后就不经过这里了）。
@@ -249,6 +270,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.handleStartGuide(w, r)
 		return
 	}
+	if r.URL.Path == wheelShortcutPath {
+		a.handleWheelShortcut(w, r)
+		return
+	}
 	if a.handleNetdiskClipboard(w, r) || a.handleWindowTheme(w, r) || handlePackageAPI(w, r) || handleBackupAPI(w, r) || handleRepoAPI(w, r) || handleMigrateAPI(w, r) || a.handleAssetsAPI(w, r) || a.handleModAPI(w, r) || handlePluginAPI(w, r) || a.handleAIAPI(w, r) || a.handleModinfoAPI(w, r) || a.handleTextureCleanupAPI(w, r) || a.handleCreateAPI(w, r) || a.handleUnityAPI(w, r) {
 		return
 	}
@@ -266,6 +291,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = w.Write(connectionPage)
+		case "/shortcuts":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(shortcutsPage)
 		case "/api/connection":
 			writeJSON(w, 200, a.currentConnectionIssue(r.URL.Query().Get("open") == "board"))
 		case "/api/app-update":
@@ -295,7 +324,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			cfg := a.cfg
 			servers := a.cfg.serverList()
 			a.mu.Unlock()
-			writeJSON(w, 200, map[string]any{"mode": cfg.Mode, "server": cfg.Server, "servers": servers, "root": cfg.Root, "created": a.localCreated(), "version": version})
+			writeJSON(w, 200, map[string]any{"mode": cfg.Mode, "server": cfg.Server, "servers": servers, "root": cfg.Root, "created": a.localCreated(), "version": version, "wheelShortcut": a.currentWheelShortcut().label()})
 		default:
 			http.NotFound(w, r)
 		}
@@ -424,6 +453,7 @@ var corsPaths = map[string]bool{
 	"/api/inbox-count": true, "/api/inbox-transfer": true,
 	"/local/pick-additional": true,
 	"/api/start-guide":       true,
+	wheelShortcutPath:        true,
 	"/api/netdisk-clipboard": true,
 	"/api/create/options":    true, "/api/create/pick-folder": true, "/api/create": true,
 	"/api/project/op": true, "/api/repos/add": true, "/api/backup": true, "/api/backup/status": true, "/api/plugin/install": true,

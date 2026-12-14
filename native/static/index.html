@@ -431,6 +431,12 @@
         </section>
 
         <section class="set-page" data-page="general" role="tabpanel">
+          <div class="set-block" id="desktopWheelSettings" hidden>
+            <div class="set-line">
+              <div><h3>工具轮盘快捷键</h3><p class="set-help">当前快捷键 <kbd id="desktopWheelShortcut"></kbd>，仅保存在这台电脑上。</p></div>
+              <a class="btn" href="http://wails.localhost/shortcuts">更改快捷键</a>
+            </div>
+          </div>
           <div class="set-block" id="desktopRootsBlock" hidden>
             <div class="set-line">
               <div><h3>素材目录</h3><p class="set-help">这些文件夹里的素材可以一起浏览和搜索。</p></div>
@@ -1901,7 +1907,7 @@
     <section data-guide="desktop" hidden>
       <h3 tabindex="-1">认识桌面版工具</h3>
       <ul class="guide-tips">
-        <li><span class="guide-tip-icon" data-guide-icon="open" aria-hidden="true"></span><div><strong>工具轮盘与切换素材库</strong><p>按住 <kbd>Alt</kbd> + <kbd>Q</kbd> 打开工具轮盘。按 <kbd>Ctrl</kbd> + <kbd>L</kbd> 返回起始页，切换本地素材库或服务器。</p></div></li>
+        <li><span class="guide-tip-icon" data-guide-icon="open" aria-hidden="true"></span><div><strong>工具轮盘与切换素材库</strong><p>按住 <kbd id="guideWheelShortcut">Alt+Q</kbd> 打开工具轮盘。按 <kbd>Ctrl</kbd> + <kbd>L</kbd> 返回起始页，切换本地素材库或服务器。</p></div></li>
         <li><span class="guide-tip-icon" data-guide-icon="stack" aria-hidden="true"></span><div><strong>Unity 工程与 AI 改模</strong><p>在 Windows 托盘右键打开「Unity 工程」或「AI 改模」。有下载权限时，素材详情也会提供导入 Unity 的入口。</p></div></li>
         <li><span class="guide-tip-icon" data-guide-icon="image" aria-hidden="true"></span><div><strong>托盘快捷入口</strong><p>托盘右键也可以打开「搭配图」，或切换「关闭时留在后台」。</p></div></li>
       </ul>

@@ -34,6 +34,17 @@ if (inDesktop) {
 const DESK_ORIGIN = 'http://wails.localhost';
 const desk = { current: null, flow: null, opening: false, imported: new Set(), importedFor: '' };
 
+if (inDesktop) {
+  window.addEventListener('pageshow', async () => {
+    try {
+      const { label } = await deskFetch('/api/wheel-shortcut');
+      if (typeof label !== 'string' || !label) return;
+      $('desktopWheelShortcut').textContent = $('guideWheelShortcut').textContent = label;
+      $('desktopWheelSettings').hidden = false;
+    } catch { /* 兼容旧版桌面客户端 */ }
+  });
+}
+
 let inboxEmbedded = false;
 
 function renderDownloadInboxSettings(tab) {

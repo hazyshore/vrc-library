@@ -50,6 +50,7 @@
   .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin .8s linear infinite; }
   .shake { animation: shake .36s; }
   .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .foot nav { display: flex; gap: 12px; }
   .foot a { color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
   .foot a:hover { text-decoration: underline; }
   .foot button { padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
@@ -99,7 +100,7 @@
   <div class="head">
     <!-- 和飞牛应用图标同一张（native/static/icon.svg） -->
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#fc4d50"/><path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/><rect x="14" y="22" width="36" height="30" rx="5" fill="#ffffff"/><path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/><circle cx="41" cy="30" r="3.2" fill="#ffb84d"/></svg>
-    <div><h1>VRC 素材库</h1><p id="homeHelp">选择打开哪个素材库，下次会直接进入。按住 <b>Alt+Q</b> 呼出工具轮盘，按 <b>Ctrl+L</b> 切换素材库。</p></div>
+    <div><h1>VRC 素材库</h1><p id="homeHelp">选择打开哪个素材库，下次会直接进入。按住 <b id="homeWheelShortcut">Alt+Q</b> 呼出工具轮盘，按 <b>Ctrl+L</b> 切换素材库。</p></div>
   </div>
 
   <div class="choices" role="group" aria-label="打开方式">
@@ -157,7 +158,7 @@
     <p class="hint">重设后，原账号保留收藏和搭配，已登录设备需要重新登录。</p>
     <div class="row"><button class="btn primary" type="submit" id="recoverySave">重设密码</button><button class="btn" type="button" id="recoveryBack">返回登录</button></div>
   </form>
-  <div class="foot"><a href="/projects" title="ALCOM / VCC 里的 Unity 工程和装了哪些包（只读）">Unity 工程 →</a><div><span id="ver"></span><span id="desktopUpdateActions"> · <button id="checkDesktopUpdate" type="button">检查更新</button></span></div></div>
+  <div class="foot"><nav id="desktopTools" aria-label="桌面工具"><a href="/projects" title="ALCOM / VCC 里的 Unity 工程和装了哪些包（只读）">Unity 工程 →</a><a href="/shortcuts">快捷键设置</a></nav><div><span id="ver"></span><span id="desktopUpdateActions"> · <button id="checkDesktopUpdate" type="button">检查更新</button></span></div></div>
   <p class="update" id="desktopUpdateResult" hidden><span id="desktopUpdateStatus" role="status"></span> <a id="desktopUpdateLink" target="_blank" rel="noopener noreferrer" hidden>获取新版 ↗</a></p>
 </main>
 <script>
@@ -173,7 +174,7 @@ const $ = (id) => document.getElementById(id);
 const macLauncher = window.webkit?.messageHandlers?.vrcLauncher;
 if (macLauncher) {
   document.documentElement.classList.add('mac-launcher');
-  document.querySelector('.foot a').hidden = true;
+  $('desktopTools').hidden = true;
   $('desktopUpdateActions').hidden = true;
   $('root').placeholder = '例如 ~/Documents/VRChat 素材';
 }
@@ -429,6 +430,7 @@ $('recoveryForm').addEventListener('submit', async event => {
   $('ver').textContent = '桌面版 ' + cfg.version;
   if (!cfg.mode) $('homeHelp').textContent = '先选择素材放在哪里。连接 NAS 可使用已有的素材库，也可以用电脑上的文件夹创建本地素材库。';
   else if (macLauncher) $('homeHelp').textContent = '选择要打开的素材库。按 ⌘L 可以随时切换。';
+  else $('homeWheelShortcut').textContent = cfg.wheelShortcut || 'Alt+Q';
   servers = cfg.servers || [];
   $('server').value = servers.length ? '' : cfg.server || ''; // 有保存的服务器时，这一栏只用来填新的
   renderSaved();
@@ -444,6 +446,14 @@ $('recoveryForm').addEventListener('submit', async event => {
   else if (!switching && cfg.mode === 'local' && cfg.root && cfg.created) openLocal();
 })().catch(error => status(error.message, true));
 if (!macLauncher) {
+  addEventListener('pageshow', async event => {
+    const hint = $('homeWheelShortcut');
+    if (!event.persisted || !hint) return;
+    try {
+      const { wheelShortcut } = await (await fetch('/config')).json();
+      if (wheelShortcut) hint.textContent = wheelShortcut;
+    } catch { /* 保留上次读取的快捷键 */ }
+  });
   const script = document.createElement('script');
   script.src = '/clipboard-prompt.js';
   document.body.append(script);

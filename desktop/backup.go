@@ -37,6 +37,7 @@ type backupJob struct {
 	Error    string `json:"error,omitempty"` // 失败原因（取消也算）
 	Finished int64  `json:"finished,omitempty"`
 	cancel   context.CancelFunc
+	ready    chan struct{}
 }
 
 var (
@@ -243,33 +244,46 @@ func handleBackupAPI(w http.ResponseWriter, r *http.Request) bool {
 			go func() { _ = cmd.Wait() }()
 			writeJSON(w, 200, map[string]bool{"ok": true})
 		default:
-			if job != nil && job.Running {
-				backupJobsMu.Unlock()
-				writeJSON(w, 409, map[string]string{"error": "这个工程正在备份"})
+			backupJobsMu.Unlock()
+			_, name, err := startProjectBackup(context.Background(), body.Path)
+			if err != nil {
+				writeJSON(w, 409, map[string]string{"error": err.Error()})
 				return true
 			}
-			ctx, cancel := context.WithCancel(context.Background())
-			job = &backupJob{Running: true, cancel: cancel}
-			backupJobs[body.Path] = job
-			backupJobsMu.Unlock()
-			name := filepath.Base(body.Path) + "-" + time.Now().Format("2006-01-02T15-04-05") + ".zip"
-			dest := filepath.Join(backupDir(), name)
-			go func() {
-				err := runBackup(ctx, job, body.Path, dest)
-				cancel()
-				job.mu.Lock()
-				job.Running, job.Finished = false, time.Now().Unix()
-				if err != nil {
-					job.Error = err.Error()
-				} else {
-					job.File = name
-				}
-				job.mu.Unlock()
-			}()
 			writeJSON(w, 200, map[string]any{"ok": true, "file": name, "unityOpen": unityHasProjectOpen(body.Path)})
 		}
 	default:
 		return false
 	}
 	return true
+}
+
+func startProjectBackup(parent context.Context, path string) (*backupJob, string, error) {
+	backupJobsMu.Lock()
+	defer backupJobsMu.Unlock()
+	if existing := backupJobs[path]; existing != nil {
+		select {
+		case <-existing.ready:
+		default:
+			return nil, "", errors.New("这个工程正在备份")
+		}
+	}
+	ctx, cancel := context.WithCancel(parent)
+	job := &backupJob{Running: true, cancel: cancel, ready: make(chan struct{})}
+	backupJobs[path] = job
+	name := filepath.Base(path) + "-" + time.Now().Format("2006-01-02T15-04-05") + ".zip"
+	go func() {
+		defer close(job.ready)
+		defer cancel()
+		err := runBackup(ctx, job, path, filepath.Join(backupDir(), name))
+		job.mu.Lock()
+		defer job.mu.Unlock()
+		job.Running, job.Finished = false, time.Now().Unix()
+		if err != nil {
+			job.Error = err.Error()
+		} else {
+			job.File = name
+		}
+	}()
+	return job, name, nil
 }

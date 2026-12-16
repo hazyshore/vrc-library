@@ -5,7 +5,7 @@ import { launchBrowser, openPage } from './cdp.mjs';
 const tray = readFileSync('native/static/index.html', 'utf8').match(/<aside class="desk-downloads"[\s\S]*?<\/aside>/)[0];
 const fixture = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link rel="stylesheet" href="/styles.css"><body>
   <button class="btn" id="browse">继续浏览素材</button><button id="desktopSwitchBtn" hidden>切换</button>
-  <div id="detailActions"></div><button id="deskFitBtn" hidden></button><button id="desktopRootAdd" hidden></button>${tray}
+  <div id="detailActions"></div><div id="desktopInboxContent" hidden></div><button id="deskFitBtn" hidden></button><button id="desktopRootAdd" hidden></button>${tray}
   <script>
     const $ = id => document.getElementById(id);
     const state = { items: [] };
@@ -19,6 +19,7 @@ const fixture = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link r
     const mock = { ready: false, missing: true, calls: [], unityReply: null, startReply: null };
     const nativeFetch = async (url, init) => {
       const path = new URL(url).pathname;
+      if (path === '/api/mod/import-flow') return fetch('/managed-fixture', init);
       mock.calls.push([path, init.body && JSON.parse(init.body)]);
       let data;
       switch (path) {
@@ -45,11 +46,31 @@ const fixture = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link r
     $('browse').onclick = () => { browsed++; };
   </script>
   <script src="/desktop.js"></script></body></html>`;
-const server = createServer((req, res) => {
-  const files = { '/styles.css': ['text/css', 'native/static/styles.css'], '/desktop.js': ['text/javascript', 'native/static/js/desktop.js'] };
+let active = null;
+const managedCalls = [];
+const server = createServer(async (req, res) => {
+  if (req.url === '/managed-fixture') {
+    let data = '';
+    for await (const chunk of req) data += chunk;
+    const body = data ? JSON.parse(data) : {};
+    if (req.method === 'POST') managedCalls.push(body);
+    if (body.action === 'start') {
+      active = { id: 'persistent-id', title: body.title, path: body.path, project: '测试工程', phase: 'inspect',
+        labels: ['Lumina_Sweats.unitypackage'], download: { phase: 'ready' } };
+    } else if (body.action === 'continue') active.phase = 'unity';
+    else if (body.action === 'dismiss') active = null;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ flow: active }));
+    return;
+  }
+  const files = { '/styles.css': ['text/css', 'native/static/styles.css'], '/desktop.js': ['text/javascript', 'native/static/js/desktop.js'],
+    '/wheel.js': ['text/javascript', 'desktop/wheel.js'] };
   const [type, file] = files[req.url] || ['text/html', 'desktop/flow.html'];
-  let body = req.url === '/library' ? fixture : readFileSync(file, 'utf8');
-  if (req.url === '/desktop.js') body = body.replace("'http://wails.localhost'", 'location.origin');
+  let body = ['/library', '/managed-library'].includes(req.url) ? fixture + '<script src="/wheel.js"></script>'
+    : req.url === '/projects' ? '<h1 id="fixtureProjects">Unity 工程</h1>' : readFileSync(file, 'utf8');
+  if (req.url === '/desktop.js') body = body.replace("'http://wails.localhost'", 'location.origin')
+    .replaceAll('persistent: true', "persistent: location.pathname === '/managed-library'");
+  if (req.url === '/wheel.js') body = body.replace("'http://wails.localhost/'", "location.origin + '/'");
   res.setHeader('Content-Type', type + '; charset=utf-8');
   res.end(body);
 });
@@ -166,4 +187,60 @@ try {
   `);
   if (page.errors.length) throw Error(page.errors.join('\n'));
   console.log('PASS: background progress, browsing, dependency confirmation, Unity handoff, failure and cancellation');
+
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const library = base + '/managed-library#vrc-desktop';
+  const wait = `async predicate => {
+    for (let i=0; i<150; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw Error('Timed out: ' + predicate);
+  }`;
+  const openProjects = `
+    window.__vrcWheel.open(-1, -1);
+    const host = [...document.documentElement.children].find(node => node.shadowRoot?.querySelector('.wheel'));
+    host.shadowRoot.querySelector('[data-i="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));`;
+  await page.goto(library);
+  await page.eval(`
+    const wait = ${wait};
+    await deskOpenFlow('import', { id: 'asset', title: 'Lumina Sweats' }, 'C:/TestProject');
+    const frame = desk.flow.frame;
+    await wait(() => frame.contentDocument.getElementById('go')?.disabled === false);
+    frame.contentDocument.getElementById('go').click();
+    await wait(() => frame.contentDocument.getElementById('m-deps')?.textContent.includes('着色器'));
+    ${openProjects}`);
+  await page.eval(`await (${wait})(() => location.pathname === '/projects'); return true;`).catch(async error => {
+    if (!(await page.eval('return location.pathname === "/projects";'))) throw error;
+  });
+  active.phase = 'deps';
+  active.deps = { assets: 12, uses: [], missing: [{ id: 'fixture.shader', name: 'Test shader', from: [] }] };
+  await page.goto(library);
+  await page.eval(`
+    const wait = ${wait};
+    await wait(() => !$('deskImportTask').hidden && $('deskImportTask').querySelector('small').textContent === '待确认依赖');
+    $('deskImportTask').lastElementChild.click();
+    const frame = desk.flow.frame;
+    if (!frame.contentDocument.getElementById('dep-0').textContent.includes('Test shader')) throw Error('Missing dependency after returning');
+    frame.contentDocument.getElementById('continueDeps').click();
+    await wait(() => frame.contentDocument.getElementById('m-unity')?.textContent.includes('正在等待'));
+    ${openProjects}`);
+  await page.eval(`await (${wait})(() => location.pathname === '/projects'); return true;`).catch(async error => {
+    if (!(await page.eval('return location.pathname === "/projects";'))) throw error;
+  });
+  active.phase = 'done';
+  active.result = { how: 'dialog' };
+  await page.goto(library);
+  await page.eval(`
+    const wait = ${wait};
+    await wait(() => $('deskImportTask').querySelector('small').textContent === '已交给 Unity');
+    $('deskImportTask').lastElementChild.click();
+    const frame = desk.flow.frame;
+    if (!frame.contentDocument.getElementById('m-unity').textContent.includes('请在 Unity 中')) throw Error('Missing handoff result after returning');
+    frame.contentDocument.getElementById('cancel').click();
+    await wait(() => !desk.flow);`);
+  if (managedCalls.map(call => call.action).join(',') !== 'start,continue,dismiss' || managedCalls[1].id !== 'persistent-id' || page.errors.length) {
+    throw Error(JSON.stringify({ managedCalls, errors: page.errors }));
+  }
+  console.log('PASS: wheel navigation preserves the active import, dependency confirmation and Unity handoff without duplicate requests');
 } finally {page?.close();if(browser)await browser.close();server.closeAllConnections();server.close();}

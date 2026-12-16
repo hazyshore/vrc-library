@@ -72,6 +72,7 @@ type modJob struct {
 	project      string
 	importing    bool
 	importResult unityImportResult
+	flow         *importFlow
 }
 
 type modPackage struct {
@@ -473,6 +474,10 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		a.handleDownloadList(w, r)
 		return true
 	}
+	if r.URL.Path == importFlowAPI {
+		a.handleImportFlow(w, r)
+		return true
+	}
 	if r.URL.Path == saveDownloadAPI {
 		a.handleSaveDownload(w, r)
 		return true
@@ -617,34 +622,28 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		if len(packages) == 0 && body.File != "" {
 			packages = []modPackage{{File: body.File, Entry: body.Entry, Size: body.Size}}
 		}
-		if len(packages) == 0 || len(packages) > 64 {
-			writeJSON(w, 400, map[string]string{"error": "请选择 1 到 64 个 unitypackage"})
+		job, err := newModJob(base, body.Item, body.Title, packages)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return true
 		}
-		records := make([]importRecord, 0, len(packages))
-		seen := map[string]bool{}
-		for _, p := range packages {
-			key := p.File + "\x00" + strings.Join(p.Archives, "\x00") + "\x00" + p.Entry
-			if !validModPackage(p) || seen[key] {
-				writeJSON(w, 400, map[string]string{"error": "选中的 unitypackage 路径无效或重复"})
-				return true
-			}
-			seen[key] = true
-			records = append(records, importRecord{Item: clip(body.Item, 80), Title: clip(body.Title, 300), File: p.File, Entry: p.Entry, Archives: p.Archives, Server: base})
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		job := &modJob{ID: strconv.FormatInt(time.Now().UnixNano(), 36), Phase: "download", ctx: ctx, stop: cancel, Records: records}
 		modMu.Lock()
+		if modCurrent != nil && modCurrent.flow != nil && !modCurrent.flow.terminal() {
+			modMu.Unlock()
+			job.stop()
+			writeJSON(w, 409, map[string]string{"error": "已有导入任务，请先处理当前导入"})
+			return true
+		}
 		if modCurrent != nil && modCurrent.stop != nil && (modCurrent.Phase == "download" || modCurrent.Phase == "scan") {
 			modCurrent.stop() // 一次只做一个：新的顶掉旧的
 		}
 		modCurrent = job
 		modMu.Unlock()
-		go a.fetchPackages(ctx, job, base, body.Ticket, packages)
+		go a.fetchPackages(job.ctx, job, base, body.Ticket, packages)
 		writeJSON(w, 200, map[string]string{"job": job.ID})
 	case "/api/mod/cancel":
 		modMu.Lock()
-		if modCurrent != nil && modCurrent.ID == body.Job && modCurrent.stop != nil {
+		if modCurrent != nil && modCurrent.flow == nil && modCurrent.ID == body.Job && modCurrent.stop != nil {
 			modCurrent.stop()
 		}
 		modMu.Unlock()
@@ -656,7 +655,7 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		modMu.Lock()
 		job := modCurrent
-		if job == nil || job.ID != body.Job || job.Phase != "ready" || job.ctx.Err() != nil {
+		if job == nil || job.flow != nil || job.ID != body.Job || job.Phase != "ready" || job.ctx.Err() != nil {
 			modMu.Unlock()
 			writeJSON(w, 409, map[string]string{"error": "下载任务已取消或被替换，请重新开始导入"})
 			return true
@@ -687,20 +686,13 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		job.importing = true
-		project, files, records := job.project, job.Files, slices.Clone(job.Records)
+		project, files := job.project, job.Files
 		modMu.Unlock()
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		stop := context.AfterFunc(job.ctx, cancel)
 		defer stop()
-		result, err := importIntoUnity(ctx, project, files)
-		if err == nil && result.How != "manual" {
-			now := time.Now().Unix()
-			for i := range records {
-				records[i].Time, records[i].How = now, result.How
-			}
-			a.addHistory(project, records...)
-		}
+		result, err := a.handoffModJob(ctx, job, project, files)
 		modMu.Lock()
 		job.importing = false
 		if result.How != "manual" {
@@ -721,6 +713,37 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		http.NotFound(w, r)
 	}
 	return true
+}
+
+func newModJob(base, item, title string, packages []modPackage) (*modJob, error) {
+	if len(packages) == 0 || len(packages) > 64 {
+		return nil, errors.New("请选择 1 到 64 个 unitypackage")
+	}
+	records := make([]importRecord, 0, len(packages))
+	seen := map[string]bool{}
+	for _, p := range packages {
+		key := p.File + "\x00" + strings.Join(p.Archives, "\x00") + "\x00" + p.Entry
+		if !validModPackage(p) || seen[key] {
+			return nil, errors.New("选中的 unitypackage 路径无效或重复")
+		}
+		seen[key] = true
+		records = append(records, importRecord{Item: clip(item, 80), Title: clip(title, 300), File: p.File, Entry: p.Entry, Archives: p.Archives, Server: base})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &modJob{ID: strconv.FormatInt(time.Now().UnixNano(), 36), Phase: "download", ctx: ctx, stop: cancel, Records: records}, nil
+}
+
+func (a *desktopApp) handoffModJob(ctx context.Context, job *modJob, project string, files []string) (unityImportResult, error) {
+	result, err := importIntoUnity(ctx, project, files)
+	if err == nil && result.How != "manual" {
+		records := slices.Clone(job.Records)
+		now := time.Now().Unix()
+		for i := range records {
+			records[i].Time, records[i].How = now, result.How
+		}
+		a.addHistory(project, records...)
+	}
+	return result, err
 }
 
 func validModPackage(p modPackage) bool {

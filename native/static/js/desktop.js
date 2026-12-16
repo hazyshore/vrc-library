@@ -391,9 +391,10 @@ function deskBadge(item) {
 }
 
 async function deskOpenFlow(cmd, item, targetProject = '') {
+  await deskImportRestore;
   if (desk.flow) {
     const { frame, status } = desk.flow;
-    if (!frame.hidden || !['done', 'failed'].includes(status?.phase)) { deskShowFlow(); return; }
+    if (!frame.hidden || !['done', 'failed', 'canceled'].includes(status?.phase)) { deskShowFlow(); return; }
     deskCloseFlow();
   }
   if (desk.opening) return;
@@ -406,20 +407,34 @@ async function deskOpenFlow(cmd, item, targetProject = '') {
     return;
   } finally { desk.opening = false; }
   const itemTitle = shownTitle(item);
-  const pending = { type: 'vrc-mod', cmd, ticket, targetProject, background: true, base: new URL('.', location.href).href,
-    theme: document.documentElement.dataset.theme || '',
+  const pending = { cmd, ticket, targetProject, background: true, persistent: true, base: new URL('.', location.href).href,
     item: { id: item.id, title: itemTitle, model: item.model || '', category: item.category || '' } };
+  deskMountFlow(pending, itemTitle);
+}
+
+function deskMountFlow(pending, itemTitle, hidden = false) {
   const frame = document.createElement('iframe');
   frame.className = 'desk-flow';
   frame.src = DESK_ORIGIN + '/flow';
-  frame.title = cmd === 'start' ? '用它开始改模' : '导入到工程';
-  const flow = { frame, pending, itemTitle, status: null, canceled: false, downloadID: '' };
+  frame.title = pending.cmd === 'start' ? '用它开始改模' : '导入到工程';
+  frame.hidden = hidden;
+  const flow = { frame, pending: { type: 'vrc-mod', theme: document.documentElement.dataset.theme || '', ...pending }, itemTitle,
+    status: hidden ? { phase: 'running', text: '正在读取导入进度…' } : null, canceled: false, downloadID: '' };
   desk.flow = flow;
   document.body.appendChild(frame);
+  if (hidden) renderDeskDownloads();
   // 桌面版太旧（没有这个页面）时收不到 ready
   flow.waited = setTimeout(() => {
     if (desk.flow === flow && flow.pending) { deskCloseFlow(); toast('桌面版没有响应：请把桌面版更新到最新'); }
   }, 6000);
+}
+
+async function deskRestoreImport() {
+  const base = new URL('.', location.href).href;
+  try {
+    const { flow } = await deskFetch('/api/mod/import-flow?base=' + encodeURIComponent(base), undefined, AbortSignal.timeout(2500));
+    if (flow && !desk.flow) deskMountFlow({ cmd: 'import', background: true, persistent: true, base, restore: flow }, flow.title, true);
+  } catch { /* 旧客户端或窗口正在离开 */ }
 }
 function deskShowFlow() {
   const frame = desk.flow.frame;
@@ -504,3 +519,4 @@ if (inDesktop) {
   // 在 Unity 工程页换了当前工程再回来、或从 Unity 切回来：窗口重新拿到焦点时问一次
   window.addEventListener('focus', deskRefresh);
 }
+const deskImportRestore = inDesktop ? deskRestoreImport() : Promise.resolve();

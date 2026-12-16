@@ -145,6 +145,8 @@ let job = null; // {cmd, item, ticket, base, packages…}
 let running = false;
 let closing = false;
 let importPath = '';
+let managed = null;
+let managedCommand = false;
 
 const waiting = new Map();
 let rpc = 0;
@@ -212,6 +214,14 @@ function close() {
   cancelFlow();
 }
 function cancelFlow() {
+  if (managed) {
+    if (managedCommand) return;
+    if (running) {
+      if (managed.phase !== 'canceling' && confirm('要取消这次导入吗？已经开始的工程操作仍可能继续。')) void changeManaged('cancel');
+    } else void changeManaged('dismiss');
+    return;
+  }
+  if (managedCommand) return;
   if (closing || (running && !confirm('要取消这次导入吗？已经开始的工程操作仍可能继续。'))) return;
   const cancel = running;
   if (cancel && !job.background && job.id) api('/api/mod/cancel', { job: job.id }).catch(() => {});
@@ -227,6 +237,7 @@ const setErr = (msg) => { $('err').hidden = !msg; $('err').textContent = msg || 
 async function begin(msg) {
   job = msg;
   if (msg.theme === 'light' || msg.theme === 'dark') document.documentElement.dataset.theme = msg.theme; // 跟素材库的主题一致
+  if (msg.restore) { openManaged(msg.restore); return; }
   const item = msg.item || {};
   $('title').textContent = msg.cmd === 'start' ? '用它开始改模' : '导入到工程';
   $('sub').textContent = item.title || '';
@@ -384,7 +395,7 @@ async function importForm() {
   $('foot').innerHTML = '<button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="button" id="go">导入</button>';
   $('cancel').onclick = close;
   how();
-  $('go').onclick = () => runImport(list[job.proj], $('bk').checked);
+  $('go').onclick = () => job.persistent ? startManaged(list[job.proj], $('bk').checked) : runImport(list[job.proj], $('bk').checked);
 }
 
 // ---------- 步骤 ----------
@@ -455,23 +466,14 @@ async function deps(id, path) {
   stepState(id, 'now', '读取包里引用的着色器和插件…');
   reportStatus('正在检查依赖…');
   const r = await api('/api/mod/inspect', { path, job: job.id });
-  const lines = [];
-  if (r.uses.length) lines.push('用到：' + r.uses.join('、') + '（工程里已有）');
-  if (r.existing) lines.push(`包里有 ${r.existing} 个文件工程里已经有了（导入时会更新它们）`);
-  const unknown = r.unknown ? `<details><summary>还有 ${r.unknown} 处引用在工程里找不到、也认不出是哪个插件</summary>可能要先导入素体本身，或者是作者工程里本来就缺的引用（一般不影响导入）。引用它们的资源：${r.unknownFrom.map((s) => '<code>' + esc(s) + '</code>').join('')}</details>` : '';
-  const sdk = r.sdkHints?.length ? `<p class="hint">有引用匹配到 ${esc(r.sdkHints.join('、'))}。如需调整 SDK，请在工程管理中核对。</p>` : '';
+  const { summary, hints } = dependencyNotes(r);
   if (!r.missing.length) {
-    stepState(id, 'ok', esc(lines.join('；') || `已检查 ${r.assets} 个资源`) + sdk + unknown, true);
+    stepState(id, 'ok', summary + hints, true);
     return true;
   }
 
-  const rows = r.missing.map((m, i) => {
-    const action = m.available || m.repo
-      ? `<button class="btn sm" type="button" data-install-dep="${i}">${m.available ? '安装此插件' : '添加仓库并安装'}</button>`
-      : '<span class="hint">请在工程管理中核对</span>';
-    return `<div class="dep" id="dep-${i}"><span><b>${esc(m.name)}</b><small>${esc(m.from.join('、'))}</small></span><span>${action}</span></div>`;
-  });
-  stepState(id, 'now', `<span id="depHead">发现 ${rows.length} 个可能缺少的插件，可按需安装。</span><div class="deps" id="depList">${rows.join('')}</div>${sdk}${unknown}`, true);
+  const rows = dependencyRows(r);
+  stepState(id, 'now', `<span id="depHead">发现 ${rows.length} 个可能缺少的插件，可按需安装。</span><div class="deps" id="depList">${rows.join('')}</div>${hints}`, true);
   reportStatus('待确认依赖', 'action');
   $('footHint').innerHTML = '<button class="btn sm" type="button" id="continueDeps">继续导入素材</button>';
   return new Promise(resolve => {
@@ -507,10 +509,32 @@ async function deps(id, path) {
     }
     next.onclick = () => {
       const installed = $('depList').querySelectorAll('.done').length;
-      stepState(id, 'ok', `已检查 ${r.assets} 个资源，本次安装 ${installed} 个插件。` + sdk + unknown, true);
+      stepState(id, 'ok', `已检查 ${r.assets} 个资源，本次安装 ${installed} 个插件。` + hints, true);
       $('footHint').innerHTML = '';
       resolve(true);
     };
+  });
+}
+
+function dependencyNotes(r) {
+  const lines = [];
+  if (r.uses.length) lines.push('用到：' + r.uses.join('、') + '（工程里已有）');
+  if (r.existing) lines.push(`包里有 ${r.existing} 个文件工程里已经有了（导入时会更新它们）`);
+  const unknown = r.unknown ? `<details><summary>还有 ${r.unknown} 处引用在工程里找不到、也认不出是哪个插件</summary>可能要先导入素体本身，或者是作者工程里本来就缺的引用（一般不影响导入）。引用它们的资源：${r.unknownFrom.map((s) => '<code>' + esc(s) + '</code>').join('')}</details>` : '';
+  const sdk = r.sdkHints?.length ? `<p class="hint">有引用匹配到 ${esc(r.sdkHints.join('、'))}。如需调整 SDK，请在工程管理中核对。</p>` : '';
+  return { summary: esc(lines.join('；') || `已检查 ${r.assets} 个资源`), hints: sdk + unknown };
+}
+
+function dependencyRows(r, installed = {}, errors = {}, busy = false) {
+  return r.missing.map((m, i) => {
+    let action = '<span class="hint">请在工程管理中核对</span>';
+    const error = errors[m.id];
+    if (installed[m.id]) action = '已安装';
+    else if (m.available || m.repo) {
+      const label = error ? '重试安装' : m.available ? '安装此插件' : '添加仓库并安装';
+      action = `<button class="btn sm" type="button" data-install-dep="${i}"${busy ? ' disabled' : ''}>${label}</button>`;
+    }
+    return `<div class="dep${installed[m.id] ? ' done' : error ? ' fail' : ''}" id="dep-${i}"><span><b>${esc(m.name)}</b><small>${esc(error || m.from.join('、'))}</small></span><span>${action}</span></div>`;
   });
 }
 
@@ -634,6 +658,154 @@ async function runImport(p, backup) {
     if (!await toUnity('unity', p.Path)) return;
     finished('已将素材交给「' + p.Name + '」。导入记录可以在这个工程的「管理」里看到。');
   } catch (e) { failed(at, e); }
+}
+
+const managedRoute = '/api/mod/import-flow';
+const managedDone = (phase) => ['done', 'failed', 'canceled'].includes(phase);
+
+async function startManaged(project, backup) {
+  managedCommand = true;
+  $('go').disabled = true;
+  $('cancel').disabled = true;
+  setRunning(true);
+  setErr('');
+  reportStatus('正在提交导入任务…');
+  const packages = checkedPackages().map(({ file, entry, archives, size }) => ({ file, entry, archives, size }));
+  try {
+    const { flow } = await api(managedRoute, { action: 'start', base: job.base, ticket: job.ticket, item: job.item.id,
+      title: job.item.title, path: project.Path, backup, packages });
+    openManaged(flow);
+  } catch (e) {
+    setRunning(false);
+    reportStatus('导入启动失败', 'failed');
+    setErr(e.message);
+    $('go').disabled = false;
+    $('cancel').disabled = false;
+  } finally { managedCommand = false; }
+}
+
+function openManaged(flow) {
+  $('title').textContent = '导入到工程';
+  $('sub').textContent = `${flow.title}　·　目标：${flow.path}`;
+  const list = [['fetch', '下载'], ['deps', '检查依赖'], ['unity', `交给「${flow.project}」导入`]];
+  if (flow.backupOn) list.unshift(['backup', '备份工程']);
+  steps(list);
+  setErr('');
+  renderManaged(flow);
+  void watchManaged();
+}
+
+async function watchManaged() {
+  const route = managedRoute + '?base=' + encodeURIComponent(job.base);
+  while (!closing && !managedDone(managed.phase)) {
+    await sleep(500);
+    if (closing || managedCommand || managedDone(managed.phase)) continue;
+    const previous = managed;
+    try {
+      const { flow } = await api(route);
+      if (closing || managedCommand || managed !== previous) continue;
+      if (flow?.id === previous.id) renderManaged(flow);
+      else leaveManaged();
+    } catch { /* 下一次轮询会重新接上，任务继续在桌面程序运行 */ }
+  }
+}
+
+function leaveManaged() {
+  closing = true;
+  send({ type: 'vrc-mod-close' });
+}
+
+async function changeManaged(action, dependency) {
+  if (managedCommand || closing) return;
+  managedCommand = true;
+  setErr('');
+  try {
+    const { flow } = await api(managedRoute, { action, id: managed.id, base: job.base, dependency });
+    if (flow) renderManaged(flow);
+    else leaveManaged();
+  } catch (e) { setErr(e.message); }
+  finally { managedCommand = false; }
+}
+
+function renderManaged(flow) {
+  const changed = managed?.phase !== flow.phase;
+  managed = flow;
+  const { phase, backup, download, labels, deps: report } = flow;
+  if (backup?.file) stepState('backup', 'ok', backup.file);
+  if (phase === 'backup') {
+    const total = backup?.total || 0;
+    stepState('backup', 'now', (total ? `${backup.done} / ${total} 个文件` : '正在读取工程文件…') + bar(total ? Math.round(backup.done * 100 / total) : -1), true);
+    reportStatus('正在备份工程…');
+  }
+  if (download.phase === 'ready') stepState('fetch', 'ok', '已准备好 ' + labels.length + ' 个包');
+  if (phase === 'fetch') {
+    const n = download.index + 1;
+    const prefix = download.phase === 'scan' ? '正在读取包 ' : '下载 ';
+    const amount = [size(download.done), size(download.total)].filter(Boolean).join(' / ');
+    const text = prefix + n + '/' + labels.length + (amount ? ' · ' + amount : '');
+    stepState('fetch', 'now', esc(text + '　' + labels[download.index]) + bar(download.total ? Math.round(download.done * 100 / download.total) : -1), true);
+    reportStatus(text);
+  }
+  if (!changed) return;
+  setRunning(!managedDone(phase));
+  setErr('');
+  runButtons();
+  $('after').replaceChildren();
+  if (report) {
+    const { summary, hints } = dependencyNotes(report);
+    if (phase === 'deps' || phase === 'installing') {
+      const rows = dependencyRows(report, flow.installed, flow.depErrors, phase === 'installing');
+      stepState('deps', 'now', `<span>发现 ${rows.length} 个可能缺少的插件，可按需安装。</span><div class="deps">${rows.join('')}</div>${hints}`, true);
+      for (const button of document.querySelectorAll('[data-install-dep]')) {
+        button.onclick = () => changeManaged('install-dependency', report.missing[Number(button.dataset.installDep)].id);
+      }
+      if (phase === 'deps') managedButton('continueDeps', '继续导入素材', 'continue');
+      reportStatus(phase === 'installing' ? '正在安装依赖…' : '待确认依赖', phase === 'deps' ? 'action' : 'running');
+    } else stepState('deps', 'ok', summary + hints, true);
+  } else if (phase === 'inspect') {
+    stepState('deps', 'now', '读取包里引用的着色器和插件…');
+    reportStatus('正在检查依赖…');
+  }
+
+  if (phase === 'unity' || phase === 'plugin') {
+    const text = phase === 'unity' ? '正在等待 Unity 接收…' : '正在安装 Unity 插件…';
+    stepState('unity', 'now', text);
+    reportStatus(text);
+  } else if (phase === 'manual') {
+    stepState('unity', 'fail', flow.error || '目标工程需要安装或更新 VRC 素材库工具。也可以在 Unity 中手动导入以下文件。');
+    $('after').innerHTML = flow.result.packagePaths.map((file, i) =>
+      `<label class="l" for="manual-${i}">${esc(labels[i])}</label><input class="f" data-manual id="manual-${i}" readonly value="${esc(file)}">`).join('');
+    for (const box of document.querySelectorAll('[data-manual]')) box.onclick = () => box.select();
+    managedButton('retryImport', '安装 / 更新插件并继续', 'install-plugin');
+    reportStatus('待安装或更新 Unity 插件', 'action');
+  } else if (phase === 'retry') {
+    stepState('unity', 'fail', flow.error);
+    managedButton('retryUnity', '重试交给 Unity', 'retry');
+    reportStatus('待重试交给 Unity', 'action');
+  } else if (phase === 'done') {
+    stepState('unity', 'ok', flow.result.how === 'dialog' ? '请在 Unity 中按顺序确认导入窗口。' : '正在打开目标工程并导入。');
+    finished(`已将素材交给「${flow.project}」。`);
+  } else if (phase === 'failed') {
+    failed(flow.failedAt, new Error(flow.error));
+  } else if (phase === 'canceled' || phase === 'canceling') {
+    const text = phase === 'canceled' ? '导入已取消' : '正在取消导入…';
+    setErr(text);
+    reportStatus(text, phase === 'canceled' ? 'canceled' : 'running');
+  }
+  if (managedDone(phase)) {
+    $('background')?.remove();
+    $('cancel').textContent = phase === 'done' ? '好' : '关闭';
+  }
+}
+
+function managedButton(id, label, action) {
+  const button = document.createElement('button');
+  button.id = id;
+  button.type = 'button';
+  button.className = 'btn sm';
+  button.textContent = label;
+  button.onclick = () => changeManaged(action);
+  $('footHint').appendChild(button);
 }
 
 </script>

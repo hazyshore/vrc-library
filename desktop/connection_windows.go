@@ -16,6 +16,12 @@ import (
 
 const connectionPageURL = homeURL + "connection"
 
+// 旧服务端在错误的入口路径上只返回一行纯文本。让用户能直接改地址或切换库。
+const recoverLoginEntry = `if (location.hash.startsWith('#vrc-desktop') &&
+  document.contentType === 'text/plain' && document.body?.textContent.trim() === '请先登录') {
+  location.replace('http://wails.localhost/?switch=1&entry=login');
+}`
+
 type desktopConnection struct {
 	mu     sync.Mutex
 	window interface{ Invoke(func()) }

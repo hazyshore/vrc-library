@@ -117,6 +117,7 @@ func main() {
 	aiSkillsDir = filepath.Join(dataDir, "skills") // AI 改模的用户技能（aiskills.go）
 	if data, err := os.ReadFile(app.cfgPath()); err == nil {
 		_ = json.Unmarshal(data, &app.cfg)
+		app.cfg.normalizeSavedServers()
 	} else if os.IsNotExist(err) {
 		app.cfg.GuidePending = true
 	}
@@ -143,7 +144,7 @@ func main() {
 			go app.sourcesLoop(ctx)
 		},
 		OnDomReady: func(ctx context.Context) {
-			runtime.WindowExecJS(ctx, trayBoardScript+"(false)")
+			runtime.WindowExecJS(ctx, trayBoardScript+"(false);"+recoverLoginEntry)
 		},
 		OnBeforeClose: app.closeToTray,
 		OnShutdown: func(context.Context) {
@@ -479,10 +480,17 @@ func normalizeServer(raw string) (string, string) {
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return "", "地址格式不对，例如 http://192.168.1.10:18891 或 https://你的域名/"
 	}
-	u.RawQuery, u.Fragment, u.User = "", "", nil
-	if !strings.HasSuffix(u.Path, "/") {
-		u.Path += "/"
+	u.RawQuery, u.Fragment, u.RawFragment, u.User, u.ForceQuery = "", "", "", nil, false
+	// 从浏览器复制的登录页和首页都指向所在的素材库。保留反代前缀及其转义。
+	path := strings.TrimRight(u.EscapedPath(), "/")
+	for _, suffix := range []string{"/login/index.html", "/index.html", "/login"} {
+		if strings.HasSuffix(path, suffix) {
+			path = strings.TrimSuffix(path, suffix)
+			break
+		}
 	}
+	u.RawPath = path + "/"
+	u.Path, _ = url.PathUnescape(u.RawPath)
 	return u.String(), ""
 }
 

@@ -436,6 +436,11 @@ $('recoveryForm').addEventListener('submit', async event => {
   renderSaved();
   $('root').value = cfg.root || '';
   choose(cfg.mode || (macLauncher ? 'local' : 'server'));
+  if (switching && cfg.mode === 'server' && launchParams.get('entry') === 'login') {
+    $('server').value = cfg.server;
+    $('server').focus();
+    status('服务器只返回了「请先登录」。请核对素材库首页地址，使用反向代理时请保留素材库的子路径。', true);
+  }
   if (cfg.failure) status(cfg.failure, true);
   if (switching && (cfg.recovering || launchParams.has('recover')) && cfg.mode === 'local' && cfg.created) {
     await showRecovery();

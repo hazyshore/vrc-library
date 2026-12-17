@@ -605,6 +605,11 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 		if user != nil {
 			r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, user))
 		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if redirectLibraryEntry(w, r.URL.Path, user != nil) {
+				return
+			}
+		}
 		// 改动类请求必须带自定义请求头：别的网站（包括飞牛上同域名下的其他应用）发跨域请求带不上它
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(csrfHeader) == "" {
 			writeJSON(w, 403, map[string]string{"error": "请求缺少 " + csrfHeader + " 头"})
@@ -620,10 +625,6 @@ func (lib *library) authMiddleware(next http.Handler) http.Handler {
 		if user == nil {
 			if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/thumb" || r.URL.Path == "/raw" {
 				writeJSON(w, 401, map[string]string{"error": "请先登录", "login": "1"})
-				return
-			}
-			if r.URL.Path == "/" || r.URL.Path == "/index.html" {
-				http.Redirect(w, r, "login", http.StatusFound)
 				return
 			}
 			http.Error(w, "请先登录", http.StatusUnauthorized)

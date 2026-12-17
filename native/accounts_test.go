@@ -147,8 +147,13 @@ func TestAuthMiddleware(t *testing.T) {
 	if w := do("GET", "/thumb?id=x", "", "", false); w.Code != 401 {
 		t.Fatalf("未登录不应能看缩略图：%d", w.Code)
 	}
-	if w := do("GET", "/", "", "", false); w.Code != 302 || w.Header().Get("Location") != "/login" {
-		t.Fatalf("未登录打开主页应跳到登录页：%d %s", w.Code, w.Header().Get("Location"))
+	for path, target := range map[string]string{
+		"/": "login", "/index.html": "login", "/login/": "../login",
+		"/login/index.html": "../login", "/index.html/": "../login", "/login/index.html/": "../../login",
+	} {
+		if w := do("GET", path, "", "", false); w.Code != 302 || w.Header().Get("Location") != target {
+			t.Fatalf("未登录打开 %s 应跳到登录页：%d %s", path, w.Code, w.Header().Get("Location"))
+		}
 	}
 	if w := do("GET", "/login", "", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), "login/scene.webp?v="+assetTag) {
 		t.Fatalf("登录页应能打开：%d", w.Code)
@@ -182,6 +187,9 @@ func TestAuthMiddleware(t *testing.T) {
 		return ""
 	}
 	boss, kid := login("boss", "boss-password"), login("kid", "kid-password")
+	if w := do("GET", "/login/", "", boss, false); w.Code != 302 || w.Header().Get("Location") != "../" {
+		t.Fatalf("已登录打开旧地址应回到素材库：%d %s", w.Code, w.Header().Get("Location"))
+	}
 	if w := do("GET", "/api/items", "", kid, false); w.Code != 200 {
 		t.Fatalf("成员应能浏览：%d", w.Code)
 	}

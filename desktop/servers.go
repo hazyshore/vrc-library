@@ -16,6 +16,27 @@ type savedServer struct {
 	Used int64  `json:"used,omitempty"` // 最近一次连接（Unix 毫秒）
 }
 
+// 旧版会将登录页保存成 /login/。自动重连和托盘入口也需要使用修正后的地址。
+func (c *config) normalizeSavedServers() {
+	if server, msg := normalizeServer(c.Server); msg == "" {
+		c.Server = server
+	}
+	var servers []savedServer
+	for _, entry := range c.Servers {
+		if server, msg := normalizeServer(entry.URL); msg == "" {
+			entry.URL = server
+		}
+		if i := findServer(servers, entry.URL); i >= 0 {
+			if servers[i].Name == "" {
+				servers[i].Name = entry.Name
+			}
+			continue
+		}
+		servers = append(servers, entry)
+	}
+	c.Servers = servers
+}
+
 // serverList：保存的服务器，最近用的在前。旧版只存了一个 Server，也算进来。
 func (c *config) serverList() []savedServer {
 	list := append([]savedServer(nil), c.Servers...)

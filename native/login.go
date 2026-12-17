@@ -58,6 +58,30 @@ func (lib *library) saveBootstrapAdmin(name, password string) error {
 	return nil
 }
 
+// 旧桌面版会在粘贴的页面地址后补斜杠。使用相对 Location，保留反代在转发时去掉的子路径。
+func redirectLibraryEntry(w http.ResponseWriter, path string, signedIn bool) bool {
+	var base string
+	switch path {
+	case "/", "/index.html":
+		if signedIn {
+			return false
+		}
+	case "/login/", "/login/index.html", "/index.html/":
+		base = "../"
+	case "/login/index.html/":
+		base = "../../"
+	default:
+		return false
+	}
+	if !signedIn {
+		base += "login"
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", base)
+	w.WriteHeader(http.StatusFound)
+	return true
+}
+
 func serveLogin(w http.ResponseWriter, static fs.FS) {
 	loadAssets(static)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

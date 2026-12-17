@@ -1445,6 +1445,52 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .suggest-group .t { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .suggest-group .why { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .raw-title { margin: 4px 0 0; font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; user-select: text; }
+.storage-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#storagePage h3 { margin: 0; font-size: 15px; }
+#storageRefresh { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 12.5px; }
+#storageRefresh svg { width: 15px; height: 15px; }
+#storageStatus:not(:empty) { margin-top: 12px; }
+#storageOverview { display: grid; grid-template-columns: 42% 1fr; align-items: center; gap: 5%; padding: 20px 0 12px; }
+.storage-ring { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; width: min(100%, 228px); aspect-ratio: 1; justify-self: center; }
+#storageChart { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); stroke-width: 23; stroke-linecap: butt; }
+#storageChart [data-slice] { cursor: pointer; }
+#storageChart .selected { stroke-width: 29; }
+#storageAll { position: relative; display: grid; place-content: center; width: 68%; aspect-ratio: 1; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+#storageAll span { color: var(--muted); font-size: 13px; }
+#storageAll[aria-pressed="true"] span { color: var(--shop-accent); font-weight: 600; }
+.storage-ring strong { margin-top: 2px; font-size: 23px; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+#storageLegend { display: grid; gap: 4px; }
+#storageLegend button { display: grid; grid-template-columns: 10px 1fr 56px 79px; gap: 9px; align-items: center; padding: 10px 12px; border-radius: 8px; border: 0; background: transparent; cursor: pointer; text-align: left; font-size: 13px; }
+#storageLegend button::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--storage-color); }
+#storageLegend button[aria-pressed="true"] { background: color-mix(in srgb, var(--storage-color) 12%, transparent); font-weight: 600; }
+#storagePage small, #storagePage b { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#storagePage small { color: var(--muted); font-weight: 400; font-size: 12px; }
+#storagePage b { font: 600 12.5px var(--font-data); }
+#storageRows { margin: 12px 0 16px; padding: 0; list-style: none; }
+#storageRows li { display: grid; grid-template-columns: minmax(130px, 1fr) 110px minmax(90px, 1.2fr) 82px; gap: 18px; align-items: center; padding: 13px 0; font-size: 13px; }
+#storageRows li + li { border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+#storageScope { max-width: none; margin: 4px 0 0; overflow-wrap: anywhere; }
+@media (hover: hover) {
+  #storageAll:hover { background: var(--accent-soft); }
+  #storageChart [data-slice]:hover { stroke-width: 29; }
+  #storageLegend button[aria-pressed="false"]:hover { background: var(--bg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #storageChart circle { transition: stroke-width .16s ease; }
+  #storageLegend button { transition: background-color .16s ease; }
+  #storageRefresh:disabled svg { animation: storage-spin 1s linear infinite; }
+}
+@keyframes storage-spin { to { transform: rotate(360deg); } }
+@media (max-width: 620px) {
+  #storageOverview { grid-template-columns: 1fr; gap: 12px; padding: 10px 0 0; }
+  .storage-ring { width: 174px; }
+  .storage-ring strong { font-size: 19px; }
+  #storageLegend { gap: 1px; }
+  #storageLegend button { padding: 8px; gap: 6px; grid-template-columns: 10px 1fr 48px 72px; }
+  #storageRows li { grid-template-columns: minmax(0, 1fr) auto 75px; gap: 8px; padding: 10px 0; }
+  #storageRows .bar { grid-row: 2; grid-column: 1 / -1; height: 4px; }
+  #storageCount { font-size: 12px; }
+}
 .about-list { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 8px 12px; margin: 4px 0 12px; font-size: 13px; }
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-family: var(--font-data); font-size: 12.5px; }

@@ -621,6 +621,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/settings", lib.handleSettings)
 	mux.HandleFunc("/api/desktop-roots", lib.handleDesktopRoots)
 	mux.HandleFunc("/api/insights", lib.handleInsights)
+	mux.HandleFunc("/api/storage", lib.handleStorage)
 	mux.HandleFunc("/api/candidate", lib.handleCandidate)
 	mux.HandleFunc("/api/preview", lib.handlePreview)
 	mux.HandleFunc("/api/move", lib.handleMove)

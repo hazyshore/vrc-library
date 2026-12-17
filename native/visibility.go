@@ -291,6 +291,8 @@ func guestAllowed(method, path string) bool {
 	switch path {
 	case "/api/desktop-ticket":
 		return method == http.MethodPost // 文件范围与咒语授权由 handler 检查
+	case "/api/storage":
+		return method == http.MethodGet // 仅返回全库按类型汇总的大小和数量
 	case "/api/extension/info", "/api/extension/lookup":
 		return method == http.MethodGet
 	case "/api/extension/lookup-batch":

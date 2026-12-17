@@ -14,6 +14,32 @@ import (
 	"testing"
 )
 
+func TestImportCacheUsage(t *testing.T) {
+	const origin = "https://library.example"
+	app := &desktopApp{dataDir: t.TempDir(), current: origin + "/"}
+	usage := func(wantFiles, wantBytes int) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/mod/cache-usage", nil)
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		var sums map[string]int
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &sums) != nil || sums["files"] != wantFiles || sums["bytes"] != wantBytes {
+			t.Fatalf("unexpected import cache totals: %d %s", w.Code, w.Body.String())
+		}
+	}
+	usage(0, 0)
+	if err := os.MkdirAll(app.cacheDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"test.unitypackage", ".part-123"} {
+		if err := os.WriteFile(filepath.Join(app.cacheDir(), name), []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usage(2, 8)
+}
+
 func TestImportSDKReferencesAreAdvisory(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	var table map[string]struct{ GUIDs []string }

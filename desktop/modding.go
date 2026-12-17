@@ -488,6 +488,31 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if r.Method == http.MethodGet {
 		switch r.URL.Path {
+		case "/api/mod/cache-usage":
+			// The import cache is flat. Return totals only, including partial downloads.
+			entries, err := os.ReadDir(a.cacheDir())
+			if err != nil && !os.IsNotExist(err) {
+				writeJSON(w, 500, map[string]string{"error": "无法读取本机导入缓存"})
+				return true
+			}
+			var bytes int64
+			var files, skipped int
+			for _, entry := range entries {
+				if r.Context().Err() != nil {
+					return true
+				}
+				if !entry.Type().IsRegular() {
+					continue
+				}
+				info, err := entry.Info()
+				if err != nil {
+					skipped++
+					continue
+				}
+				files++
+				bytes += info.Size()
+			}
+			writeJSON(w, 200, map[string]any{"bytes": bytes, "files": files, "skipped": skipped})
 		case "/flow":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")

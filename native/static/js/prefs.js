@@ -131,6 +131,8 @@ function showSettingsTab(target) {
   if (tab === 'bot') loadBotAdmin();
   if (tab === 'assistant') loadAssistantAdmin();
   if (tab === 'about') loadAbout();
+  if (tab === 'storage') loadStorage();
+  else stopStorage();
   if (tab === 'plan') { loadPlan(); showPlanView(store.get('planView', 'cloth')); if (store.get('planView', 'cloth') === 'sub') loadSubPlan(); }
 }
 

@@ -1,0 +1,146 @@
+'use strict';
+
+const storageGroups = [
+  { name: '素材数据', color: '#3188e7', parts: [
+    ['archives', '压缩包'], ['unity', 'Unity 安装包'], ['models', '模型与世界'],
+    ['images', '图片与贴图'], ['misc', '其他素材文件'],
+  ] },
+  { name: '缓存数据', color: '#21b39b', parts: [
+    ['thumbnails', '缩略图'], ['previews', '素材与来源预览'], ['booth', 'BOOTH 商品资料'],
+  ] },
+  { name: '回收站', color: '#efaa42', parts: [['trash', '已移入回收站的文件']] },
+  { name: '自动备份', color: '#9675dc', parts: [['backups', '自动备份文件']] },
+  { name: '其他数据', color: '#8999ad', parts: [
+    ['indexes', '素材索引与文件清单'], ['boards', '搭配图与商店图片'], ['transfers', '传输中的临时文件'], ['app', '设置、记录与其他应用数据'],
+  ] },
+];
+
+let storageRequest = null;
+
+function stopStorage() {
+  storageRequest?.abort();
+  storageRequest = null;
+}
+
+async function loadStorage() {
+  if (storageRequest) return;
+  const request = new AbortController();
+  storageRequest = request;
+  const status = $('storageStatus');
+  $('storageRefresh').disabled = true;
+  $('storageOverview').hidden = $('storageDetails').hidden = true;
+  $('storageLibrary').textContent = '当前素材库';
+  $('storageScope').textContent = '';
+  status.classList.remove('warn');
+  status.textContent = '正在分析储存空间…';
+  try {
+    const [library, device] = await Promise.allSettled([
+      api('api/storage', { signal: request.signal }),
+      inDesktop ? deskFetch('/api/mod/cache-usage', undefined, request.signal) : null,
+    ]);
+    if (request.signal.aborted) return;
+    const report = library.value;
+    const cache = device.value;
+    const hasCache = Number.isFinite(cache?.bytes) && Number.isFinite(cache?.files);
+    const warnings = [];
+    if (!report) warnings.push('未能读取当前素材库的占用。');
+    if (inDesktop && !hasCache) warnings.push('未能读取本机 Unity 导入缓存。');
+    const skipped = (report?.skipped || 0) + (cache?.skipped || 0);
+    if (skipped) warnings.push(`已跳过 ${skipped.toLocaleString()} 个无法读取的文件或目录。`);
+    status.classList.toggle('warn', warnings.length > 0);
+    status.textContent = warnings.join('');
+    if (report || hasCache) renderStorage(report, hasCache ? cache : null);
+  } finally {
+    if (storageRequest === request) {
+      storageRequest = null;
+      $('storageRefresh').disabled = false;
+    }
+  }
+}
+
+function storageSize(value) {
+  return formatBytes(value) || '0 B';
+}
+
+function renderStorage(report, cache) {
+  const parts = report?.parts;
+  const groups = (report ? storageGroups : []).map(group => {
+    const rows = group.parts.map(([key, name]) => ({
+      name, color: group.color, bytes: parts[key]?.bytes || 0, files: parts[key]?.files || 0,
+    }));
+    return { ...group, rows, bytes: rows.reduce((sum, row) => sum + row.bytes, 0) };
+  });
+  const libraryBytes = groups.reduce((sum, group) => sum + group.bytes, 0);
+  const deployment = { fnos: '飞牛 NAS', docker: 'Docker' }[me.deployment];
+  const library = report?.local ? '本地素材库' : inDesktop ? '远程素材库' : '当前素材库';
+  const host = report?.local || me.streamer ? '' : location.host + ' · ';
+  $('storageLibrary').textContent = deployment ? library + ' · ' + deployment : library;
+  $('storageScope').textContent = host + '仅统计当前库的素材目录和应用数据目录。';
+  if (cache) {
+    const name = '本机 Unity 导入缓存';
+    const color = '#e36b88';
+    const row = { name, color, bytes: cache.bytes, files: cache.files };
+    groups.push({ name, color, rows: [row], bytes: cache.bytes });
+    $('storageScope').textContent = report
+      ? `${host}当前库 ${storageSize(libraryBytes)} + 本机共用导入缓存 ${storageSize(cache.bytes)}`
+      : '仅统计本机共用的 Unity 导入缓存。';
+  }
+  const total = libraryBytes + (cache?.bytes || 0);
+  const all = { name: '全部', bytes: total, rows: groups.flatMap(group => group.rows) };
+  const legend = $('storageLegend');
+  const chart = $('storageChart');
+  $('storageTotal').textContent = storageSize(total);
+  $('storageOverview').hidden = $('storageDetails').hidden = false;
+  let offset = 0;
+  let slices = '';
+  legend.replaceChildren();
+  groups.forEach((group, i) => {
+    const share = total ? group.bytes / total * 100 : 0;
+    const percent = share > 0 && share < 0.1 ? '<0.1%' : +share.toFixed(1) + '%';
+    if (share) {
+      const gap = share === 100 ? 0 : Math.min(0.55, share / 5);
+      slices += `<circle data-slice="${i}" cx="110" cy="110" r="94" pathLength="100" stroke="${group.color}"
+        stroke-dasharray="${share - gap} 100" stroke-dashoffset="${-offset - gap / 2}"></circle>`;
+      offset += share;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.style.setProperty('--storage-color', group.color);
+    button.setAttribute('aria-controls', 'storageDetails');
+    button.innerHTML = `<span>${group.name}</span><small>${esc(percent)}</small><b>${storageSize(group.bytes)}</b>`;
+    button.onclick = () => selectGroup(i);
+    legend.appendChild(button);
+  });
+  chart.innerHTML = slices || '<circle cx="110" cy="110" r="94" stroke="var(--sunken)"></circle>';
+  function selectGroup(i = null) {
+    $('storageAll').setAttribute('aria-pressed', String(i === null));
+    [...legend.children].forEach((button, index) => button.setAttribute('aria-pressed', String(index === i)));
+    for (const slice of chart.children) slice.classList.toggle('selected', slice.dataset.slice === String(i));
+    renderStorageDetails(i === null ? all : groups[i]);
+  }
+  $('storageAll').onclick = () => selectGroup();
+  chart.onclick = event => {
+    const slice = event.target.dataset.slice;
+    if (slice !== undefined) selectGroup(Number(slice));
+  };
+  selectGroup();
+}
+
+function renderStorageDetails(group) {
+  const count = group.rows.reduce((sum, row) => sum + row.files, 0);
+  $('storageDetailTitle').textContent = group.name + '明细';
+  $('storageCount').textContent = `${count.toLocaleString()} 个文件 · ${storageSize(group.bytes)}`;
+  const list = $('storageRows');
+  list.innerHTML = group.rows.sort((a, b) => b.bytes - a.bytes).map(row => {
+    const percent = group.bytes ? row.bytes / group.bytes * 100 : 0;
+    return `<li><span>${row.name}</span><small>${row.files.toLocaleString()} 个文件</small>
+      <span class="bar" aria-hidden="true"><i style="width:${percent}%;background:${row.color}"></i></span><b>${storageSize(row.bytes)}</b></li>`;
+  }).join('');
+}
+
+$('storageRefresh').addEventListener('click', loadStorage);
+$('storagePage').closest('.settings-body').addEventListener('click', event => {
+  if ($('storagePage').hidden || $('storageOverview').hidden || $('storageAll').getAttribute('aria-pressed') === 'true') return;
+  if (event.target.closest('button, [data-slice], h3, p, span, small, b, .bar') || !window.getSelection().isCollapsed) return;
+  $('storageAll').click();
+});

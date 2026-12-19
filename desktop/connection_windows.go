@@ -35,8 +35,8 @@ type connectionIssue struct {
 	Reason string `json:"reason"`
 }
 
-// Wails v2 passes its Windows frontend in the runtime context, but doesn't expose its
-// navigation callbacks. Keep the two private field reads here and retain Wails' handler.
+// Wails v2 passes its Windows frontend in the runtime context. Keep private field
+// access for the WebView hooks here.
 func windowsFrontendField(ctx context.Context, name string) any {
 	frontend := reflect.ValueOf(ctx.Value("frontend"))
 	if frontend.Kind() != reflect.Pointer || frontend.IsNil() || frontend.Elem().Kind() != reflect.Struct {
@@ -49,14 +49,15 @@ func windowsFrontendField(ctx context.Context, name string) any {
 	return reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Interface()
 }
 
-func (a *desktopApp) installConnectionRecovery(ctx context.Context) {
+func (a *desktopApp) installWindowsWebViewHooks(ctx context.Context) {
 	window, windowOK := windowsFrontendField(ctx, "mainWindow").(interface{ Invoke(func()) })
 	view, viewOK := windowsFrontendField(ctx, "chromium").(*edge.Chromium)
 	if !windowOK || !viewOK || view == nil {
-		log.Print("无法接入 WebView2 连接恢复")
+		log.Print("无法接入桌面 WebView2")
 		return
 	}
 	window.Invoke(func() {
+		installWebViewFocusHandler(window, view)
 		downloads := &downloadHost{app: a, window: window, view: view}
 		previous := view.NavigationCompletedCallback
 		view.NavigationCompletedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationCompletedEventArgs) {

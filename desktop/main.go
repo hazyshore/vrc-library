@@ -138,7 +138,7 @@ func main() {
 			inboxCtx, cancel := context.WithCancel(ctx)
 			app.stopInbox = cancel
 			go app.startInbox(inboxCtx)
-			app.installConnectionRecovery(ctx)
+			app.installWindowsWebViewHooks(ctx)
 			go app.runTray(ctx)
 			app.startHotkeys()
 			go app.sourcesLoop(ctx)

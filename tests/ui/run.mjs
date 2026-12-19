@@ -499,6 +499,57 @@ try {
     expect(checked, '关于页的字段、发布记录或可分享诊断有误');
   });
 
+  await test('关于页反馈：预填 GitHub Issue，只携带描述与运行信息，长反馈可完整复制', async () => {
+    const result = await page.eval(`
+      await openSettings();
+      showSettingsTab('about');
+      const dialog = $('feedbackDialog'), field = $('feedbackDescription');
+      const opened = [], anchorClick = HTMLAnchorElement.prototype.click, originalCopy = copyText;
+      let copied = '';
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.id === 'feedbackGitHub') { opened.push(new URL(this.href)); return; }
+        return anchorClick.call(this);
+      };
+      copyText = async text => { copied = text; return true; };
+      try {
+        $('aboutFeedback').click();
+        $('feedbackSubmit').click();
+        const initial = dialog.open && document.activeElement === field && !opened.length;
+        field.value = '点击 A&角色 #1？\\n结果没有更新';
+        $('feedbackSubmit').click();
+        const url = opened[0];
+        const body = url.searchParams.get('body');
+        const valid = url.origin === 'https://github.com' && url.pathname === '/hazyshore/vrc-library/issues/new' &&
+          url.searchParams.get('title') === '[Bug] 点击 A&角色 #1？' && body.includes(field.value) &&
+          body.includes(settingsData.version) && !body.includes(settingsData.dataDir) &&
+          settingsData.roots.every(root => !body.includes(root)) && !body.includes(me.name);
+        const trigger = $('feedbackTypeBox').querySelector('.fsel-btn');
+        trigger.click();
+        const list = $('feedbackTypeBox').querySelector('[role="listbox"]');
+        const menu = !list.hidden && list.querySelector('[aria-selected="true"]').textContent.includes('报告 Bug');
+        [...list.querySelectorAll('[role="option"]')].find(option => option.textContent.includes('改进建议')).click();
+        const selected = list.hidden && $('feedbackType').value === 'idea' && trigger.textContent.includes('改进建议');
+        field.value = '建议保留搜索状态。'.repeat(180);
+        $('feedbackSubmit').click();
+        const manual = new URL($('feedbackGitHub').href);
+        const fallback = opened.length === 1 && !$('feedbackGitHub').hidden && !manual.searchParams.has('body') &&
+          manual.searchParams.get('title').startsWith('[建议]');
+        $('feedbackCopy').click();
+        const complete = copied.includes(field.value);
+        $('feedbackClose').click();
+        $('aboutFeedback').click();
+        return initial && valid && menu && selected && fallback && complete && field.value.length > 1000;
+      } finally {
+        HTMLAnchorElement.prototype.click = anchorClick;
+        copyText = originalCopy;
+        dialog.close();
+        $('feedbackForm').reset();
+        closeSettings();
+      }
+    `);
+    expect(result, 'GitHub 预填、脱敏范围或长反馈回退有误');
+  });
+
   await test('应用更新：升级前展示改动，自动提示一次，关于页可以再次检查', async () => {
     const result = await page.eval(`
       const original = window.fetch, previous = store.get('seenAppUpdates', {});

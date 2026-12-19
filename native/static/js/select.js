@@ -1,14 +1,14 @@
 'use strict';
 // 顶栏的「质量检查…」和排序下拉、设置里的主题和推荐力度：系统自带的下拉列表是方块、改不了样式，有鼠标时换成自绘的菜单
 // （圆角、阴影、选中打勾、数量单独靠右、可以带一行说明）。原来的 <select> 留着存值和发 change 事件，
-// 其他代码照旧读写 $('sortSelect').value；触屏（手机、平板）仍用系统选择器，操作更顺手。
+// 其他代码照旧读写 $('sortSelect').value；触屏默认使用系统选择器，反馈窗口在各平台使用同一套菜单。
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 const SELECT_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const SELECT_CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
 
-function enhanceSelect(sel) {
-  if (!sel || sel.dataset.enhanced || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+function enhanceSelect(sel, { allowTouch = false } = {}) {
+  if (!sel || sel.dataset.enhanced || (!allowTouch && !window.matchMedia('(hover: hover) and (pointer: fine)').matches)) return;
   sel.dataset.enhanced = '1';
   const box = document.createElement('div');
   box.className = 'fsel';
@@ -90,6 +90,7 @@ function enhanceSelect(sel) {
   });
   document.addEventListener('pointerdown', (e) => { if (!box.contains(e.target)) close(); });
   window.addEventListener('resize', () => close());
+  box.closest('dialog')?.addEventListener('close', () => close());
 
   // 代码里改了值（如「随机浏览」把排序设成随机）、改了选项文字（数量）或 active 样式时同步显示
   const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -109,4 +110,5 @@ function bindSelects() {
   enhanceSelect($('themeSelect'));
   enhanceSelect($('suggestLevelSelect'));
   enhanceSelect($('contribTrendWho'));
+  enhanceSelect($('feedbackType'), { allowTouch: true });
 }

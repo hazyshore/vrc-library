@@ -1403,11 +1403,14 @@
             <div class="member-only" id="aboutMember"></div>
           </div>
           <div class="set-block">
-            <h3>诊断与支持</h3>
+            <div class="about-support-heading">
+              <h3>诊断与支持</h3>
+              <button class="btn primary" type="button" id="aboutFeedback">反馈问题或建议</button>
+            </div>
             <label for="aboutProblem">遇到了什么问题？</label>
             <textarea class="about-support-text" id="aboutProblem" rows="2" maxlength="1000" placeholder="例如：点「继续建档」后，进度一直停在第 6 个。"></textarea>
             <p class="set-help">描述会原样写入文件，请勿填写密码或密钥。文件包含当前页面最近的故障记录，管理员导出时还会附上服务端日志。</p>
-            <button class="btn primary" type="button" id="aboutExportSupport">导出诊断日志</button>
+            <button class="btn" type="button" id="aboutExportSupport">导出诊断日志</button>
             <p class="set-status" id="aboutExportStatus" role="status"></p>
             <textarea id="aboutExportFallback" class="about-support-text" rows="8" aria-label="可复制的诊断日志" readonly hidden></textarea>
           </div>
@@ -1431,6 +1434,38 @@
     </div>
   </article>
 </div>
+
+<dialog class="move-panel feedback-dialog" id="feedbackDialog" aria-labelledby="feedbackTitle">
+  <form id="feedbackForm">
+    <header class="settings-head">
+      <h2 id="feedbackTitle">反馈问题或建议</h2>
+      <button class="icon-btn" type="button" id="feedbackClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="move-body">
+      <div class="category-fields">
+        <span>反馈类型</span>
+        <select id="feedbackType" aria-label="反馈类型">
+          <option value="bug">报告 Bug</option>
+          <option value="idea">改进建议</option>
+        </select>
+      </div>
+      <label class="category-fields">描述
+        <textarea id="feedbackDescription" rows="5" required autofocus></textarea>
+      </label>
+      <p class="set-help" id="feedbackEnvironment"></p>
+      <p class="set-help">登录 GitHub 后可编辑并提交。反馈会公开，请先移除账号、密钥和私有路径。</p>
+      <p class="set-status" id="feedbackStatus" role="status"></p>
+      <textarea id="feedbackCopyText" rows="5" aria-label="可复制的反馈内容" readonly hidden></textarea>
+    </div>
+    <footer class="move-foot">
+      <button class="btn" type="button" id="feedbackCopy">复制反馈</button>
+      <a class="btn primary" id="feedbackGitHub" target="_blank" rel="noopener noreferrer" hidden>打开 GitHub</a>
+      <button class="btn primary" type="submit" id="feedbackSubmit">去 GitHub 提交</button>
+    </footer>
+  </form>
+</dialog>
 
 <div class="detail" id="spellDialog" hidden role="dialog" aria-modal="true" aria-labelledby="spellTitle">
   <div class="detail-backdrop" data-close-spell></div>

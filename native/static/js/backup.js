@@ -52,6 +52,7 @@ function bindSettingsPages() {
   $('aboutReleases').addEventListener('toggle', loadAboutReleases);
   $('aboutExportSupport').addEventListener('click', exportSupportLog);
   $('aboutCopySupport').addEventListener('click', copyAboutSupport);
+  bindAboutFeedback();
   $('autoBackupToggle').addEventListener('change', (e) => saveSettings({ autoBackup: e.target.checked }, e.target.checked ? '已开启每天自动备份' : '已关闭自动备份'));
   $('backupNow').addEventListener('click', async () => {
     try { await api('api/backup?now=1', { method: 'POST' }); toast('已备份到资源库'); loadBackupInfo(); } catch (error) { toast(error.message); }

@@ -536,15 +536,16 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
   .dup-review-batch { width: 100%; }
   .dup-review-pages .btn, .dup-review-batch .btn, .dup-review-pages select, #dupReviewPageInput { height: 36px; }
 }
-.move-panel:is(.model-category, .item-name-dialog, .app-update-dialog) { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
-:is(.model-category, .item-name-dialog, .app-update-dialog):not([open]) { display: none; }
-:is(.model-category, .item-name-dialog, .app-update-dialog)::backdrop { background: rgba(10, 16, 22, .48); }
-:is(.model-category, .item-name-dialog, .app-update-dialog) form { display: flex; flex-direction: column; min-height: 0; }
-:is(.model-category, .item-name-dialog) .move-body { gap: 14px; }
-:is(.model-category, .item-name-dialog) .set-help { margin: 0; overflow-wrap: anywhere; }
-:is(.model-category, .item-name-dialog) .set-help:empty, .model-category .move-recent:empty { display: none; }
-:is(.model-category, .item-name-dialog) .category-fields { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
-.item-name-dialog .move-foot { flex-wrap: wrap; }
+.move-panel:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog) { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
+:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog):not([open]) { display: none; }
+:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog)::backdrop { background: rgba(10, 16, 22, .48); }
+:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog) form { display: flex; flex-direction: column; min-height: 0; }
+:is(.model-category, .item-name-dialog, .feedback-dialog) .move-body { gap: 14px; }
+:is(.model-category, .item-name-dialog, .feedback-dialog) .set-help { margin: 0; overflow-wrap: anywhere; }
+:is(.model-category, .item-name-dialog, .feedback-dialog) .set-help:empty, .model-category .move-recent:empty, .feedback-dialog .set-status:empty { display: none; }
+:is(.model-category, .item-name-dialog, .feedback-dialog) .category-fields { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
+:is(.item-name-dialog, .feedback-dialog) .move-foot { flex-wrap: wrap; }
+.feedback-dialog textarea { width: 100%; min-height: 96px; resize: vertical; font: inherit; }
 .app-update-dialog .move-body { display: grid; gap: 14px; }
 .app-update-release { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
 .app-update-release + .app-update-release { border-top: 1px solid var(--line); padding-top: 14px; }
@@ -1506,6 +1507,8 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .about-release-entry time { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .about-release-entry ul { padding-left: 1.4em; margin: 6px 0 0; }
 .about-release-entry li + li { margin-top: 4px; }
+.about-support-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 4px; }
+.set-block .about-support-heading h3 { margin: 0; }
 .about-support-text { display: block; width: 100%; margin-top: 8px; resize: vertical; }
 #aboutSupportStatus:empty { display: none; }
 .hide-dir .card-dir, .hide-fit .fit, .hide-tags .tag-type, .hide-tags .tag-model { display: none; }
@@ -1990,6 +1993,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; background
 .fsel-menu.right { left: auto; right: 0; }
 .fsel-menu[hidden] { display: none; }
 .fsel-opt { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.feedback-dialog .fsel-btn { width: 100%; max-width: none; min-height: 38px; justify-content: space-between; }
+.feedback-dialog .fsel-menu { width: 100%; max-width: none; }
+.feedback-dialog .fsel-opt { min-height: 38px; }
 .fsel-opt:disabled { opacity: .45; cursor: default; }
 .fsel-tick { flex: none; width: 18px; display: grid; place-items: center; color: var(--accent); }
 .fsel-tick svg { width: 16px; height: 16px; stroke-width: 2.4; }

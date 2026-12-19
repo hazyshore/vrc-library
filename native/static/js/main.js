@@ -161,7 +161,7 @@ function bind() {
   bindSpotlight();
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
-    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open || $('appUpdateDialog').open || $('startGuide').open) return;
+    if ($('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open || $('appUpdateDialog').open || $('startGuide').open || $('feedbackDialog').open) return;
     if (!$('uploadDialog').hidden && !$('netdiskPanel').hidden) {
       netdiskKey(event);
       return;

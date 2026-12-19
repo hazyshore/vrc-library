@@ -3,6 +3,11 @@
 const about = { desktopVersion: undefined, support: null, pending: null, releaseLoaded: false };
 const appUpdate = { checking: null, pending: [], timer: null };
 const updateChannelLabels = { desktop: 'Windows 桌面版', fnos: '飞牛服务端', docker: 'Docker 服务端', windowsServer: 'Windows 服务端' };
+const feedbackIssueURL = 'https://github.com/hazyshore/vrc-library/issues/new';
+const feedbackTypes = {
+  bug: { tag: 'Bug', heading: '问题描述', help: '从哪个页面开始，点了什么？你预期会发生什么，实际又看到了什么？' },
+  idea: { tag: '建议', heading: '改进建议', help: '你希望哪里改一下？这样改能帮你解决什么问题？' },
+};
 
 function aboutDate(value) {
   if (!value) return '—';
@@ -82,6 +87,99 @@ function loadAboutDesktopVersion() {
     });
   }
   return about.desktopRequest;
+}
+
+function feedbackEnvironment() {
+  const platform = navigator.userAgentData?.platform || navigator.platform || '';
+  const userAgent = navigator.userAgent || '';
+  let system = '';
+  if (/Android/i.test(userAgent)) system = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(userAgent) || /Mac/i.test(platform) && navigator.maxTouchPoints > 1) system = 'iOS';
+  else if (/Win/i.test(platform)) system = 'Windows';
+  else if (/Mac/i.test(platform)) system = 'macOS';
+  else if (/Linux/i.test(platform)) system = 'Linux';
+  const version = settingsData?.version || lastState?.version;
+  const info = [inDesktop ? 'Windows 桌面版' : system, version ? `服务端 ${version}` : ''];
+  if (inDesktop && /^(?:\d+\.\d+\.\d+|dev)$/.test(about.desktopVersion ?? '')) info.push(`客户端 ${about.desktopVersion}`);
+  if (isAdminUser() && about.support?.environment) info.push(`服务端环境 ${about.support.environment}`);
+  return info.filter(Boolean);
+}
+
+function feedbackDraft() {
+  const field = $('feedbackDescription');
+  const description = field.value.trim();
+  field.setCustomValidity(description ? '' : '请简单说说遇到的问题或改进想法。');
+  if (!field.reportValidity()) return null;
+  const type = feedbackTypes[$('feedbackType').value];
+  const firstLine = Array.from(description.split('\n')[0].trim());
+  const title = `[${type.tag}] ${firstLine.slice(0, 60).join('')}${firstLine.length > 60 ? '…' : ''}`;
+  const environment = feedbackEnvironment();
+  const body = [`### ${type.heading}`, '', description];
+  if (environment.length) body.push('', '### 运行信息', '', ...environment.map(value => '- ' + value));
+  return { title, body: body.join('\n') };
+}
+
+function bindAboutFeedback() {
+  const dialog = $('feedbackDialog'), field = $('feedbackDescription'), type = $('feedbackType');
+  const status = $('feedbackStatus'), copyField = $('feedbackCopyText');
+  const submit = $('feedbackSubmit'), link = $('feedbackGitHub');
+  const showEnvironment = () => {
+    $('feedbackEnvironment').textContent = feedbackEnvironment().join(' · ');
+  };
+  const resetActions = () => {
+    field.setCustomValidity('');
+    status.textContent = '';
+    copyField.hidden = true;
+    submit.hidden = false;
+    link.hidden = true;
+    link.removeAttribute('href');
+  };
+  const showType = () => { field.placeholder = feedbackTypes[type.value].help; };
+  $('aboutFeedback').addEventListener('click', () => {
+    resetActions();
+    showType();
+    showEnvironment();
+    dialog.showModal();
+    void Promise.all([about.pending, about.desktopRequest]).then(() => { if (dialog.open) showEnvironment(); });
+  });
+  $('feedbackClose').addEventListener('click', () => dialog.close());
+  field.addEventListener('input', resetActions);
+  type.addEventListener('change', () => { showType(); resetActions(); });
+  $('feedbackCopy').addEventListener('click', async () => {
+    const draft = feedbackDraft();
+    if (!draft) return;
+    const copied = await copyText(draft.body, '反馈内容', dialog);
+    if (!dialog.open) return;
+    if (copied) {
+      status.textContent = submit.hidden ? '已复制完整反馈，打开 GitHub 后粘贴到正文。' : '已复制反馈内容。';
+      return;
+    }
+    copyField.value = draft.body;
+    copyField.hidden = false;
+    status.textContent = '已选中反馈内容，请手动复制。';
+    copyField.focus();
+    copyField.select();
+  });
+  $('feedbackForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const draft = feedbackDraft();
+    if (!draft) return;
+    const url = new URL(feedbackIssueURL);
+    url.searchParams.set('title', draft.title);
+    url.searchParams.set('body', draft.body);
+    // Long, encoded reports may exceed GitHub's URL limit, especially through login redirects.
+    if (url.href.length > 4000) {
+      url.searchParams.delete('body');
+      link.href = url.href;
+      link.hidden = false;
+      submit.hidden = true;
+      status.textContent = '正文较长。请先复制反馈，再打开 GitHub 粘贴到正文。';
+      $('feedbackCopy').focus();
+      return;
+    }
+    link.href = url.href;
+    link.click();
+  });
 }
 
 const stableAppVersion = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;

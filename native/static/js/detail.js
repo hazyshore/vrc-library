@@ -397,7 +397,7 @@ function renderDetail(item, data) {
 }
 
 // 复制文字（原样，不合并空格）。用 http 访问 NAS 时浏览器不提供剪贴板接口，退回到隐藏文本框 + 复制命令。
-async function copyText(text, label) {
+async function copyText(text, label, container = document.body) {
   let ok = false;
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -410,7 +410,7 @@ async function copyText(text, label) {
     area.value = text;
     area.setAttribute('readonly', '');
     area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
-    document.body.appendChild(area);
+    container.appendChild(area);
     area.select();
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     area.remove();

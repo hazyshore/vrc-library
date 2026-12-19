@@ -244,7 +244,7 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 
 ## QQ Group
 
-在 QQ 里搜索群号 `1102570050`。欢迎交流安装和使用，也可以在群里反馈问题。
+遇到 Bug 或有改进想法，可以在素材库「设置 → 关于 → 诊断与支持」点「反馈问题或建议」，提交到项目的 [GitHub Issues](https://github.com/hazyshore/vrc-library/issues)。也可以在 QQ 搜索群号 `1102570050`，交流使用体验或反馈问题。
 
 ## 爱发电
 

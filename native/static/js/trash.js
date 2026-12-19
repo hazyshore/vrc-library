@@ -204,23 +204,49 @@ async function restoreTrash(id) {
   if (!$('settings').hidden) loadTrash();
 }
 
-const trashState = { batches: [] };
+const trashState = { batches: [], leftovers: 0, purging: false, submitting: false, poll: 0, request: 0 };
+
+function setTrashPurging(purging) {
+  trashState.purging = purging;
+  const button = $('trashPurgeAll');
+  button.disabled = purging;
+  button.textContent = purging ? '正在清理…' : '清空回收站';
+  for (const action of $('trashList').querySelectorAll('button')) action.disabled = purging;
+  if (purging) {
+    for (const image of $('trashList').querySelectorAll('img[src]')) image.removeAttribute('src');
+    $('trashSummary').textContent = '正在清理回收站，请稍候。';
+  }
+}
 
 async function loadTrash() {
+  clearTimeout(trashState.poll);
+  const request = ++trashState.request;
   let data;
   try {
     data = await api('api/trash');
   } catch (error) {
-    $('trashSummary').textContent = error.message;
+    if (request === trashState.request && !trashState.submitting) {
+      setTrashPurging(false);
+      $('trashSummary').textContent = error.message;
+    }
+    return;
+  }
+  if (request !== trashState.request) return;
+  if (data.purging || trashState.submitting) {
+    setTrashPurging(true);
+    if (data.purging && !trashState.submitting) trashState.poll = setTimeout(loadTrash, 1200);
     return;
   }
   trashState.batches = data.batches;
+  trashState.leftovers = data.leftovers || 0;
   $('allowDeleteToggle').checked = data.allowDelete;
   const count = data.batches.reduce((sum, b) => sum + b.items.length, 0);
-  $('trashSummary').textContent = data.batches.length
-    ? `共 ${count} 项，${formatSize(data.size)}。不会自动清理；「彻底删除」后无法恢复。`
-    : '回收站是空的。';
-  $('trashPurgeAll').hidden = !data.batches.length || !data.allowDelete;
+  const hasTrash = data.batches.length || trashState.leftovers;
+  const remaining = trashState.leftovers ? ` 另有 ${trashState.leftovers} 批旧清理残留。` : '';
+  const summary = hasTrash ? `共 ${count} 项，${formatSize(data.size)}。彻底删除后无法恢复。${remaining}` : '回收站是空的。';
+  $('trashSummary').textContent = data.readWarning ? `${hasTrash ? summary + ' ' : ''}${data.readWarning}。` : summary;
+  $('trashPurgeAll').hidden = !hasTrash || !data.allowDelete;
+  setTrashPurging(false);
   const where = (entry) => {
     const dir = entry.from.split('/').slice(0, -1).join('/');
     return dir || '资源库根目录';
@@ -237,29 +263,35 @@ async function loadTrash() {
         ${it.cover ? `<img src="api/trash-file?root=${b.root}&p=${encodeURIComponent(it.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg'}))">` : '<div class="noimg"></div>'}
         <div><b title="${esc(it.title)}">${esc(it.title)}</b><small title="${esc(where(it.entries[0]))}">原位置：${esc(where(it.entries[0]))}${it.entries.length > 1 ? ` · ${it.entries.length} 个文件` : ''}</small></div>
       </li>`).join('')}</ul>
-    </li>`).join('') || `<li class="empty-mascot">${mascotHTML('clean')}<span>干干净净，什么都没有</span></li>`;
+    </li>`).join('') || (hasTrash || data.readWarning ? '' : `<li class="empty-mascot">${mascotHTML('clean')}<span>干干净净，什么都没有</span></li>`);
 }
 
 async function purgeTrash(id) {
+  if (trashState.purging) return;
   const batches = id ? trashState.batches.filter((b) => b.id === id) : trashState.batches;
-  if (!batches.length) return;
+  const leftovers = id ? 0 : trashState.leftovers;
+  if (!batches.length && !leftovers) return;
   const lines = batches.flatMap((b) => b.items.map((it) => ({ name: it.title, size: it.entries.reduce((sum, e) => sum + e.size, 0) })));
   const total = batches.reduce((sum, b) => sum + b.size, 0);
   const ok = await confirmDelete({
     title: id ? '彻底删除这一批' : '清空回收站',
-    intro: `从 NAS 上彻底删除，共 ${formatSize(total)}，之后无法恢复。`,
+    intro: `从存储中彻底删除，之后无法恢复。${leftovers ? `包括 ${leftovers} 批旧清理残留。` : `共 ${formatSize(total)}。`}`,
     lines,
     total,
     permanent: true,
   });
-  if (!ok) return;
+  if (!ok || trashState.purging) return;
+  trashState.submitting = true;
+  setTrashPurging(true);
   try {
     await api('api/trash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(id ? { action: 'purge', id } : { action: 'purgeAll' }) });
     toast(id ? '已彻底删除' : '回收站已清空');
   } catch (error) {
     toast(error.message);
+  } finally {
+    trashState.submitting = false;
+    await loadTrash();
   }
-  loadTrash();
 }
 
 function bindTrash() {

@@ -712,10 +712,14 @@
             </div>
           </div>
           <div class="set-block">
-            <h3>回收站</h3>
-            <p class="set-status" id="trashSummary"></p>
+            <div class="trash-overview">
+              <div>
+                <h3>回收站</h3>
+                <p class="set-status" id="trashSummary" role="status"></p>
+              </div>
+              <button class="btn danger" id="trashPurgeAll" type="button" hidden>清空回收站</button>
+            </div>
             <ul class="trash-list" id="trashList"></ul>
-            <div class="set-actions start"><button class="btn danger" id="trashPurgeAll" type="button" hidden>清空回收站</button></div>
           </div>
         </section>
 

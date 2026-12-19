@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +24,10 @@ import (
 //   - 不自动清理。只有在回收站里再次确认「彻底删除」才真正删掉。
 //   - 「设置 → 回收站」管理删除开关（settings.AllowDelete）；恢复不受开关限制。
 
-const trashDirName = ".vrc-回收站"
+const (
+	trashDirName  = ".vrc-回收站"
+	trashInfoName = ".info.json"
+)
 
 type trashEntry struct {
 	From string `json:"from"` // 原位置（相对授权根目录）
@@ -192,7 +196,7 @@ func (lib *library) moveToTrashAs(root int, targets []trashTarget, rescan bool, 
 }
 
 func writeTrashInfo(rootDir string, batch *trashBatch) error {
-	return writeJSONAtomic(filepath.Join(displayPath(rootDir, trashBatchDir(batch.ID)), ".info.json"), batch)
+	return writeJSONAtomic(filepath.Join(displayPath(rootDir, trashBatchDir(batch.ID)), trashInfoName), batch)
 }
 
 // itemPaths：一个素材包含的文件 / 文件夹（相对授权根目录），与移动时相同。
@@ -404,33 +408,75 @@ func (lib *library) deleteEmptyDirs(treePaths []string) (int, *trashBatch, error
 
 // listTrash 读各授权目录回收站里的批次（新的在前）。
 func (lib *library) listTrash() []*trashBatch {
-	lib.mu.RLock()
-	roots := append([]string(nil), lib.rootPaths()...)
-	lib.mu.RUnlock()
-	var out []*trashBatch
-	for root, rootDir := range roots {
-		entries, err := os.ReadDir(displayPath(rootDir, trashDirName))
+	return lib.readTrash().batches
+}
+
+type trashSnapshot struct {
+	roots     []string
+	batches   []*trashBatch
+	leftovers []*trashBatch // 旧版清理中途失败时可能已删掉了批次记录
+	err       error
+}
+
+func (lib *library) readTrash() trashSnapshot {
+	s := trashSnapshot{roots: lib.rootPaths()}
+	for root, rootDir := range s.roots {
+		dir := displayPath(rootDir, trashDirName)
+		info, err := os.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			if rootInfo, rootErr := os.Stat(rootDir); rootErr != nil || !rootInfo.IsDir() {
+				s.err = fmt.Errorf("第 %d 个授权目录当前不可用，无法检查回收站", root+1)
+			}
+			continue
+		}
+		if err != nil || !info.IsDir() {
+			s.err = fmt.Errorf("无法检查第 %d 个授权目录的回收站", root+1)
+			continue
+		}
+		entries, err := os.ReadDir(dir)
 		if err != nil {
+			s.err = fmt.Errorf("无法读取第 %d 个授权目录的回收站：%w", root+1, err)
 			continue
 		}
 		for _, e := range entries {
 			if !e.IsDir() {
 				continue
 			}
-			data, err := os.ReadFile(filepath.Join(displayPath(rootDir, trashBatchDir(e.Name())), ".info.json"))
+			id := e.Name()
+			data, err := os.ReadFile(filepath.Join(dir, id, trashInfoName))
+			if errors.Is(err, fs.ErrNotExist) && managedTrashID(id) {
+				s.leftovers = append(s.leftovers, &trashBatch{ID: id, Root: root})
+				continue
+			}
 			if err != nil {
+				if !errors.Is(err, fs.ErrNotExist) {
+					s.err = fmt.Errorf("无法读取回收站批次 %s 的记录：%w", id, err)
+				}
 				continue
 			}
 			var b trashBatch
-			if json.Unmarshal(data, &b) != nil || b.ID != e.Name() {
+			if json.Unmarshal(data, &b) != nil || b.ID != id {
+				s.err = fmt.Errorf("回收站批次 %s 的记录有误", id)
 				continue
 			}
 			b.Root = root
-			out = append(out, &b)
+			if b.Items == nil {
+				b.Items = []trashRecord{}
+			}
+			s.batches = append(s.batches, &b)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
-	return out
+	sort.Slice(s.batches, func(i, j int) bool { return s.batches[i].Time.After(s.batches[j].Time) })
+	return s
+}
+
+func managedTrashID(id string) bool {
+	if len(id) != len("20060102-150405-123456789abc") || id[15] != '-' {
+		return false
+	}
+	_, dateErr := time.Parse("20060102-150405", id[:15])
+	_, suffixErr := hex.DecodeString(id[16:])
+	return dateErr == nil && suffixErr == nil
 }
 
 func (lib *library) findTrash(id string) (*trashBatch, string) {
@@ -512,32 +558,125 @@ func (lib *library) restoreTrash(id string) (int, error) {
 	return restored, nil
 }
 
-// purgeTrash 彻底删除一批（或全部）。
-func (lib *library) purgeTrash(id string) (int, error) {
-	var batches []*trashBatch
-	if id == "" {
-		batches = lib.listTrash()
-	} else if b, _ := lib.findTrash(id); b != nil {
-		batches = []*trashBatch{b}
-	} else {
-		return 0, errors.New("回收站里没有这一批（可能已恢复或彻底删除）")
+// Keep the manifest until every payload has been deleted. RemoveAll on the
+// whole batch can erase .info.json even when a locked file survives.
+func purgeTrashDirectory(dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return ignoreMissing(err)
 	}
-	purged := 0
-	for _, b := range batches {
-		lib.mu.RLock()
-		rootDir := lib.rootPaths()[b.Root]
-		lib.mu.RUnlock()
-		if err := os.RemoveAll(displayPath(rootDir, trashBatchDir(b.ID))); err != nil {
-			return purged, describeRenameError(err, "回收站")
+	if !info.IsDir() {
+		return errors.New("回收批次已不再是文件夹")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ignoreMissing(err)
+	}
+	var failure error
+	for _, e := range entries {
+		if e.Name() != trashInfoName {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil && failure == nil {
+				failure = err
+			}
 		}
-		purged++
-		log.Printf("彻底删除回收站批次 %s（%d 个，%d 字节）", b.ID, len(b.Items), b.Size)
 	}
-	return purged, nil
+	if failure != nil {
+		return failure
+	}
+	if err := ignoreMissing(os.Remove(filepath.Join(dir, trashInfoName))); err != nil {
+		return err
+	}
+	return ignoreMissing(os.Remove(dir))
+}
+
+func ignoreMissing(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// A failed batch can still have lost some of its files. Keep the still present
+// entries visible and restorable, including any paths we could not inspect.
+func refreshFailedTrashBatch(root string, batch *trashBatch) {
+	base := trashBatchDir(batch.ID)
+	if len(batch.Items) == 0 || !exists(filepath.Join(displayPath(root, base), trashInfoName)) {
+		return
+	}
+	missing := func(name string) bool {
+		if !strings.HasPrefix(name, base+"/") || path.Clean(name) != name || strings.Contains(name, "\\") || !filepath.IsLocal(filepath.FromSlash(name)) {
+			return false
+		}
+		_, err := os.Lstat(displayPath(root, name))
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	remaining := make([]trashRecord, 0, len(batch.Items))
+	var size int64
+	changed := false
+	for _, item := range batch.Items {
+		var entries []trashEntry
+		for _, entry := range item.Entries {
+			if missing(entry.To) {
+				changed = true
+				continue
+			}
+			entries = append(entries, entry)
+			size += entry.Size
+		}
+		if len(entries) > 0 {
+			item.Entries = entries
+			if missing(item.Cover) {
+				item.Cover = ""
+				changed = true
+			}
+			remaining = append(remaining, item)
+		}
+	}
+	if changed {
+		batch.Items, batch.Size = remaining, size
+		if err := writeTrashInfo(root, batch); err != nil {
+			log.Printf("保存回收站剩余文件失败（%s）：%v", batch.ID, err)
+		}
+	}
+}
+
+// Clear every batch before retrying failures. A busy NAS/Windows file can be
+// released by the time we finish the other batches, without stalling each one.
+func purgeTrashBatches(roots []string, batches []*trashBatch) (int, error) {
+	purged := 0
+	for attempt := 0; ; attempt++ {
+		var failed []*trashBatch
+		var firstErr error
+		for _, b := range batches {
+			if err := purgeTrashDirectory(displayPath(roots[b.Root], trashBatchDir(b.ID))); err != nil {
+				failed = append(failed, b)
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			purged++
+			log.Printf("彻底删除回收站批次 %s（%d 个，%d 字节）", b.ID, len(b.Items), b.Size)
+		}
+		if len(failed) == 0 {
+			return purged, nil
+		}
+		if attempt == 2 {
+			for _, b := range failed {
+				refreshFailedTrashBatch(roots[b.Root], b)
+			}
+			return purged, fmt.Errorf("已清理 %d 批，仍有 %d 批未清理：%w", purged, len(failed), describeRenameError(firstErr, "回收站"))
+		}
+		batches = failed
+		time.Sleep(time.Duration(attempt+1) * 100 * time.Millisecond)
+	}
 }
 
 func (lib *library) visibleTrash(vis *visibility) []*trashBatch {
-	batches := lib.listTrash()
+	return lib.filterTrash(lib.listTrash(), vis)
+}
+
+func (lib *library) filterTrash(batches []*trashBatch, vis *visibility) []*trashBatch {
 	if vis == nil || !vis.streamer {
 		return batches
 	}
@@ -545,7 +684,7 @@ func (lib *library) visibleTrash(vis *visibility) []*trashBatch {
 	defer lib.mu.RUnlock()
 	visible := batches[:0]
 	for _, batch := range batches {
-		show := true
+		show := len(batch.Items) > 0
 		for _, item := range batch.Items {
 			show = show && !item.Adult && !streamAdultText(item.Title)
 			for _, entry := range item.Entries {
@@ -563,7 +702,12 @@ func (lib *library) visibleTrash(vis *visibility) []*trashBatch {
 func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 	vis := lib.visibilityFor(r)
 	if r.Method == http.MethodGet {
-		batches := lib.visibleTrash(vis)
+		if lib.trashPurging.Load() {
+			writeJSON(w, 200, map[string]any{"batches": []*trashBatch{}, "purging": true, "allowDelete": lib.deleteAllowed()})
+			return
+		}
+		s := lib.readTrash()
+		batches := lib.filterTrash(s.batches, vis)
 		var total int64
 		for _, b := range batches {
 			total += b.Size
@@ -571,7 +715,14 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 		if batches == nil {
 			batches = []*trashBatch{}
 		}
-		writeJSON(w, 200, map[string]any{"batches": batches, "size": total, "allowDelete": lib.deleteAllowed()})
+		data := map[string]any{"batches": batches, "size": total, "allowDelete": lib.deleteAllowed(), "purging": lib.trashPurging.Load()}
+		if vis == nil || !vis.streamer {
+			data["leftovers"] = len(s.leftovers)
+			if s.err != nil {
+				data["readWarning"] = s.err.Error()
+			}
+		}
+		writeJSON(w, 200, data)
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -589,17 +740,15 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 	fileOpsMu.Lock()
 	defer fileOpsMu.Unlock()
 	var batches []*trashBatch
-	if vis != nil && vis.streamer {
+	if vis != nil && vis.streamer && body.Action == "restore" {
 		batches = lib.visibleTrash(vis)
-		if body.Action != "purgeAll" {
-			visible := false
-			for _, batch := range batches {
-				visible = visible || batch.ID == body.ID
-			}
-			if !visible {
-				writeJSON(w, 404, map[string]string{"error": "这个回收批次当前不可见"})
-				return
-			}
+		visible := false
+		for _, batch := range batches {
+			visible = visible || batch.ID == body.ID
+		}
+		if !visible {
+			writeJSON(w, 404, map[string]string{"error": "这个回收批次当前不可见"})
+			return
 		}
 	}
 	switch body.Action {
@@ -616,32 +765,41 @@ func (lib *library) handleTrash(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 403, map[string]string{"error": "删除功能没有打开：请先打开「允许删除」"})
 			return
 		}
-		id := body.ID
-		if body.Action == "purgeAll" {
-			id = ""
-		} else if id == "" {
+		if body.Action == "purge" && body.ID == "" {
 			writeJSON(w, 400, map[string]string{"error": "缺少批次"})
 			return
 		}
-		var n int
-		var err error
-		if id == "" && vis != nil && vis.streamer {
-			for _, batch := range batches {
-				var count int
-				count, err = lib.purgeTrash(batch.ID)
-				n += count
-				if err != nil {
+		lib.trashPurging.Store(true)
+		defer lib.trashPurging.Store(false)
+		s := lib.readTrash()
+		batches = lib.filterTrash(s.batches, vis)
+		if body.Action == "purge" {
+			var selected []*trashBatch
+			for _, b := range batches {
+				if b.ID == body.ID {
+					selected = []*trashBatch{b}
 					break
 				}
 			}
-		} else {
-			n, err = lib.purgeTrash(id)
+			if len(selected) == 0 {
+				writeJSON(w, 404, map[string]string{"error": "找不到这个回收批次，请刷新后重试"})
+				return
+			}
+			batches = selected
+		} else if vis == nil || !vis.streamer {
+			batches = append(batches, s.leftovers...)
+		}
+		n, err := purgeTrashBatches(s.roots, batches)
+		if body.Action == "purgeAll" && (vis == nil || !vis.streamer) && s.err != nil {
+			err = errors.Join(err, s.err)
+		}
+		if n > 0 {
+			lib.note(r, "delete", fmt.Sprintf("彻底删除回收站里的 %d 批", n))
 		}
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"error": err.Error(), "purged": n})
 			return
 		}
-		lib.note(r, "delete", fmt.Sprintf("彻底删除回收站里的 %d 项", n))
 		writeJSON(w, 200, map[string]any{"ok": true, "purged": n})
 	default:
 		writeJSON(w, 400, map[string]string{"error": "未知操作"})

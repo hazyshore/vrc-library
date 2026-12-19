@@ -38,6 +38,7 @@ type library struct {
 	support *supportJournal
 	netdisk *netdiskQueue
 	catalogRevision atomic.Uint64
+	trashPurging    atomic.Bool
 	packagePreviewWake chan struct{}
 	packagePreviews map[string]packagePreviewRef // 受 mu 保护，磁盘缓存不进素材索引
 	downloadPriority downloadPriority

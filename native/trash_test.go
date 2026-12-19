@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -8,6 +10,79 @@ import (
 	"testing"
 	"time"
 )
+
+func TestPurgeAllAcrossRoots(t *testing.T) {
+	roots := []string{t.TempDir(), t.TempDir()}
+	lib := &library{roots: roots}
+	lib.settings.AllowDelete = true
+	for i := 0; i < 12; i++ {
+		putTrashTestBatch(t, roots[i%len(roots)], 50, time.Now())
+	}
+	orphan := trashBatchDir(newBatchID()) + "/leftover.zip"
+	touch(t, roots[0], orphan, trashDirName+"/unmanaged/keep.zip", "Library/keep.zip")
+
+	w := httptest.NewRecorder()
+	lib.handleTrash(w, httptest.NewRequest("GET", "/api/trash", nil))
+	var before struct {
+		Batches   []*trashBatch
+		Leftovers int
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &before); err != nil || len(before.Batches) != 12 || before.Leftovers != 1 {
+		t.Fatalf("unexpected recycle bin contents: %d, %d batches, %d leftovers, %v", w.Code, len(before.Batches), before.Leftovers, err)
+	}
+	for attempt, want := range []int{13, 0} {
+		w := httptest.NewRecorder()
+		lib.handleTrash(w, httptest.NewRequest("POST", "/api/trash", strings.NewReader(`{"action":"purgeAll"}`)))
+		var result struct{ Purged int }
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != 200 || result.Purged != want {
+			t.Fatalf("attempt %d: %d %s", attempt+1, w.Code, w.Body)
+		}
+	}
+	for i, root := range roots {
+		paths, err := os.ReadDir(filepath.Join(root, trashDirName))
+		if err != nil || len(paths) != 1-i || i == 0 && paths[0].Name() != "unmanaged" {
+			t.Fatalf("unexpected residual files in root %d: %v %v", i, paths, err)
+		}
+	}
+	if !fileExists(roots[0], "Library/keep.zip") || !fileExists(roots[0], trashDirName+"/unmanaged/keep.zip") {
+		t.Fatal("purge affected unrelated files")
+	}
+	lib.roots = append(roots, filepath.Join(t.TempDir(), "unavailable"))
+	w = httptest.NewRecorder()
+	lib.handleTrash(w, httptest.NewRequest("POST", "/api/trash", strings.NewReader(`{"action":"purgeAll"}`)))
+	if w.Code != 500 || !strings.Contains(w.Body.String(), "第 3 个授权目录当前不可用") {
+		t.Fatalf("an unavailable root must not be reported cleared: %d %s", w.Code, w.Body)
+	}
+}
+
+func putTrashTestBatch(t *testing.T, root string, count int, at time.Time) *trashBatch {
+	t.Helper()
+	b := &trashBatch{ID: newBatchID(), Time: at}
+	for i := 0; i < count; i++ {
+		name := fmt.Sprintf("asset-%d.zip", i)
+		dest := trashBatchDir(b.ID) + "/" + name
+		touch(t, root, dest)
+		b.Items = append(b.Items, trashRecord{Title: name, Entries: []trashEntry{{From: name, To: dest}}})
+	}
+	if err := writeTrashInfo(root, b); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestFailedPurgeCanLeaveUnrecordedFiles(t *testing.T) {
+	root := t.TempDir()
+	b := putTrashTestBatch(t, root, 1, time.Now())
+	if err := os.Remove(displayPath(root, b.Items[0].Entries[0].To)); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, root, trashBatchDir(b.ID)+"/unrecorded.zip")
+	refreshFailedTrashBatch(root, b)
+	lib := &library{roots: []string{root}}
+	if batches := lib.listTrash(); len(batches) != 1 || batches[0].Items == nil || len(batches[0].Items) != 0 {
+		t.Fatalf("remaining batch should have an empty list of known items: %+v", batches)
+	}
+}
 
 func TestDeleteRestorePurge(t *testing.T) {
 	root := t.TempDir()

@@ -1312,8 +1312,15 @@ try {
       const all = (await api('api/items?limit=500')).items;
       const item = all.find((i) => i.kind === 'pair' && i.files.length === 1 && i.cover && i.cover.startsWith(i.title));
       await openDetail(item);
-      await __t.until(() => document.querySelector('#detailActions [data-replace-file]'), 5000, '上传新版本按钮');
-      const res = { btn: document.querySelector('#detailActions [data-replace-file]').dataset.replaceFile === item.files[0].n };
+      await __t.until(() => document.querySelector('#detailActions [data-upload-version]'), 5000, '上传新版本按钮');
+      const pick = $('replaceInput'), realClick = pick.click;
+      let picked = false;
+      pick.click = () => { picked = upload.replacing?.name === item.files[0].n; };
+      document.querySelector('#detailActions [data-upload-version]').click();
+      [...$('ctxMenu').querySelectorAll('button')].find(b => b.textContent === '替换旧文件…').click();
+      pick.click = realClick;
+      pick.dispatchEvent(new Event('cancel'));
+      const res = { btn: picked && upload.replacing === null && !$('detail').hidden };
       const toasts = [], realToast = window.toast; window.toast = (t) => toasts.push(t);
       startReplace(item, item.files[0].n, new File(['x'], 'bad.png'));
       res.refused = toasts.some((t) => t.includes('压缩包'));
@@ -1337,6 +1344,43 @@ try {
       await refreshState();
       return res;`);
     expect(r.btn && r.refused && r.asked && r.closed && r.status === 'done' && r.label.includes('回收站') && r.cover && r.same && r.trash, JSON.stringify(r));
+  });
+
+  await test('上传新版本：删除关闭时也能给同一素材添加多种文件，保留原包、封面和原有入口', async () => {
+    const r = await page.eval(`
+      const item = (await api('api/items?q=ReplaceTest')).items[0];
+      await openDetail(item);
+      const button = await __t.until(() => document.querySelector('#detailActions [data-upload-version]'), 5000, '上传新版本菜单');
+      button.click();
+      const choices = [...$('ctxMenu').querySelectorAll('button')];
+      const pick = $('appendUploadInput'), realClick = pick.click;
+      let picked = false;
+      pick.click = () => { picked = upload.appendItem?.id === item.id; };
+      choices.find(b => b.textContent === '添加文件…').click();
+      pick.click = realClick;
+      const chosen = new DataTransfer();
+      chosen.items.add(new File(['extra archive'], 'Different Archive.zip'));
+      chosen.items.add(new File(['extra preview'], 'Different Preview.png'));
+      chosen.items.add(new File(['guide'], 'Guide.pdf'));
+      const confirm0 = window.confirm;
+      window.confirm = () => true;
+      pick.files = chosen.files;
+      pick.dispatchEvent(new Event('change'));
+      window.confirm = confirm0;
+      const group = upload.groups.find(g => g.append);
+      const queued = group?.files.length === 3 && $('uploadTargetPath').textContent === group.title;
+      await startUpload();
+      const next = (await api('api/item?id=' + encodeURIComponent(item.id))).item;
+      await __t.idle();
+      const afterScan = (await api('api/item?id=' + encodeURIComponent(item.id))).item;
+      const search = (await api('api/items?q=Different%20Archive')).items;
+      closeUpload();
+      return { picked, modes: choices.length, queued, state: groupStateLabel(group), immediate: next.files.length,
+        kept: afterScan.files.some(f => f.n === item.files[0].n) && afterScan.images.includes(item.cover),
+        added: afterScan.files.some(f => f.n === 'Different Archive.zip') && afterScan.images.includes('Different Preview.png') && afterScan.documents.includes('Guide.pdf'),
+        separate: search.some(i => i.id !== afterScan.id) };
+    `);
+    expect(r.picked && r.modes === 1 && r.queued && r.state === '已添加' && r.immediate === 2 && r.kept && r.added && !r.separate, JSON.stringify(r));
   });
 
   await test('公告板：管理员发布、修改、删除；页面开着时有红点和提示；打开页面时没看过的弹出一次，修改后也提醒', async () => {

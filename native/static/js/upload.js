@@ -24,8 +24,11 @@ function uploadDefaultTarget() {
 
 // 上传位置：显示成「多模型适配衣服 FullSet / 护士、警察」，点「更改」逐层选分类文件夹（和「移动到…」一样，不列商品文件夹）
 function renderUploadTarget() {
-  $('uploadTargetPath').textContent = pathLabel(upload.target);
-  $('uploadTargetChange').hidden = upload.running;
+  const pending = upload.files.filter(f => uploadCancelable(f));
+  const group = pending[0]?.group;
+  const itemTarget = group?.append && pending.every(f => f.group === group);
+  $('uploadTargetPath').textContent = itemTarget ? group.title : pathLabel(upload.target);
+  $('uploadTargetChange').hidden = upload.running || Boolean(itemTarget);
 }
 
 function loadUploadDir(path) {
@@ -39,7 +42,6 @@ function openUpload(files, target) {
   if (!upload.running) upload.notice = false; // 看过了：按钮回到平常的样子
   if (!upload.running) upload.target = target || uploadDefaultTarget();
   $('uploadPicker').hidden = true;
-  renderUploadTarget();
   $('uploadDialog').hidden = false;
   if (files && files.length) addUploadFiles(files);
   renderUploadList();
@@ -48,6 +50,49 @@ function openUpload(files, target) {
 // 上传新版本（replace.go）：只选一个压缩包，不能传文件夹；进上传队列，进度、取消、重试都和普通上传一样。
 function canReplace(item) {
   return can('upload') && deleteOn() && !isGuestUser() && !(item.parts && item.parts.length) && !['extracted', 'pack', 'image'].includes(item.kind) && Boolean(item.files?.length);
+}
+
+function canAppendUpload(item) {
+  return can('upload') && !isGuestUser() && !item.parts?.length && (!['pair', 'image'].includes(item.kind) || can('organize'));
+}
+
+function canUploadVersion(item) {
+  return canAppendUpload(item) || (canReplace(item) && item.files.some(f => !isProductImage(f)));
+}
+
+function showUploadVersion(item, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  const menu = rows => showMenu(rows, rect.left, rect.bottom + 4, anchor);
+  const rows = [];
+  if (canAppendUpload(item)) rows.push({ label: '添加文件…', icon: 'folderAdd', run: () => {
+    upload.appendItem = item;
+    $('appendUploadInput').click();
+  } });
+  const files = canReplace(item) ? item.files.filter(f => !isProductImage(f)) : [];
+  if (files.length) rows.push({ label: '替换旧文件…', icon: 'replace', run: () => {
+    if (files.length === 1) pickReplace(item, files[0].n);
+    else menu(files.map(f => ({ label: f.n, icon: 'replace', run: () => pickReplace(item, f.n) })));
+  } });
+  if (rows.length) menu(rows);
+}
+
+function queueAppendedFiles(item, files) {
+  const selected = files.filter(f => f.size && !uploadSkipped(f.name) && UPLOAD_EXTS.has(uploadExt(f.name)));
+  if (selected.length < files.length) toast(`跳过了 ${files.length - selected.length} 个不能上传的文件（空文件或不支持的类型）`);
+  if (!selected.length) return;
+  const pending = upload.files.filter(f => f.group.append && f.item === item.id && uploadCancelable(f));
+  const added = selected.filter(file => !pending.some(f => f.file.name === file.name && f.file.size === file.size));
+  if (!added.length) { toast('所选文件已经在上传队列里'); return; }
+  if (['pair', 'image'].includes(item.kind) && !confirm(`把文件添加到「${shownTitle(item)}」？\n\n原有文件和新增文件会一起放进当前分类下的素材文件夹，原文件会保留。`)) return;
+  closeDetail();
+  const group = { title: shownTitle(item), append: true, booth: '', open: true, files: [] };
+  for (const file of added) {
+    const f = { file, dir: '', group, status: 'wait', received: 0, error: '', inRun: upload.running, item: item.id };
+    group.files.push(f);
+    upload.files.push(f);
+  }
+  upload.groups.push(group);
+  openUpload();
 }
 
 function pickReplace(item, name) {
@@ -203,7 +248,7 @@ function groupStateLabel(g) {
     if (g.replace) return '完成，旧文件已进回收站';
     const renamed = g.files.filter((f) => f.renamed);
     const existed = g.files.filter((f) => f.existed).length;
-    return `完成${existed ? `（${existed} 个已在 NAS 上，跳过）` : ''}${renamed.length === 1 && g.files.length === 1 ? `（改名为 ${renamed[0].renamed}）` : renamed.length ? `（${renamed.length} 个同名改名）` : ''}`;
+    return `${g.append ? '已添加' : '完成'}${existed ? `（${existed} 个已在 NAS 上，跳过）` : ''}${renamed.length === 1 && g.files.length === 1 ? `（改名为 ${renamed[0].renamed}）` : renamed.length ? `（${renamed.length} 个同名改名）` : ''}`;
   }
   if (st === 'cancel' && g.files.some((f) => f.cancelPending)) return '取消中…';
   if (st === 'cancel' && g.files.some((f) => f.cancelError)) return '已停止，取消待确认';
@@ -220,6 +265,7 @@ function fileStateLabel(f) {
 
 // 整个列表重画（加 / 删文件、状态变化时）；正在填的 BOOTH 链接输入框保持焦点
 function renderUploadList() {
+  renderUploadTarget();
   const list = $('uploadList');
   const panel = $('uploadDialog').querySelector('.upload-panel');
   panel.classList.toggle('has-files', upload.files.length > 0);
@@ -241,7 +287,7 @@ function renderUploadList() {
       ${editable && !g.files.some((f) => f.status === 'run' || f.status === 'done') ? `<button class="text-btn" type="button" data-upload-remove="${i}">移除</button>` : files.some(f => uploadCancelable(f) || f.cancelError) ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-group="${i}">${st === 'cancel' ? '重试取消' : many ? '取消此素材' : '取消此项'}</button>` : ''}
       <span class="bar"><i data-group-bar="${i}" style="width:${st === 'done' ? 100 : pct}%"></i></span>
       ${g.inboxMatch ? `<span class="upload-gnote">${esc(g.inboxMatch)}</span>` : ''}
-      ${g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
+      ${g.append ? `<span class="upload-gnote">${many ? '添加到此素材' : `添加 ${esc(files[0].file.name)}`}</span>` : g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
       ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span>${uploadCancelable(f) || f.cancelError ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-file="${upload.files.indexOf(f)}" aria-label="取消 ${esc(f.file.name)}">${f.cancelError ? '重试取消' : '取消'}</button>` : '<span></span>'}</li>`).join('')}</ul></details>` : ''}
     </li>`;
   }).join('') || '<li class="upload-empty">还没有选文件</li>';
@@ -431,7 +477,7 @@ function uploadChunk(f, blob) {
 async function uploadOne(f, booth) {
   const { file } = f;
   if (!f.finishing) {
-    const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth, item: f.item, file: f.oldFile });
+    const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth, item: f.item, file: f.oldFile, append: f.group.append });
     if (begin.id) f.id = begin.id;
     uploadCheck(f);
     if (begin.exists) { f.existed = true; f.committed = true; return; }
@@ -506,7 +552,6 @@ async function startUpload() {
     if (f.status === 'error') { f.status = 'wait'; f.error = ''; } // 失败的再试一次
   }
   $('uploadPicker').hidden = true;
-  renderUploadTarget();
   renderUploadList();
   $('uploadList').scrollIntoView({ block: 'nearest' }); // 窗口矮时也让队列露出来
   let ok = 0;
@@ -541,11 +586,15 @@ async function startUpload() {
   upload.notice = ok > 0 || upload.files.some((f) => f.status === 'error');
   clearTimeout(upload.noticeTimer);
   if (!upload.files.some((f) => f.status === 'error')) upload.noticeTimer = setTimeout(() => { upload.notice = false; renderUploadProgress(); }, 6000);
-  renderUploadTarget();
   renderUploadList();
   companionReact(upload.files.some((f) => f.status === 'error') ? 'uploadFail' : ok ? 'uploadDone' : '');
   if (ok) {
-    toast(`已上传 ${groups.size} 个素材（${ok} 个文件），稍后出现在列表里${booths ? '，BOOTH 资料随后补上' : ''}`);
+    if ([...groups].every(g => g.append)) {
+      const destination = groups.size === 1 ? `「${groups.values().next().value.title}」` : `${groups.size} 个素材`;
+      toast(`已向${destination}添加 ${ok} 个文件`);
+    } else {
+      toast(`已上传 ${groups.size} 个素材（${ok} 个文件），稍后出现在列表里${booths ? '，BOOTH 资料随后补上' : ''}`);
+    }
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 4000);
   }
@@ -629,14 +678,25 @@ function bindUpload() {
   $('uploadFolderInput').addEventListener('change', (event) => { addUploadFiles(event.target.files); event.target.value = ''; });
   $('uploadStart').addEventListener('click', startUpload);
   $('detail').addEventListener('click', (event) => {
+    const version = event.target.closest('[data-upload-version]');
+    if (version && state.detail) showUploadVersion(state.detail, version);
     const btn = event.target.closest('[data-replace-file]');
     if (btn && state.detail) pickReplace(state.detail, btn.dataset.replaceFile);
   });
   $('replaceInput').addEventListener('change', (event) => {
     const file = event.target.files[0], pick = upload.replacing;
     event.target.value = '';
+    upload.replacing = null;
     if (file && pick) startReplace(pick.item, pick.name, file);
   });
+  $('replaceInput').addEventListener('cancel', () => { upload.replacing = null; });
+  $('appendUploadInput').addEventListener('change', (event) => {
+    const item = upload.appendItem, files = [...event.target.files];
+    event.target.value = '';
+    upload.appendItem = null;
+    if (item && files.length) queueAppendedFiles(item, files);
+  });
+  $('appendUploadInput').addEventListener('cancel', () => { upload.appendItem = null; });
   $('uploadCancel').addEventListener('click', cancelUploads);
   $('uploadTargetChange').addEventListener('click', () => {
     $('uploadPicker').hidden = false;

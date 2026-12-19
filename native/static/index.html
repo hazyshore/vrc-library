@@ -296,7 +296,7 @@
         <p class="update-note" id="updateNote"></p>
         <div class="update-acts">
           <a class="btn" id="updateOpen" target="_blank" rel="noopener noreferrer">在 BOOTH 查看</a>
-          <button class="btn" id="updateReplace" type="button" hidden>上传新版本</button>
+          <button class="btn" id="updateReplace" type="button" data-upload-version aria-haspopup="menu" hidden>上传新版本</button>
           <button class="btn" id="updateIgnore" type="button">忽略此更新</button>
         </div>
       </section>
@@ -1581,6 +1581,7 @@
           <input id="uploadInput" type="file" multiple hidden>
           <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
           <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
+          <input id="appendUploadInput" type="file" multiple hidden>
         </div>
         <button class="btn upload-mode-btn" id="netdiskOpen" type="button">从百度网盘导入</button>
         <ul class="upload-list" id="uploadList"></ul>

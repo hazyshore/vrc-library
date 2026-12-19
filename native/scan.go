@@ -171,9 +171,10 @@ type dirCache struct {
 }
 
 type dirCacheEntry struct {
-	mtime   int64
-	files   []dirFile
-	subdirs []string
+	mtime      int64
+	files      []dirFile
+	subdirs    []string
+	itemFolder bool
 }
 
 const hotWindow = 30 * time.Minute
@@ -266,6 +267,8 @@ type dirNode struct {
 	dirMTime  int64 // 文件夹自身的修改时间（新增、移入、移出、改名时变化）
 	imageProduct string // 本目录里有来自该商品下载清单的图片
 	imageFileCount int
+
+	itemFolder, containsItemFolder bool
 }
 
 func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func(int)) *dirNode {
@@ -284,6 +287,7 @@ func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func
 		s.errors = append(s.errors, "无法读取："+displayPath(s.roots[root], rel))
 		return n
 	}
+	n.itemFolder = listing.itemFolder
 	s.walked++
 	if progress != nil && s.walked%50 == 0 {
 		progress(s.walked)
@@ -334,6 +338,7 @@ func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func
 		n.subArch += child.subArch
 		n.subImages += child.subImages
 		n.sig = n.sig || child.sig || isInternalDir(child.name)
+		n.containsItemFolder = n.containsItemFolder || child.itemFolder || child.containsItemFolder
 	}
 	return n
 }
@@ -494,7 +499,7 @@ func (s *scanner) classify(root int, n *dirNode) {
 	if parentDir == "." {
 		parentDir = ""
 	}
-	if n.rel != "" && mode == "item" {
+	if n.rel != "" && mode == "item" && !n.itemFolder {
 		dir := parentDir
 		if isAvatarFolder(n) {
 			dir = n.rel
@@ -516,9 +521,18 @@ func (s *scanner) classify(root int, n *dirNode) {
 	if underAvatar(n) {
 		ownDir = n.rel
 	}
+	if n.rel != "" && mode != "category" && n.itemFolder && n.count > 0 {
+		if isAvatarFolder(n) {
+			ownDir = n.rel
+		}
+		s.addProduct(root, n, ownDir, attachedFolderKind(n))
+		s.watchProduct(root, n)
+		return
+	}
+	productFolder := mode != "category" && !n.containsItemFolder
 	// 带 BOOTH 号的文件夹是明确的商品边界：在库顶层、或各版本自带压缩包和预览图时也一样。
 	// 两种扫描模式都按这条走，只有手动指定为分类时例外。
-	if n.rel != "" && mode != "category" && (boothBoundary(n) || n.imageProduct != "" && len(n.children) == 0) {
+	if n.rel != "" && productFolder && (boothBoundary(n) || n.imageProduct != "" && len(n.children) == 0) {
 		dir := ownDir
 		if isAvatarFolder(n) {
 			dir = n.rel
@@ -533,7 +547,7 @@ func (s *scanner) classify(root int, n *dirNode) {
 		s.watchProduct(root, n)
 		return
 	}
-	if n.rel != "" && mode != "category" && s.merge {
+	if n.rel != "" && productFolder && s.merge {
 		switch {
 		case !fixedCategory(n) && n.sig && !isContainer(n) && !passThrough(n):
 			s.addProduct(root, n, ownDir, "extracted")
@@ -545,7 +559,7 @@ func (s *scanner) classify(root int, n *dirNode) {
 		}
 	}
 
-	if n.rel != "" && mode != "category" && !isAvatarFolder(n) && variantProduct(n) {
+	if n.rel != "" && productFolder && !isAvatarFolder(n) && variantProduct(n) {
 		s.addProduct(root, n, ownDir, "folder")
 		s.watchProduct(root, n)
 		return
@@ -565,7 +579,7 @@ func (s *scanner) classify(root int, n *dirNode) {
 	}
 	abs := displayPath(s.roots[root], n.rel)
 	// 叶子文件夹里有压缩包、且带预览图或说明时才算一个素材；只放了几个无图压缩包的分类文件夹仍逐个列出。
-	if n.rel != "" && mode != "category" && len(n.children) == 0 && len(n.archives) > 0 && pairs < 2 && len(n.images)+len(n.notes) > 0 {
+	if n.rel != "" && productFolder && len(n.children) == 0 && len(n.archives) > 0 && pairs < 2 && len(n.images)+len(n.notes) > 0 {
 		// 「单模型适配 Single」下一级是模型文件夹：没有子文件夹、直接放着压缩包和图的，是这个模型的本体，
 		// 整个文件夹算一个素材，但仍归在该模型分类下（Dir 取文件夹自己），模型名单与适配筛选不受影响。
 		if isAvatarFolder(n) {
@@ -681,7 +695,7 @@ func (s *scanner) addLooseProduct(root int, n *dirNode) map[*dirNode]bool {
 		parts = append(parts, "")
 	}
 	for _, c := range n.children {
-		if isInternalDir(c.name) {
+		if isInternalDir(c.name) && !c.itemFolder && !c.containsItemFolder {
 			consumed[c] = true
 			parts = append(parts, c.name)
 		}
@@ -843,6 +857,9 @@ func (s *scanner) addProduct(root int, n *dirNode, dir, kind string) {
 	}
 	if len(item.Images) > 0 {
 		item.Cover = chooseCover(n.name, n.archives, images[:min(len(images), maxProductImages)])
+		if n.itemFolder {
+			item.Images = coverFirst(item.Images, item.Cover)
+		}
 	}
 	for _, f := range n.notes {
 		item.Notes = append(item.Notes, f.name)
@@ -1322,6 +1339,9 @@ func (s *scanner) listDir(abs string, mtime int64) *dirCacheEntry {
 	e := &dirCacheEntry{mtime: mtime}
 	for _, entry := range entries {
 		name := entry.Name()
+		if name == attachedFolderMarker && entry.Type().IsRegular() {
+			e.itemFolder = true
+		}
 		if skipName(name) {
 			continue
 		}

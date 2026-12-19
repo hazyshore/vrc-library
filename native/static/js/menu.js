@@ -14,6 +14,7 @@ const CTX_ICONS = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   folderAdd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/></svg>',
   trash: ICON.trash,
+  replace: REFRESH_ICON,
 };
 
 /* ---------- 分类文件夹：新建子分类、删除空分类（右键分类树 / 子分类标签，或「分类」旁的 ＋） ---------- */
@@ -186,7 +187,7 @@ function stageMenu(item, index, imageTarget) {
   return rows;
 }
 
-function showMenu(rows, x, y) {
+function showMenu(rows, x, y, anchor) {
   const menu = $('ctxMenu');
   menu.innerHTML = rows.map((row, i) => row === '-'
     ? '<li class="ctx-sep" role="separator"></li>'
@@ -194,6 +195,7 @@ function showMenu(rows, x, y) {
       ? `<li role="none"><a role="menuitem" tabindex="-1" href="${esc(row.href)}" target="_blank" rel="noopener noreferrer" data-ctx="${i}">${CTX_ICONS[row.icon] || ''}<span>${esc(row.label)}</span></a></li>`
       : `<li role="none"><button role="menuitem" tabindex="-1" type="button" data-ctx="${i}">${CTX_ICONS[row.icon] || ''}<span>${esc(row.label)}</span></button></li>`).join('');
   showMenu.rows = rows;
+  showMenu.anchor = anchor;
   showMenu.at = { x, y }; // 子菜单（如「标记为无公开来源…」）在同一位置再弹
   menu.hidden = false;
   // 靠近窗口边缘时往回翻，保证整个菜单都在窗口里
@@ -208,7 +210,11 @@ function showMenu(rows, x, y) {
 
 function hideMenu() {
   const menu = $('ctxMenu');
-  if (!menu.hidden) menu.hidden = true;
+  if (menu.hidden) return;
+  const restoreFocus = menu.contains(document.activeElement);
+  menu.hidden = true;
+  if (restoreFocus) showMenu.anchor?.focus({ preventScroll: true });
+  showMenu.anchor = null;
 }
 
 // 输入框、NAS 路径、已选中文字时保留浏览器自带菜单（复制粘贴）

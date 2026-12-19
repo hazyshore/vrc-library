@@ -53,19 +53,20 @@ var uploadFolderExts = map[string]bool{
 
 type uploadMeta struct {
 	Migration bool   `json:"migration,omitempty"`
-	ID       string `json:"id"`
-	User     string `json:"user"`
-	Root     int    `json:"root"`
-	Target   string `json:"target"`        // 目标文件夹，相对授权根目录
-	Dir      string `json:"dir,omitempty"` // 上传文件夹时：在目标文件夹下的相对位置（「Folder/sub」）
-	Name     string `json:"name"`
-	Size     int64  `json:"size"`
-	Booth    string `json:"booth,omitempty"`
-	Item     string `json:"item,omitempty"` // 上传新版本：替换哪个素材的哪个文件（replace.go）
-	File     string `json:"file,omitempty"`
-	Created  int64  `json:"created"`
-	Updated  int64  `json:"updated"`
-	Received int64  `json:"received"`
+	ID        string `json:"id"`
+	User      string `json:"user"`
+	Root      int    `json:"root"`
+	Target    string `json:"target"`        // 目标文件夹，相对授权根目录
+	Dir       string `json:"dir,omitempty"` // 上传文件夹时：在目标文件夹下的相对位置（「Folder/sub」）
+	Name      string `json:"name"`
+	Size      int64  `json:"size"`
+	Booth     string `json:"booth,omitempty"`
+	Item      string `json:"item,omitempty"` // 上传到已有素材
+	File      string `json:"file,omitempty"`
+	Append    bool   `json:"append,omitempty"`
+	Created   int64  `json:"created"`
+	Updated   int64  `json:"updated"`
+	Received  int64  `json:"received"`
 }
 
 var uploadMu sync.Mutex // 只串行化新建 / 接续查找，绝不在读网络数据时持有
@@ -287,7 +288,7 @@ func uploadUser(r *http.Request) string {
 	return "" // 没有账号系统时（只在测试里）
 }
 
-// handleUploadStart：POST /api/upload/start {target, name, size, booth}；上传新版本时是 {item, file, name, size}
+// handleUploadStart：普通上传按 target，替换旧文件按 item + file，添加文件按 item + append。
 // 同一个人往同一个位置传同名、同大小的文件时接着上次的进度。
 func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -295,14 +296,15 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Migration bool `json:"migration"`
-		Target string `json:"target"`
-		Dir    string `json:"dir"`
-		Name   string `json:"name"`
-		Size   int64  `json:"size"`
-		Booth  string `json:"booth"`
-		Item   string `json:"item"`
-		File   string `json:"file"`
+		Migration bool   `json:"migration"`
+		Target    string `json:"target"`
+		Dir       string `json:"dir"`
+		Name      string `json:"name"`
+		Size      int64  `json:"size"`
+		Booth     string `json:"booth"`
+		Item      string `json:"item"`
+		File      string `json:"file"`
+		Append    bool   `json:"append"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -313,8 +315,16 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	if body.Migration && (!isAdmin(r) || body.Item != "" || body.Booth != "" || sub != "") {
+	if body.Migration && (!isAdmin(r) || body.Item != "" || body.Booth != "" || sub != "" || body.Append) {
 		writeJSON(w, 403, map[string]string{"error": "迁入暂存只供管理员使用"})
+		return
+	}
+	if body.Append && (body.Item == "" || body.File != "" || sub != "" || body.Booth != "") {
+		writeJSON(w, 400, map[string]string{"error": "添加文件时只需指定素材"})
+		return
+	}
+	if body.Append && (!filepath.IsLocal(body.Name) || strings.ContainsAny(body.Name, `:*?"<>|`)) {
+		writeJSON(w, 400, map[string]string{"error": "文件名包含无效字符"})
 		return
 	}
 	if body.Migration && (!importPathOK(body.Name) || strings.Contains(body.Name, "/")) {
@@ -329,7 +339,14 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "文件大小不对（单个文件最大 64 GB）"})
 		return
 	}
-	if body.Item != "" { // 上传新版本：传到旧文件旁边，权限和文件在传之前先查一遍，完成时再查（replace.go）
+	if body.Append {
+		item, _, code, err := lib.appendUploadTarget(r, body.Item)
+		if err != nil {
+			writeJSON(w, code, map[string]string{"error": err.Error()})
+			return
+		}
+		body.Target = treePath(item.Root, item.Base)
+	} else if body.Item != "" { // 替换旧文件：在上传前和完成时分别验证
 		item, code, err := lib.replaceCheck(r, body.Item, body.File)
 		if err == nil {
 			err = replaceNameAllowed(body.Name)
@@ -388,7 +405,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if entries, err := os.ReadDir(base); !body.Migration && err == nil {
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
-			if m, err := readUploadMeta(dir); err == nil && !m.Migration && m.User == user && m.Target == rel && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Item == body.Item && m.File == body.File {
+			if m, err := readUploadMeta(dir); err == nil && !m.Migration && m.User == user && (m.Target == rel || body.Append) && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Item == body.Item && m.File == body.File && m.Append == body.Append {
 				unlock, ok := lockUpload(dir, false)
 				if !ok {
 					writeJSON(w, 409, map[string]string{"error": "这个文件正在提交上传块，请稍后重试"})
@@ -411,7 +428,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth, Item: body.Item, File: body.File,
-		Migration: body.Migration, Created: time.Now().Unix(), Updated: time.Now().Unix()}
+		Migration: body.Migration, Append: body.Append, Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
 	// meta.json 写好之前别的请求的 cleanStaleUploads 会把它当坏数据清掉，先占住这个会话。
 	unlock, _ := lockUpload(dir, true)
@@ -600,12 +617,19 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.Item != "" {
-		name, code, err := lib.replaceFile(r, m, data)
+		var name, target string
+		var code int
+		target = m.Target
+		if m.Append {
+			name, target, code, err = lib.appendUploadedFile(r, m, data)
+		} else {
+			name, code, err = lib.replaceFile(r, m, data)
+		}
 		if err != nil {
 			writeJSON(w, code, map[string]string{"error": err.Error()})
 			return
 		}
-		result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(m.Target, name)), at: time.Now()}
+		result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(target, name)), at: time.Now()}
 		lib.rememberUpload(body.ID, result)
 		_ = removeUploadDir(dir)
 		_ = os.Remove(filepath.Dir(dir))
@@ -627,11 +651,7 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	// 上传文件夹：在目标文件夹下按原样建好子文件夹
 	destDir := filepath.Join(targetDir, filepath.FromSlash(m.Dir))
 	name := m.Name
-	destKey := filepath.Clean(destDir)
-	if runtime.GOOS == "windows" {
-		destKey = strings.ToLower(destKey)
-	}
-	unlockDest, _ := lockUpload("destination:"+destKey, true)
+	unlockDest := lockUploadDestination(destDir)
 	beginOwnWrite()
 	if err = os.MkdirAll(destDir, 0o775); err == nil {
 		name, err = freeName(destDir, m.Name)
@@ -663,6 +683,15 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 		lib.contrib(r, "upload", "上传 "+name, lib.contribs.pts("upload"), []string{fmt.Sprintf("up:%s:%d", m.Name, m.Size)}, nil)
 	}
 	writeJSON(w, 200, result.response())
+}
+
+func lockUploadDestination(dir string) func() {
+	key := filepath.Clean(dir)
+	if runtime.GOOS == "windows" {
+		key = strings.ToLower(key)
+	}
+	unlock, _ := lockUpload("destination:"+key, true)
+	return unlock
 }
 
 // handleUploadCancel：POST /api/upload/cancel {id}

@@ -31,6 +31,9 @@ namespace Hazyshore.VrcLibrary.Editor
             public List<Transform> segments;
             public Area suggested;
             public bool usable;
+            public bool supportsMotion;
+            public Vector3 endpoint;
+            public string multiChildMode;
         }
 
         internal sealed class Installation
@@ -96,9 +99,12 @@ namespace Hazyshore.VrcLibrary.Editor
                 var segments = new List<Transform>();
                 CollectSegments(root, ignored, segments);
                 var endpoint = settings.FindProperty("endpointPosition")?.vector3Value ?? Vector3.zero;
+                var multiChild = settings.FindProperty("multiChildType");
+                string multiChildMode = multiChild != null && multiChild.enumValueIndex >= 0 &&
+                    multiChild.enumValueIndex < multiChild.enumNames.Length ? multiChild.enumNames[multiChild.enumValueIndex] : "Ignore";
                 var group = NamedArea(root, avatar.transform);
-                if (group == Area.Off && segments.Skip(1).Any(hairBones.Contains)) group = Area.Hair;
-                if (group == Area.Off && segments.Skip(1).Any(clothesBones.Contains) &&
+                if (group == Area.Off && segments.Skip(endpoint.sqrMagnitude > 0f ? 0 : 1).Any(hairBones.Contains)) group = Area.Hair;
+                if (group == Area.Off && segments.Skip(endpoint.sqrMagnitude > 0f ? 0 : 1).Any(clothesBones.Contains) &&
                     (head == null || !root.IsChildOf(head))) group = Area.Clothes;
                 if (group == Area.Clothes && IsBodyChain(root.name)) group = Area.Off;
                 result.Add(new Target
@@ -107,6 +113,9 @@ namespace Hazyshore.VrcLibrary.Editor
                     root = root,
                     segments = segments,
                     suggested = group,
+                    supportsMotion = segments.Count > 1 || (segments.Count == 1 && endpoint.sqrMagnitude > 0f),
+                    endpoint = endpoint,
+                    multiChildMode = multiChildMode,
                     usable = settings.FindProperty("colliders")?.isArray == true &&
                         (settings.FindProperty("radius")?.floatValue ?? 0f) > 0f &&
                         (segments.Count > 1 || (segments.Count == 1 && endpoint.sqrMagnitude > 0f))

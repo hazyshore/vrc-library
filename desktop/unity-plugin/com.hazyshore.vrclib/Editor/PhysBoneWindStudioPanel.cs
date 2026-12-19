@@ -86,7 +86,7 @@ namespace Hazyshore.VrcLibrary.Editor
         {
             var descriptor = GetDescriptor(subject);
             targets = descriptor == null ? new List<PhysBoneWind.Target>()
-                : PhysBoneWind.Scan(descriptor).Where(t => t.usable && t.bone.gameObject.activeInHierarchy).ToList();
+                : PhysBoneWind.Scan(descriptor).Where(t => t.supportsMotion && t.bone.gameObject.activeInHierarchy).ToList();
             UpdateAssignment();
         }
 
@@ -196,7 +196,7 @@ namespace Hazyshore.VrcLibrary.Editor
             EditorGUILayout.LabelField("风", EditorStyles.boldLabel);
             settings.direction = EditorGUILayout.Slider("水平方向（°）", settings.direction, -180f, 180f);
             settings.strength = EditorGUILayout.Slider("风力", settings.strength, 0f, 1f);
-            settings.gust = EditorGUILayout.Slider("阵风起伏", settings.gust, 0f, 0.8f);
+            settings.gust = EditorGUILayout.Slider("阵风起伏", settings.gust, 0f, 1f);
             settings.period = EditorGUILayout.Slider("阵风周期（秒）", settings.period, 1f, 12f);
             showDirection = EditorGUILayout.Toggle("Scene 显示风向", showDirection);
 

@@ -20,6 +20,8 @@ namespace Hazyshore.VrcLibrary.Editor
         const string SenderName = ContactSpace + "VRCContactSender";
         const string UndoName = "安装接触感应自然风";
         const float SourceOffset = 0.50f;
+        const float FullPowerStrength = 1.65f;
+        const float DefaultPower = 0.52f;
         static readonly string[] Controls = { "开风", "风力", "风向", "从背后吹", "固定到地图", "显示风向箭头" };
         static readonly string[] Names = { "On", "Power", "Angle", "Back", "Fixed", "Guide", "Range" };
         static readonly Vector2[] Compass = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
@@ -33,7 +35,7 @@ namespace Hazyshore.VrcLibrary.Editor
         }
 
         static bool IsFloat(int index) => index == 1 || index == 2 || index == 6;
-        static float Default(int index) => index == 1 ? 0.85f : index == 2 ? 0.5f : 0f;
+        static float Default(int index) => index == 1 ? DefaultPower : index == 2 ? 0.5f : 0f;
 
         internal static void Apply(Component avatar, Vector3 position, Tuning tuning, Dictionary<Component, Area> assignment)
         {
@@ -222,18 +224,22 @@ namespace Hazyshore.VrcLibrary.Editor
             machine.defaultState = off;
             AnimatorState MakePhase(Phase phase, string stateName)
             {
+                var neutral = PhysBonePhotoRig.NewClip(controller, stateName + "原姿态");
+                // Match the phase length so a lower wheel setting changes the force without slowing the transition.
+                PhysBoneWindMotion.WritePhase(neutral, avatar, joints, Vector3.back, phase, 0f);
                 var directional = new BlendTree { name = stateName + "方向", blendType = BlendTreeType.SimpleDirectional2D,
                     blendParameter = coordinates[0], blendParameterY = coordinates[1] };
                 AssetDatabase.AddObjectToAsset(directional, controller);
-                directional.AddChild(rest, Vector2.zero);
+                directional.AddChild(neutral, Vector2.zero);
                 foreach (var compass in Compass)
                 {
                     var clip = PhysBonePhotoRig.NewClip(controller, stateName + " " + compass);
-                    PhysBoneWindMotion.WritePhase(clip, avatar, joints, -new Vector3(compass.x, 0f, compass.y), phase);
+                    PhysBoneWindMotion.WritePhase(clip, avatar, joints,
+                        -new Vector3(compass.x, 0f, compass.y), phase, FullPowerStrength);
                     directional.AddChild(clip, 0.24f * compass);
                 }
-                var proximity = WeightTree(controller, stateName + "范围", parameters[6], 0.7f, rest, directional);
-                var power = WeightTree(controller, stateName + "风力", parameters[1], 1f, rest, proximity);
+                var proximity = WeightTree(controller, stateName + "范围", parameters[6], 0.7f, neutral, directional);
+                var power = WeightTree(controller, stateName + "风力", parameters[1], 1f, neutral, proximity);
                 var state = machine.AddState(stateName);
                 state.writeDefaultValues = false;
                 state.motion = power;

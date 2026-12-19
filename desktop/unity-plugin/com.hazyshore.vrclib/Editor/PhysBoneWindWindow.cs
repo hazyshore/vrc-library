@@ -343,18 +343,21 @@ namespace Hazyshore.VrcLibrary.Editor
             }
         }
 
-        Dictionary<Component, Area> Assignments() =>
-            targets.Where(t => t.usable && Assigned(t.bone) != Area.Off).ToDictionary(t => t.bone, t => Assigned(t.bone));
+        bool Available(Target target) => avatarTuning.contactWind ? target.supportsMotion : target.usable;
+
+        Dictionary<Component, Area> Assignments(bool forMotion = false) =>
+            targets.Where(t => (forMotion ? t.supportsMotion : Available(t)) && Assigned(t.bone) != Area.Off)
+                .ToDictionary(t => t.bone, t => Assigned(t.bone));
 
         void Suggest()
         {
             foreach (var target in targets)
-                SetArea(target.bone, target.usable ? target.suggested : Area.Off);
+                SetArea(target.bone, Available(target) ? target.suggested : Area.Off);
         }
 
         void Center()
         {
-            var points = targets.Where(t => t.usable && Assigned(t.bone) != Area.Off)
+            var points = targets.Where(t => Available(t) && Assigned(t.bone) != Area.Off)
                 .SelectMany(t => t.segments).Distinct().Select(t => avatar.transform.InverseTransformPoint(t.position)).ToArray();
             avatarPosition = points.Length > 0 ? points.Aggregate(Vector3.zero, (sum, p) => sum + p) / points.Length : Vector3.up;
             SceneView.RepaintAll();
@@ -433,9 +436,11 @@ namespace Hazyshore.VrcLibrary.Editor
             {
                 foreach (var target in targets)
                 {
-                    using var off = new EditorGUI.DisabledScope(!target.usable);
+                    bool available = Available(target);
+                    using var off = new EditorGUI.DisabledScope(!available);
                     string path = AnimationUtility.CalculateTransformPath(target.root, avatar.transform);
-                    string note = !target.usable ? " · 无有效碰撞" : !target.bone.gameObject.activeInHierarchy ? " · 隐藏" : "";
+                    string note = !available ? (avatarTuning.contactWind ? " · 无可用骨链" : " · 无有效碰撞")
+                        : !target.bone.gameObject.activeInHierarchy ? " · 隐藏" : "";
                     var value = EditorGUILayout.Popup(new GUIContent(target.root.name + note, path),
                         (int)Assigned(target.bone), new[] { "不受风", "头发", "衣服" });
                     SetArea(target.bone, (Area)value);
@@ -488,7 +493,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 EditorGUILayout.LabelField(budget + range, EditorStyles.wordWrappedMiniLabel);
             }
             bool ready = Assignments().Count > 0;
-            DrawMotionStudy(ready);
+            DrawMotionStudy(Assignments(true).Count > 0);
             using var actions = new EditorGUILayout.HorizontalScope();
             if (!avatarTuning.contactWind)
                 using (new EditorGUI.DisabledScope(!ready || EditorApplication.isPlayingOrWillChangePlaymode))
@@ -521,7 +526,7 @@ namespace Hazyshore.VrcLibrary.Editor
                 Run(() =>
                 {
                     Vector3 heading = PhysBonePhotoRig.Front * Quaternion.Euler(0f, PreviewBearing(), 0f) * Vector3.forward;
-                    var selection = Assignments();
+                    var selection = Assignments(true);
                     var copy = recordWindPhases
                         ? PhysBoneWindMotion.CreateSequenceCopy(avatar, selection, avatarTuning, heading, previewPower)
                         : PhysBoneWindMotion.CreatePhotoCopy(avatar, selection, avatarTuning, heading, previewPower, avatarTuning.gust);

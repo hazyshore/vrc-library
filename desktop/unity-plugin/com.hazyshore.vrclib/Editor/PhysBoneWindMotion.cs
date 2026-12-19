@@ -27,6 +27,7 @@ namespace Hazyshore.VrcLibrary.Editor
             public Area area;
             public float phase;
             public float depth;
+            public float flex;
             public float gain;
         }
 
@@ -43,7 +44,8 @@ namespace Hazyshore.VrcLibrary.Editor
 
             var joints = new List<Joint>();
             var added = new HashSet<Transform>();
-            foreach (var chain in PhysBoneWind.Scan(avatar).Where(t => assignment.TryGetValue(t.bone, out var area) && area != Area.Off))
+            foreach (var chain in PhysBoneWind.Scan(avatar).Where(t => t.supportsMotion &&
+                assignment.TryGetValue(t.bone, out var area) && area != Area.Off))
             {
                 var area = assignment[chain.bone];
                 var members = new HashSet<Transform>(chain.segments);
@@ -51,23 +53,19 @@ namespace Hazyshore.VrcLibrary.Editor
                 foreach (var segment in chain.segments.Skip(1))
                     depth[segment] = depth[segment.parent] + 1;
 
+                int farthest = depth.Values.Max();
                 float phase = Seed(AnimationUtility.CalculateTransformPath(chain.root, avatar.transform));
                 foreach (var segment in chain.segments)
                 {
                     if (segment == avatar.transform || humanoid.Contains(segment) || added.Contains(segment)) continue;
                     var children = Enumerable.Range(0, segment.childCount).Select(segment.GetChild).Where(members.Contains).ToArray();
-                    Vector3 tangent;
-                    if (children.Length == 1) tangent = children[0].localPosition;
-                    else if (children.Length == 0 && segment == chain.root)
-                    {
-                        using var properties = new SerializedObject(chain.bone);
-                        tangent = properties.FindProperty("endpointPosition")?.vector3Value ?? Vector3.zero;
-                    }
-                    else continue;
+                    Vector3 tangent = ChainTangent(children, chain);
                     if (tangent.sqrMagnitude < 0.000001f) continue;
                     added.Add(segment);
                     float d = depth[segment];
-                    float gain = 1f / (1f + d * (area == Area.Clothes ? 0.60f : 0.30f));
+                    float flex = children.Length == 0 ? 1f : Mathf.Clamp01(d / Mathf.Max(1f, farthest));
+                    // Give the ends more travel without accumulating full-strength turns along a long chain.
+                    float gain = Mathf.Lerp(0.83f, 1.30f, flex) / (1f + Mathf.Max(0, farthest - 2) * 0.23f);
                     joints.Add(new Joint
                     {
                         transform = segment,
@@ -77,11 +75,22 @@ namespace Hazyshore.VrcLibrary.Editor
                         area = area,
                         phase = phase,
                         depth = d,
+                        flex = flex,
                         gain = gain
                     });
                 }
             }
             return joints;
+        }
+
+        static Vector3 ChainTangent(Transform[] children, PhysBoneWind.Target chain)
+        {
+            if (children.Length == 0) return chain.endpoint;
+            if (children.Length == 1 || chain.multiChildMode == "First") return children[0].localPosition;
+            if (chain.multiChildMode != "Average") return Vector3.zero;
+            var direction = Vector3.zero;
+            foreach (var child in children) direction += child.localPosition.normalized;
+            return direction / children.Length;
         }
 
         internal static void SetAnimated(Component bone, bool animated, bool undo)
@@ -97,24 +106,6 @@ namespace Hazyshore.VrcLibrary.Editor
 
         internal static float Period(Tuning tuning) => Mathf.Clamp(tuning.interval * 2.4f, 8f, 24f);
 
-        internal static Quaternion Rotation(Joint joint, Vector3 heading, float seconds, float period, float strength, bool gust)
-        {
-            bool cloth = joint.area == Area.Clothes;
-            float t = seconds / period - 0.018f * joint.depth - (cloth ? 0.045f : 0f);
-            float phase = joint.phase;
-            float broad = 0.5f + 0.5f * Wave(t, 1f, -0.16f);
-            float pulse = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.16f, 0.91f, broad));
-            float drift = gust ? 0.23f + 0.52f * pulse : 0.38f + 0.17f * pulse;
-            float flutter = Wave(t, cloth ? 4f : 6f, phase) * (cloth ? 0.08f : 0.15f) +
-                Wave(t, cloth ? 7f : 11f, phase * 1.7f) * (cloth ? 0.037f : 0.06f);
-            float cross = Wave(t, 3f, phase + 0.12f) * (cloth ? 0.05f : 0.11f) * (0.55f + 0.45f * pulse);
-            Vector3 localHeading = joint.avatarToParent * heading;
-            Vector3 across = joint.avatarToParent * Vector3.Cross(Vector3.up, heading);
-            Vector3 driftVector = Vector3.ProjectOnPlane(localHeading * (drift + flutter) + across * cross, joint.tangent);
-            float bend = strength * joint.gain * (cloth ? 0.17f : 0.33f);
-            return Quaternion.FromToRotation(joint.tangent, (joint.tangent + driftVector * bend).normalized) * joint.rest;
-        }
-
         static float Wave(float t, float frequency, float phase) => Mathf.Sin((t * frequency + phase) * 2f * Mathf.PI);
 
         static float Seed(string path)
@@ -129,14 +120,9 @@ namespace Hazyshore.VrcLibrary.Editor
         {
             float duration = Period(tuning);
             int samples = strength == 0f ? 1 : Mathf.CeilToInt(duration * 20f);
-            WriteCurves(clip, avatar, joints, duration, samples, joint =>
-            {
-                var poses = new Quaternion[samples + 1];
-                for (int i = 0; i < samples; i++)
-                    poses[i] = Rotation(joint, heading, duration * i / samples, duration, strength, gust);
-                poses[samples] = poses[0];
-                return poses;
-            }, true);
+            WriteCurves(clip, avatar, joints, duration, samples, joint => strength == 0f
+                ? new[] { joint.rest, joint.rest }
+                : Simulate(joint, heading, strength, samples, duration, true, gust ? 0.85f : 0.25f), true);
         }
 
         internal static void WriteSequence(AnimationClip clip, Transform avatar, List<Joint> joints,
@@ -144,37 +130,38 @@ namespace Hazyshore.VrcLibrary.Editor
         {
             const int samples = (int)SequenceDuration * 20;
             WriteCurves(clip, avatar, joints, SequenceDuration, samples,
-                joint => Simulate(joint, heading, strength, samples), false);
+                joint => Simulate(joint, heading, strength, samples, SequenceDuration, false, 0.85f), false);
         }
 
         internal static void WritePhase(AnimationClip clip, Transform avatar, List<Joint> joints,
-            Vector3 heading, Phase phase)
+            Vector3 heading, Phase phase, float strength)
         {
             const float sampleRate = 20f;
             const int sequenceSamples = (int)(SequenceDuration * sampleRate);
             int first = phase == Phase.Start ? 25 : phase == Phase.Stop ? 151 : 0;
             int samples = phase == Phase.Start ? 35 : phase == Phase.Stop ? 79 : sequenceSamples;
-            WriteCurves(clip, avatar, joints, samples / sampleRate, samples, joint =>
+            float duration = samples / sampleRate;
+            if (strength == 0f)
             {
-                var poses = Simulate(joint, heading, 1f, sequenceSamples, phase == Phase.Steady);
+                WriteCurves(clip, avatar, joints, duration, 1, joint => new[] { joint.rest, joint.rest }, phase == Phase.Steady);
+                return;
+            }
+            WriteCurves(clip, avatar, joints, duration, samples, joint =>
+            {
+                var poses = Simulate(joint, heading, strength, sequenceSamples, SequenceDuration, phase == Phase.Steady, 0.85f);
                 if (phase == Phase.Steady) return poses;
                 return poses.Skip(first).Take(samples + 1).ToArray();
             }, phase == Phase.Steady);
         }
 
-        static Quaternion[] Simulate(Joint joint, Vector3 heading, float strength, int samples, bool loop = false)
+        static Quaternion[] Simulate(Joint joint, Vector3 heading, float strength, int samples, float duration,
+            bool loop, float gust)
         {
             const int substeps = 6;
-            float dt = SequenceDuration / (samples * substeps);
+            float dt = duration / (samples * substeps);
             bool cloth = joint.area == Area.Clothes;
-            float frequency = cloth ? 1.3f : 2.05f;
-            float response = 2f * Mathf.PI * frequency / (1f + joint.depth * 0.12f);
-            float damping = 2f * response * (cloth ? 0.84f : 0.66f);
-            float stiffness = response * response;
-            float delay = (cloth ? 0.25f : 0.035f) + joint.depth * (cloth ? 0.115f : 0.055f);
-            var across = Vector3.Cross(Vector3.up, heading);
-            var localHeading = joint.avatarToParent * heading;
-            var localAcross = joint.avatarToParent * across;
+            Response(joint, out float stiffness, out float damping);
+            float delay = (cloth ? 0.25f : 0.035f) + JointDelay(joint);
             var bend = Vector2.zero;
             var speed = Vector2.zero;
             var poses = new Quaternion[samples + 1];
@@ -184,14 +171,13 @@ namespace Hazyshore.VrcLibrary.Editor
                 for (int s = 0; s < substeps; s++)
                 {
                     float time = ((i - 1) * substeps + s + 1) * dt;
-                    var air = loop ? SteadyAirflow((time - delay) / SequenceDuration, joint.phase, cloth)
-                        : Airflow(time - delay, joint.phase, joint.depth, cloth);
-                    Advance(ref bend, ref speed, air, strength * joint.gain * (cloth ? 0.21f : 0.38f),
+                    var air = loop ? GustAirflow((time - delay) / duration, joint, gust)
+                        : SequenceAirflow(time - delay, joint, gust);
+                    Advance(ref bend, ref speed, air, strength * WindGain(joint),
                         stiffness, damping, dt);
                 }
-                Vector3 force = Vector3.ProjectOnPlane(localHeading * bend.x + localAcross * bend.y, joint.tangent);
                 if (i >= 0)
-                    poses[i] = Quaternion.FromToRotation(joint.tangent, (joint.tangent + force).normalized) * joint.rest;
+                    poses[i] = WindPose(joint, heading, bend);
             }
             poses[samples] = loop ? poses[0] : joint.rest;
             return poses;
@@ -200,34 +186,59 @@ namespace Hazyshore.VrcLibrary.Editor
         internal static void Advance(ref Vector2 bend, ref Vector2 speed, Vector2 air, float gain,
             float stiffness, float damping, float delta)
         {
-            var relativeAir = air - speed * 0.065f;
+            var relativeAir = air - speed * 0.032f;
             var load = relativeAir * relativeAir.magnitude * gain;
             speed += (stiffness * (load - bend) - damping * speed) * delta;
             bend += speed * delta;
         }
 
-        static Vector2 Airflow(float time, float phase, float depth, bool cloth)
+        internal static float JointDelay(Joint joint) =>
+            Mathf.Min(0.48f, joint.depth * 0.043f) + joint.flex * 0.09f;
+
+        internal static float WindGain(Joint joint) => joint.gain * (joint.area == Area.Clothes ? 0.25f : 0.48f);
+
+        internal static void Response(Joint joint, out float stiffness, out float damping)
+        {
+            bool cloth = joint.area == Area.Clothes;
+            float frequency = 2f * Mathf.PI * (cloth ? 1.45f : 2.1f) * Mathf.Lerp(1f, 0.62f, joint.flex);
+            stiffness = frequency * frequency;
+            damping = 2f * frequency * (cloth ? Mathf.Lerp(0.82f, 0.55f, joint.flex) : Mathf.Lerp(0.59f, 0.31f, joint.flex));
+        }
+
+        internal static Quaternion WindPose(Joint joint, Vector3 heading, Vector2 bend)
+        {
+            bool cloth = joint.area == Area.Clothes;
+            var flow = joint.avatarToParent * heading;
+            var cross = joint.avatarToParent * Vector3.Cross(Vector3.up, heading);
+            Vector3 projected = Vector3.ProjectOnPlane(flow * bend.x + cross * bend.y, joint.tangent);
+            projected = Vector3.ClampMagnitude(projected, cloth ? 0.24f : 0.61f);
+            float alignment = Vector3.Dot(flow, joint.tangent);
+            // Strands already pointing downwind can still turn as a gust crosses them.
+            float twist = Mathf.Clamp(bend.y * alignment * (0.45f + 0.65f * joint.flex),
+                cloth ? -0.08f : -0.18f, cloth ? 0.08f : 0.18f);
+            var rotation = Quaternion.FromToRotation(joint.tangent, (joint.tangent + projected).normalized);
+            return rotation * Quaternion.AngleAxis(twist * Mathf.Rad2Deg, joint.tangent) * joint.rest;
+        }
+
+        static Vector2 SequenceAirflow(float time, Joint joint, float gust)
         {
             float onset = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WindStarts, 2.4f, time));
             float release = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WindStops, 8.22f, time));
-            float broad = 0.61f + 0.17f * Gust(time, 3.82f, 0.73f) + 0.21f * Gust(time, 6.25f, 0.58f);
-            float ripples = Wave(time, cloth ? 1.1f : 2.15f, phase + depth * 0.12f) * (cloth ? 0.033f : 0.075f) +
-                Wave(time, cloth ? 1.68f : 3.02f, phase * 1.55f) * (cloth ? 0.018f : 0.038f);
-            float drift = 0.079f * Wave(time, 0.39f, phase * 0.2f) + 0.041f * Wave(time, 1.27f, phase);
-            return new Vector2(broad + ripples, drift) * (onset * release);
+            return GustAirflow(time / SequenceDuration, joint, gust) * (onset * release);
         }
 
-        static float Gust(float time, float peak, float width)
+        internal static Vector2 GustAirflow(float cycle, Joint joint, float gust)
         {
-            float distance = (time - peak) / width;
-            return Mathf.Exp(-distance * distance);
-        }
-
-        static Vector2 SteadyAirflow(float time, float phase, bool cloth)
-        {
-            float forward = 0.68f + 0.09f * Wave(time, 2f, -0.20f) + 0.08f * Wave(time, 3f, 0.05f) +
-                (cloth ? 0.038f : 0.075f) * Wave(time, cloth ? 6f : 9f, phase);
-            return new Vector2(forward, 0.08f * Wave(time, 4f, phase * 0.3f));
+            gust = Mathf.Clamp01(gust);
+            bool cloth = joint.area == Area.Clothes;
+            float pulse = Mathf.Pow(0.5f + 0.5f * Wave(cycle, 3f, -0.22f), 4f);
+            float broad = (0.52f + 0.48f * pulse) * (0.79f + 0.21f * Wave(cycle, 1f, 0.11f));
+            float front = 0.67f + gust * (0.76f * broad - 0.28f);
+            float flutter = Wave(cycle, cloth ? 7f : 11f, joint.phase + joint.flex * 0.16f);
+            float eddies = Wave(cycle, 5f, 0.08f + joint.phase * 0.29f) * (0.35f + 0.65f * pulse);
+            float cross = gust * (eddies * (cloth ? 0.25f : 0.44f) +
+                flutter * Mathf.Lerp(0.04f, cloth ? 0.14f : 0.30f, joint.flex));
+            return new Vector2(front + flutter * gust * (cloth ? 0.05f : 0.10f), cross);
         }
 
         static void WriteCurves(AnimationClip clip, Transform avatar, List<Joint> joints, float duration,

@@ -35,6 +35,7 @@ public static class PhysBoneWindStudioProbe
 
     public static void Run()
     {
+        CheckBranchEndpoints();
         var windMenuItems = Find("PhysBoneWindWindow").Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
             .SelectMany(method => method.GetCustomAttributesData())
@@ -65,6 +66,51 @@ public static class PhysBoneWindStudioProbe
         SessionState.SetString(Key + "Avatar", selected.name);
         SessionState.SetBool(Key, true);
         EditorApplication.EnterPlaymode();
+    }
+
+    static void CheckBranchEndpoints()
+    {
+        var model = new GameObject("Branch gust fixture");
+        try
+        {
+            var descriptor = model.AddComponent<VRCAvatarDescriptor>();
+            var hub = new GameObject("Hair fork").transform;
+            hub.SetParent(model.transform, false);
+            var branchA = new GameObject("Strand A").transform;
+            var branchB = new GameObject("Strand B").transform;
+            branchA.SetParent(hub, false);
+            branchB.SetParent(hub, false);
+            branchA.localPosition = Vector3.left * 0.1f;
+            branchB.localPosition = Vector3.right * 0.1f;
+            var bone = hub.gameObject.AddComponent<VRCPhysBone>();
+            bone.radius = 0f;
+            bone.endpointPosition = Vector3.back * 0.25f;
+            using (var data = new SerializedObject(bone))
+            {
+                var mode = data.FindProperty("multiChildType");
+                mode.enumValueIndex = Array.IndexOf(mode.enumNames, "Ignore");
+                data.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var wind = Find("PhysBoneWind");
+            var scan = wind.GetMethod("Scan", BindingFlags.NonPublic | BindingFlags.Static);
+            var target = ((IEnumerable)scan.Invoke(null, new object[] { descriptor })).Cast<object>().Single();
+            Check((bool)target.GetType().GetField("supportsMotion").GetValue(target) &&
+                !(bool)target.GetType().GetField("usable").GetValue(target), "A zero-radius bone should support natural wind");
+            var area = Find("PhysBoneWind+Area");
+            var selected = (IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(Component), area));
+            selected.Add(bone, Enum.Parse(area, "Hair"));
+            var motion = Find("PhysBoneWindMotion");
+            var capture = motion.GetMethod("Capture", BindingFlags.NonPublic | BindingFlags.Static);
+            var joints = ((IEnumerable)capture.Invoke(null, new object[] { descriptor, selected })).Cast<object>().ToArray();
+            var animated = joints.Select(j => (Transform)j.GetType().GetField("transform").GetValue(j)).ToArray();
+            Check(animated.Length == 2 && animated.Contains(branchA) && animated.Contains(branchB),
+                "Both endpoint branches should move without rotating their shared Ignore hub");
+            var pose = motion.GetMethod("WindPose", BindingFlags.NonPublic | BindingFlags.Static);
+            var sideways = (Quaternion)pose.Invoke(null, new object[] { joints[0], Vector3.back, new Vector2(0.2f, 0.16f) });
+            Check(Quaternion.Angle(Quaternion.identity, sideways) > 5f,
+                "A downwind endpoint should respond to a sideways gust");
+        }
+        finally { Object.DestroyImmediate(model); }
     }
 
     static void AddChain(Transform parent, string name, float y)

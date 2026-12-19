@@ -23,7 +23,7 @@ public static class PhysBoneContactWindProbe
     static VRCParentConstraint pin;
     static string on, power, angle, place, range;
     static Vector3 hairRest, skirtRest, pinned;
-    static float strongHairOffset;
+    static float lowHair, lowSkirt, strongHairOffset;
     static Type Kind(string name) =>
         Type.GetType("Hazyshore.VrcLibrary.Editor." + name + ", Hazyshore.VrcLibrary.Editor", true);
     static object Call(string type, string method, params object[] args) =>
@@ -84,8 +84,11 @@ public static class PhysBoneContactWindProbe
         var windParameters = resolved.expressionParameters.parameters.Where(p => p.name.Contains("NaturalWind")).ToArray();
         Check(windParameters.Length == 6 && windParameters.All(p => !p.networkSynced),
             "Natural wind must provide six local-only menu controls by default");
-        var power = menu.controls.Single(c => c.name == "风力").subParameters.Single().name;
-        Check(windParameters.Any(p => p.name == power), "The power radial is missing its local parameter");
+        var radial = menu.controls.Single(c => c.name == "风力");
+        Check(radial.type.ToString() == "RadialPuppet", "Wind power must be adjustable with a radial control");
+        var power = radial.subParameters.Single().name;
+        var powerParameter = windParameters.Single(p => p.name == power);
+        Check(Mathf.Approximately(powerParameter.defaultValue, 0.52f), "Wind should start at moderate power");
         tuning.GetType().GetField("syncAvatarParameters").SetValue(tuning, true);
         Call("PhysBoneContactWind", "Apply", descriptor, Vector3.up * 1.15f, tuning, assignment);
         int localCost = resolved.expressionParameters.CalcTotalCost();
@@ -109,6 +112,7 @@ public static class PhysBoneContactWindProbe
         built.transform.position = Vector3.zero;
         EditorSceneManager.SaveScene(scene, "Assets/NaturalContactProbe.unity");
         Debug.Log("CONTACT_ASSETS_PASS");
+        SessionState.SetString(Key + ".Power", power);
         SessionState.SetBool(Key, true);
         EditorApplication.EnterPlaymode();
     }
@@ -144,7 +148,7 @@ public static class PhysBoneContactWindProbe
                     origin = avatar.GetComponentInChildren<VRCContactSender>().transform;
                     hair = End("Hair");
                     skirt = End("Skirt");
-                    on = Parameter("On"); power = Parameter("Power"); angle = Parameter("Angle");
+                    on = Parameter("On"); power = SessionState.GetString(Key + ".Power", ""); angle = Parameter("Angle");
                     place = Parameter("Fixed"); range = Parameter("Range");
                     break;
                 case 1:
@@ -152,31 +156,42 @@ public static class PhysBoneContactWindProbe
                     skirtRest = skirt.position;
                     Check(animator.GetFloat(range) > 0.15f, "self proximity has no signal");
                     Check(animator.GetFloat(range + "_SenderLocalPositionZ") > 0.30f, "front placement did not publish Z");
+                    Check(Mathf.Approximately(animator.GetFloat(power), 0.52f), "Local radial should start near its middle");
+                    animator.SetFloat(power, 0.25f);
                     animator.SetBool(on, true);
                     break;
                 case 2:
-                    Debug.Log($"CONTACT_FRONT hair={hair.position-hairRest} skirt={skirt.position-skirtRest}");
-                    Check(hair.position.z < hairRest.z - 0.005f && skirt.position.z < skirtRest.z - 0.003f,
-                        "front wind did not move both chains backwards");
-                    animator.SetFloat(angle, 0.95f);
+                    lowHair = hairRest.z - hair.position.z;
+                    lowSkirt = skirtRest.z - skirt.position.z;
+                    Debug.Log($"CONTACT_WHEEL 25%: hair={lowHair:F4}, skirt={lowSkirt:F4}");
+                    Check(lowHair > 0.005f && lowSkirt > 0.003f, "The low wheel setting must still move both chains");
+                    animator.SetFloat(power, 1f);
                     break;
                 case 3:
+                    float fullHair = hairRest.z - hair.position.z;
+                    float fullSkirt = skirtRest.z - skirt.position.z;
+                    Debug.Log($"CONTACT_WHEEL 25% to 100%: hair={lowHair:F4} -> {fullHair:F4}, skirt={lowSkirt:F4} -> {fullSkirt:F4}");
+                    Check(fullHair > lowHair * 1.65f && fullSkirt > lowSkirt * 1.65f,
+                        "The high wheel setting must give visibly stronger motion to both chains");
+                    animator.SetFloat(angle, 0.95f);
+                    break;
+                case 4:
                     Debug.Log($"CONTACT_ANGLE x={animator.GetFloat(range+"_SenderLocalPositionX")}");
                     Check(Mathf.Abs(animator.GetFloat(range + "_SenderLocalPositionX")) > 0.13f, "direction radial did not move sender");
                     animator.SetBool(place, true);
                     break;
-                case 4:
+                case 5:
                     Check(pin.FreezeToWorld, "placement did not freeze");
                     pinned = origin.position;
                     avatar.position += Vector3.right * 0.40f;
                     break;
-                case 5:
+                case 6:
                     Check(Vector3.Distance(pinned, origin.position) < 0.02f, "fixed origin drifted when avatar moved");
                     Check(animator.GetFloat(range) > 0.05f, "wind should still reach the moved avatar");
                     strongHairOffset = Vector3.Distance(hair.position - avatar.position, hairRest);
                     animator.SetFloat(power, 0.3f);
                     break;
-                case 6:
+                case 7:
                     float reduced = Vector3.Distance(hair.position - avatar.position, hairRest);
                     Debug.Log($"CONTACT_POWER {strongHairOffset:F4} -> {reduced:F4}");
                     Check(strongHairOffset > 0.005f && reduced < strongHairOffset * 0.8f,
@@ -190,7 +205,7 @@ public static class PhysBoneContactWindProbe
                     Finish(0);
                     return;
             }
-            next = EditorApplication.timeSinceStartup + (phase == 2 ? 3.2 : phase == 7 ? 4.2 : 1.2);
+            next = EditorApplication.timeSinceStartup + (phase == 2 || phase == 3 ? 3.2 : phase == 8 ? 4.2 : 1.2);
         }
         catch (Exception error) { Debug.LogException(error); Finish(1); }
     }
@@ -198,6 +213,7 @@ public static class PhysBoneContactWindProbe
     static void Finish(int status)
     {
         SessionState.EraseBool(Key);
+        SessionState.EraseString(Key + ".Power");
         EditorApplication.update -= Tick;
         EditorApplication.Exit(status);
     }

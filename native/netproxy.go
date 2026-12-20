@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,8 @@ import (
 const proxyCooldown = 5 * time.Minute
 
 type proxyFallback struct {
+	managed   *proxyFallback
+	managedOn atomic.Bool
 	mu        sync.Mutex
 	path      string
 	proxy     *url.URL
@@ -98,6 +101,7 @@ func (p *proxyFallback) set(u *url.URL) {
 		p.via.CloseIdleConnections()
 	}
 	p.proxy, p.via, p.downUntil, p.lastErr, p.route = u, nil, time.Time{}, "", ""
+	p.lastAt = time.Time{}
 	if u != nil {
 		p.via = newProxyTransport(u)
 	}
@@ -135,7 +139,23 @@ func proxyFailed(resp *http.Response, err error) bool {
 }
 
 func (p *proxyFallback) RoundTrip(req *http.Request) (*http.Response, error) {
-	return p.roundTrip(req, nil)
+	return p.forRequest(req).roundTrip(req, nil)
+}
+
+func (p *proxyFallback) forRequest(r *http.Request) *proxyFallback {
+	if p.managedOn.Load() {
+		host := strings.ToLower(r.URL.Hostname())
+		if host == "booth.pm" || strings.HasSuffix(host, ".booth.pm") || host == "booth.pximg.net" {
+			return p.managed
+		}
+	}
+	return p
+}
+
+func (p *proxyFallback) transport() (*http.Transport, *url.URL) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.via, p.proxy
 }
 
 // report 属于这一个请求，不能用共享的最近访问状态推断文件正在走哪条线路。
@@ -148,7 +168,7 @@ func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http
 	p.mu.Unlock()
 	if via == nil || down {
 		report("direct")
-		p.note("direct", "")
+		p.note(via, "direct", "")
 		return p.direct.RoundTrip(req)
 	}
 	// 有请求体的要能重放才能回退（BOOTH 的请求都是 GET，这里只是保险）
@@ -159,7 +179,7 @@ func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http
 	report("proxy")
 	resp, err := via.RoundTrip(req)
 	if !proxyFailed(resp, err) {
-		p.note("proxy", "")
+		p.note(via, "proxy", "")
 		return resp, nil
 	}
 	if req.Context().Err() != nil { // 调用方自己取消或超时：不算代理坏了
@@ -175,12 +195,7 @@ func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http
 		reason = fmt.Sprintf("代理返回 HTTP %d", resp.StatusCode)
 		resp.Body.Close()
 	}
-	p.mu.Lock()
-	if p.via == via {
-		p.downUntil = time.Now().Add(proxyCooldown)
-	}
-	p.mu.Unlock()
-	p.note("fallback", reason)
+	p.note(via, "fallback", reason)
 	again := req.Clone(req.Context())
 	if req.GetBody != nil {
 		if again.Body, err = req.GetBody(); err != nil {
@@ -191,13 +206,17 @@ func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http
 	return p.direct.RoundTrip(again)
 }
 
-func (p *proxyFallback) note(route, reason string) {
+func (p *proxyFallback) note(via *http.Transport, route, reason string) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.via != via {
+		return
+	}
 	p.route, p.lastAt = route, time.Now()
 	if reason != "" {
 		p.lastErr = reason
+		p.downUntil = p.lastAt.Add(proxyCooldown)
 	}
-	p.mu.Unlock()
 }
 
 func (p *proxyFallback) state() map[string]any {
@@ -216,45 +235,139 @@ func (p *proxyFallback) state() map[string]any {
 	return out
 }
 
-// probe：分别经代理和直连访问一次 BOOTH 首页，测连通和耗时（不影响回退状态）。
+// Both routes fetch the same public BOOTH item and its full-size image.
+const boothProbeItem = "https://booth.pm/ja/items/7997763.json"
+const boothProbeImage = "https://booth.pximg.net/9cebbdd0-e990-4276-b6ea-dc4e15a063f1/i/7997763/28d100d3-9259-4128-bdf8-4deb2b5e3ba1_base_resized.jpg"
+
 func probeBooth(ctx context.Context, t http.RoundTripper) map[string]any {
+	return probeBoothResource(ctx, t, boothProbeItem, "application/json")
+}
+
+func probeBoothResource(ctx context.Context, t http.RoundTripper, target, contentType string) map[string]any {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://booth.pm/ja", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	req.Header.Set("User-Agent", boothUserAgent)
+	req.Header.Set("Referer", "https://booth.pm/")
 	start := time.Now()
-	resp, err := (&http.Client{Transport: t, Timeout: 15 * time.Second}).Do(req)
-	ms := time.Since(start).Milliseconds()
+	resp, err := t.RoundTrip(req)
 	if err != nil {
-		return map[string]any{"ok": false, "ms": ms, "error": err.Error()}
+		return map[string]any{"ok": false, "ms": time.Since(start).Milliseconds(), "error": err.Error()}
 	}
-	resp.Body.Close()
-	return map[string]any{"ok": resp.StatusCode >= 200 && resp.StatusCode < 300, "ms": ms, "status": resp.StatusCode}
+	defer resp.Body.Close()
+	result := map[string]any{"ok": false, "ms": time.Since(start).Milliseconds(), "status": resp.StatusCode}
+	if resp.StatusCode != http.StatusOK {
+		return result
+	}
+	if kind := resp.Header.Get("Content-Type"); !strings.HasPrefix(kind, contentType) {
+		result["error"] = "BOOTH 返回了意外的内容类型"
+		return result
+	}
+	const maxSample = 8 << 20
+	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, maxSample+1))
+	result["ms"] = time.Since(start).Milliseconds()
+	if err != nil || n == 0 || n > maxSample {
+		result["error"] = "未能完整读取测速样本"
+		return result
+	}
+	result["ok"], result["bytes"] = true, n
+	return result
 }
 
 // 用新连接测已保存的 HTTP 代理，避免连接池掩盖 CONNECT 握手失败。
 func probeBoothProxy(ctx context.Context, via *http.Transport, scheme string) map[string]any {
+	return probeBoothProxyResource(ctx, via, scheme, boothProbeItem, "application/json")
+}
+
+func probeBoothProxyResource(ctx context.Context, via *http.Transport, scheme, target, contentType string) map[string]any {
 	t := via.Clone()
 	defer t.CloseIdleConnections()
 	if scheme != "http" && scheme != "https" {
-		return probeBooth(ctx, t)
+		return probeBoothResource(ctx, t, target, contentType)
 	}
+	u, _ := url.Parse(target)
+	host := u.Hostname()
 	var connectStatus atomic.Int32
 	t.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, req *http.Request, resp *http.Response) error {
-		if req.Host == "booth.pm:443" {
+		if req.Host == host+":443" {
 			connectStatus.Store(int32(resp.StatusCode))
 		}
 		return nil
 	}
-	result := probeBooth(ctx, t)
+	result := probeBoothResource(ctx, t, target, contentType)
 	if reason, failed := result["error"].(string); failed {
 		if status := connectStatus.Load(); status != 0 {
-			result["error"] = fmt.Sprintf("booth.pm 的代理 CONNECT 返回 HTTP %d。%s", status, reason)
+			result["error"] = fmt.Sprintf("%s 的代理 CONNECT 返回 HTTP %d。%s", host, status, reason)
 		} else {
-			result["error"] = "未收到 booth.pm 的代理 CONNECT 响应。" + reason
+			result["error"] = fmt.Sprintf("未收到 %s 的代理 CONNECT 响应。%s", host, reason)
 		}
 	}
 	return result
+}
+
+func (lib *library) networkState() map[string]any {
+	out := boothNet.state()
+	a := lib.boothAccelerator
+	if a == nil && deployment == "docker" {
+		out["acceleratorDocker"] = true
+	}
+	if a != nil {
+		status := a.status()
+		out["accelerator"] = status
+		if status.Enabled {
+			managed := a.route.state()
+			for _, key := range []string{"route", "lastError", "lastAt", "downUntil"} {
+				delete(out, key)
+				if value, ok := managed[key]; ok {
+					out[key] = value
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (lib *library) compareBoothRoutes(ctx context.Context) map[string]any {
+	out := lib.networkState()
+	network := boothNet
+	if a := lib.boothAccelerator; a != nil && boothNet.managedOn.Load() {
+		network = a.route
+	}
+	via, proxy := network.transport()
+	direct := network.direct.Clone()
+	defer direct.CloseIdleConnections()
+	type sample struct {
+		key, target, contentType string
+	}
+	samples := []sample{{"item", boothProbeItem, "application/json"}, {"image", boothProbeImage, "image/"}}
+	type result struct {
+		key  string
+		data map[string]any
+	}
+	results := make(chan result, len(samples)*2)
+	for _, s := range samples {
+		go func() {
+			results <- result{s.key + "Direct", probeBoothResource(ctx, direct, s.target, s.contentType)}
+		}()
+		go func() {
+			var data map[string]any
+			if via != nil {
+				data = probeBoothProxyResource(ctx, via, proxy.Scheme, s.target, s.contentType)
+			}
+			results <- result{s.key + "Proxy", data}
+		}()
+	}
+	for range len(samples) * 2 {
+		r := <-results
+		if r.data != nil {
+			out[r.key] = r.data
+		}
+	}
+	out["viaDirect"] = out["itemDirect"]
+	if itemProxy, ok := out["itemProxy"]; ok {
+		out["viaProxy"] = itemProxy
+	}
+	return out
 }
 
 // handleNetwork：GET /api/network 看状态；POST {proxy} 保存（空 = 不用代理），POST {action:"test"} 测速。只有管理员。
@@ -270,15 +383,7 @@ func (lib *library) handleNetwork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if body.Action == "test" {
-			out := p.state()
-			p.mu.Lock()
-			via, proxy := p.via, p.proxy
-			p.mu.Unlock()
-			if via != nil {
-				out["viaProxy"] = probeBoothProxy(r.Context(), via, proxy.Scheme)
-			}
-			out["viaDirect"] = probeBooth(r.Context(), p.direct)
-			writeJSON(w, 200, out)
+			writeJSON(w, 200, lib.compareBoothRoutes(r.Context()))
 			return
 		}
 		if body.Proxy != nil {
@@ -299,5 +404,5 @@ func (lib *library) handleNetwork(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, 200, p.state())
+	writeJSON(w, 200, lib.networkState())
 }

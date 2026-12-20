@@ -141,40 +141,121 @@ function netTime(sec) {
   return new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function probeText(label, r) {
-  if (!r) return '';
-  return r.ok ? `${label} ${r.ms} ms` : `${label}失败（${r.error || 'HTTP ' + r.status}）`;
+function probeText(r) {
+  if (!r) return '无可用代理';
+  return r.ok ? `${r.ms} ms` : `失败（${r.error || 'HTTP ' + r.status}）`;
 }
+
+let networkBusy = false;
 
 function renderNetwork(d) {
   if (document.activeElement !== $('netProxy')) $('netProxy').value = d.proxy || '';
+  const a = d.accelerator;
+  $('boothAccel').hidden = !a;
+  $('boothAccelDockerHint').hidden = !d.acceleratorDocker;
+  if (a) renderBoothAccelerator(a);
+  $('netProxyHelp').textContent = a?.enabled
+    ? 'BOOTH 正在使用内置加速。关闭内置加速后，BOOTH 会使用这里保存的外部代理。'
+    : '已有 HTTP 或 SOCKS5 代理时，可填写素材库后端能访问的地址。代理不可用时自动直连，5 分钟后再试。';
   let text;
-  if (!d.proxy) text = '没有设代理，直接访问 BOOTH。';
-  else if (d.downUntil) text = `代理暂时不可用，正在直连（${netTime(d.downUntil)} 后再试代理）${d.lastError ? '。原因：' + d.lastError : ''}`;
+  if (a?.enabled && !a.ready) text = '加速组件暂时不可用，正在直连。';
+  else if (!a?.enabled && !d.proxy) text = '没有设代理，直接访问 BOOTH。';
+  else if (d.downUntil) text = `代理暂时不可用，正在直连（${netTime(d.downUntil)} 后再试代理）${!a?.enabled && d.lastError ? '。原因：' + d.lastError : ''}`;
   else if (d.route === 'proxy') text = '最近一次经代理访问 BOOTH 成功。';
   else text = '已设代理，还没有访问过 BOOTH。';
-  const test = [probeText('经代理', d.viaProxy), probeText('直连', d.viaDirect)].filter(Boolean).join(' · ');
-  $('netProxyStatus').textContent = test ? `${text} 测试：${test}` : text;
+  $('netProxyStatus').textContent = text;
+  $('boothLatency').hidden = !d.itemDirect;
+  if (d.itemDirect) {
+    for (const [key, id] of Object.entries({
+      itemDirect: 'boothItemDirect', itemProxy: 'boothItemProxy',
+      imageDirect: 'boothImageDirect', imageProxy: 'boothImageProxy',
+    })) $(id).textContent = probeText(d[key]);
+  }
+}
+
+function renderBoothAccelerator(a) {
+  const hasNodes = a.nodes.length > 0;
+  $('boothAccelEnabled').checked = a.enabled;
+  $('boothAccelEnabled').disabled = !hasNodes;
+  $('boothAccelNodeRow').hidden = !hasNodes;
+  $('boothAccelRemove').hidden = !hasNodes;
+  const select = $('boothAccelNode');
+  if (select.options.length !== a.nodes.length || a.nodes.some((name, i) => select.options[i].value !== name)) {
+    select.replaceChildren(...a.nodes.map(name => new Option(name, name)));
+  }
+  select.value = a.node;
+  $('boothAccelStatus').textContent = a.error || (hasNodes && !a.enabled ? '配置已保存，可以启用加速。' : '');
 }
 
 async function loadNetwork() {
+  if (networkBusy) return;
   try { renderNetwork(await api('api/network')); } catch (error) { $('netProxyStatus').textContent = error.message; }
 }
 
+function networkJSON(body) {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+async function updateBoothAccelerator(options, query = '') {
+  if (networkBusy) return;
+  networkBusy = true;
+  const panel = $('boothAccel');
+  panel.inert = true;
+  $('netProxyTest').disabled = true;
+  $('netProxySave').disabled = true;
+  $('boothAccelStatus').textContent = '正在应用加速设置…';
+  try {
+    await api('api/booth-accelerator' + query, options);
+    renderNetwork(await api('api/network'));
+  } catch (error) {
+    try { renderNetwork(await api('api/network')); } catch (_) {}
+    $('boothAccelStatus').textContent = error.message;
+  } finally {
+    panel.inert = false;
+    $('netProxyTest').disabled = false;
+    $('netProxySave').disabled = false;
+    networkBusy = false;
+  }
+}
+
 function bindNetwork() {
+  enhanceSelect($('boothAccelNode'), { allowTouch: true });
+  $('boothAccelImport').addEventListener('click', () => $('boothAccelFile').click());
+  $('boothAccelFile').addEventListener('change', () => {
+    const input = $('boothAccelFile');
+    const file = input.files[0];
+    input.value = '';
+    if (file) updateBoothAccelerator({ method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }, '?action=import');
+  });
+  $('boothAccelNode').addEventListener('change', () => updateBoothAccelerator(networkJSON({ action: 'select', node: $('boothAccelNode').value })));
+  $('boothAccelEnabled').addEventListener('change', () => updateBoothAccelerator(networkJSON({ action: 'enable', enabled: $('boothAccelEnabled').checked })));
+  $('boothAccelRemove').addEventListener('click', () => {
+    if (confirm('移除已导入的 Clash 配置和全部节点？')) updateBoothAccelerator(networkJSON({ action: 'remove' }));
+  });
   $('netProxySave').addEventListener('click', async () => {
     try {
-      renderNetwork(await api('api/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proxy: $('netProxy').value.trim() }) }));
-      toast($('netProxy').value.trim() ? '已保存，之后访问 BOOTH 先走代理' : '已关闭代理，直接访问 BOOTH');
+      renderNetwork(await api('api/network', networkJSON({ proxy: $('netProxy').value.trim() })));
+      toast($('netProxy').value.trim() ? '已保存外部代理' : '已清除外部代理');
     } catch (error) { toast(error.message); }
   });
   $('netProxy').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('netProxySave').click(); });
   $('netProxyTest').addEventListener('click', async () => {
     const btn = $('netProxyTest');
+    networkBusy = true;
     btn.disabled = true;
-    $('netProxyStatus').textContent = '正在测试已保存的设置，每条线路最多 15 秒…';
+    $('netProxySave').disabled = true;
+    $('boothAccel').inert = true;
+    $('boothLatency').hidden = true;
+    $('netProxyStatus').textContent = '正在请求商品资料和商品图，最多等待 15 秒…';
     try {
-      renderNetwork(await api('api/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'test' }) }));
-    } catch (error) { $('netProxyStatus').textContent = error.message; } finally { btn.disabled = false; }
+      renderNetwork(await api('api/network', networkJSON({ action: 'test' })));
+    } catch (error) {
+      $('netProxyStatus').textContent = error.message;
+    } finally {
+      $('boothAccel').inert = false;
+      $('netProxySave').disabled = false;
+      btn.disabled = false;
+      networkBusy = false;
+    }
   });
 }

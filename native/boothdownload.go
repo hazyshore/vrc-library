@@ -118,19 +118,18 @@ type ownedRouteTrace struct {
 func (t ownedFileTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if t.base == boothNet {
 		isFile := r.URL.Scheme+"://"+r.URL.Host != t.origin
-		boothNet.mu.Lock()
-		via := boothNet.via
-		boothNet.mu.Unlock()
+		network := boothNet.forRequest(r)
+		via, _ := network.transport()
 		t.trace.canSwitch = isFile && via != nil
 		if isFile && t.fileRoute == "direct" {
 			t.trace.route = "direct"
-			return boothNet.direct.RoundTrip(r)
+			return network.direct.RoundTrip(r)
 		}
 		if isFile && t.fileRoute == "proxy" && via != nil {
 			t.trace.route = "proxy"
 			return via.RoundTrip(r)
 		}
-		return boothNet.roundTrip(r, func(route string) { t.trace.route = route })
+		return network.roundTrip(r, func(route string) { t.trace.route = route })
 	}
 	return t.base.RoundTrip(r)
 }

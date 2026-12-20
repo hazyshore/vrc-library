@@ -601,13 +601,42 @@
           </div>
           <div class="set-block">
             <h3>访问 BOOTH 的代理</h3>
-            <p class="set-help">填了以后，从 BOOTH 补资料、「在 BOOTH 上找」、批量找 Booth 号、下载商品图都先走这个代理。代理不可用时自动直连，5 分钟后再试。先保存地址，再点测试。素材库原生运行在 NAS 上，且 Mihomo 已映射到 NAS 回环端口 7890 时，填 <code>http://127.0.0.1:7890</code>。其他部署请填素材库后端能访问的代理地址，留空则始终直连。其他商店的商品页始终直连（为了拦住指向 NAS 内网的链接）。</p>
-            <div class="net-proxy-row">
-              <input id="netProxy" placeholder="http://127.0.0.1:7890" autocomplete="off" spellcheck="false" aria-label="代理地址">
-              <button class="btn primary" id="netProxySave" type="button">保存</button>
-              <button class="btn" id="netProxyTest" type="button">测试</button>
+            <div id="boothAccel" hidden>
+              <div class="set-line">
+                <div>
+                  <span>BOOTH 加速</span>
+                  <p class="set-help">导入含节点列表的 Clash YAML，选择节点后即可启用。加速应用里的 BOOTH 搜索、补资料和商品图。</p>
+                </div>
+                <label class="switch" for="boothAccelEnabled"><input id="boothAccelEnabled" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">BOOTH 加速</span></label>
+              </div>
+              <div class="net-proxy-row">
+                <input id="boothAccelFile" type="file" accept=".yaml,.yml" hidden>
+                <button class="btn" id="boothAccelImport" type="button">导入 Clash YAML</button>
+                <div class="booth-accel-node" id="boothAccelNodeRow" hidden>
+                  <select id="boothAccelNode" aria-label="加速节点"></select>
+                </div>
+                <button class="btn" id="boothAccelRemove" type="button" hidden>移除配置</button>
+              </div>
+              <p class="set-status" id="boothAccelStatus" role="status"></p>
             </div>
-            <p class="set-status" id="netProxyStatus"></p>
+            <p class="set-help" id="boothAccelDockerHint" hidden>此 Docker 实例尚未启动 BOOTH 加速服务。用部署指南里的加速 Compose 配置启动后，即可导入 Clash YAML。</p>
+            <p class="set-help" id="netProxyHelp">已有 HTTP 或 SOCKS5 代理时，可填写素材库后端能访问的地址。代理不可用时自动直连，5 分钟后再试。</p>
+            <div class="net-proxy-row">
+              <input id="netProxy" placeholder="http://127.0.0.1:7890" autocomplete="off" spellcheck="false" aria-label="外部代理地址">
+              <button class="btn primary" id="netProxySave" type="button">保存</button>
+              <button class="btn" id="netProxyTest" type="button">对比直连和代理</button>
+            </div>
+            <p class="set-status" id="netProxyStatus" role="status"></p>
+            <div class="booth-latency" id="boothLatency" hidden>
+              <table aria-label="BOOTH 请求耗时">
+                <thead><tr><th scope="col">测速样本</th><th scope="col">直连</th><th scope="col">走代理</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">商品资料</th><td id="boothItemDirect"></td><td id="boothItemProxy"></td></tr>
+                  <tr><th scope="row">商品图</th><td id="boothImageDirect"></td><td id="boothImageProxy"></td></tr>
+                </tbody>
+              </table>
+              <p class="set-help">显示完整读取同一份资料和图片的耗时。两条线路单独测速，代理失败时显示失败。</p>
+            </div>
           </div>
           <div class="set-block booth-sub">
             <div class="set-line">

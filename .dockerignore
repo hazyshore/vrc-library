@@ -5,5 +5,6 @@
 !THIRD-PARTY-NOTICES.md
 !third_party/go/NOTICES.txt
 !scripts/docker-app-start.sh
+!scripts/fetch_mihomo.py
 !native/
 !native/**

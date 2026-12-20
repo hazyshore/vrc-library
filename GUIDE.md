@@ -79,6 +79,18 @@
 2. 对照封面、店铺和适配版本后再绑定。批量处理时，可从侧栏进入「以图搜源」，选中素材后使用 AI 搜源或 Google 识图 API。配置 AI 搜源时填写服务商提供的地址、模型名和密钥。 [AI 搜源设置](docs/source-gpt.md)
 3. 新建素材库默认开启「从 BOOTH 补充」，管理员可在入门引导或「设置 → 识别与分类 → BOOTH」调整。需要把商品图或资料写进素材目录时，同时确认对应选项已启用，目录已授权读写。 [封面与下载说明](docs/asset-organization.md#封面与下载说明)
 
+### BOOTH 加速
+
+飞牛版安装带加速组件的 FPK 后，管理员可打开「设置 → 识别与分类 → BOOTH → 访问 BOOTH 的代理」。Docker 版在同一个 Compose 项目中加入 [compose.booth.yaml](compose.booth.yaml)。
+
+```sh
+docker compose -f compose.yaml -f compose.booth.yaml up -d --build
+```
+
+导入含 `proxies` 节点列表的 Clash YAML，选好节点，再打开「BOOTH 加速」。配置只含订阅地址或 `proxy-providers` 时，请在 Clash 客户端导出包含实际节点的 YAML。已有可用代理时仍可填写外部代理地址。
+
+点「对比直连和代理」，可以分别查看商品资料和商品图的完整读取耗时。测速从飞牛或 Docker 后端发起。素材库处理 BOOTH 请求时会优先使用所选节点，代理不可用时暂时直连。配置凭据保存在服务端应用数据目录。
+
 ### 浏览商店、核对已购
 
 - 在侧栏「BOOTH 商店」按模型、分类、关键词和价格筛选商品。详情会提示库内可能对应的素材。名称相似的结果应人工核对。购买从官方商品页进行。 [BOOTH 商店](docs/store-browser.md)

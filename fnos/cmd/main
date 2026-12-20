@@ -25,6 +25,7 @@ report() {
 }
 
 launch() {
+    export VRC_BOOTH_MIHOMO_BIN="$APPDEST/booth-accelerator/mihomo"
     for entry in /proc/$BASHPID/fd/*; do
         fd="${entry##*/}"
         case "$fd" in ''|*[!0-9]*) continue ;; esac

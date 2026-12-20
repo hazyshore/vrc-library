@@ -35,6 +35,7 @@ var catalogEpoch = time.Now().UnixNano()
 var staticFiles embed.FS
 
 type library struct {
+	boothAccelerator *boothAccelerator
 	support *supportJournal
 	netdisk *netdiskQueue
 	catalogRevision atomic.Uint64
@@ -173,10 +174,17 @@ func main() {
 	rootsFlag := flag.String("roots", "", "资源库目录，多个用 ; 分隔")
 	healthcheck := flag.Bool("healthcheck", false, "检查服务是否就绪")
 	printVersion := flag.Bool("print-version", false, "打印版本号并退出")
+	mihomoWorker := flag.Bool("booth-mihomo-worker", false, "启动 Docker 内部 BOOTH 加速服务")
 	inspectDownload := flag.String("inspect-download", "", "识别本地下载的素材包并输出 JSON")
 	adminFlag := flag.String("admin", "", "管理员「用户名:密码」（本机预览和测试用；飞牛上在应用设置里填）")
 	exportZip := flag.String("export-migration", "", "从 -data 指定的离线应用数据目录导出迁移 ZIP")
 	flag.Parse()
+	if *mihomoWorker {
+		if err := serveMihomoWorker(firstNonEmpty(os.Getenv("VRC_BOOTH_MIHOMO_BIN"), dockerMihomoBinary), dockerMihomoSocket); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *inspectDownload != "" {
 		if err := json.NewEncoder(os.Stdout).Encode(classifyDownload(*inspectDownload)); err != nil {
 			log.Fatal(err)
@@ -279,7 +287,17 @@ func main() {
 	setNoBoothDirs(lib.currentNoBoothDirs(), lib.settings.NoBoothFolderPaths)
 	lib.loadIndex()
 	backgroundContext, stopBackground := context.WithCancel(context.Background())
-	defer stopBackground()
+	socket := ""
+	if os.Getenv("VRC_BOOTH_MIHOMO_WORKER") == "1" {
+		socket = dockerMihomoSocket
+	}
+	lib.boothAccelerator = openBoothAccelerator(backgroundContext, lib.dataPath("booth-accelerator.json"), os.Getenv("VRC_BOOTH_MIHOMO_BIN"), socket, boothNet)
+	defer func() {
+		stopBackground()
+		if a := lib.boothAccelerator; a != nil && socket == "" {
+			_ = a.engine.stop(context.Background())
+		}
+	}()
 	lib.startNetdiskQueue(backgroundContext)
 	lib.startRemoteNotices(backgroundContext)
 	lib.batch.alive = lib.batchAlive
@@ -628,6 +646,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/move", lib.handleMove)
 	mux.HandleFunc("/api/https", lib.handleHTTPS)
 	mux.HandleFunc("/api/network", lib.handleNetwork)
+	mux.HandleFunc("/api/booth-accelerator", lib.handleBoothAccelerator)
 	mux.HandleFunc("/api/https/ca.crt", lib.handleHTTPSCA)
 	mux.HandleFunc("/api/strays", lib.handleStrays)
 	mux.HandleFunc("/api/check", lib.handleCheck)

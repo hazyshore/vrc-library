@@ -1,7 +1,7 @@
 services:
   vrc-library:
     build: .
-    image: vrc-library:local
+    image: "${VRC_IMAGE:-vrc-library:local}"
     restart: unless-stopped
     user: "${VRC_UID:-10001}:${VRC_GID:-10001}"
     ports:

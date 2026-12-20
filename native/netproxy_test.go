@@ -15,7 +15,7 @@ import (
 func TestProbeBoothHTTPStatus(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusForbidden, http.StatusTooManyRequests, http.StatusBadGateway} {
 		transport := sourceRoundTrip(func(*http.Request) (*http.Response, error) {
-			return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader("{}"))}, nil
 		})
 		result := probeBooth(context.Background(), transport)
 		if result["ok"] != (status == http.StatusOK) || result["status"] != status {

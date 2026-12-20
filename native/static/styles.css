@@ -2244,6 +2244,14 @@ body.streamer .pts-float { display: none; }
 
 /* 设置 → BOOTH：代理 */
 .net-proxy-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.booth-accel-node { flex: 1 1 170px; min-width: 0; max-width: 100%; }
+.booth-accel-node .fsel-btn { width: 100%; justify-content: space-between; }
+.booth-accel-node .fsel-menu { min-width: 100%; }
+.booth-accel-node .fsel-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booth-latency { margin-top: 10px; }
+.booth-latency table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; font-size: .9em; }
+.booth-latency th, .booth-latency td { padding: 7px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.booth-latency th:first-child { width: 25%; }
 .net-proxy-row input { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 
 /* ---------- 整体手感（0.68.0） ---------- */

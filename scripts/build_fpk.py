@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+from fetch_mihomo import install_mihomo
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCENT = (252, 77, 80, 255)  # BOOTH 红 #fc4d50
@@ -126,8 +127,12 @@ def main():
         launcher = test_package_file('ui/config', launcher)
     json.loads(launcher)
     app_data = io.BytesIO()
+    mihomo = ROOT / 'build' / 'booth-accelerator' / 'fnos-amd64'
+    mihomo_files = install_mihomo('amd64', mihomo.parent / 'upstream', mihomo)
     with tarfile.open(fileobj=app_data, mode='w:gz') as tar:
         add(tar, 'vrc-library', binary.read_bytes(), 0o755)
+        for path in mihomo_files:
+            add(tar, f'booth-accelerator/{path.name}', path.read_bytes(), 0o755 if path.name == 'mihomo' else 0o644)
         for name in ('README.md', 'native/static/docs/afdian-support.png', 'GUIDE.md', 'CHANGELOG.md', 'LICENSE',
                      'THIRD-PARTY-NOTICES.md', 'third_party/go/NOTICES.txt'):
             add(tar, name, (ROOT / name).read_bytes())
@@ -181,8 +186,10 @@ def main():
             assert tar.getmember(f'cmd/{name}').mode == 0o755
         assert len(tar.getnames()) == len(set(tar.getnames()))
         with tarfile.open(fileobj=io.BytesIO(tar.extractfile('app.tgz').read())) as app:
-            elf = app.extractfile('vrc-library').read(20)
-            assert elf[:4] == b'\x7fELF' and elf[18:20] == b'\x3e\x00', '需要 Linux x86_64 程序'
+            for executable in ('vrc-library', 'booth-accelerator/mihomo'):
+                assert app.getmember(executable).mode == 0o755
+                elf = app.extractfile(executable).read(20)
+                assert elf[:4] == b'\x7fELF' and elf[18:20] == b'\x3e\x00', '需要 Linux x86_64 程序'
     (ROOT / 'build' / 'icon-256.png').write_bytes(icons[256])
     sha = hashlib.sha256(target.read_bytes()).hexdigest()
     target.with_suffix('.fpk.sha256').write_text(f'{sha}  {target.name}\n', encoding='ascii')

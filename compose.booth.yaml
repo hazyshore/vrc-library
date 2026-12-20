@@ -1,0 +1,16 @@
+services:
+  vrc-library:
+    environment:
+      VRC_BOOTH_MIHOMO_WORKER: "1"
+  booth-mihomo:
+    image: "${VRC_IMAGE:-vrc-library:local}"
+    network_mode: "service:vrc-library"
+    user: "${VRC_UID:-10001}:${VRC_GID:-10001}"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      disable: true
+    entrypoint: ["/usr/local/bin/vrc-library", "-booth-mihomo-worker"]
+    command: []

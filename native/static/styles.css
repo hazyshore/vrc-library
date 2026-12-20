@@ -1463,7 +1463,9 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 .storage-ring { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; width: min(100%, 228px); aspect-ratio: 1; justify-self: center; }
 #storageChart { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); stroke-width: 23; stroke-linecap: butt; }
 #storageChart [data-slice] { cursor: pointer; }
-#storageChart .selected { stroke-width: 29; }
+#storageChart .selected, #storageChart .highlight { stroke-width: 29; }
+#storageChart:has(.highlight) [data-slice]:not(.highlight),
+#storageChart:has(.selected):not(:has(.highlight)) [data-slice]:not(.selected) { opacity: .48; }
 #storageAll { position: relative; display: grid; place-content: center; width: 68%; aspect-ratio: 1; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 #storageAll span { color: var(--muted); font-size: 13px; }
 #storageAll[aria-pressed="true"] span { color: var(--shop-accent); font-weight: 600; }
@@ -1471,7 +1473,9 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 #storageLegend { display: grid; gap: 4px; }
 #storageLegend button { display: grid; grid-template-columns: 10px 1fr 56px 79px; gap: 9px; align-items: center; padding: 10px 12px; border-radius: 8px; border: 0; background: transparent; cursor: pointer; text-align: left; font-size: 13px; }
 #storageLegend button::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--storage-color); }
-#storageLegend button[aria-pressed="true"] { background: color-mix(in srgb, var(--storage-color) 12%, transparent); font-weight: 600; }
+#storageLegend button.highlight { background: color-mix(in srgb, var(--storage-color) 8%, transparent); }
+#storageLegend button[aria-pressed="true"] { background: color-mix(in srgb, var(--storage-color) 14%, transparent); font-weight: 600; }
+#storageLegend button:is(.highlight, [aria-pressed="true"])::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--storage-color) 16%, transparent); }
 #storagePage small, #storagePage b { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #storagePage small { color: var(--muted); font-weight: 400; font-size: 12px; }
 #storagePage b { font: 600 12.5px var(--font-data); }
@@ -1481,14 +1485,22 @@ button.dup-badge { border: 0; cursor: pointer; font-family: inherit; }
 #storageScope { max-width: none; margin: 4px 0 0; overflow-wrap: anywhere; }
 @media (hover: hover) {
   #storageAll:hover { background: var(--accent-soft); }
-  #storageChart [data-slice]:hover { stroke-width: 29; }
-  #storageLegend button[aria-pressed="false"]:hover { background: var(--bg); }
+  #storageLegend button:where(:hover) { background-color: color-mix(in srgb, var(--storage-color) 8%, transparent); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #storageChart circle { transition: stroke-width .16s ease; }
-  #storageLegend button { transition: background-color .16s ease; }
+  #storageChart circle { transition: stroke-width .22s cubic-bezier(.2,.85,.3,1.3), opacity .18s ease; }
+  #storageAll { animation: storage-center .4s ease-out; transition: background-color .16s, transform .16s; }
+  #storageAll:active { transform: scale(.95); }
+  #storageLegend button { animation: storage-in .32s ease-out var(--delay) backwards; transition: background-color .16s, transform .15s; }
+  #storageLegend button::before { transition: box-shadow .18s ease-out; }
+  #storageLegend button:active { transform: scale(.98); }
+  #storageRows li { animation: storage-in .24s ease-out var(--delay) backwards; }
+  #storageRows .bar i { transform-origin: left; animation: storage-fill .5s cubic-bezier(.2,.75,.25,1) var(--delay) backwards; }
   #storageRefresh:disabled svg { animation: storage-spin 1s linear infinite; }
 }
+@keyframes storage-center { from { opacity: 0; transform: scale(.88); } }
+@keyframes storage-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes storage-fill { from { transform: scaleX(0); } }
 @keyframes storage-spin { to { transform: rotate(360deg); } }
 @media (max-width: 620px) {
   #storageOverview { grid-template-columns: 1fr; gap: 12px; padding: 10px 0 0; }

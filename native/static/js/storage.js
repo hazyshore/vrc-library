@@ -16,14 +16,17 @@ const storageGroups = [
 ];
 
 let storageRequest = null;
+let storageFrame = 0;
 
 function stopStorage() {
   storageRequest?.abort();
   storageRequest = null;
+  cancelAnimationFrame(storageFrame);
 }
 
 async function loadStorage() {
   if (storageRequest) return;
+  cancelAnimationFrame(storageFrame);
   const request = new AbortController();
   storageRequest = request;
   const status = $('storageStatus');
@@ -62,6 +65,39 @@ function storageSize(value) {
   return formatBytes(value) || '0 B';
 }
 
+function finishStorageReveal(total) {
+  cancelAnimationFrame(storageFrame);
+  storageFrame = 0;
+  $('storageChart').style.maskImage = '';
+  $('storageTotal').textContent = storageSize(total);
+}
+
+function revealStorage(total) {
+  finishStorageReveal(total);
+  const chart = $('storageChart');
+  const label = $('storageTotal');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  if (!total || reduced.matches) return;
+
+  // Keep the final unit throughout the sweep so the number stays steady.
+  const [amount, unit] = label.textContent.split(' ');
+  const decimals = amount.includes('.') ? 1 : 0;
+  const start = performance.now();
+  function draw(now) {
+    const elapsed = Math.max(0, now - start);
+    if (elapsed >= 800 || reduced.matches) {
+      finishStorageReveal(total);
+      return;
+    }
+    const progress = 1 - (1 - elapsed / 800) ** 3;
+    // The SVG itself is rotated -90 degrees.
+    chart.style.maskImage = `conic-gradient(from 90deg, black ${progress * 360}deg, transparent 0)`;
+    label.textContent = `${(Number(amount) * progress).toFixed(decimals)} ${unit}`;
+    storageFrame = requestAnimationFrame(draw);
+  }
+  draw(start);
+}
+
 function renderStorage(report, cache) {
   const parts = report?.parts;
   const groups = (report ? storageGroups : []).map(group => {
@@ -89,7 +125,6 @@ function renderStorage(report, cache) {
   const all = { name: '全部', bytes: total, rows: groups.flatMap(group => group.rows) };
   const legend = $('storageLegend');
   const chart = $('storageChart');
-  $('storageTotal').textContent = storageSize(total);
   $('storageOverview').hidden = $('storageDetails').hidden = false;
   let offset = 0;
   let slices = '';
@@ -106,13 +141,31 @@ function renderStorage(report, cache) {
     const button = document.createElement('button');
     button.type = 'button';
     button.style.setProperty('--storage-color', group.color);
+    button.style.setProperty('--delay', i * 45 + 'ms');
     button.setAttribute('aria-controls', 'storageDetails');
     button.innerHTML = `<span>${group.name}</span><small>${esc(percent)}</small><b>${storageSize(group.bytes)}</b>`;
     button.onclick = () => selectGroup(i);
     legend.appendChild(button);
   });
   chart.innerHTML = slices || '<circle cx="110" cy="110" r="94" stroke="var(--sunken)"></circle>';
+  for (const slice of chart.querySelectorAll('[data-slice]')) {
+    const button = legend.children[slice.dataset.slice];
+    const highlight = active => {
+      slice.classList.toggle('highlight', active);
+      button.classList.toggle('highlight', active);
+    };
+    for (const element of [slice, button]) {
+      element.onpointerenter = event => { if (event.pointerType !== 'touch') highlight(true); };
+      element.onpointerleave = () => highlight(false);
+    }
+    button.onfocus = () => { if (button.matches(':focus-visible')) highlight(true); };
+    button.onblur = () => highlight(false);
+  }
+  let selected;
   function selectGroup(i = null) {
+    if (selected !== undefined && storageFrame) finishStorageReveal(total);
+    if (selected === i) return;
+    selected = i;
     $('storageAll').setAttribute('aria-pressed', String(i === null));
     [...legend.children].forEach((button, index) => button.setAttribute('aria-pressed', String(index === i)));
     for (const slice of chart.children) slice.classList.toggle('selected', slice.dataset.slice === String(i));
@@ -124,6 +177,7 @@ function renderStorage(report, cache) {
     if (slice !== undefined) selectGroup(Number(slice));
   };
   selectGroup();
+  revealStorage(total);
 }
 
 function renderStorageDetails(group) {
@@ -131,9 +185,9 @@ function renderStorageDetails(group) {
   $('storageDetailTitle').textContent = group.name + '明细';
   $('storageCount').textContent = `${count.toLocaleString()} 个文件 · ${storageSize(group.bytes)}`;
   const list = $('storageRows');
-  list.innerHTML = group.rows.sort((a, b) => b.bytes - a.bytes).map(row => {
+  list.innerHTML = group.rows.sort((a, b) => b.bytes - a.bytes).map((row, index) => {
     const percent = group.bytes ? row.bytes / group.bytes * 100 : 0;
-    return `<li><span>${row.name}</span><small>${row.files.toLocaleString()} 个文件</small>
+    return `<li style="--delay:${Math.min(index, 6) * 28}ms"><span>${row.name}</span><small>${row.files.toLocaleString()} 个文件</small>
       <span class="bar" aria-hidden="true"><i style="width:${percent}%;background:${row.color}"></i></span><b>${storageSize(row.bytes)}</b></li>`;
   }).join('');
 }

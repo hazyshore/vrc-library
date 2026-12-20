@@ -76,6 +76,7 @@ async function loadMergePreview() {
 
 function closeSettings() {
   stopStorage();
+  leaveBoothNetwork();
   if (guideSettingsReturn) { resumeGuideFromSettings(); return; }
   renderDownloadInboxSettings('');
   $('settings').hidden = true;

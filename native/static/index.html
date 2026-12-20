@@ -605,21 +605,40 @@
               <div class="set-line">
                 <div>
                   <span>BOOTH 加速</span>
-                  <p class="set-help">导入含节点列表的 Clash YAML，选择节点后即可启用。加速应用里的 BOOTH 搜索、补资料和商品图。</p>
+                  <p class="set-help">导入 Clash 订阅或 YAML 文件，选择节点后开启加速。</p>
                 </div>
                 <label class="switch" for="boothAccelEnabled"><input id="boothAccelEnabled" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">BOOTH 加速</span></label>
               </div>
               <div class="net-proxy-row">
+                <input id="boothSubURL" type="password" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="粘贴 Clash 订阅链接（HTTPS）" aria-label="Clash 订阅链接">
+                <button class="btn primary" id="boothSubscribe" type="button">导入订阅</button>
                 <input id="boothAccelFile" type="file" accept=".yaml,.yml" hidden>
                 <button class="btn" id="boothAccelImport" type="button">导入 Clash YAML</button>
-                <div class="booth-accel-node" id="boothAccelNodeRow" hidden>
+              </div>
+              <div id="boothSubInfo" hidden>
+                <div class="booth-sub-actions">
+                  <label><input type="checkbox" id="boothSubAuto">每 24 小时自动更新</label>
+                  <button type="button" class="text-btn" id="boothSubRefresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>立即更新</button>
+                </div>
+                <p class="set-help" id="boothSubSummary"></p>
+                <div class="bar" id="boothQuota" aria-hidden="true" hidden><i></i></div>
+                <p class="set-status warn" id="boothSubError"></p>
+              </div>
+              <div class="net-proxy-row" id="boothNodeActions" hidden>
+                <div class="booth-accel-node" id="boothAccelNodeRow">
                   <select id="boothAccelNode" aria-label="加速节点"></select>
                 </div>
-                <button class="btn" id="boothAccelRemove" type="button" hidden>移除配置</button>
+                <button class="btn" id="boothNodeTest" type="button">节点测速</button>
+                <button class="btn" id="boothAccelRemove" type="button">移除配置</button>
+              </div>
+              <div class="bar" id="boothTestProgress" aria-hidden="true" hidden><i></i></div>
+              <div class="booth-test-result">
+                <p class="set-status" id="boothTestStatus" role="status"></p>
+                <span id="boothLastProbe" aria-hidden="true" hidden><span></span><b></b></span>
               </div>
               <p class="set-status" id="boothAccelStatus" role="status"></p>
             </div>
-            <p class="set-help" id="boothAccelDockerHint" hidden>此 Docker 实例尚未启动 BOOTH 加速服务。用部署指南里的加速 Compose 配置启动后，即可导入 Clash YAML。</p>
+            <p class="set-help" id="boothAccelDockerHint" hidden>此 Docker 实例尚未启动 BOOTH 加速服务。用部署指南里的加速 Compose 配置启动后，即可导入 Clash 订阅或 YAML 文件。</p>
             <p class="set-help" id="netProxyHelp">已有 HTTP 或 SOCKS5 代理时，可填写素材库后端能访问的地址。代理不可用时自动直连，5 分钟后再试。</p>
             <div class="net-proxy-row">
               <input id="netProxy" placeholder="http://127.0.0.1:7890" autocomplete="off" spellcheck="false" aria-label="外部代理地址">

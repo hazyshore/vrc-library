@@ -127,6 +127,7 @@ function showSettingsTab(target) {
   if (tab === 'backup') loadBackupInfo();
   if (tab === 'https') loadHTTPS();
   if (tab === 'booth') loadNetwork();
+  else leaveBoothNetwork();
   if (tab === 'extension') loadExtensionSettings();
   if (tab === 'bot') loadBotAdmin();
   if (tab === 'assistant') loadAssistantAdmin();

@@ -61,23 +61,28 @@ var sourceHTTP = &http.Client{
 			if err != nil || port != "443" {
 				return nil, errors.New("不允许此端口")
 			}
-			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			if len(ips) == 0 {
-				return nil, errors.New("域名没有可用地址")
-			}
-			for _, ip := range ips {
-				if !sourcePublicIP(ip.IP) {
-					return nil, errors.New("域名解析到非公网地址，无法读取；可以手动填写候选资料")
-				}
-			}
-			d := net.Dialer{Timeout: 8 * time.Second}
-			return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+			return dialPublicHost(ctx, network, host, port)
 		},
 	},
 }
+
+func dialPublicHost(ctx context.Context, network, host, port string) (net.Conn, error) {
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if len(ips) == 0 {
+		return nil, errors.New("域名没有可用地址")
+	}
+	for _, ip := range ips {
+		if !sourcePublicIP(ip.IP) {
+			return nil, errors.New("域名解析到非公网地址，无法读取；可以手动填写候选资料")
+		}
+	}
+	d := net.Dialer{Timeout: 8 * time.Second}
+	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+}
+
 var sourceFetchSlots = make(chan struct{}, 4)
 
 func fetchSource(ctx context.Context, raw string, maxBytes int64) ([]byte, string, error) {

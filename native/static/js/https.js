@@ -147,6 +147,18 @@ function probeText(r) {
 }
 
 let networkBusy = false;
+let boothNodeRevision;
+let boothTestRequest;
+const boothDelays = new Map();
+
+function revealBoothResult(element) {
+  if (element.hidden || !element.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  element.getAnimations().forEach(animation => animation.cancel());
+  element.animate([
+    { opacity: .45, transform: 'translateY(4px)' },
+    { opacity: 1, transform: 'translateY(0)' },
+  ], { duration: 240, easing: 'ease-out' });
+}
 
 function renderNetwork(d) {
   if (document.activeElement !== $('netProxy')) $('netProxy').value = d.proxy || '';
@@ -175,16 +187,127 @@ function renderNetwork(d) {
 
 function renderBoothAccelerator(a) {
   const hasNodes = a.nodes.length > 0;
+  if (boothNodeRevision !== a.revision) {
+    boothTestRequest?.abort();
+    boothNodeRevision = a.revision;
+    boothDelays.clear();
+    $('boothTestStatus').textContent = '';
+    $('boothTestProgress').hidden = true;
+    $('boothLastProbe').hidden = true;
+  }
+  const sub = a.subscription;
+  $('boothSubInfo').hidden = !sub;
+  $('boothSubscribe').textContent = sub ? '更换订阅' : '导入订阅';
+  if (sub) {
+    $('boothSubAuto').checked = sub.auto;
+    const fields = [`${a.nodes.length} 个节点`];
+    const quota = $('boothQuota');
+    quota.hidden = sub.remaining == null || !sub.total;
+    if (!quota.hidden) {
+      fields.push(`剩余 ${formatBytes(sub.remaining) || '0 B'} / ${formatBytes(sub.total)}`);
+      quota.firstElementChild.style.transform = `scaleX(${sub.remaining / sub.total})`;
+    }
+    if (sub.expire) fields.push(new Date(sub.expire * 1000).toLocaleDateString() + ' 到期');
+    fields.push('上次更新 ' + new Date(sub.updated * 1000).toLocaleString());
+    $('boothSubSummary').replaceChildren(...fields.map(text => {
+      const field = document.createElement('span');
+      field.textContent = text;
+      return field;
+    }));
+    $('boothSubError').textContent = sub.error ? '更新失败，已保留原配置。' + sub.error : '';
+  }
   $('boothAccelEnabled').checked = a.enabled;
   $('boothAccelEnabled').disabled = !hasNodes;
-  $('boothAccelNodeRow').hidden = !hasNodes;
-  $('boothAccelRemove').hidden = !hasNodes;
-  const select = $('boothAccelNode');
-  if (select.options.length !== a.nodes.length || a.nodes.some((name, i) => select.options[i].value !== name)) {
-    select.replaceChildren(...a.nodes.map(name => new Option(name, name)));
-  }
-  select.value = a.node;
+  $('boothNodeActions').hidden = !hasNodes;
+  renderBoothNodes(a.nodes, a.node);
   $('boothAccelStatus').textContent = a.error || (hasNodes && !a.enabled ? '配置已保存，可以启用加速。' : '');
+}
+
+function renderBoothNodes(names, selected) {
+  const select = $('boothAccelNode');
+  const delay = name => boothDelays.get(name) || Number.MAX_SAFE_INTEGER;
+  const sorted = [...names].sort((a, b) => delay(a) - delay(b));
+  select.replaceChildren(...sorted.map(name => {
+    const ms = boothDelays.get(name);
+    const suffix = ms == null ? '' : ms ? ` · ${ms} ms` : ' · 不可用';
+    return new Option(name + suffix, name);
+  }));
+  select.value = selected;
+}
+
+function leaveBoothNetwork() {
+  boothTestRequest?.abort();
+  $('boothSubURL').value = '';
+}
+
+async function testBoothNodes() {
+  if (boothTestRequest) {
+    boothTestRequest.abort();
+    return;
+  }
+  if (networkBusy) return;
+  const request = new AbortController();
+  boothTestRequest = request;
+  const revision = boothNodeRevision;
+  const select = $('boothAccelNode');
+  const names = [...select.options].map(option => option.value);
+  const queue = names.values();
+  const status = $('boothTestStatus');
+  const button = $('boothNodeTest');
+  const progress = $('boothTestProgress');
+  const latest = $('boothLastProbe');
+  progress.getAnimations().forEach(animation => animation.cancel());
+  progress.firstElementChild.style.transform = 'scaleX(0)';
+  progress.hidden = false;
+  button.setAttribute('aria-busy', 'true');
+  button.textContent = '停止测速';
+  boothDelays.clear();
+  renderBoothNodes(names, select.value);
+  status.textContent = `正在测试 HTTPS 延迟 0 / ${names.length}`;
+  async function worker() {
+    for (const node of queue) {
+      if (request.signal.aborted) return;
+      const options = networkJSON({ action: 'delay', node, revision });
+      const result = await api('api/booth-accelerator', { ...options, signal: request.signal });
+      if (request.signal.aborted) return;
+      boothDelays.set(node, result.ms);
+      progress.firstElementChild.style.transform = `scaleX(${boothDelays.size / names.length})`;
+      latest.hidden = false;
+      latest.firstElementChild.textContent = node;
+      latest.lastElementChild.textContent = result.ms ? `${result.ms} ms` : '不可用';
+      revealBoothResult(latest);
+      status.textContent = `正在测试 HTTPS 延迟 ${boothDelays.size} / ${names.length}`;
+    }
+  }
+  try {
+    await Promise.all([worker(), worker(), worker()]);
+    if (!request.signal.aborted) {
+      const usable = [...boothDelays.values()].filter(ms => ms > 0).length;
+      status.textContent = `${usable} / ${names.length} 个节点可用，展开节点列表查看 HTTPS 延迟。`;
+    }
+  } catch (error) {
+    if (!request.signal.aborted) {
+      request.abort(error);
+      await loadNetwork();
+      status.textContent = error.message;
+    }
+  } finally {
+    if (request.signal.aborted || !progress.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      progress.hidden = true;
+    } else {
+      const fade = progress.animate([{ opacity: 1 }, { opacity: 0 }], { delay: 200, duration: 180 });
+      fade.onfinish = () => { progress.hidden = true; };
+    }
+    latest.hidden = true;
+    button.removeAttribute('aria-busy');
+    if (revision === boothNodeRevision) {
+      if (request.signal.reason?.name === 'AbortError') status.textContent = '已停止测速';
+      renderBoothNodes(names, select.value);
+      revealBoothResult(status);
+    }
+    button.textContent = '节点测速';
+    boothTestRequest = null;
+  }
 }
 
 async function loadNetwork() {
@@ -196,21 +319,30 @@ function networkJSON(body) {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
-async function updateBoothAccelerator(options, query = '') {
+async function updateBoothAccelerator(options, trigger) {
   if (networkBusy) return;
+  boothTestRequest?.abort();
   networkBusy = true;
   const panel = $('boothAccel');
   panel.inert = true;
+  trigger?.setAttribute('aria-busy', 'true');
   $('netProxyTest').disabled = true;
   $('netProxySave').disabled = true;
   $('boothAccelStatus').textContent = '正在应用加速设置…';
   try {
-    await api('api/booth-accelerator' + query, options);
+    const query = options.body instanceof File ? '?action=import' : '';
+    const result = await api('api/booth-accelerator' + query, options);
+    $('boothSubURL').value = '';
+    renderBoothAccelerator(result);
+    if (trigger) revealBoothResult(result.subscription ? $('boothSubInfo') : $('boothNodeActions'));
     renderNetwork(await api('api/network'));
   } catch (error) {
     try { renderNetwork(await api('api/network')); } catch (_) {}
-    $('boothAccelStatus').textContent = error.message;
+    if ($('boothSubInfo').hidden || !$('boothSubError').textContent.endsWith(error.message)) {
+      $('boothAccelStatus').textContent = error.message;
+    }
   } finally {
+    trigger?.removeAttribute('aria-busy');
     panel.inert = false;
     $('netProxyTest').disabled = false;
     $('netProxySave').disabled = false;
@@ -220,12 +352,28 @@ async function updateBoothAccelerator(options, query = '') {
 
 function bindNetwork() {
   enhanceSelect($('boothAccelNode'), { allowTouch: true });
+  $('boothSubscribe').addEventListener('click', () => {
+    const url = $('boothSubURL').value.trim();
+    if (!url) {
+      $('boothAccelStatus').textContent = '请先粘贴 Clash 订阅链接。';
+      $('boothSubURL').focus();
+      return;
+    }
+    updateBoothAccelerator(networkJSON({ action: 'subscribe', url }), $('boothSubscribe'));
+  });
+  $('boothSubURL').addEventListener('keydown', event => {
+    if (event.key === 'Enter') $('boothSubscribe').click();
+  });
+  $('boothSubAuto').addEventListener('change', () => updateBoothAccelerator(networkJSON({ action: 'auto', enabled: $('boothSubAuto').checked })));
+  $('boothSubRefresh').addEventListener('click', () => updateBoothAccelerator(networkJSON({ action: 'refresh' }), $('boothSubRefresh')));
+  $('boothNodeTest').addEventListener('click', testBoothNodes);
   $('boothAccelImport').addEventListener('click', () => $('boothAccelFile').click());
   $('boothAccelFile').addEventListener('change', () => {
     const input = $('boothAccelFile');
     const file = input.files[0];
     input.value = '';
-    if (file) updateBoothAccelerator({ method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }, '?action=import');
+    if (!file || (!$('boothSubInfo').hidden && !confirm('导入 YAML 文件将替换当前订阅并停止自动更新，继续吗？'))) return;
+    updateBoothAccelerator({ method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }, $('boothAccelImport'));
   });
   $('boothAccelNode').addEventListener('change', () => updateBoothAccelerator(networkJSON({ action: 'select', node: $('boothAccelNode').value })));
   $('boothAccelEnabled').addEventListener('change', () => updateBoothAccelerator(networkJSON({ action: 'enable', enabled: $('boothAccelEnabled').checked })));
@@ -240,6 +388,7 @@ function bindNetwork() {
   });
   $('netProxy').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('netProxySave').click(); });
   $('netProxyTest').addEventListener('click', async () => {
+    boothTestRequest?.abort();
     const btn = $('netProxyTest');
     networkBusy = true;
     btn.disabled = true;

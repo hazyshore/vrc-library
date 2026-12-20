@@ -72,6 +72,10 @@ func (e *testBoothEngine) stop(context.Context) error {
 	return nil
 }
 
+func (e *testBoothEngine) delay(context.Context, map[string]any) (int64, error) {
+	return 42, nil
+}
+
 func TestBoothAcceleratorPreservesExternalProxyAndWorkingNode(t *testing.T) {
 	network := &proxyFallback{direct: newDirectTransport()}
 	route := &proxyFallback{direct: network.direct}

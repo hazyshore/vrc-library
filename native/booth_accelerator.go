@@ -29,9 +29,10 @@ type clashNode struct {
 }
 
 type boothAcceleratorConfig struct {
-	Enabled bool        `json:"enabled"`
-	Node    string      `json:"node"`
-	Nodes   []clashNode `json:"nodes"`
+	Enabled      bool               `json:"enabled"`
+	Node         string             `json:"node"`
+	Nodes        []clashNode        `json:"nodes"`
+	Subscription *clashSubscription `json:"subscription,omitempty"`
 }
 
 func (c boothAcceleratorConfig) selected() map[string]any {
@@ -44,11 +45,13 @@ func (c boothAcceleratorConfig) selected() map[string]any {
 }
 
 type boothAcceleratorStatus struct {
-	Enabled bool     `json:"enabled"`
-	Ready   bool     `json:"ready"`
-	Node    string   `json:"node"`
-	Nodes   []string `json:"nodes"`
-	Error   string   `json:"error,omitempty"`
+	Enabled      bool              `json:"enabled"`
+	Ready        bool              `json:"ready"`
+	Node         string            `json:"node"`
+	Nodes        []string          `json:"nodes"`
+	Error        string            `json:"error,omitempty"`
+	Subscription *subscriptionInfo `json:"subscription,omitempty"`
+	Revision     uint64            `json:"revision"`
 }
 
 // Copy only supported static node fields. The imported document never configures
@@ -144,14 +147,18 @@ func copyClashOptions(dst, src map[string]any, keys []string) {
 }
 
 type boothAccelerator struct {
-	mu      sync.Mutex
-	path    string
-	engine  boothProxyEngine
-	route   *proxyFallback
-	network *proxyFallback
-	config  boothAcceleratorConfig
-	lastURL string
-	lastErr string
+	mu           sync.Mutex
+	path         string
+	engine       boothProxyEngine
+	route        *proxyFallback
+	network      *proxyFallback
+	config       boothAcceleratorConfig
+	lastURL      string
+	lastErr      string
+	revision     uint64
+	refreshing   bool
+	refreshError string
+	retryAt      time.Time
 }
 
 // Toggling the accelerator leaves the existing external-proxy settings intact.
@@ -173,6 +180,7 @@ func openBoothAccelerator(ctx context.Context, path, binary, socket string, netw
 	}
 	network.managedOn.Store(a.config.Enabled)
 	go a.maintain(ctx)
+	go a.scheduleSubscription(ctx)
 	return a
 }
 
@@ -234,10 +242,40 @@ func (a *boothAccelerator) status() boothAcceleratorStatus {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := boothAcceleratorStatus{Enabled: a.config.Enabled, Ready: a.lastURL != "" && a.lastErr == "", Node: a.config.Node, Error: a.lastErr, Nodes: []string{}}
+	out.Revision = a.revision
+	if sub := a.config.Subscription; sub != nil {
+		info := sub.Info
+		info.Error = a.refreshError
+		out.Subscription = &info
+	}
 	for _, node := range a.config.Nodes {
 		out.Nodes = append(out.Nodes, node.Name)
 	}
 	return out
+}
+
+// Limit simultaneous temporary Mihomo processes across all admin sessions.
+var boothProbeSlots = make(chan struct{}, 3)
+
+func (a *boothAccelerator) testNode(ctx context.Context, name string, revision uint64) (int64, error) {
+	select {
+	case boothProbeSlots <- struct{}{}:
+		defer func() { <-boothProbeSlots }()
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	a.mu.Lock()
+	config := a.config
+	current := a.revision
+	a.mu.Unlock()
+	config.Node = name
+	node := config.selected()
+	if node == nil || current != revision {
+		return 0, errors.New("节点列表已更新，请重新测速")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 9*time.Second)
+	defer cancel()
+	return a.engine.delay(ctx, node)
 }
 
 func (a *boothAccelerator) update(ctx context.Context, action, node string, enabled bool, nodes []clashNode) error {
@@ -246,10 +284,14 @@ func (a *boothAccelerator) update(ctx context.Context, action, node string, enab
 	next := a.config
 	switch action {
 	case "import":
-		next.Nodes = nodes
-		if next.selected() == nil {
-			next.Node = nodes[0].Name
+		return a.replaceNodesLocked(ctx, nodes, nil)
+	case "auto":
+		if next.Subscription == nil {
+			return errors.New("请先导入订阅链接")
 		}
+		sub := *next.Subscription
+		sub.Info.Auto = enabled
+		next.Subscription = &sub
 	case "select":
 		next.Node = node
 		if next.selected() == nil {
@@ -262,6 +304,22 @@ func (a *boothAccelerator) update(ctx context.Context, action, node string, enab
 	default:
 		return errors.New("未知的加速设置操作")
 	}
+	return a.commitLocked(ctx, next, action == "remove")
+}
+
+func (a *boothAccelerator) replaceNodesLocked(ctx context.Context, nodes []clashNode, sub *clashSubscription) error {
+	if len(nodes) == 0 {
+		return errors.New("配置里没有可用节点")
+	}
+	next := a.config
+	next.Nodes, next.Subscription = nodes, sub
+	if next.selected() == nil {
+		next.Node = nodes[0].Name
+	}
+	return a.commitLocked(ctx, next, true)
+}
+
+func (a *boothAccelerator) commitLocked(ctx context.Context, next boothAcceleratorConfig, nodesChanged bool) error {
 	if next.Enabled {
 		if err := a.apply(ctx, next); err != nil {
 			return err
@@ -276,6 +334,11 @@ func (a *boothAccelerator) update(ctx context.Context, action, node string, enab
 	a.network.managedOn.Store(next.Enabled)
 	if !next.Enabled {
 		_ = a.apply(context.WithoutCancel(ctx), next)
+	}
+	if nodesChanged {
+		a.revision++
+		a.refreshError = ""
+		a.retryAt = time.Time{}
 	}
 	a.config = next
 	return nil
@@ -319,30 +382,41 @@ func (lib *library) handleBoothAccelerator(w http.ResponseWriter, r *http.Reques
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	var action, node string
-	var enabled bool
-	var nodes []clashNode
 	var err error
 	if r.URL.Query().Get("action") == "import" {
-		action = "import"
+		var nodes []clashNode
 		nodes, err = parseClashNodes(http.MaxBytesReader(w, r.Body, clashConfigLimit))
+		if err == nil {
+			err = a.update(r.Context(), "import", "", false, nodes)
+		}
 	} else {
 		var body struct {
-			Action  string `json:"action"`
-			Node    string `json:"node"`
-			Enabled bool   `json:"enabled"`
+			Action   string `json:"action"`
+			Node     string `json:"node"`
+			Enabled  bool   `json:"enabled"`
+			URL      string `json:"url"`
+			Revision uint64 `json:"revision"`
 		}
-		err = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		err = json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&body)
 		if err != nil {
 			err = errors.New("请求格式错误")
+		} else {
+			switch body.Action {
+			case "import":
+				err = errors.New("请选择 Clash YAML 文件")
+			case "subscribe", "refresh":
+				err = a.fetchSubscription(r.Context(), body.Action, strings.TrimSpace(body.URL))
+			case "delay":
+				var ms int64
+				ms, err = a.testNode(r.Context(), body.Node, body.Revision)
+				if err == nil {
+					writeJSON(w, http.StatusOK, map[string]int64{"ms": ms})
+					return
+				}
+			default:
+				err = a.update(r.Context(), body.Action, body.Node, body.Enabled, nil)
+			}
 		}
-		action, node, enabled = body.Action, body.Node, body.Enabled
-		if action == "import" {
-			err = errors.New("请选择 Clash YAML 文件")
-		}
-	}
-	if err == nil {
-		err = a.update(r.Context(), action, node, enabled, nodes)
 	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

@@ -8,6 +8,11 @@ const sends = [];
 let rejectSend = true;
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/projects') {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end('<!doctype html><title>Projects fixture</title>');
+    return;
+  }
   const files = { '/ai': 'ai.html', '/face': 'face.html', '/ai-drafts.js': 'ai-drafts.js' };
   if (files[url.pathname]) {
     res.setHeader('Content-Type', url.pathname.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8');
@@ -49,7 +54,8 @@ async function waitFor(condition) {
 async function write(id, value) {
   await page.eval(`const input = $(${JSON.stringify(id)}); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('input'));`);
 }
-const ready = "!$('compose').inert && chat.loaded";
+const ready = "typeof $ === 'function' && typeof chat !== 'undefined' && !!$('compose') && !$('compose').inert && chat.loaded";
+const faceReady = "location.pathname === '/face' && typeof $ === 'function' && !!$('say') && !$('say').disabled";
 const instruction = '  眼睛再圆一点\n下巴别动  ';
 try {
   browser = await launchBrowser(9600 + Math.floor(Math.random() * 80));
@@ -73,11 +79,11 @@ try {
   await waitFor("chat.session === 'first' && " + ready);
   assert.equal(await page.eval("return $('prompt').value"), instruction);
   await page.eval("$('faceBoard').click()");
-  await waitFor("location.pathname === '/face' && !document.getElementById('say')?.disabled && !!document.getElementById('say')");
+  await waitFor(faceReady);
   await write('say', '嘴角微微上扬');
   await page.goto(base + '/projects');
   await page.goto(base + '/face');
-  await waitFor("!$('say').disabled");
+  await waitFor(faceReady);
   assert.equal(await page.eval("return $('say').value"), '嘴角微微上扬');
   await page.eval("$('proj').value = 'C:/A'; $('proj').dispatchEvent(new Event('change'));");
   assert.equal(await page.eval("return $('say').value"), '');

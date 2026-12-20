@@ -47,9 +47,14 @@ export async function openPage(port) {
   const pending = new Map();
   const listeners = [];
   const loadedDocuments = new Map();
+  const committedDocuments = new Map();
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
     if (msg.method === 'Page.lifecycleEvent' && msg.params.name === 'load') loadedDocuments.set(msg.params.loaderId, Date.now());
+    if (msg.method === 'Page.frameNavigated' && !msg.params.frame.parentId) {
+      const { loaderId, url } = msg.params.frame;
+      committedDocuments.set(loaderId, { url, at: Date.now() });
+    }
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject, timer } = pending.get(msg.id);
       clearTimeout(timer);
@@ -76,10 +81,7 @@ export async function openPage(port) {
     // 在页面里执行一段 async 函数体，返回结果（必须能转成 JSON）
     async eval(body, timeout = 30000) {
       const expr = `(async () => { ${body} })()`;
-      const result = await Promise.race([
-        send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }),
-        sleep(timeout).then(() => { throw new Error('页面脚本超时'); }),
-      ]);
+      const result = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, timeout);
       if (result.exceptionDetails) {
         const d = result.exceptionDetails;
         throw new Error((d.exception && d.exception.description) || d.text);
@@ -87,34 +89,54 @@ export async function openPage(port) {
       return result.result.value;
     },
     async goto(url) {
-      const requestedAt = Date.now();
-      let navigation;
-      try { navigation = await send('Page.navigate', { url }, 5000); }
-      catch (error) {
-        // Session-expiry redirects can finish the requested navigation while
-        // Chromium leaves the overlapping Page.navigate command unanswered.
-        // Recover only when the actual target document is already complete.
-        if (!error.message.includes('timed out')) throw error;
-        const frame = (await send('Page.getFrameTree')).frameTree.frame;
-        const actual = new URL(frame.url), expected = new URL(url);
-        const arrived = actual.origin === expected.origin &&
+      const expected = new URL(url);
+      const matches = (value) => {
+        const actual = new URL(value);
+        return actual.origin === expected.origin &&
           ((actual.pathname === expected.pathname && actual.search === expected.search) ||
            (expected.pathname === '/' && actual.pathname === '/login'));
-        if (!arrived || await page.eval('return document.readyState') !== 'complete') throw error;
-        navigation = { loaderId: frame.loaderId };
+      };
+      const frame = async () => (await send('Page.getFrameTree', {}, 3000)).frameTree.frame;
+      let observed = await frame();
+      let failure = '';
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const before = observed;
+        const started = Date.now();
+        let navigation;
+        try { navigation = await send('Page.navigate', { url }, 8000); }
+        catch (error) {
+          if (!error.message.includes('timed out')) throw error;
+          failure = error.message;
+        }
+        if (navigation?.errorText) throw new Error(`页面导航失败：${url} · ${navigation.errorText}`);
+
+        const deadline = Date.now() + (navigation ? 12000 : 4000);
+        while (Date.now() < deadline) {
+          try {
+            observed = await frame();
+            const commit = committedDocuments.get(observed.loaderId);
+            const wanted = matches(observed.url) || (commit && commit.at >= started && matches(commit.url));
+            // Page.navigate also completes without a new loader on same-document navigation.
+            const sameDocument = navigation && !navigation.loaderId && observed.loaderId === before.loaderId;
+            const freshLoad = observed.loaderId !== before.loaderId && (loadedDocuments.get(observed.loaderId) || 0) >= started;
+            if (wanted && (sameDocument || freshLoad)) {
+              const { result } = await send('Runtime.evaluate', {
+                expression: '({ ready: document.readyState, url: location.href })', returnByValue: true,
+              }, 2000);
+              if (result.value?.ready === 'complete' && result.value.url.split('#')[0] === observed.url.split('#')[0]) return;
+            }
+          } catch { /* JS context can disappear during navigation. */ }
+          await sleep(100);
+        }
+        // A loopback fixture GET can be retried once if Chromium never reached
+        // its document. An unexpected document cannot satisfy the checks above.
+        if (attempt === 0 && expected.hostname === '127.0.0.1') {
+          await send('Page.stopLoading', {}, 3000);
+        } else {
+          break;
+        }
       }
-      if (navigation.errorText) throw new Error('页面导航失败：' + navigation.errorText);
-      for (let i = 0; i < 100; i++) {
-        await sleep(100);
-        try {
-          if (navigation.loaderId && !loadedDocuments.has(navigation.loaderId)) {
-            const current = (await send('Page.getFrameTree')).frameTree.frame;
-            if ((loadedDocuments.get(current.loaderId) || 0) < requestedAt) continue;
-          }
-          if (await page.eval('return document.readyState') === 'complete') return;
-        } catch { /* 正在跳转 */ }
-      }
-      throw new Error('页面没有加载完：' + url);
+      throw new Error(`页面没有加载完：${url}，实际停在 ${observed.url}${failure ? ' · ' + failure : ''}`);
     },
     // 模拟设备：宽、高、是否触屏（触屏时页面里 (hover: none) and (pointer: coarse) 成立）
     // trackpad：能触摸、但主要指针是精确的（如接了妙控键盘 / 触控板的 iPad，或触屏笔记本）

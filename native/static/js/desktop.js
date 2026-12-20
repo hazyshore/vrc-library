@@ -88,8 +88,9 @@ async function initDownloadInbox() {
 }
 
 window.addEventListener('message', event => {
-  const frame = $('desktopInboxContent').querySelector('iframe');
-  if (!frame || event.origin !== DESK_ORIGIN || event.source !== frame.contentWindow) return;
+  if (event.origin !== DESK_ORIGIN) return;
+  const frame = $('desktopInboxContent')?.querySelector('iframe');
+  if (!frame || event.source !== frame.contentWindow) return;
   const data = event.data;
   if (data?.type === 'inbox-height' && Number.isFinite(data.height)) {
     // 让设置面板负责滚动，包括展开「待确认」后的完整列表。

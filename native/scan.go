@@ -73,6 +73,7 @@ type Item struct {
 }
 
 type Index struct {
+	uploadFiles map[int64][]uploadIndexedFile
 	Version      int               `json:"version"`
 	Roots        []string          `json:"roots"`
 	Items        []*Item           `json:"items"`
@@ -130,6 +131,7 @@ func itemID(root int, kind, key string) string {
 }
 
 type scanner struct {
+	uploadFiles map[int64][]uploadIndexedFile
 	roots    []string
 	items    []*Item
 	errors   []string
@@ -181,7 +183,7 @@ const hotWindow = 30 * time.Minute
 
 func scanLibrary(roots []string, previous *Index, progress func(int), opts ...scanOptions) *Index {
 	started := time.Now()
-	s := &scanner{roots: roots, oldNotes: map[string]string{}, newNotes: map[string]string{}}
+	s := &scanner{roots: roots, oldNotes: map[string]string{}, newNotes: map[string]string{}, uploadFiles: map[int64][]uploadIndexedFile{}}
 	if len(opts) > 0 {
 		s.opts = opts[0]
 	}
@@ -240,9 +242,10 @@ func scanLibrary(roots []string, previous *Index, progress func(int), opts ...sc
 	items = appendImportFiles(items, roots, s.opts.ImportFiles)
 	assignAdded(items, previous, started)
 	sortByAdded(items)
+	linkUploadFiles(s.uploadFiles, items)
 	return &Index{Version: indexVersion, Roots: roots, Items: items, ScanTime: time.Now(), Took: time.Since(started).Seconds(),
 		Errors: s.errors, NoteKeys: s.newNotes, Preview: buildPreview(legacy, merged), MergeFolders: s.opts.MergeFolders,
-		Watch: s.watch, EmptyDirs: s.empty, AddedTracked: true, ProductDirs: s.products, TempFiles: s.temps}
+		Watch: s.watch, EmptyDirs: s.empty, AddedTracked: true, ProductDirs: s.products, TempFiles: s.temps, uploadFiles: s.uploadFiles}
 }
 
 // dirNode：第一遍读出的目录树。只记录分类需要的文件（压缩包、图片、说明、Unity 文件）和子树汇总。
@@ -304,6 +307,9 @@ func (s *scanner) read(root int, abs, rel string, parent *dirNode, progress func
 	}
 	for _, file := range listing.files {
 		ext := file.ext
+		if s.uploadFiles != nil && file.size > 0 && file.size <= uploadMaxSize && (uploadExts[ext] || uploadFolderExts[ext] || unityExts[ext] || volumeExt.MatchString(file.name)) {
+			s.uploadFiles[file.size] = append(s.uploadFiles[file.size], uploadIndexedFile{root: root, rel: path.Join(rel, file.name), category: rel})
+		}
 		if tempDownloadExts[ext] {
 			s.temps = append(s.temps, tempFile{Path: treePath(root, path.Join(rel, file.name)), Size: file.size, MTime: file.mtime})
 		}

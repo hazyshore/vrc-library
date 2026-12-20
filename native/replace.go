@@ -104,6 +104,21 @@ func (lib *library) replaceFile(r *http.Request, m *uploadMeta, data string) (st
 	if scanning {
 		return "", 409, errors.New("正在扫描资源库，扫描完成后再替换")
 	}
+	// Legacy callers can upload without a preflight. Only identical bytes
+	// should refuse a replacement, even when the name and size are unchanged.
+	if existing, err := os.OpenRoot(rootDir); err == nil {
+		digest, sameSize := uploadFileDigest(r.Context(), existing, path.Join(item.Base, m.File), m.Size)
+		existing.Close()
+		if sameSize {
+			if staged, err := os.OpenRoot(filepath.Dir(data)); err == nil {
+				same := uploadHashMatches(r.Context(), staged, filepath.Base(data), m.Size, digest)
+				staged.Close()
+				if same {
+					return "", 400, errors.New("文件内容和当前版本一样，无需替换")
+				}
+			}
+		}
+	}
 	old := replacedFiles(item, m.File)
 	gone := map[string]bool{}
 	var trashed []string

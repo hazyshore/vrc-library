@@ -143,6 +143,20 @@ func TestReplaceRefusals(t *testing.T) {
 	}
 }
 
+func TestReplaceAllowsDifferentBytesWithSameNameAndSize(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "A/X.zip")
+	lib := newTestLibrary(t, root)
+	lib.settings.AllowDelete = true
+	item := findItem(t, lib, "X")
+	if code, out := uploadReplace(t, lib, item.ID, "X.zip", "X.zip", "y"); code != 200 {
+		t.Fatalf("同名同大小的新内容应能替换：%d %v", code, out)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "A", "X.zip")); err != nil || string(data) != "y" {
+		t.Fatalf("未保存新内容：%q %v", data, err)
+	}
+}
+
 // 新文件放不进去：旧文件要回到原位，回收站里不留东西。
 func TestReplaceRollsBack(t *testing.T) {
 	root := t.TempDir()

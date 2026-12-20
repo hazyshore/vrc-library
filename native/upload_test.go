@@ -451,7 +451,7 @@ func TestUploadFolder(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(root, "衣装", "My Outfit", "Textures", "body.psd")); err != nil || !bytes.Equal(data, content) {
 		t.Fatal("子文件夹里应有这个文件")
 	}
-	if code, out := start("My Outfit/Textures", "body.psd"); code != 200 || out["exists"] != true {
-		t.Fatalf("同一位置已有一样的文件应跳过：%d %v", code, out)
+	if out := uploadTestCheck(t, h, uploadCheckRequest{Target: "0/衣装", Dir: "My Outfit/Textures", Name: "Renamed.psd", Size: int64(len(content)), Digest: uploadTestDigest(string(content))}); out["target"] == nil {
+		t.Fatalf("同一子目录已有相同内容应跳过：%v", out)
 	}
 }

@@ -35,6 +35,7 @@ var catalogEpoch = time.Now().UnixNano()
 var staticFiles embed.FS
 
 type library struct {
+	uploadChecks uploadCheckJobs
 	boothAccelerator *boothAccelerator
 	support *supportJournal
 	netdisk *netdiskQueue
@@ -662,6 +663,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/raw", lib.handleRaw)
 	mux.HandleFunc("/api/netdisk", lib.handleNetdisk)
 	mux.HandleFunc("/api/upload/start", lib.handleUploadStart)
+	mux.HandleFunc("/api/upload/check", lib.handleUploadCheck)
 	mux.HandleFunc("/api/upload/chunk", lib.handleUploadChunk)
 	mux.HandleFunc("/api/upload/finish", lib.handleUploadFinish)
 	mux.HandleFunc("/api/upload/status", lib.handleUploadStatus)

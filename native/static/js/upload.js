@@ -81,7 +81,7 @@ function queueAppendedFiles(item, files) {
   if (selected.length < files.length) toast(`跳过了 ${files.length - selected.length} 个不能上传的文件（空文件或不支持的类型）`);
   if (!selected.length) return;
   const pending = upload.files.filter(f => f.group.append && f.item === item.id && uploadCancelable(f));
-  const added = selected.filter(file => !pending.some(f => f.file.name === file.name && f.file.size === file.size));
+  const added = selected.filter(file => !pending.some(f => f.file === file));
   if (!added.length) { toast('所选文件已经在上传队列里'); return; }
   if (['pair', 'image'].includes(item.kind) && !confirm(`把文件添加到「${shownTitle(item)}」？\n\n原有文件和新增文件会一起放进当前分类下的素材文件夹，原文件会保留。`)) return;
   closeDetail();
@@ -198,7 +198,7 @@ function addUploadFiles(list) {
       skipped.set(why, (skipped.get(why) || 0) + 1);
       continue;
     }
-    const same = (f) => f.dir === dir && f.file.name === file.name && f.file.size === file.size;
+    const same = (f) => f.dir === dir && f.file === file;
     if (upload.files.some((f) => same(f) && f.status !== 'done' && f.status !== 'cancel')) continue;
     if (upload.files.some((f) => same(f) && f.status === 'cancel' && (f.cancelPending || f.cancelError))) {
       toast(`「${file.name}」仍在确认取消，请稍后添加；未确认时可点「重试取消」`);
@@ -245,10 +245,11 @@ function groupStateLabel(g) {
   if (st === 'error') return errors.length === 1 ? errors[0].error : `${errors.length} 个文件失败：${errors[0].error}`;
   if (st === 'done') {
     if (g.files.some(f => f.cancelTooLate)) return '完成（取消前已上传）';
-    if (g.replace) return '完成，旧文件已进回收站';
+    if (g.replace && !g.files.every(f => f.existed)) return '完成，旧文件已进回收站';
     const renamed = g.files.filter((f) => f.renamed);
     const existed = g.files.filter((f) => f.existed).length;
-    return `${g.append ? '已添加' : '完成'}${existed ? `（${existed} 个已在 NAS 上，跳过）` : ''}${renamed.length === 1 && g.files.length === 1 ? `（改名为 ${renamed[0].renamed}）` : renamed.length ? `（${renamed.length} 个同名改名）` : ''}`;
+    if (existed === g.files.length) return '已存在，已跳过';
+    return `${g.append ? '已添加' : '完成'}${existed ? `（${existed} 个重复文件已跳过）` : ''}${renamed.length === 1 && g.files.length === 1 ? `（改名为 ${renamed[0].renamed}）` : renamed.length ? `（${renamed.length} 个同名改名）` : ''}`;
   }
   if (st === 'cancel' && g.files.some((f) => f.cancelPending)) return '取消中…';
   if (st === 'cancel' && g.files.some((f) => f.cancelError)) return '已停止，取消待确认';
@@ -261,6 +262,18 @@ function fileStateLabel(f) {
   if (f.status === 'cancel' && f.cancelError) return '已停止，取消待确认';
   if (f.status === 'done' && f.cancelTooLate) return '已完成（取消前已上传）';
   return { wait: '等待', run: f.phase || `${pct}%`, done: f.existed ? '已存在，跳过' : f.renamed ? `完成（改名为 ${f.renamed}）` : '完成', error: f.error, cancel: '已取消' }[f.status];
+}
+
+function renderUploadDuplicates(group) {
+  const duplicates = group.files.filter(f => f.duplicate && upload.files.includes(f));
+  if (!duplicates.length) return '';
+  return `<ul class="upload-duplicates">${duplicates.map(f => {
+    const { target, elsewhere } = f.duplicate;
+    const locations = target ? [target] : elsewhere;
+    const places = locations.map(m => `${pathLabel(m.path)} / ${m.name}`).join('、');
+    return `<li><div><b>${esc(f.file.name)}</b><span>${target ? '已存在' : '其他位置已有副本'} · ${esc(places)}</span></div>
+      ${target ? '' : `<button class="text-btn" type="button" data-upload-keep="${upload.files.indexOf(f)}">仍然上传</button>`}</li>`;
+  }).join('')}</ul>`;
 }
 
 // 整个列表重画（加 / 删文件、状态变化时）；正在填的 BOOTH 链接输入框保持焦点
@@ -287,6 +300,7 @@ function renderUploadList() {
       ${editable && !g.files.some((f) => f.status === 'run' || f.status === 'done') ? `<button class="text-btn" type="button" data-upload-remove="${i}">移除</button>` : files.some(f => uploadCancelable(f) || f.cancelError) ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-group="${i}">${st === 'cancel' ? '重试取消' : many ? '取消此素材' : '取消此项'}</button>` : ''}
       <span class="bar"><i data-group-bar="${i}" style="width:${st === 'done' ? 100 : pct}%"></i></span>
       ${g.inboxMatch ? `<span class="upload-gnote">${esc(g.inboxMatch)}</span>` : ''}
+      ${renderUploadDuplicates(g)}
       ${g.append ? `<span class="upload-gnote">${many ? '添加到此素材' : `添加 ${esc(files[0].file.name)}`}</span>` : g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
       ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span>${uploadCancelable(f) || f.cancelError ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-file="${upload.files.indexOf(f)}" aria-label="取消 ${esc(f.file.name)}">${f.cancelError ? '重试取消' : '取消'}</button>` : '<span></span>'}</li>`).join('')}</ul></details>` : ''}
     </li>`;
@@ -336,7 +350,7 @@ function renderUploadProgress() {
     text = `${failed} 个失败`;
   } else if (upload.notice) {
     mode = 'done';
-    text = '已上传';
+    text = upload.skippedOnly ? '已跳过重复项' : '已上传';
   }
   btn.classList.toggle('uploading', mode === 'uploading');
   btn.classList.toggle('upload-done', mode === 'done');
@@ -439,6 +453,69 @@ async function uploadControl(f, path, body) {
     }
   }
 }
+
+async function uploadDigest(f) {
+  if (f.digest) return f.digest;
+  const { file, controller } = f;
+  const signal = controller.signal;
+  const worker = new Worker('js/upload-hash.js');
+  const hash = (message, transfer = []) => uploadAbortable(new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      if (data.error) reject(new Error(data.error));
+      else if (data.bytes !== undefined) {
+        f.phase = `正在核对文件内容 ${Math.floor(data.bytes * 100 / file.size)}%`;
+        renderUploadRow(f);
+      } else resolve(data);
+    };
+    worker.onerror = () => reject(new Error('无法核对文件内容'));
+    worker.postMessage(message, transfer);
+  }), signal);
+  try {
+    if (!file.inboxRead) {
+      f.digest = (await hash({ file })).sha256;
+    } else {
+      const chunkSize = 4 << 20;
+      for (let offset = 0; offset < file.size; offset += chunkSize) {
+        uploadCheck(f);
+        const end = Math.min(offset + chunkSize, file.size);
+        const bytes = await (await file.inboxRead(offset, end, signal)).arrayBuffer();
+        const data = await hash({ chunk: bytes, last: end === file.size }, [bytes]);
+        if (data.sha256) f.digest = data.sha256;
+        f.phase = `正在核对文件内容 ${Math.floor(end * 100 / file.size)}%`;
+        renderUploadRow(f);
+      }
+    }
+    return f.digest;
+  } finally {
+    worker.terminate();
+  }
+}
+
+async function checkUploadDuplicate(f, request) {
+  f.phase = '正在核对素材库中的副本';
+  renderUploadRow(f);
+  let pending = '';
+  try {
+    let reply = await uploadControl(f, 'api/upload/check', { ...request, keep: Boolean(f.keepDuplicate) });
+    while (reply.id) {
+      pending = reply.id;
+      await uploadDelay(400, f.controller.signal);
+      reply = await uploadControl(f, 'api/upload/check', { id: pending });
+    }
+    uploadCheck(f);
+    if (reply.target || reply.elsewhere?.length) {
+      f.duplicate = reply;
+      f.existed = true;
+      if (f.id) await cleanupCanceledUpload(f);
+      return true;
+    }
+    return false;
+  } finally {
+    if (pending && f.controller.signal.aborted) {
+      void uploadPost('api/upload/check', { id: pending, cancel: true }, null, upload.cancelTimeout).catch(() => {});
+    }
+  }
+}
 // 看实际上传进度判断卡住，而不是给慢速网络定一个总时限。
 function uploadChunk(f, blob) {
   return new Promise((resolve, reject) => {
@@ -477,7 +554,15 @@ function uploadChunk(f, blob) {
 async function uploadOne(f, booth) {
   const { file } = f;
   if (!f.finishing) {
-    const begin = await uploadControl(f, 'api/upload/start', { target: upload.target, dir: f.dir, name: file.name, size: file.size, booth, item: f.item, file: f.oldFile, append: f.group.append });
+    f.phase = '正在核对文件内容';
+    renderUploadRow(f);
+    const sha256 = await uploadDigest(f);
+    uploadCheck(f);
+    const request = { target: upload.target, dir: f.dir, name: file.name, size: file.size, sha256, booth, item: f.item, file: f.oldFile, append: f.group.append };
+    if (await checkUploadDuplicate(f, request)) return;
+    f.phase = '正在开始上传';
+    renderUploadRow(f);
+    const begin = await uploadControl(f, 'api/upload/start', request);
     if (begin.id) f.id = begin.id;
     uploadCheck(f);
     if (begin.exists) { f.existed = true; f.committed = true; return; }
@@ -516,6 +601,7 @@ async function uploadOne(f, booth) {
   f.finishing = true;
   const done = await uploadControl(f, 'api/upload/finish', { id: f.id });
   f.committed = true;
+  f.existed = Boolean(done.exists);
   f.renamed = done.renamed ? done.name : '';
 }
 
@@ -542,19 +628,20 @@ function cancelUploadFile(f) {
 }
 function cancelUploadGroup(group) { if (!group) return; for (const f of group.files) cancelUploadFile(f); renderUploadList(); }
 
-async function startUpload() {
+async function startUpload(retryErrors = true) {
   if (upload.running) return;
   upload.running = true;
   upload.notice = false;
   clearTimeout(upload.noticeTimer);
   for (const f of upload.files) {
-    f.inRun = f.status === 'wait' || f.status === 'error';
-    if (f.status === 'error') { f.status = 'wait'; f.error = ''; } // 失败的再试一次
+    if (retryErrors && f.status === 'error') { f.status = 'wait'; f.error = ''; }
+    f.inRun = f.status === 'wait';
   }
   $('uploadPicker').hidden = true;
   renderUploadList();
   $('uploadList').scrollIntoView({ block: 'nearest' }); // 窗口矮时也让队列露出来
   let ok = 0;
+  let skipped = 0;
   const groups = new Set();
   let booths = 0;
   // 每次取下一个还在等的文件：传的过程中新加进来的也会接着传
@@ -563,15 +650,18 @@ async function startUpload() {
     f.phase = '';
     f.error = '';
     f.controller = new AbortController();
+    f.duplicate = null;
+    f.existed = false;
     f.committed = false; f.cancelError = ''; f.cancelPending = false;
     renderUploadList();
     try {
       await uploadOne(f, f.group.booth.trim());
       if (f.status === 'cancel' && !f.committed) continue;
       f.status = 'done';
-      if (f.file.inboxDone) {
+      if (f.file.inboxDone && !f.duplicate?.elsewhere?.length) {
         try { await f.file.inboxDone(); } catch { toast('素材已入库，待入库列表未能同步，可手动忽略该项'); }
       }
+      if (f.existed) { skipped++; continue; }
       ok++;
       groups.add(f.group);
       if (f.group.booth.trim()) booths++;
@@ -583,21 +673,23 @@ async function startUpload() {
   }
   upload.running = false;
   // 传完的状态在按钮上留一会儿；有失败的一直留着，直到打开窗口
-  upload.notice = ok > 0 || upload.files.some((f) => f.status === 'error');
+  upload.notice = ok > 0 || skipped > 0 || upload.files.some((f) => f.status === 'error');
+  upload.skippedOnly = skipped > 0 && ok === 0;
   clearTimeout(upload.noticeTimer);
   if (!upload.files.some((f) => f.status === 'error')) upload.noticeTimer = setTimeout(() => { upload.notice = false; renderUploadProgress(); }, 6000);
   renderUploadList();
   companionReact(upload.files.some((f) => f.status === 'error') ? 'uploadFail' : ok ? 'uploadDone' : '');
   if (ok) {
+    const alsoSkipped = skipped ? `，跳过 ${skipped} 个重复文件` : '';
     if ([...groups].every(g => g.append)) {
       const destination = groups.size === 1 ? `「${groups.values().next().value.title}」` : `${groups.size} 个素材`;
-      toast(`已向${destination}添加 ${ok} 个文件`);
+      toast(`已向${destination}添加 ${ok} 个文件${alsoSkipped}`);
     } else {
-      toast(`已上传 ${groups.size} 个素材（${ok} 个文件），稍后出现在列表里${booths ? '，BOOTH 资料随后补上' : ''}`);
+      toast(`已上传 ${groups.size} 个素材（${ok} 个文件）${alsoSkipped}${booths ? '，BOOTH 资料随后补上' : ''}`);
     }
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 4000);
-  }
+  } else if (skipped) toast(`已跳过 ${skipped} 个重复文件`);
 }
 
 function cancelUploads() {
@@ -651,6 +743,18 @@ function bindUpload() {
       else closeNetdisk();
       return;
     }
+    const keep = event.target.closest('[data-upload-keep]');
+    if (keep) {
+      const file = upload.files[Number(keep.dataset.uploadKeep)];
+      if (!file?.duplicate?.elsewhere?.length) return;
+      file.keepDuplicate = true;
+      file.duplicate = null;
+      file.status = 'wait';
+      file.inRun = upload.running;
+      renderUploadList();
+      if (!upload.running) void startUpload(false);
+      return;
+    }
     const remove = event.target.closest('[data-upload-remove]');
     if (remove) {
       const g = upload.groups[Number(remove.dataset.uploadRemove)];
@@ -676,7 +780,7 @@ function bindUpload() {
   $('uploadPickFolder').addEventListener('click', () => $('uploadFolderInput').click());
   $('uploadInput').addEventListener('change', (event) => { addUploadFiles(event.target.files); event.target.value = ''; });
   $('uploadFolderInput').addEventListener('change', (event) => { addUploadFiles(event.target.files); event.target.value = ''; });
-  $('uploadStart').addEventListener('click', startUpload);
+  $('uploadStart').addEventListener('click', () => startUpload());
   $('detail').addEventListener('click', (event) => {
     const version = event.target.closest('[data-upload-version]');
     if (version && state.detail) showUploadVersion(state.detail, version);

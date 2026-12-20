@@ -28,7 +28,7 @@ import (
 //   - 只接受素材常见的类型（压缩包、unitypackage、VRChat 模型 / 世界、图片、说明），文件名不能带路径；
 //   - 上传文件夹：每个文件带上它在文件夹里的相对位置（dir），传完建好子文件夹再放进去；文件夹里另外允许
 //     Unity 工程文件和常见贴图（解压开的商品）；
-//   - 同一位置已有同名、同样大小的文件时直接跳过（重新传一整批时不会变出一堆「(2)」）；
+//   - 网页先查文件内容，相同的成品可以跳过；同名同大小的不同文件仍可上传；
 //   - 选填 BOOTH 链接：传完的压缩包绑定到这个商品，扫描后立即补资料、预览图和介绍；
 //   - 超过 24 小时没动静的上传自动清掉；需要「上传」权限，授权目录要是「读写」。
 
@@ -60,6 +60,7 @@ type uploadMeta struct {
 	Dir       string `json:"dir,omitempty"` // 上传文件夹时：在目标文件夹下的相对位置（「Folder/sub」）
 	Name      string `json:"name"`
 	Size      int64  `json:"size"`
+	Digest    string `json:"sha256,omitempty"`
 	Booth     string `json:"booth,omitempty"`
 	Item      string `json:"item,omitempty"` // 上传到已有素材
 	File      string `json:"file,omitempty"`
@@ -110,7 +111,7 @@ func lockUpload(dir string, wait bool) (func(), bool) {
 
 type uploadReceipt struct {
 	user, name, path string
-	renamed          bool
+	renamed, existed bool
 	at               time.Time
 }
 type uploadReceiptKey struct {
@@ -147,7 +148,7 @@ func (lib *library) rememberUpload(id string, value uploadReceipt) {
 }
 
 func (value uploadReceipt) response() map[string]any {
-	return map[string]any{"ok": true, "completed": true, "name": value.name, "renamed": value.renamed, "path": value.path}
+	return map[string]any{"ok": true, "completed": true, "name": value.name, "renamed": value.renamed, "path": value.path, "exists": value.existed}
 }
 
 // removeUploadDir：Windows 上别的请求正在读 meta.json 时删不掉（排队的下一个文件开始时会读所有会话），稍等重试。
@@ -289,7 +290,7 @@ func uploadUser(r *http.Request) string {
 }
 
 // handleUploadStart：普通上传按 target，替换旧文件按 item + file，添加文件按 item + append。
-// 同一个人往同一个位置传同名、同大小的文件时接着上次的进度。
+// 网页带内容指纹：同名同大小的不同内容不能共用上传进度。
 func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
@@ -301,6 +302,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		Dir       string `json:"dir"`
 		Name      string `json:"name"`
 		Size      int64  `json:"size"`
+		Digest    string `json:"sha256"`
 		Booth     string `json:"booth"`
 		Item      string `json:"item"`
 		File      string `json:"file"`
@@ -339,6 +341,11 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "文件大小不对（单个文件最大 64 GB）"})
 		return
 	}
+	if body.Digest != "" && !validUploadDigest(body.Digest) {
+		writeJSON(w, 400, map[string]string{"error": "文件内容指纹无效"})
+		return
+	}
+	body.Digest = strings.ToLower(body.Digest)
 	if body.Append {
 		item, _, code, err := lib.appendUploadTarget(r, body.Item)
 		if err != nil {
@@ -355,12 +362,6 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeJSON(w, code, map[string]string{"error": err.Error()})
 			return
-		}
-		for _, f := range item.Files {
-			if f.Name == body.File && strings.EqualFold(path.Base(f.Name), body.Name) && f.Size == body.Size {
-				writeJSON(w, 400, map[string]string{"error": "名字和大小都和现在的文件一样，不用更新"})
-				return
-			}
 		}
 		sub, body.Booth = "", ""
 		body.Target = treePath(item.Root, path.Dir(path.Join(item.Base, body.File)))
@@ -387,11 +388,6 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "目标文件夹不存在"})
 		return
 	}
-	// 同一位置已经有同名、同样大小的文件：当作已经传过，不再传
-	if info, err := os.Stat(filepath.Join(displayPath(rootDir, rel), filepath.FromSlash(sub), body.Name)); !body.Migration && err == nil && body.Item == "" && info.Mode().IsRegular() && info.Size() == body.Size {
-		writeJSON(w, 200, map[string]any{"exists": true})
-		return
-	}
 	if free, ok := freeBytes(rootDir); ok && free < uint64(body.Size)+(512<<20) {
 		writeJSON(w, 507, map[string]string{"error": fmt.Sprintf("存储空间不够：还剩 %s，这个文件要 %s", formatBytes(int64(free)), formatBytes(body.Size))})
 		return
@@ -405,7 +401,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 	if entries, err := os.ReadDir(base); !body.Migration && err == nil {
 		for _, e := range entries {
 			dir := filepath.Join(base, e.Name())
-			if m, err := readUploadMeta(dir); err == nil && !m.Migration && m.User == user && (m.Target == rel || body.Append) && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Item == body.Item && m.File == body.File && m.Append == body.Append {
+			if m, err := readUploadMeta(dir); err == nil && !m.Migration && m.User == user && (m.Target == rel || body.Append) && m.Dir == sub && m.Name == body.Name && m.Size == body.Size && m.Digest == body.Digest && m.Item == body.Item && m.File == body.File && m.Append == body.Append {
 				unlock, ok := lockUpload(dir, false)
 				if !ok {
 					writeJSON(w, 409, map[string]string{"error": "这个文件正在提交上传块，请稍后重试"})
@@ -427,7 +423,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Booth: booth, Item: body.Item, File: body.File,
+	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Digest: body.Digest, Booth: booth, Item: body.Item, File: body.File,
 		Migration: body.Migration, Append: body.Append, Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
 	// meta.json 写好之前别的请求的 cleanStaleUploads 会把它当坏数据清掉，先占住这个会话。
@@ -652,6 +648,29 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 	destDir := filepath.Join(targetDir, filepath.FromSlash(m.Dir))
 	name := m.Name
 	unlockDest := lockUploadDestination(destDir)
+	// Another upload can finish after the browser's preflight check.
+	if m.Digest != "" && lib.visibilityFor(r) == nil {
+		if dest, openErr := os.OpenRoot(destDir); openErr == nil {
+			same := findUploadSibling(r.Context(), dest, ".", m.Size, m.Digest)
+			dest.Close()
+			if same != "" {
+				stage, stageErr := os.OpenRoot(dir)
+				if stageErr == nil {
+					matches := uploadHashMatches(r.Context(), stage, "data", m.Size, m.Digest)
+					stage.Close()
+					if matches {
+						result := uploadReceipt{user: m.User, name: same, path: treePath(m.Root, path.Join(m.Target, m.Dir, same)), existed: true, at: time.Now()}
+						lib.rememberUpload(body.ID, result)
+						_ = removeUploadDir(dir)
+						_ = os.Remove(filepath.Dir(dir))
+						unlockDest()
+						writeJSON(w, 200, result.response())
+						return
+					}
+				}
+			}
+		}
+	}
 	beginOwnWrite()
 	if err = os.MkdirAll(destDir, 0o775); err == nil {
 		name, err = freeName(destDir, m.Name)

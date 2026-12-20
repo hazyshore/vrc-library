@@ -565,6 +565,7 @@ func (lib *library) handleMerge(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
+		plan.AllowDelete = plan.AllowDelete && lib.canDelete(r)
 		for i := range plan.Members {
 			member := &plan.Members[i]
 			member.Files = slices.DeleteFunc(member.Files, func(file mergeFile) bool { return file.sidecar })

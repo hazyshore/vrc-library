@@ -28,6 +28,24 @@ function closeMergeDialog() {
   $('mergeDialog').hidden = true;
 }
 
+function mergeFileTags(file) {
+  const tags = (file.avatars || []).map((avatar) => `<span>${esc(avatar)}</span>`);
+  if (file.kind !== 'folder') {
+    const name = file.name.normalize('NFKC').toLowerCase();
+    const archive = file.kind === 'archive' || /\.(zip|rar|7z)\.\d{3}$/.test(name);
+    const words = name.split(/[^\p{L}\p{N}]+/u);
+    if (name.endsWith('.psd') || (archive && words.some((word) => word === 'psd' || word === 'psdpack'))) {
+      tags.push('<span class="merge-tag-psd">PSD</span>');
+    }
+    if (name.endsWith('.mat') || (archive && (
+      words.some((word) => /^(mat|mattex|materials?(pack)?)$/.test(word)) || /材[质質]|マテリアル/.test(name)
+    ))) {
+      tags.push('<span class="merge-tag-mat">Mat</span>');
+    }
+  }
+  return tags.length ? `<span class="merge-file-tags">${tags.join('')}</span>` : '';
+}
+
 function renderMergePlan(plan) {
   const date = (s) => (s ? formatDate(s) : '');
   const parts = plan.targetPath.split('/');
@@ -46,7 +64,7 @@ function renderMergePlan(plan) {
   html.push(`<section class="merge-sec"><h4>各份内容<small>按入库先后 · 隐藏预览图和下载说明</small></h4>${plan.members.map((m) => `<div class="merge-member">
       <header><b title="${esc(m.title)}">${esc(prefs.cleanTitle && m.display ? m.display : m.title)}</b><small>${m.isTarget ? '目标文件夹 · ' : ''}入库 ${esc(date(m.added))}</small></header>
       <div class="where">${esc(pathLabel(m.path))}</div>
-      <ul class="merge-files">${m.files.map((f) => `<li><span class="n" title="${esc(f.name)}">${esc(f.name)}</span><span class="s">${formatSize(f.size)}</span>${(f.avatars || []).length ? `<span class="av">${f.avatars.map((a) => `<i>${esc(a)}</i>`).join('')}</span>` : ''}</li>`).join('') || '<li class="set-help">没有可列出的素材文件</li>'}</ul>
+      <ul class="merge-files">${m.files.map((f) => `<li><span class="n" title="${esc(f.name)}">${esc(f.name)}</span><span class="s">${formatSize(f.size)}</span>${mergeFileTags(f)}</li>`).join('') || '<li class="set-help">没有可列出的素材文件</li>'}</ul>
     </div>`).join('')}</section>`);
   if (plan.conflicts.length) {
     html.push(`<section class="merge-sec"><h4>同名文件 · ${plan.conflicts.length} 个<small>放进同一个文件夹会重名，逐个选怎么处理</small></h4>${plan.conflicts.map((c, i) => {
@@ -60,12 +78,12 @@ function renderMergePlan(plan) {
         <label class="${off}"><input type="radio" name="mc${i}" value="delete-new" data-key="${esc(c.key)}"${def === 'delete-new' ? ' checked' : ''}${dis}> 删掉新的，留旧的</label>
         <label class="${off}"><input type="radio" name="mc${i}" value="delete-old" data-key="${esc(c.key)}"${dis}> 删掉旧的，留新的</label>
       </div>`;
-    }).join('')}${plan.allowDelete ? '' : '<p class="set-help">要删除其中一个，先在 设置 → 记录与恢复 → 回收站 里打开「允许删除」。</p>'}</section>`);
+    }).join('')}${plan.allowDelete ? '' : '<p class="set-help">删除文件需要账号有「删除」权限，并在「设置 → 记录与恢复 → 回收站」开启「允许删除」。</p>'}</section>`);
   }
   if (plan.redundant.length) {
     html.push(`<section class="merge-sec merge-extra"><h4>合并后多余的压缩包<small>里面的模型别的包都有，可能是重复下载或旧版本</small></h4>
-      ${plan.redundant.map((r) => `<label><input type="checkbox" data-extra="${esc(r.from)}"${plan.allowDelete ? '' : ' disabled'}> 同时删掉 ${esc(r.name)} <small>${formatSize(r.size)} · ${esc(r.avatars.join('、'))}</small></label>`).join('')}
-      ${plan.allowDelete ? '' : '<p class="set-help">打开「允许删除」后可以在这里顺手删掉。不删也没关系，合并后它们照样在一个文件夹里。</p>'}</section>`);
+      ${plan.redundant.map((r) => `<label><input type="checkbox" data-extra="${esc(r.from)}"${plan.allowDelete ? ' checked' : ' disabled'}> 同时删掉 ${esc(r.name)} <small>${formatSize(r.size)} · ${esc(r.avatars.join('、'))}</small></label>`).join('')}
+      ${plan.allowDelete ? '' : '<p class="set-help">删除压缩包需要账号有「删除」权限，并在「设置 → 记录与恢复 → 回收站」开启「允许删除」。</p>'}</section>`);
   }
   $('mergeBody').innerHTML = html.join('');
   $('mergeApply').disabled = false;

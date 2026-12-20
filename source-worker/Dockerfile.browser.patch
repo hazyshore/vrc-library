@@ -4,6 +4,6 @@ USER root
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt && mkdir -p /data && chown pwuser:pwuser /data
-COPY --chown=pwuser:pwuser browser_worker.py /app/
+COPY --chown=pwuser:pwuser browser_worker.py gumroad_library.py payhip_library.py /app/
 USER pwuser
 CMD ["python", "browser_worker.py", "--host", "0.0.0.0", "--data", "/data"]

@@ -342,7 +342,7 @@ func (lib *library) ownedTransferAttempt(parent context.Context, d *boothDownloa
 	} else {
 		offset = 0 // 服务器忽略 Range 或文件已变，必须覆盖临时数据，绝不能接在旧内容后面
 	}
-	if st, err := os.Stat(filepath.Join(dest, name)); err == nil && st.Mode().IsRegular() && size >= 0 && st.Size() == size {
+	if st, err := os.Stat(filepath.Join(dest, name)); !d.Changed && err == nil && st.Mode().IsRegular() && size >= 0 && st.Size() == size {
 		return ownedTransfer{name: name, size: size, skipped: true}, nil
 	}
 	if free, ok := freeBytes(root); ok && size > offset && free < uint64(size-offset)+(512<<20) {

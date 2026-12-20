@@ -1,6 +1,6 @@
 package main
 
-// 原生商店页（store-catalog.js）：只做 BOOTH。直接读 BOOTH 公开的搜索页和商品资料，
+// 原生商店页（store-catalog.js）：读取各商店公开的搜索页和商品资料，
 // 只把结构化的文字、链接、图片交给前端；不经过浏览器、不带 Cookie。
 // （RipperStore、闲鱼按用户要求在 0.94.0 完全删除。）
 import (
@@ -18,33 +18,40 @@ import (
 
 type catalogCard struct {
 	Body          *productBody     `json:"body,omitempty"`
-	ID       string           `json:"id"`
-	Name     string           `json:"name"`
-	URL      string           `json:"url"`
-	Thumb    string           `json:"thumb,omitempty"`
-	Shop     string           `json:"shop,omitempty"`
-	Price    string           `json:"price,omitempty"`
-	Desc     string           `json:"desc,omitempty"`
-	Images   []string         `json:"images,omitempty"`
-	Variants []freeVariation  `json:"variants,omitempty"`
-	Library  *extensionLookup `json:"library,omitempty"`
-	Tags     []string         `json:"tags,omitempty"`
-	Category string           `json:"category,omitempty"`
-	Owned    []string         `json:"owned,omitempty"` // 在这个账号的「BOOTH 已购」里：purchase / gift / free
-	Drop     *catalogDrop     `json:"drop,omitempty"`  // 愿望单里降价了
+	BodyHTML      string           `json:"bodyHTML,omitempty"`
+	RemoteWish    bool             `json:"remoteWish,omitempty"`
+	PayhipShop    string           `json:"payhipShop,omitempty"`
+	NeedsBaseline bool             `json:"needsBaseline,omitempty"`
+	Wished        bool             `json:"wished,omitempty"`
+	Changed       bool             `json:"changed,omitempty"`
+	Synced        bool             `json:"synced,omitempty"`
+	ID            string           `json:"id"`
+	Name          string           `json:"name"`
+	URL           string           `json:"url"`
+	Thumb         string           `json:"thumb,omitempty"`
+	Shop          string           `json:"shop,omitempty"`
+	Price         string           `json:"price,omitempty"`
+	Desc          string           `json:"desc,omitempty"`
+	Images        []string         `json:"images,omitempty"`
+	Variants      []freeVariation  `json:"variants,omitempty"`
+	Library       *extensionLookup `json:"library,omitempty"`
+	Tags          []string         `json:"tags,omitempty"`
+	Category      string           `json:"category,omitempty"`
+	Owned         []string         `json:"owned,omitempty"` // 在这个账号的「BOOTH 已购」里：purchase / gift / free
+	Drop          *catalogDrop     `json:"drop,omitempty"`  // 愿望单里降价了
 }
 type catalogResult struct {
 	Media   map[string]string `json:"media,omitempty"`
-	Status  string        `json:"status"`
-	Notice  string        `json:"notice,omitempty"`
-	URL     string        `json:"url"`
-	Cards   []catalogCard `json:"cards"`
-	More    bool          `json:"more"`
-	Page    int           `json:"page"`
-	ViewURL string        `json:"viewURL,omitempty"`
-	Total   *int          `json:"total,omitempty"`
-	Owned   *catalogOwned `json:"owned,omitempty"`
-	Wish    *catalogWishInfo `json:"wish,omitempty"`
+	Status  string            `json:"status"`
+	Notice  string            `json:"notice,omitempty"`
+	URL     string            `json:"url"`
+	Cards   []catalogCard     `json:"cards"`
+	More    bool              `json:"more"`
+	Page    int               `json:"page"`
+	ViewURL string            `json:"viewURL,omitempty"`
+	Total   *int              `json:"total,omitempty"`
+	Owned   *catalogOwned     `json:"owned,omitempty"`
+	Wish    *catalogWishInfo  `json:"wish,omitempty"`
 }
 
 var catalogDigits = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -194,15 +201,21 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 	if vis != nil && vis.streamer {
 		q.Del("adult")
 	}
-	if a.Role == roleAdmin {
-		lib.claimLegacyOwned(a.Name)
+	var owned catalogOwned
+	var ownedIDs map[string][]string
+	if q.Get("platform") == "booth" || q.Get("owned") == "status" {
+		if a.Role == roleAdmin {
+			lib.claimLegacyOwned(a.Name)
+		}
+		owned, ownedIDs = lib.catalogOwnedStatus(a.Name)
 	}
-	owned, ownedIDs := lib.catalogOwnedStatus(a.Name)
 	if q.Get("owned") == "status" { // 读取已购时轮询用，不搜索
 		writeJSON(w, 200, owned)
 		return
 	}
-	if q.Get("platform") != "booth" {
+	platform := q.Get("platform")
+	external := platform != "booth"
+	if external && storeBrowseURL(platform, "", 1) == "" {
 		writeJSON(w, 400, map[string]string{"error": "不支持的商店"})
 		return
 	}
@@ -216,7 +229,37 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var out catalogResult
 	var err error
-	if q.Get("feed") == "follow" {
+	var shelf storeShelf
+	if external {
+		shelf, err = lib.readShelf(a.Name)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	if external && (q.Get("feed") == "wish" || q.Get("feed") == "owned") {
+		out = shelf.list(platform, q.Get("feed"), page)
+	} else if external {
+		detail := q.Get("url")
+		if strings.HasPrefix(query, "https://") && detail == "" {
+			detail = query
+		}
+		if detail != "" {
+			if detail = storeProductURL(platform, detail); detail == "" {
+				writeJSON(w, 400, map[string]string{"error": "商品链接与所选商店不符"})
+				return
+			}
+		}
+		out = catalogProducts(ctx, platform, query, detail, page)
+		if detail != "" && out.Notice != "" && r.Header.Get("X-VRC-Request") == "1" {
+			if fresh, ok := lib.assists.request(r.Context(), a, detail); ok {
+				out.Cards, out.Status, out.Notice = []catalogCard{productCard(fresh)}, "ok", ""
+			}
+		}
+		if platform == "payhip" && out.Notice != "" && (out.Status == "unavailable" || detail != "") {
+			lib.payhipFallback(ctx, a, detail, query, &out)
+		}
+	} else if q.Get("feed") == "follow" {
 		// 关注店铺新品：带这个账号自己的 BOOTH 登录读（store_catalog_follow.go）
 		out, err = lib.catalogFollow(ctx, a.Name, page)
 	} else if q.Get("feed") == "wish" {
@@ -246,13 +289,19 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
-	if q.Get("feed") != "wish" {
+	if !external && q.Get("feed") != "wish" {
 		lib.wishRefreshIfStale(a.Name) // 愿望单太久没读：后台读一次，降价提醒才跟得上
 	}
-	// 返回前再清理一遍（只留 BOOTH 商品链接和 booth.pximg.net 的图），库内对应每次按当前账号的可见范围重算，不缓存
+	// 返回前再清理一遍（按平台校验商品链接和图床），库内对应每次按当前账号的可见范围重算，不缓存
 	cards := make([]catalogCard, 0, min(60, len(out.Cards)))
 	for _, card := range out.Cards {
-		card.URL = catalogURL(card.URL)
+		cleanImage := catalogImage
+		if external {
+			card.URL = storeProductURL(platform, card.URL)
+			cleanImage = productImage
+		} else {
+			card.URL = catalogURL(card.URL)
+		}
 		if card.URL == "" {
 			continue
 		}
@@ -274,7 +323,7 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		card.Desc = sourceGPTClip(card.Desc, 6000)
 		card.Shop = sourceGPTClip(card.Shop, 150)
 		card.Price = sourceGPTClip(card.Price, 80)
-		card.Thumb = catalogImage(card.Thumb)
+		card.Thumb = cleanImage(card.Thumb)
 		card.Category = sourceGPTClip(card.Category, 100)
 		tags := []string{}
 		for _, tag := range card.Tags {
@@ -286,7 +335,7 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		card.Tags = tags
 		images := []string{}
 		for _, img := range card.Images {
-			if img = catalogImage(img); img != "" && len(images) < 12 {
+			if img = cleanImage(img); img != "" && len(images) < 12 {
 				images = append(images, img)
 			}
 		}
@@ -300,7 +349,11 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 			lib.mu.RUnlock()
 		}
-		card.Owned = ownedIDs[id]
+		if external {
+			shelf.decorate(&card, q.Get("url") != "")
+		} else {
+			card.Owned = ownedIDs[id]
+		}
 		cards = append(cards, card)
 		if len(cards) >= 60 {
 			break
@@ -311,9 +364,13 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		out.Notice = "网页结果无法识别，请到原站检查"
 	}
 	out.Cards = cards
-	if via, _ := boothNet.transport(); boothNet.managedOn.Load() || via != nil {
-		out.Media = lib.catalogMedia.issue(a, cards)
+	if external {
+		if via, _ := boothNet.transport(); boothNet.managedOn.Load() || via != nil {
+			out.Media = lib.catalogMedia.issue(a, cards)
+		}
 	}
-	out.Owned = &owned
+	if !external {
+		out.Owned = &owned
+	}
 	writeJSON(w, 200, out)
 }

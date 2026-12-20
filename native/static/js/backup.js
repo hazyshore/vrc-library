@@ -45,6 +45,29 @@ async function checkRestoreOffer() {
 }
 
 function bindSettingsPages() {
+  $('productCheckAll').onclick = () => {
+    if (confirm('按顺序检查五家商店所有已绑定商品的公开资料？可能需要较长时间并消耗网络流量。不会下载已购安装包。')) refreshStoreArchive('check');
+  };
+  $('productRetry').onclick = () => refreshStoreArchive('retry');
+  $('storeOffline').onchange = async () => {
+    const on = $('storeOffline').checked;
+    await saveSettings({ storeOffline: on }, on ? '已开启离线保存' : '已停止自动保存，已有资料会保留');
+    $('storeOffline').checked = settingsData.storeOffline !== false;
+    refreshStoreArchive();
+  };
+  $('storeOfflineFill').onclick = () => {
+    if (confirm('为已绑定的其他商店商品补齐离线说明和缺失图片？会使用网络流量和素材目录空间，已有图片会复用。')) refreshStoreArchive('fill');
+  };
+  $('storeOfflineStop').onclick = () => refreshStoreArchive('stop');
+  $('storeCacheClean').onclick = () => {
+    if (confirm('清空临时商品图？素材旁的 Markdown 和图片会保留。未离线保存的图片需要联网重新加载。')) refreshStoreArchive('clean');
+  };
+  $('storeCacheSave').onclick = async () => {
+    const input = $('storeCacheMiB');
+    if (!input.value || !input.reportValidity()) { toast('请填写 64 至 65536 之间的整数'); return; }
+    await saveSettings({ storeCacheMiB: input.valueAsNumber }, '已保存图片缓存上限');
+    setTimeout(() => refreshStoreArchive(), 4000);
+  };
   bindMigrationBackup();
   bindSourceMigrationPreview();
   $('appUpdateCheck').hidden = isGuestUser();

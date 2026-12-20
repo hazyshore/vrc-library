@@ -17,15 +17,35 @@ const CATALOG_TAG_GROUPS = [
 ];
 const CATALOG_OWNED_KIND = { purchase: '已购', gift: '礼物', free: '免费鸡蛋' };
 
-const catalog = { seq: 0, detailSeq: 0, controller: null, detailController: null, query: '', page: 1, more: false, filters: {}, total: null, rows: [], selected: null, detailRow: null, feed: '', priorOverflow: '', focus: null };
+const catalog = { platform: 'booth', seq: 0, detailSeq: 0, controller: null, detailController: null, query: '', page: 1, more: false, filters: {}, total: null, rows: [], selected: null, detailRow: null, feed: '', priorOverflow: '', focus: null };
 
 function catalogLabel() {
-  return 'BOOTH';
+  return sourcePlatform(catalog.platform);
 }
 
 const CATALOG_RECENT_KEY = 'vrc-catalog-recent';
 
+function setCatalogPlatform(platform) {
+  catalog.platform = platform;
+  const booth = platform === 'booth';
+  for (const tab of $('storeTabs').querySelectorAll('[data-store]')) {
+    const active = tab.dataset.store === platform;
+    tab.setAttribute('aria-pressed', String(active));
+    if (active) $('storeCatalogDialog').querySelector('.catalog-panel').style.setProperty('--catalog-accent', getComputedStyle(tab).getPropertyValue('--store-color') || '#e94253');
+  }
+  $('storeCatalogDialog').querySelector('.catalog-wordmark').textContent = catalogLabel();
+  $('catalogFilters').hidden = $('catalogFilterToggle').hidden = $('catalogSortLabel').hidden = !booth;
+  document.querySelector('[data-catalog-feed="follow"]').hidden = !booth;
+  document.querySelector('[data-catalog-feed="owned"]').hidden = booth;
+  $('catalogQuery').placeholder = booth ? '搜索商品、作者、适配模型…' : ['jinxxy', 'payhip'].includes(platform) ? '筛选当前目录或粘贴商品链接' : '搜索商品或粘贴商品链接';
+  $('catalogWishBadge').hidden = !booth || !catalog.owned?.wishDrops;
+  $('itchSync').reset();
+  setCatalogFeed('');
+  renderCatalogRecent();
+}
+
 function catalogRecent() {
+  if (catalog.platform !== 'booth') return [];
   try {
     const rows = JSON.parse(localStorage.getItem(CATALOG_RECENT_KEY) || '[]');
     return Array.isArray(rows) ? rows.filter((r) => r && /^\d{1,20}$/.test(r.id)) : [];
@@ -36,6 +56,7 @@ function catalogRecent() {
 
 // rememberCatalogRecent：看过详情的商品放到「最近浏览」最前面（同一件只留一条，最多 30 件）
 function rememberCatalogRecent(row) {
+  if (catalog.platform !== 'booth') return;
   const id = String(row.id || row.url?.match(/items\/(\d+)/)?.[1] || '');
   if (!/^\d{1,20}$/.test(id)) return;
   const entry = { id, name: row.name || '', url: 'https://booth.pm/ja/items/' + id, thumb: row.thumb || row.images?.[0] || '', shop: row.shop || '', price: row.price || '' };
@@ -53,6 +74,7 @@ function renderCatalogRecent() {
 
 // setCatalogFeed：「全部商品 / 关注新品 / 愿望单」切换按钮的状态；后两个不用筛选条件，筛选栏变淡
 const CATALOG_FEEDS = {
+  owned: { title: '已拥有', loading: '读取个人记录…', external: '原站 ↗', empty: '可在商品详情中标记已拥有。' },
   follow: { title: '关注店铺新品', loading: '正在读取关注店铺的新品…', external: '原站新品 ↗', empty: '关注的店铺最近没有新品。' },
   wish: { title: '愿望单', loading: '正在读取 BOOTH 愿望单…', external: '原站愿望单 ↗', empty: '愿望单是空的。' },
 };
@@ -60,10 +82,19 @@ function setCatalogFeed(feed) {
   catalog.feed = feed;
   for (const b of document.querySelectorAll('[data-catalog-feed]')) b.setAttribute('aria-pressed', String(b.dataset.catalogFeed === feed));
   const seg = document.querySelector('.catalog-feeds');
-  seg?.classList.toggle('is-follow', feed === 'follow');
+  seg?.classList.toggle('is-follow', feed === 'follow' || feed === 'owned');
   seg?.classList.toggle('is-wish', feed === 'wish');
   $('storeCatalogDialog').querySelector('.catalog-body').classList.toggle('is-follow', !!feed);
-  $('catalogWishRefresh').hidden = feed !== 'wish';
+  const booth = catalog.platform === 'booth';
+  $('catalogWishRefresh').hidden = !booth || feed !== 'wish';
+  $('storeImport').hidden = booth || feed !== 'owned';
+  if (!$('storeImport').hidden) showLibraryImport(catalog.platform);
+  if ($('storeImport').hidden) {
+    $('storeImport').open = false;
+    resetLibraryImport();
+  }
+  showPayhipAccount(catalog.platform === 'payhip' && (feed === 'owned' || feed === 'wish'));
+  showStoreFiles(feed === 'owned' && ['itch.io', 'gumroad'].includes(catalog.platform));
 }
 
 // 「愿望单」按钮上的降价件数
@@ -73,12 +104,16 @@ function renderCatalogWishBadge(n) {
 }
 
 function closeCatalog() {
+  resetLibraryImport();
+  showPayhipAccount(false);
+  showStoreFiles(false);
   catalog.seq++;
   catalog.detailSeq++;
   catalog.controller?.abort();
   catalog.detailController?.abort();
   $('storeCatalogDialog').hidden = true;
   $('catalogResults').replaceChildren();
+  clearProductBody($('catalogDetail'));
   $('catalogDetail').replaceChildren();
   catalog.rows = [];
   catalog.selected = null;
@@ -346,6 +381,7 @@ function closeCatalogDetail() {
   catalog.detailRow = null;
   catalog.selected = null;
   renderCatalogRows();
+  clearProductBody($('catalogDetail'));
   $('catalogDetail').replaceChildren();
 }
 
@@ -375,7 +411,7 @@ function catalogResetFilters(vrchat = false) {
 async function catalogRequest(params, signal) {
   // 数组（几个标签）展开成同名的几个参数
   const query = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]])));
-  const response = await fetch('api/store-catalog?' + query, { signal, credentials: 'same-origin' });
+  const response = await fetch('api/store-catalog?' + query, { signal, credentials: 'same-origin', headers: { 'X-VRC-Request': '1' } });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '商店读取失败');
   if (data.media) for (const card of data.cards || []) card.media = data.media;
@@ -428,9 +464,10 @@ function renderCatalogDetail(row, loading = false) {
   catalog.detailShown = row.url;
   const owned = row.library?.status === 'confirmed_match';
   const price = (v) => (v.soldOut ? '<b class="cd-sold">售罄</b>' : v.price ? `<b>¥ ${esc(Number(v.price).toLocaleString())}</b>` : '<b class="cd-free">免费</b>');
+  clearProductBody($('catalogDetail'));
   $('catalogDetail').innerHTML = [
     '<div class="cd-bar"><button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>× 收起</button>',
-    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}" data-magnet>在 BOOTH 打开 ↗</a></div>`,
+    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}" data-magnet>在 ${esc(catalogLabel())} 打开 ↗</a></div>`,
     `<div class="cd-gallery${owned ? ' has-stamp' : ''}"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name, row.media)}</div>`,
     owned ? `<span class="cd-stamp${again ? ' still' : ''}" aria-hidden="true">库里已有</span>` : '',
     imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => `<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src, '', row.media)}</button>`).join('')}</div>` : '',
@@ -440,14 +477,17 @@ function renderCatalogDetail(row, loading = false) {
     shop ? `<p class="cd-shop"><span class="cd-shop-icon" aria-hidden="true">${esc([...shop][0])}</span><span class="catalog-shop">${esc(shop)}</span></p>` : '',
     row.price ? `<p class="cd-price">${esc(row.price)}</p>` : '',
     loading ? '<p class="cd-loading" role="status">正在读取商品详情…</p>' : '',
-    catalogOwnedKind(row) ? `<p class="cd-owned">在你的 BOOTH 已购里 · ${catalogOwnedKind(row)}</p>` : '',
+    catalog.platform !== 'booth' ? storeShelfActions(row, loading) : catalogOwnedKind(row) ? `<p class="cd-owned">在你的 BOOTH 已购里 · ${catalogOwnedKind(row)}</p>` : '',
     row.drop ? `<p class="cd-drop">愿望单降价：<s>${yen(row.drop.from)}</s> → <b>${yen(row.drop.to)}</b>，便宜了 ${yen(row.drop.from - row.drop.to)}（${esc(new Date(row.drop.at * 1000).toLocaleDateString())} 发现）</p>` : '',
     `<section class="cd-lib">${catalogLibraryHTML(row.library)}${matches.map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || (row.library ? '<p>当前可见素材中未找到对应项。</p>' : '')}<small>名称相似不代表同一商品；版本与来源由你核对。</small></section>`,
     (row.variants || []).length ? `<section class="cd-section"><h4>购买选项 <small>${row.variants.length}</small></h4><div class="catalog-variants">${row.variants.map((v) => `<div class="cd-var"><span>${esc(v.name)}</span>${price(v)}</div>`).join('')}</div></section>` : '',
     tags.length ? `<section class="cd-section"><h4>标签</h4><div class="catalog-detail-tags${tags.length > 12 ? ' is-collapsed' : ''}">${tags.map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}${tags.length > 12 ? `<button type="button" class="cd-more" data-catalog-moretags>+${tags.length - 12} 个</button>` : ''}</div></section>` : '',
+    row.body?.nodes?.length ? '<section class="cd-section"><h4>商品介绍</h4><div class="catalog-rich"></div></section>' :
     row.desc ? `<section class="cd-section"><h4>商品介绍</h4><p class="catalog-description">${esc(row.desc)}</p></section>` : '',
-    '<p class="catalog-detail-message" role="status"></p>',
+    `<p class="catalog-detail-message" role="status">${esc(row.notice || '')}</p>`,
   ].join('');
+  const rich = $('catalogDetail').querySelector('.catalog-rich');
+  if (rich) renderProductBody(rich, row.body, null, row.media);
   const main = $('catalogDetail').querySelector('.cd-main img');
   if (shown && main?.getAttribute('src') === shown) main.classList.add('loaded');
   if (again) $('catalogDetail').classList.remove('is-fresh');
@@ -502,10 +542,22 @@ async function selectCatalogRow(row, index) {
   if (innerWidth <= 700) $('catalogDetail').scrollIntoView({ block: 'start' });
   if (row.detailLoaded) return;
   try {
-    const d = await catalogRequest({ platform: 'booth', url: row.url }, signal);
+    const d = await catalogRequest({ platform: catalog.platform, url: row.url }, signal);
     if (seq !== catalog.detailSeq || parent !== catalog.seq) return;
     if (d.status === 'ok' && d.cards?.length) {
-      const merged = { ...row, ...d.cards[0], detailLoaded: true };
+      const merged = { ...row, ...d.cards[0], detailLoaded: true, notice: d.notice, changed: Boolean(d.cards[0].changed) };
+      if (d.notice && row.name) merged.name = row.name;
+      if (!d.notice && (merged.owned?.length || merged.wished) && merged.needsBaseline) {
+        const { url, name, shop, thumb, desc, price } = merged;
+        try {
+          await sourcePost('api/store-shelf', { platform: catalog.platform, action: 'baseline', card: { url, name, shop, thumb, desc, price } });
+          if (seq !== catalog.detailSeq || parent !== catalog.seq) return;
+          merged.needsBaseline = false;
+        } catch (error) {
+          if (seq !== catalog.detailSeq || parent !== catalog.seq) return;
+          merged.notice = error.message;
+        }
+      }
       if (index >= 0) catalog.rows[index] = merged;
       catalog.detailRow = merged;
       renderCatalogDetail(merged);
@@ -526,7 +578,7 @@ async function selectCatalogRow(row, index) {
 // searchCatalog：retain 为真时沿用上次的搜索词和筛选（翻页、重试），否则从表单重新读
 async function searchCatalog(page = 1, retain = false) {
   $('catalogExternal').textContent = '原站搜索 ↗';
-  if (!retain) {
+  if (!retain && catalog.platform === 'booth') {
     $('catalogMax').setCustomValidity('');
     if (!$('catalogFilters').reportValidity()) return;
     if ($('catalogMin').value !== '' && $('catalogMax').value !== '' && Number($('catalogMin').value) > Number($('catalogMax').value)) {
@@ -542,7 +594,7 @@ async function searchCatalog(page = 1, retain = false) {
   const signal = catalog.controller.signal, seq = ++catalog.seq;
   if (!retain) {
     catalog.query = $('catalogQuery').value.trim();
-    catalog.filters = catalogReadFilters();
+    catalog.filters = catalog.platform === 'booth' ? catalogReadFilters() : {};
     setCatalogFeed('');
   }
   const feed = CATALOG_FEEDS[catalog.feed], refresh = catalog.wishRefresh;
@@ -556,22 +608,23 @@ async function searchCatalog(page = 1, retain = false) {
   catalogFilterSummary();
   $('catalogCount').textContent = '';
   $('catalogBusy').hidden = false;
-  $('catalogStatus').textContent = feed ? feed.loading : '正在搜索 ' + catalogLabel() + '…';
+  $('catalogStatus').textContent = feed ? (catalog.platform === 'booth' ? feed.loading : '正在读取个人记录…') : '正在搜索 ' + catalogLabel() + '…';
   catalogSkeleton();
+  clearProductBody($('catalogDetail'));
   $('catalogDetail').innerHTML = '<p class="catalog-placeholder">选择商品，查看图片、介绍和库里是否已有。</p>';
   $('catalogExternal').removeAttribute('href');
   $('catalogRetry').hidden = true;
   $('catalogPrev').disabled = true;
   $('catalogNext').disabled = true;
   try {
-    const d = await catalogRequest(feed ? { platform: 'booth', feed: catalog.feed, page, ...(refresh ? { refresh: '1' } : {}) } : { platform: 'booth', q: catalog.query, page, ...catalog.filters }, signal);
+    const d = await catalogRequest(feed ? { platform: catalog.platform, feed: catalog.feed, page, ...(refresh ? { refresh: '1' } : {}) } : { platform: catalog.platform, q: catalog.query, page, ...catalog.filters }, signal);
     if (seq !== catalog.seq || $('storeCatalogDialog').hidden) return;
     if (d.owned) { catalog.owned = d.owned; renderCatalogOwned(); }
     catalog.rows = d.cards || [];
     catalog.more = !!d.more;
     catalog.total = Number.isInteger(d.total) && d.total >= 0 ? d.total : null;
     if (d.url) $('catalogExternal').href = catalogLink(d.url);
-    if (feed) $('catalogExternal').textContent = feed.external;
+    if (feed) $('catalogExternal').textContent = catalog.platform === 'booth' ? feed.external : '打开原站 ↗';
     if (d.wish) {
       renderCatalogWishBadge(d.wish.drops);
       if (catalog.owned) catalog.owned.wishDrops = d.wish.drops;
@@ -614,8 +667,7 @@ async function openStoreBrowser(item = null) {
   document.body.style.overflow = 'hidden';
   catalogResetFilters(true);
   refreshCatalogModels();
-  setCatalogFeed('');
-  renderCatalogRecent();
+  setCatalogPlatform('booth');
   $('catalogQuery').value = item ? shopMaterialQuery(item) : '';
   $('catalogMaterial').textContent = item ? '当前素材：' + shownTitle(item) : '搜索商品，核对图片与素材库对应';
   if (item?.booth) {
@@ -623,7 +675,7 @@ async function openStoreBrowser(item = null) {
     catalog.detailController?.abort();
     catalog.seq++;
     catalog.query = $('catalogQuery').value;
-    catalog.filters = catalogReadFilters();
+    catalog.filters = catalog.platform === 'booth' ? catalogReadFilters() : {};
     catalog.total = null;
     catalogFilterSummary();
     $('catalogCount').textContent = '';
@@ -639,6 +691,17 @@ async function openStoreBrowser(item = null) {
 }
 
 function bindStoreCatalog() {
+  $('storeTabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('[data-store]');
+    if (!tab || tab.dataset.store === catalog.platform) return;
+    if ($('catalogQuery').value.startsWith('https://')) $('catalogQuery').value = '';
+    setCatalogPlatform(tab.dataset.store);
+    searchCatalog();
+  });
+  $('catalogDetail').addEventListener('click', updateStoreShelf);
+  bindStoreFiles();
+  bindPayhipAccount();
+  bindLibraryImport();
   $('catalogAdult').disabled = me.streamer;
   renderCatalogTagGroups();
   $('catalogModelSearch').addEventListener('input', () => filterCatalogModels(true));
@@ -690,6 +753,11 @@ function bindStoreCatalog() {
   });
   $('storeCatalogDialog').addEventListener('click', (e) => {
     const tag = e.target.closest('[data-catalog-tag]');
+    if (tag && catalog.platform !== 'booth') {
+      $('catalogQuery').value = tag.dataset.catalogTag;
+      searchCatalog();
+      return;
+    }
     if (tag) {
       clearCatalogChips();
       const chip = [...$('catalogTagGroups').querySelectorAll('[data-catalog-chip]')].find((b) => b.dataset.catalogChip === tag.dataset.catalogTag);
@@ -758,4 +826,58 @@ function bindStoreCatalog() {
     const card = e.target.closest('[data-catalog-card]');
     if (card) selectCatalogCard(Number(card.dataset.catalogCard));
   });
+}
+
+function storeShelfActions(row, loading) {
+  if (loading) return '';
+  const owned = Boolean(row.owned?.length);
+  const message = row.changed ? '商品名称、价格或介绍有变化' : '';
+  const download = {
+    gumroad: ['https://gumroad.com/library', '前往购买库下载'],
+    'itch.io': ['https://itch.io/my-purchases', '前往购买库下载'],
+    payhip: ['https://payhip.com/' + encodeURIComponent(row.payhipShop || '') + '/b-account', '前往购买库下载'],
+    jinxxy: ['https://jinxxy.com/my/inventory', '前往购买库下载'],
+  }[catalog.platform];
+  return `<div class="store-shelf-actions">
+    ${row.remoteWish ? '<small>已在 Payhip 愿望单中</small>' : ''}
+    ${catalog.platform === 'payhip' ? '<button class="text-btn" type="button" data-payhip-open>在专用浏览器打开</button>' : ''}
+    <button class="btn" type="button" data-shelf="wish">${row.wished ? '移出愿望单' : '加入愿望单'}</button>
+    ${row.synced ? '<span>已从 ' + esc(catalogLabel()) + ' 同步</span>' : `<button class="btn" type="button" data-shelf="owned">${owned ? '取消已拥有' : '标记已拥有'}</button>`}
+    ${owned && catalog.platform === 'payhip' && !row.payhipShop ? '<small>请通过 Payhip 购买邮件中的下载链接获取文件。</small>' : owned ? `<a class="btn" href="${esc(catalogLink(download[0]))}" target="_blank" rel="noopener noreferrer">${download[1]} ↗</a>` : ''}
+    ${row.wished || owned ? '<button class="text-btn" type="button" data-shelf="check">检查商品更新</button>' : ''}
+    ${message ? `<small>${message}</small><button class="text-btn" type="button" data-shelf="ack">标为已读</button>` : ''}
+    <small>愿望单和手动标记仅保存在当前素材库账号。</small>
+  </div>`;
+}
+
+async function updateStoreShelf(event) {
+  const button = event.target.closest('[data-shelf]');
+  const row = catalog.detailRow;
+  if (!button || !row) return;
+  const action = button.dataset.shelf;
+  if (action === 'check') {
+    row.detailLoaded = false;
+    await selectCatalogRow(row, catalog.selected);
+    if (catalog.detailRow?.url === row.url && catalog.detailRow.detailLoaded && !catalog.detailRow.notice && !catalog.detailRow.changed) toast('未检测到商品资料变化');
+    return;
+  }
+  const platform = catalog.platform;
+  const enabled = action === 'wish' ? !row.wished : !row.owned?.length;
+  const { url, name, shop, thumb, desc, price } = row;
+  button.disabled = true;
+  try {
+    await sourcePost('api/store-shelf', { platform, action, enabled, card: { url, name, shop, thumb, desc, price } });
+    if (catalog.detailRow !== row || catalog.platform !== platform) return;
+    if (action === 'wish') row.wished = enabled;
+    if (action === 'owned') row.owned = enabled ? ['purchase'] : [];
+    if (action === 'ack') row.changed = false;
+    if (!enabled && action === catalog.feed) {
+      await searchCatalog(catalog.rows.length === 1 ? Math.max(1, catalog.page - 1) : catalog.page, true);
+      return;
+    }
+    catalog.renderedRows = null;
+    renderCatalogRows();
+    renderCatalogDetail(row);
+  } catch (error) { toast(error.message); }
+  finally { button.disabled = false; }
 }

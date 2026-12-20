@@ -2380,6 +2380,44 @@ try {
     await page.eval(`await go(''); return true;`);
   });
 
+  await test('商品资料：共用检查入口和更新提示，其他平台跳转至原商品', async () => {
+    const r = await page.eval(`
+      await openSettings('booth');
+      const panel = $('settingsTab-booth').textContent === '商品资料' && $('productCheckAll').getClientRects().length > 0 &&
+        $('productRetry').getClientRects().length > 0 && $('coverFillToggle') && $('recheckToggle');
+      closeSettings();
+      const item = {source:{platform:'payhip',url:'https://payhip.com/b/Test'},update:{note:'价格变化',sig:'c3'},files:[]};
+      renderUpdate(item);
+      const link = $('updateOpen').href === item.source.url && $('updateTitle').textContent.includes('Payhip') && !$('updateIgnore').hidden;
+      renderUpdate({...item,gone:true,update:null});
+      const gone = $('updateTitle').textContent.includes('Payhip') && $('updateIgnore').hidden;
+      renderUpdate({booth:'1234567',update:{remote:'2.0',note:'Changed'},files:[]});
+      const booth = $('updateOpen').href.includes('booth.pm') && $('updateTitle').textContent.includes('BOOTH');
+      renderUpdate({});
+      return { panel:Boolean(panel),link,gone,booth };
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
+  await test('其他商店离线资料：可设置自动保存与缓存上限，手动清理不影响素材', async () => {
+    const r = await page.eval(`
+      await openSettings('booth');
+      const before = await api('api/settings');
+      try {
+        const shown = $('storeOfflinePanel').getClientRects().length > 0 && $('storeCacheMiB').valueAsNumber === before.storeCacheMiB;
+        await saveSettings({ storeOffline:false, storeCacheMiB:256 });
+        const disabled = !$('storeOffline').checked && $('storeOfflineFill').disabled;
+        const saved = await api('api/settings');
+        const cleared = await sourcePost('api/product-archive', {action:'clean'});
+        return { shown,disabled,limit:saved.storeCacheMiB===256 && !saved.storeOffline, cleared:cleared.bytes===0 };
+      } finally {
+        await saveSettings({ storeOffline:before.storeOffline,storeCacheMiB:before.storeCacheMiB });
+        closeSettings();
+      }
+    `);
+    expect(Object.values(r).every(Boolean), JSON.stringify(r));
+  });
+
   await test('商店代理：分别显示五站测速，图集与正文使用商品图片票据', async () => {
     const result = await page.eval(`
       const original = await api('api/network');
@@ -2404,7 +2442,300 @@ try {
     expect(Object.values(result).every(Boolean),JSON.stringify(result));
   });
 
-  await test('已删除 RipperStore / 闲鱼：未绑定素材详情只有「在 BOOTH 上找」，商店页只认 BOOTH',async()=>{
+  await test('商店图文保留字号、嵌套格式、链接和内嵌图片位置', async () => {
+    const r = await page.eval(`
+      const box = document.createElement('div');
+      const body = {images:['https://public-files.gumroad.com/demo'],nodes:[
+        {kind:'h1',children:[{kind:'text',text:'Test'}]},
+        {kind:'p',size:22,align:'center',children:[{kind:'strong',children:[{kind:'em',children:[{kind:'u',children:[{kind:'text',text:'details'}]}]}]}]},
+        {kind:'ul',children:[{kind:'li',children:[{kind:'a',link:'https://example.org/item',children:[{kind:'text',text:'Read'}]},{kind:'img'}]}]},
+        {kind:'iframe',link:'https://example.org/frame'},{kind:'a',link:'javascript:alert(1)'},{kind:'youtube',link:'abcdefghijk'}
+      ]};
+      renderProductBody(box,body);
+      const p=box.querySelector('p'), a=box.querySelector('li a');
+      const style=p.style.fontSize==='22px' && p.style.textAlign==='center' && p.querySelector('strong em u').textContent==='details';
+      const link=a.textContent==='Read' && a.rel.includes('noopener') && a.target==='_blank' && !box.querySelector('a[href^="javascript"]');
+      const media=!!box.querySelector('ul li a + img[data-media]:not([src])') && !box.querySelector('iframe');
+      box.querySelector('.product-video button').click();
+      const video=box.querySelector('iframe').src.includes('youtube-nocookie.com/embed/abcdefghijk');
+      clearProductBody(box);
+      return {style,link,media,video,cleared:!box.querySelector('iframe')};
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
+  await test('商品详情：后台刷新保留阅读位置、选中图和正在播放的视频，切换介绍时卸载', async () => {
+    const result = await page.eval(`
+      const {items} = await api('api/items?q=Loose%20Item%2002');
+      const original = items.find(i => i.title === 'Loose Item 02');
+      const data = await api('api/item?id=' + original.id);
+      const nodes = [{kind:'youtube',link:'abcdefghijk'}, ...Array.from({length:120},(_,i)=>({kind:'p',children:[{kind:'text',text:'paragraph '+i}]}))];
+      data.item.source = {id:'test-source',platform:'gumroad',name:'Video',url:'https://example.org/demo',
+        details:{bodyVersion:1,fetched:100,price:'USD 4',body:{nodes},images:['/one','/two']}};
+      data.intros = [{source:'note',text:'说明'}];
+      const oldAPI = api, at = state.items.findIndex(row => row.id === original.id), oldItem = state.items[at];
+      api = (path,...args) => path.startsWith('api/item?') ? Promise.resolve(structuredClone(data)) : oldAPI(path,...args);
+      try {
+        state.detail = data.item;
+        state.imageIndex = data.item.images.length + 1;
+        $('detail').hidden = false;
+        renderDetail(data.item, data);
+        const scroller = $('productScroll'), article = $('introBody').querySelector('article');
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<p>playing</p>';
+        article.querySelector('.product-video button').replaceWith(frame);
+        scroller.scrollTop = 2200;
+        const top = scroller.scrollTop;
+        data.item.source.details.price = 'USD 5';
+        for (let n=0;n<3;n++) await refreshOpenDetail();
+        await openDetail(state.detail,1);
+        const kept = top > 1500 && Math.abs(scroller.scrollTop-top) < 2 && frame.isConnected && article.isConnected;
+        const updates = $('productSources').textContent.includes('USD 5') && state.imageIndex===data.item.images.length+1;
+        $('introTabs').querySelector('[data-intro-view="1"]').click();
+        const removed = !frame.isConnected && $('introBody').textContent.includes('说明');
+        $('introTabs').querySelector('[data-intro-view="0"]').click();
+        nodes[1].children[0].text = 'changed paragraph';
+        await refreshOpenDetail();
+        return {kept,updates,removed,changed:$('introBody').textContent.includes('changed paragraph')};
+      } finally {
+        api = oldAPI;
+        if(at>=0) state.items[at]=oldItem;
+        closeDetail();
+      }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
+  await test('本地商品页：仅显示当前绑定，替换后切换图集、价格与介绍', async () => {
+    const r = await page.eval(`
+      const response = await api('api/items?q=Loose%20Item%2002');
+      const original = response.items.find(i=>i.title==='Loose Item 02');
+      const data = await api('api/item?id='+original.id);
+      const local = data.item.images.slice();
+      const source = (platform,name,price) => ({id:platform, platform,name,url:'https://example.org/'+platform,shop:'Artist',details:{price,bodyVersion:1,desc:name+' full description',images:['/one','/two'],fetched:Math.floor(Date.now()/1000)}});
+      data.item.source = source('gumroad','Test Coat','USD 4.00');
+      data.linked = [{...source('payhip','Other Coat','EUR 6'),linked:true}];
+      data.intros = [{source:'note',text:'Local instructions'}];
+      const item = data.item;
+      state.detail=item;
+      state.imageIndex=0;
+      $('detail').hidden=false;
+      try {
+        renderDetail(item,data);
+        const first = $('productSources').innerText.includes('USD 4.00') && $('introBody').textContent.includes('Test Coat full description');
+        const images = $('strip').querySelectorAll('button').length === local.length+2;
+        $('introTabs').querySelector('[data-intro-view="1"]').click();
+        const note = $('introBody').textContent.includes('Local instructions');
+        const single = !$('productSources').querySelector('[data-product-choose]') && !$('productSources').innerText.includes('Other Coat');
+        item.source = source('payhip','Other Coat','EUR 6');
+        renderDetail(item,data);
+        const second = $('productSources').innerText.includes('EUR 6') && $('introBody').textContent.includes('Other Coat full description');
+        $('productSources').querySelector('[data-product-gallery]').click();
+        const linked = $('stageImg').src.includes('candidate=payhip') && state.imageIndex===local.length;
+        const intact = item.title === original.title && JSON.stringify(item.images)===JSON.stringify(local);
+        return {first,images,note,single,second,linked,intact};
+      } finally { closeDetail(); }
+    `);
+    expect(Object.values(r).every(Boolean),JSON.stringify(r));
+  });
+
+  await test('素材商店切换平台、查看详情、保存个人愿望单并回到 BOOTH', async () => {
+    const result = await page.eval(`
+      const original = window.fetch;
+      window.fetch = async (input, options) => {
+        if (!String(input).startsWith('api/store-catalog?')) return original(input, options);
+        const query = new URL(input, location.href).searchParams;
+        if (query.get('feed')) return original(input, options);
+        const platform = query.get('platform');
+        const card = { id: 'dress', name: platform + ' dress', url: 'https://artist.gumroad.com/l/dress', price: 'USD 12' };
+        return new Response(JSON.stringify({ status: 'ok', cards: [card] }));
+      };
+      try {
+        await openStoreBrowser();
+        for (const platform of ['payhip', 'jinxxy', 'itch.io', 'gumroad']) {
+          document.querySelector('[data-store="' + platform + '"]').click();
+          await __t.until(() => $('catalogBusy').hidden && catalog.rows[0]?.name === platform + ' dress');
+          if (!$('catalogFilters').hidden || !$('catalogRecent').hidden) return false;
+        }
+        await selectCatalogCard(0);
+        $('catalogDetail').querySelector('[data-shelf="wish"]').click();
+        await __t.until(() => catalog.detailRow.wished);
+        document.querySelector('[data-catalog-feed="wish"]').click();
+        await __t.until(() => $('catalogBusy').hidden && catalog.rows.some(row => row.wished));
+        document.querySelector('[data-store="booth"]').click();
+        await __t.until(() => $('catalogBusy').hidden);
+        return !$('catalogFilters').hidden && catalog.feed === '' && catalog.platform === 'booth';
+      } finally { window.fetch = original; closeCatalog(); }
+    `);
+    expect(result, '平台切换和愿望单记录');
+  });
+
+  await test('Payhip 按店铺同步、愿望单和队列恢复入口', async () => {
+    const result = await page.eval(`
+      const original = window.fetch;
+      const calls = [];
+      window.fetch = async (input, options) => {
+        const url = String(input);
+        if (!['api/payhip-owned','api/gumroad-owned'].includes(url)) return original(input, options);
+        if (options?.body) calls.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({configured:true, shops:['Fox'], pending:2, task:{running:false,message:'同步完成'}}));
+      };
+      try {
+        $('storeCatalogDialog').hidden = false;
+        setCatalogPlatform('payhip');
+        setCatalogFeed('owned');
+        await __t.until(() => $('payhipShops').value === 'Fox');
+        $('payhipShops').value = 'https://payhip.com/Fox/b-account，Bird, Fox';
+        $('payhipSync').requestSubmit();
+        await __t.until(() => calls.length === 1 && !$('payhipRead').disabled && $('catalogBusy').hidden);
+        const shops = calls[0].shops.join() === 'Fox,Bird' && calls[0].action === 'check';
+        setCatalogFeed('wish');
+        const wish = !$('payhipAccount').hidden && $('storeImport').hidden;
+        setCatalogPlatform('gumroad');
+        setCatalogFeed('owned');
+        await __t.until(() => !$('storeResume').hidden);
+        $('storeResume').click();
+        await __t.until(() => calls.length === 2 && !$('gumroadCheck').disabled && $('catalogBusy').hidden);
+        return {shops,wish,resume:calls[1].action === 'resume',isolation:$('payhipAccount').hidden};
+      } finally { window.fetch = original; closeCatalog(); }
+    `);
+    expect(Object.values(result).every(Boolean),JSON.stringify(result));
+  });
+
+  await test('Gumroad 登录窗口返回购买库、增量队列和平台切换', async () => {
+    const result = await page.eval(`
+      const original = window.fetch;
+      let login = false;
+      const calls = [];
+      window.fetch = async (input, options) => {
+        const path = String(input);
+        let reply;
+        if (path === 'api/store-browser?platform=gumroad') {
+          if (options?.body) {
+            const action = JSON.parse(options.body);
+            if (action.action === 'navigate') login = action.url === 'https://gumroad.com/library';
+            reply = { url: action.url, width:1280, height:720, tabs:[] };
+          } else reply = { configured:true, mode:'worker' };
+        } else if (path === 'api/store-browser-config') reply = {mode:'worker',hasToken:true};
+        else if (path === 'api/gumroad-owned') {
+          if (options?.body) calls.push(JSON.parse(options.body));
+          reply = { configured:true, auto:false, task:{ running:false, message:'同步完成',
+            queue: calls.length > 1 ? [{state:'done',product:'Fox',name:'Assets/Dress.zip',size:100,received:100}] : [],
+            changes: calls.length ? [{key:'test-file',product:'Fox',name:'Assets/Dress.zip',kind:'new',size:100}] : [] }};
+        } else return original(input,options);
+        return new Response(JSON.stringify(reply),{headers:{'Content-Type':'application/json'}});
+      };
+      try {
+        $('storeCatalogDialog').hidden = false;
+        setCatalogPlatform('gumroad');
+        setCatalogFeed('owned');
+        await __t.until(() => !$('gumroadLogin').disabled);
+        $('gumroadLogin').click();
+        await __t.until(() => login && !shopView.pending);
+        const windowReady = !$('storeBrowserDialog').hidden && !$('gumroadFinish').hidden && $('shopSearch').hidden;
+        $('gumroadFinish').click();
+        await __t.until(() => !$('itchChanges').hidden && $('catalogBusy').hidden);
+        const synced = calls[0]?.action === 'check' && $('itchFiles').textContent.includes('Assets/Dress.zip') && !$('storeCatalogDialog').hidden;
+        $('itchSelectAll').click();
+        $('itchChoose').click();
+        await __t.until(() => !$('itchDownload').disabled);
+        $('itchDownload').click();
+        await __t.until(() => calls.length === 2 && !$('storeTransferQueue').hidden && $('catalogBusy').hidden);
+        const queued = calls[1].action === 'download' && calls[1].files[0] === 'test-file' && !('token' in calls[1])
+          && !$('storeTransferQueue').hidden && $('storeTransferRows').textContent.includes('已下载');
+        setCatalogPlatform('booth');
+        return {windowReady,synced,queued,closed:$('itchOwned').hidden && !shopView.buyer};
+      } finally { window.fetch = original; closeStoreBrowser(); closeCatalog(); }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
+  await test('已购同步：BOOTH 只选变化文件，itch.io 选分类下载并清理密钥输入', async () => {
+    const result = await page.eval(`
+      const oldFetch = window.fetch;
+      const requests = [];
+      const task = { running:false, message:'同步完成', changes:[
+        {key:'one',name:'Hair.zip',product:'Hair',kind:'updated',size:245},
+        {key:'two',name:'Ears.zip',product:'Ears',kind:'new',size:380}
+      ]};
+      window.fetch = async (input, options) => {
+        if (String(input) !== 'api/itch-owned') return oldFetch(input, options);
+        if (options?.body) requests.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({auto:true,task}),{headers:{'content-type':'application/json'}});
+      };
+      const prior = owned.filter;
+      try {
+        owned.filter = 'changes';
+        const files = ownedIncrement([{status:'bound',files:[
+          {id:'changed',change:'updated'}, {id:'existing',change:'new',have:true}, {id:'irrelevant'}
+        ]}]);
+        $('storeCatalogDialog').hidden = false;
+        setCatalogPlatform('itch.io');
+        setCatalogFeed('owned');
+        await __t.until(() => !$('itchChanges').hidden);
+        const updated = $('itchFiles').textContent.includes('新版') && $('itchAuto').textContent.includes('清除');
+        $('itchFiles').querySelector('input').click();
+        $('itchChoose').click();
+        await __t.until(() => !$('itchDownload').disabled);
+        const target = storeFiles.target;
+        $('itchDownload').click();
+        await __t.until(() => requests.length && $('catalogBusy').hidden && !$('itchCheck').disabled);
+        const download = requests[0].action === 'download' && requests[0].target === target && requests[0].files.join() === 'one';
+        $('itchSync').querySelector('input').value = 'test-key';
+        setCatalogPlatform('booth');
+        const cleared = !$('itchSync').querySelector('input').value && $('itchOwned').hidden;
+        return {updated,download,cleared,booth:files.length === 1 && files[0].id === 'changed'};
+      } finally { owned.filter = prior; window.fetch = oldFetch; closeCatalog(); }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
+  await test('购买页导入：本地提取、跨页去重、只提交核对过的商品和名称', async () => {
+    const result = await page.eval(`
+      const payhip = '<div class="grid-item"><a class="product-name" href="https://payhip.com/maker/b-account/digital/Hair01?token=private">Hair Set</a></div>';
+      const gumroad = '<script data-page="app" type="application/json">' + JSON.stringify({props:{results:[{product:{name:'Coat',permalink:'coat',creator:{profile_url:'https://creator.gumroad.com'}},purchase:{download_url:'https://gumroad.com/d/private'}}]}}) + '</script>';
+      const itch = '<div class="game_cell" data-game_id="45"><a class="title game_link" href="https://artist.itch.io/hat">Hat</a><a class="download_btn" href="https://artist.itch.io/hat/download/private"></a></div>';
+      const archive = ['Content-Type: multipart/related; boundary="abc"', '', '--abc', 'Content-Type: text/html', 'Content-Transfer-Encoding: quoted-printable', '', payhip.replaceAll('=', '=3D').replace('Hair Set','=E5=8F=91=E5=9E=8B'), '--abc--'].join('\\r\\n');
+      const rows = [];
+      for (const [platform, html] of [['gumroad',gumroad],['itch.io',itch],['payhip',archive]]) {
+        readLibraryPage(html, platform, (url, name) => rows.push([url,name]));
+      }
+      const formats = JSON.stringify(rows) === JSON.stringify([['https://creator.gumroad.com/l/coat','Coat'],['https://artist.itch.io/hat','Hat'],['https://payhip.com/b/Hair01','发型']]);
+      const original = window.fetch;
+      let payload;
+      window.fetch = async (input, options) => {
+        if (String(input) === 'api/store-shelf') payload = JSON.parse(options.body);
+        return original(input, options);
+      };
+      try {
+        $('storeCatalogDialog').hidden = false;
+        setCatalogPlatform('payhip');
+        setCatalogFeed('owned');
+        $('storeImport').open = true;
+        const input = $('libraryPages');
+        const files = new DataTransfer();
+        files.items.add(new File([payhip + '<script>window.ranStorePage=true</script>'], 'one.html'));
+        files.items.add(new File([payhip + payhip.replace('Hair01','Removed')], 'two.html'));
+        input.files = files.files;
+        input.dispatchEvent(new Event('change'));
+        await __t.until(() => !$('chooseLibraryPages').disabled);
+        const form = $('storeImport').querySelector('form');
+        const field = form.querySelector('textarea');
+        const preview = !payload && !window.ranStorePage && field.value === 'https://payhip.com/b/Hair01\\nhttps://payhip.com/b/Removed';
+        field.value = field.value.split('\\n')[0];
+        form.requestSubmit();
+        await __t.until(() => !$('storeImport').open && $('catalogBusy').hidden);
+        const saved = catalog.rows.length === 1 && catalog.rows[0].name === 'Hair Set' && catalog.rows[0].owned.length === 1;
+        const privacy = payload.links.length === 1 && !/private|Removed|b-account|script/.test(JSON.stringify(payload));
+        setCatalogPlatform('jinxxy');
+        setCatalogFeed('owned');
+        return { formats, preview, saved, privacy, reset: !field.value && $('savedLibrary').hidden };
+      } finally { window.fetch = original; closeCatalog(); }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
+  await test('已删除 RipperStore / 闲鱼：保留单个关联入口，商店页拒绝已移除的平台',async()=>{
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');
       await openDetail(item);await __t.wait(300);

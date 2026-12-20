@@ -14,14 +14,17 @@ import signal
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import urlsplit, parse_qs, unquote
 from uuid import uuid4
+
+from gumroad_library import GumroadLibrary
+from payhip_library import payhip_page
 
 from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
 
-# 只放行 BOOTH 及其登录 / 付款相关站点（RipperStore、闲鱼 0.94.0 起删除）
-TOP_HOSTS = ('booth.pm', 'pixiv.net', 'pay.jp', 'stripe.com', 'paypal.com', 'google.com')
-RESOURCE_HOSTS = TOP_HOSTS + ('pximg.net', 'pixiv.org', 'gstatic.com', 'googleusercontent.com',
+# BOOTH、Gumroad、Payhip 和登录 / 付款相关站点
+TOP_HOSTS = ('payhip.com', 'gumroad.com', 'booth.pm', 'pixiv.net', 'pay.jp', 'stripe.com', 'paypal.com', 'google.com')
+RESOURCE_HOSTS = TOP_HOSTS + ('gumroadusercontent.com', 'pximg.net', 'pixiv.org', 'gstatic.com', 'googleusercontent.com',
     'recaptcha.net',
     'imgur.com', 'i.imgur.com', 'gravatar.com', 'cloudflare.com', 'challenges.cloudflare.com',
     'jsdelivr.net', 'cdnjs.com', 'unpkg.com', 'buyee.jp', 'zendesk.com', 'zdassets.com',
@@ -29,6 +32,16 @@ RESOURCE_HOSTS = TOP_HOSTS + ('pximg.net', 'pixiv.org', 'gstatic.com', 'googleus
 PROFILE_RE = re.compile(r'^[0-9a-f]{64}$')
 ID_RE = re.compile(r'^[0-9a-f]{32}$')
 KEY_RE = re.compile(r'^(?:(?:Control|Shift|Alt|Meta)\+){0,3}(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Home|End|PageUp|PageDown|Space)$')
+
+
+def browser_proxy(raw):
+    u = urlsplit(raw)
+    if u.scheme not in ('http', 'https', 'socks5') or not u.hostname or u.query or u.fragment or u.path not in ('', '/'):
+        raise ValueError('浏览器代理地址无效')
+    options = {'server': u.scheme + '://' + u.netloc.rsplit('@', 1)[-1]}
+    if u.username:
+        options.update(username=unquote(u.username), password=unquote(u.password or ''))
+    return options
 
 
 def allowed_url(raw, navigation=False, test_origin=''):
@@ -95,7 +108,6 @@ class BrowserService:
             if self.channel:
                 options['channel'] = self.channel
             if self.proxy:
-                from worker import browser_proxy
                 options['proxy'] = browser_proxy(self.proxy)
             context = await self.pw.chromium.launch_persistent_context(str(folder/'profile'), **options)
             context.set_default_timeout(5000)
@@ -209,6 +221,30 @@ class BrowserService:
             if not task.done():task.cancel()
             await asyncio.gather(task,dialog,return_exceptions=True)
 
+    async def shop_data(self, user, body, platform):
+        session = await self.session(user)
+        async with session['lock']:
+            session['used'] = time.monotonic()
+            if body.get('action') == 'disconnect':
+                await session['context'].clear_cookies()
+                session.pop('gumroad', None)
+                for page in list(session['pages'].values()):
+                    if not page.is_closed():
+                        await page.close()
+                return {'ok': True}
+            if platform == 'payhip':
+                selected = session['selected']
+                page = await session['context'].new_page()
+                try:
+                    return await payhip_page(page, body)
+                finally:
+                    await page.close()
+                    session['pages'] = {k:p for k,p in session['pages'].items() if not p.is_closed()}
+                    session['selected'] = selected
+            if 'gumroad' not in session:
+                session['gumroad'] = GumroadLibrary(session['context'].request)
+            return await session['gumroad'].command(body)
+
     async def command(self, user, body):
         s = await self.session(user)
         async with s['lock']:
@@ -229,7 +265,7 @@ class BrowserService:
                     if action in ('navigate','new'):
                         url = body.get('url', 'https://booth.pm/ja')
                         if not isinstance(url, str) or len(url)>4096 or not allowed_url(url, True, self.test_origin):
-                            raise ValueError('仅支持 BOOTH 及其登录页面的 HTTPS 地址。')
+                            raise ValueError('仅支持 BOOTH、Gumroad、Payhip 及其登录页面的 HTTPS 地址。')
                         if action == 'new':
                             if len(s['pages']) >= 8:
                                 raise ValueError('最多八个标签页')
@@ -371,7 +407,7 @@ def serve(args):
             self.reply(404,{'error':'Not found'})
         def do_POST(self):
             if not self.auth():return
-            if self.path != '/command' or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+            if self.path not in ('/command', '/gumroad', '/payhip') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
                 self.reply(400,{'error':'Invalid request'});return
             try:
                 size = int(self.headers.get('Content-Length','0'))
@@ -379,10 +415,11 @@ def serve(args):
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError('Invalid request')
                 user=profile_name(body.pop('profile',''))
-                future=asyncio.run_coroutine_threadsafe(service.command(user,body),loop)
+                operation = service.command(user, body) if self.path == '/command' else service.shop_data(user, body, self.path[1:])
+                future=asyncio.run_coroutine_threadsafe(operation,loop)
                 self.reply(200,future.result(timeout=35))
             except ValueError as exc:
-                self.reply(400,{'error':str(exc)[:250]})
+                self.reply(400,{'error':'invalid' if self.path != '/command' else str(exc)[:250]})
             except Exception:
                 if 'future' in locals():future.cancel()
                 self.reply(503,{'error':'浏览器暂时不可用，请刷新；若未启动，请先连接浏览器组件。'})

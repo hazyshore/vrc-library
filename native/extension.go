@@ -85,7 +85,7 @@ func (lib *library) handleExtension(w http.ResponseWriter, r *http.Request) {
 	case "/api/extension/info":
 		writeJSON(w, 200, map[string]any{
 			"protocolVersion": extensionProtocol, "libraryVersion": version,
-			"authentication": "session", "readOnly": true,
+			"authentication": "session", "readOnly": true, "productSupplement": true, "productAssist": true,
 			"capabilities": []string{"source_lookup", "name_lookup", "item_links", "batch_lookup"},
 			"platforms":    []string{"booth", "gumroad", "jinxxy", "payhip", "itch.io", "other_https"},
 			"maxLimit":     50, "maxBatch": extensionMaxBatch, "nameMatch": cfg.nameMode(),

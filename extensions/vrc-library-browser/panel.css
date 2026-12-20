@@ -1,0 +1,32 @@
+nav { display:flex; gap:25px; border-bottom:1px solid var(--line); margin-bottom:24px; }
+nav a { color:var(--sub); font-weight:600; border-bottom:3px solid transparent; padding:8px 0 11px; }
+nav .active { border-color:var(--accent); color:var(--ink); }
+#status:not(:empty) { margin-bottom:16px; }
+#shops { flex-wrap:wrap; gap:8px; }
+#shops a { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:7px 14px; display:flex; align-items:center; gap:8px; font-weight:600; }
+#shops a::before { content:""; width:10px; height:10px; border-radius:3px; background:var(--spot); transform:rotate(45deg); }
+#shops .active { border-color:var(--spot); }
+#shops a:hover { color:var(--ink); border-color:var(--spot); }
+#login { color:var(--accent); }
+#readForm,#transfer .bar,.tools { flex-wrap:wrap; }
+#store,#hint { flex:1 1 230px; }
+#hint { font-size:13px; }
+#results { padding:0 20px; }
+.tools { padding:14px 0; position:sticky; top:0; z-index:1; background:var(--paper); border-bottom:1px solid var(--line); }
+#filter { flex:1; }
+.entry { display:flex; gap:13px; padding:15px 0; align-items:center; flex-wrap:wrap; }
+.entry + .entry { border-top:1px dashed var(--line); }
+.entry > div { display:grid; flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+.entry a { font-weight:600; }
+.entry .flag { font-weight:600; font-size:13px; }
+#transferTitle { overflow-wrap:anywhere; min-width:0; }
+#transfer label.stack { gap:6px; font-weight:600; }
+#transfer input,#category { font-weight:400; width:100%; }
+#transfer input[type=checkbox] { width:16px; }
+.drop { display:grid; text-align:center; gap:6px; padding:30px 10px; border:1.5px dashed var(--line); background:var(--fog); cursor:pointer; border-radius:12px; position:relative; }
+.drop:focus-within,.drop.over,.drop:hover { border-color:var(--accent); background:var(--tint); }
+.drop input { position:absolute; inset:0; height:100%; opacity:0; cursor:pointer; }
+.drop strong { font-size:16px; }
+progress { width:100%; height:6px; border:0; accent-color:var(--accent); }
+#progress { flex:1; }
+@media (max-width:560px) { .wrap { padding:15px; } .bar { flex-wrap:wrap; } nav { gap:15px; } header .row { flex-wrap:wrap; } }

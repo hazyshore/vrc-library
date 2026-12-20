@@ -74,7 +74,32 @@ async function loadMergePreview() {
     ${modes ? `<h4>手动指定的文件夹</h4><ul class="merge-list">${modes}</ul>` : ''}`;
 }
 
+let archivePoll;
+async function refreshStoreArchive(action = '') {
+  clearTimeout(archivePoll);
+  if (!isAdminUser() || $('settings').hidden) return;
+  try {
+    const info = action ? await sourcePost('api/product-archive', { action }) : await api('api/product-archive');
+    $('storeOfflineFill').disabled = info.running || !$('storeOffline').checked;
+    $('storeOfflineStop').hidden = !info.running;
+    $('productCheckAll').disabled = info.running;
+    $('productRetry').disabled = info.running;
+    $('productRetry').textContent = info.retry ? '重试失败项（' + info.retry + '）' : '重试失败项';
+    const stats = [info.active && '正在处理 ' + info.active, info.checked && '已检查 ' + info.checked, info.pending && '等待 ' + info.pending,
+      info.saved && '已保存 ' + info.saved, info.retry && '需重试 ' + info.retry, info.error].filter(Boolean);
+    $('storeOfflineState').textContent = stats.join(' · ') || '检查和补全按顺序进行。自动重试间隔 10 分钟，写入权限错误 30 分钟。';
+    $('storeCacheState').textContent = '临时商品图已用 ' + formatSize(info.bytes);
+    if (action === 'clean') toast('临时商品图已清理，离线资料已保留');
+    if (!$('settings').hidden && !$('storeOfflinePanel').closest('.set-page').hidden) {
+      archivePoll = setTimeout(() => refreshStoreArchive(), info.running ? 1500 : 10000);
+    }
+  } catch (error) {
+    $('storeOfflineState').textContent = error.message;
+  }
+}
+
 function closeSettings() {
+  clearTimeout(archivePoll);
   stopStorage();
   leaveBoothNetwork();
   if (guideSettingsReturn) { resumeGuideFromSettings(); return; }
@@ -203,7 +228,7 @@ function bindFit() {
     if (event.target.tagName === 'SELECT' && event.target.value) resolveCandidate(event.target.closest('li').dataset.token, event.target.value);
   });
   $('boothToggle').addEventListener('change', (event) => {
-    saveSettings({ boothEnabled: event.target.checked }, event.target.checked ? '已开启 BOOTH 补充，后台开始获取' : '已关闭 BOOTH 补充');
+    saveSettings({ boothEnabled: event.target.checked }, event.target.checked ? '已开启商品资料自动补充' : '已关闭商品资料自动补充');
   });
   $('aliasSave').addEventListener('click', () => saveSettings({ aliases: $('aliasText').value }, '别名已保存，已重新匹配'));
   $('aliasReset').addEventListener('click', () => saveSettings({ aliases: '' }, '已恢复内置别名'));

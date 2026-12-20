@@ -321,6 +321,9 @@ func (lib *library) handleDelete(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
+		if folder := archiveCompanion(lib.rootPaths()[root], item); folder != "" {
+			paths = append(paths, folder)
+		}
 		targets = append(targets, trashTarget{title: item.Title, cover: itemCoverRel(item), paths: paths, adult: adult[item.ID]})
 	}
 	batch, err := lib.moveToTrash(root, targets)

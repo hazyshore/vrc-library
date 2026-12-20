@@ -35,8 +35,11 @@ var catalogEpoch = time.Now().UnixNano()
 var staticFiles embed.FS
 
 type library struct {
+	products productJobs
 	youtube youtubeLeases
 	catalogMedia catalogMedia
+	assists productAssists
+	storeFileJobs sync.Map // 平台及账号 → *storeFileJob
 	uploadChecks uploadCheckJobs
 	boothAccelerator *boothAccelerator
 	support *supportJournal
@@ -266,6 +269,8 @@ func main() {
 	}
 	lib.loadAnalysisState()
 	lib.accounts = loadAccounts(*dataDir)
+	lib.migrateItchSecrets()
+	lib.migrateStoreConfigs()
 	lib.activity = loadActivity(lib.dataPath("activity.json"))
 	lib.contribs = loadContrib(lib.dataPath("contrib.json"))
 	lib.bot = loadBotStore(lib.dataPath("bot.json"))
@@ -301,6 +306,7 @@ func main() {
 			_ = a.engine.stop(context.Background())
 		}
 	}()
+	lib.startProductJobs(backgroundContext)
 	lib.startNetdiskQueue(backgroundContext)
 	lib.startRemoteNotices(backgroundContext)
 	lib.batch.alive = lib.batchAlive
@@ -312,6 +318,8 @@ func main() {
 	go lib.boothLoop()
 	go lib.autoBackupLoop()
 	go lib.upkeepLoop()
+	lib.recoverStoreQueues()
+	go lib.ownedSyncLoop(backgroundContext)
 	if lib.index != nil {
 		lib.requestAnalyze()
 	}
@@ -615,6 +623,8 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/source-import", lib.handleSourceImport)
 	mux.HandleFunc("/api/no-source", lib.handleNoSource)
 	mux.HandleFunc("/api/source-direct", lib.handleSourceDirect)
+	mux.HandleFunc("/api/product-assist", lib.handleProductAssist)
+	mux.HandleFunc("/api/product-archive", lib.handleProductArchive)
 	mux.HandleFunc("/api/contrib", lib.handleContrib)
 	mux.HandleFunc("/api/shop", lib.handleShop)
 	mux.HandleFunc("/api/shop/orders", lib.handleShopOrders)
@@ -629,6 +639,10 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/store-media", lib.handleStoreMedia)
 	mux.HandleFunc("/api/youtube-poster", lib.handleYouTubePoster)
 	mux.HandleFunc("/api/youtube-lease", lib.handleYouTubeLease)
+	mux.HandleFunc("/api/store-shelf", lib.handleStoreShelf)
+	mux.HandleFunc("/api/itch-owned", lib.handleItchOwned)
+	mux.HandleFunc("/api/gumroad-owned", lib.handleGumroadOwned)
+	mux.HandleFunc("/api/payhip-owned", lib.handlePayhipOwned)
 	mux.HandleFunc("/api/store-browser-config", lib.handleStoreBrowserConfig)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
 	mux.HandleFunc("/api/delete-preview", lib.handleDeletePreview)
@@ -879,6 +893,8 @@ func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
 }
 
 type itemView struct {
+	StoreCoverOff bool `json:"storeCoverOff,omitempty"`
+	StoreCoverVersion int64 `json:"storeCoverVersion,omitempty"`
 	*Item
 	DeletableImages []string `json:"deletableImages,omitempty"`
 	ConfirmableCover string `json:"confirmableCover,omitempty"`
@@ -922,6 +938,9 @@ func (lib *library) view(item *Item) itemView {
 	out := *item
 	out.BoothImageIDs = nil
 	out.Source = lib.confirmedSource(item)
+	if out.Source != nil {
+		out.Source.Details = nil // 列表不携带商品介绍和图集
+	}
 	if out.Images == nil {
 		out.Images = []string{}
 	}
@@ -941,6 +960,10 @@ func (lib *library) view(item *Item) itemView {
 	view.Suggest = lib.suggestionsFor(item)
 	view.Dup = lib.dupView(item)
 	view.Health = lib.health[item.ID]
+	if item.Source!=nil && item.Source.Platform!="booth"{
+		view.StoreCoverOff=lib.settings.NoCoverFill
+		if item.Source.Details!=nil {view.StoreCoverVersion=item.Source.Details.Fetched}
+	}
 	view.Update = lib.updates[item.ID]
 	view.Gone = lib.gone[item.ID]
 	view.Bound = lib.settings.BoothBinds[bindKey(item)] != "" || lib.importBindingLocked(item)
@@ -1043,14 +1066,16 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			kind == "fav" && !favs[bindKey(item)] {
 			continue
 		}
-		if tag != "" && !hasTag(lib.boothCache[item.Booth], tag) {
+		if tag != "" && !hasTag(lib.productTagInfo(item), tag) {
 			continue
 		}
 		if ctagSet != nil && !ctagSet[item.ID] {
 			continue
 		}
-		if shop != "" && (lib.boothCache[item.Booth] == nil || lib.boothCache[item.Booth].Shop != shop) {
-			continue
+		if shop != "" {
+			if info := lib.productTagInfo(item); info == nil || info.Shop != shop {
+				continue
+			}
 		}
 		var same *sameBody
 		if avatar == "@mine" {
@@ -1299,6 +1324,22 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		shop = map[string]any{"status": info.Status, "name": info.Name, "shop": info.Shop, "shopUrl": info.ShopURL, "price": info.Price,
 			"published": info.Published, "category": info.Category, "tags": info.Tags, "options": info.Options, "adult": info.Adult}
 	}
+	var offline archiveTarget
+	if vis == nil || !vis.guest {
+		view.Source = lib.confirmedSource(item)
+		if currentUser(r).can(permBooth) {
+			offline, _ = lib.archiveTargetLocked(item)
+		}
+		if c := view.Source; c != nil && c.Details != nil && item.Booth == "" {
+			if len(extras.Intros) == 0 && c.Details.Desc != "" {
+				extras.Intros = append(extras.Intros, introBlock{Source: c.Platform, URL: c.URL, Text: c.Details.Desc})
+			}
+			tagCards = lib.tagCards(item, c.Details.Tags, vis)
+			if c.Shop != "" {
+				shopViews, shopTotal = lib.shopOthers(item, c.Shop, vis)
+			}
+		}
+	}
 	boothEnabled := lib.settings.BoothEnabled
 	dupViews := []itemView{}
 	if d := lib.dups[item.ID]; d != nil && !lib.keptDups[item.ID] {
@@ -1324,7 +1365,13 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		lib.filterStreamLinks(&shopViews[i], vis, pathVisible)
 	}
 	lib.mu.RUnlock()
-	writeJSON(w, 200, map[string]any{"item": view, "nasPath": filepath.ToSlash(nasPath), "intros": extras.Intros,
+	var saved any
+	if offline.folder != "" && offline.checkBase() == nil {
+		if m, err := readProductManifest(offline.dir()); err == nil && m.Source == offline.source.ID && m.NoteHash != "" && exists(filepath.Join(offline.dir(), archiveNote)) {
+			saved = map[string]any{"version": m.NoteHash, "path": offline.folder + "/" + archiveNote, "images": len(m.Files), "total": len(productImageURLs(offline.source))}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"item": view, "productArchive": saved, "nasPath": filepath.ToSlash(nasPath), "intros": extras.Intros,
 		"passwords": extras.Passwords, "booth": shop, "boothEnabled": boothEnabled, "folderModes": modes, "galleryPending": galleryPending, "dups": dupViews,
 		"tagCards": tagCards, "shopItems": shopViews, "shopTotal": shopTotal})
 }

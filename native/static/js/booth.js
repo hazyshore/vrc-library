@@ -11,14 +11,15 @@ function openBoothFind() {
   findState.item = item;
   $('findQuery').value = '';
   $('findRef').value = '';
-  $('findTitle').textContent = item.booth ? '更换 Booth 号' : '在 BOOTH 上找';
+  $('findTitle').textContent = item.booth ? '管理商品来源' : '关联商品';
   // 换绑时总是先勾上「绑定后重命名」：不然文件名里还是旧的商品号（上次取消勾选也不沿用）
   if (item.booth) $('findRename').checked = true;
   $('findRebind').hidden = !item.booth;
   $('findSyncName').hidden = !item.booth || !can('organize');
   $('findNoSourceRow').hidden = Boolean(item.booth || item.source); // 换绑时不需要
-  $('findOtherForm').hidden = Boolean(item.booth); // 已绑 BOOTH 的先更换或解除
+  $('findOtherForm').querySelector('button').textContent = item.booth || item.source ? '替换来源' : '保存来源';
   $('findOther').value = '';
+  $('findOtherForm').hidden = false;
   $('findRebind').innerHTML = item.booth
     ? `现在是 <b>Booth #${esc(item.booth)}</b>。换成别的商品后，按 #${esc(item.booth)} 下载的商品图和写进下载说明的旧资料会删掉，再按新的商品重新补；自己放的图片、自己写的说明不动。${can('organize') ? '下面的「绑定后重命名」已勾上，文件名也会换成新的商品号和商品名。' : '这个账号没有「整理」权限，文件名不会改（里面还是旧的商品号），需要的话请管理员来换。'}`
     : '';
@@ -208,11 +209,14 @@ function renderUpdate(item) {
   block.hidden = !item.update && !item.gone;
   if (block.hidden) return;
   block.classList.toggle('gone', Boolean(item.gone));
-  $('updateTitle').textContent = item.gone ? 'BOOTH 已下架' : 'BOOTH 可能有新版本';
+  const external = !item.booth && item.source;
+  const store = external ? sourcePlatform(item.source.platform) : 'BOOTH';
+  $('updateTitle').textContent = store + (item.gone ? ' 已下架' : item.update.remote ? ' 可能有新版本' : ' 商品资料有更新');
   $('updateNote').textContent = item.gone
-    ? '商品页已经删除，现在买不到了。这份是你的备份，建议保留好。'
-    : `${item.update.note}。重新下载后提示会自动消失。`;
-  $('updateOpen').href = boothURL(item.booth);
+    ? '商品页已不可用，已保留本地资料和素材文件。'
+    : item.update.note + (item.update.remote ? '。请核对本地文件版本。' : '。');
+  $('updateOpen').href = external ? item.source.url : boothURL(item.booth);
+  $('updateOpen').textContent = '在 ' + store + ' 查看';
   $('updateOpen').hidden = Boolean(item.gone);
   $('updateIgnore').hidden = Boolean(item.gone);
   $('updateReplace').hidden = Boolean(item.gone) || !canUploadVersion(item);
@@ -252,14 +256,15 @@ function renderRelated(item, data) {
   const cards = (data && data.tagCards) || [];
   $('tagSection').hidden = cards.length === 0;
   $('tagStrip').innerHTML = cards.map((c) => {
+    if (detailProduct.active && !c.count) return `<span class="tag-tile is-empty"><span class="name">${esc(c.tag)}</span><span class="num">${esc(sourcePlatform(detailProduct.active.platform))}</span></span>`;
     const bg = c.coverId ? ` style="background-image:url('${thumbURL({ id: c.coverId }, c.cover, 240)}')"` : '';
     return `<button class="tag-tile${c.count ? '' : ' is-empty'}" type="button" data-tag="${esc(c.tag)}"${bg} title="${c.count ? `本地还有 ${c.count} 个带「${esc(c.tag)}」标签的素材，点一下筛选` : `本地没有其他带「${esc(c.tag)}」的素材，点一下在 BOOTH 搜索`}">
       <span class="name">${esc(c.tag)}</span><span class="num">${c.count ? `本地 ${c.count} 个` : '在 BOOTH 搜索'}</span>
-      <a class="ext-link" href="${boothTagURL(c.tag)}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 搜索「${esc(c.tag)}」" aria-label="在 BOOTH 搜索 ${esc(c.tag)}">${ICON.open}</a>
+      ${detailProduct.active ? '' : `<a class="ext-link" href="${boothTagURL(c.tag)}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 搜索「${esc(c.tag)}」" aria-label="在 BOOTH 搜索 ${esc(c.tag)}">${ICON.open}</a>`}
     </button>`;
   }).join('');
   const shopItems = (data && data.shopItems) || [];
-  const shopName = data && data.booth && data.booth.shop;
+  const shopName = data?.booth?.shop || detailProduct.active?.shop;
   $('shopSection').hidden = !shopName || shopItems.length === 0;
   if (!$('shopSection').hidden) {
     state.shopItems = shopItems;

@@ -2,10 +2,9 @@
 
 // 商店浏览器（store_browser.go / store_browser_fnos.go）：在素材库里操作原站页面。
 // 两种接法：worker（独立 Playwright 组件，画面是截图，点击 / 滚动 / 输入转发过去）和 fnos（嵌入飞牛 Chrome 应用的完整窗口）。
-// 现在默认入口是原生商店页（store-catalog.js 的 openStoreBrowser）。0.94.0 删除 RipperStore、闲鱼后，界面上已经没有打开
-// openLegacyStoreBrowser 的入口（原来只在那两站搜索需要登录时出现），代码先保留、只放行 BOOTH。
+// 原生商店里登录 Gumroad 时打开专用浏览器配置，关闭后回到已拥有列表。
 
-const shopView = { timer: null, seq: 0, tab: '', hash: '', width: 1280, height: 900, queue: Promise.resolve(), pending: 0, scroll: null, priorOverflow: '', mode: 'worker' };
+const shopView = { buyer: '', timer: null, seq: 0, tab: '', hash: '', width: 1280, height: 900, queue: Promise.resolve(), pending: 0, scroll: null, priorOverflow: '', mode: 'worker' };
 
 function shopSearchURL(query) {
   const q = encodeURIComponent(query.trim());
@@ -29,6 +28,11 @@ function closeStoreBrowser() {
   shopView.hash = '';
   $('shopFnosFrame').removeAttribute('src');
   document.body.style.overflow = shopView.priorOverflow;
+  if (shopView.buyer) {
+    shopView.buyer = '';
+    shopView.tab = '';
+    $('storeCatalogDialog').hidden = false;
+  }
 }
 
 function shopExternal(url) {
@@ -66,7 +70,7 @@ function renderShopFrame(d) {
   $('shopTabs').innerHTML = (d.tabs || []).map((t) => `<button type="button" class="btn${t.id === d.tab ? ' primary' : ''}" data-shop-tab="${esc(t.id)}" title="${esc(t.url)}">${esc(t.title || '新标签页')}</button>`).join('');
   $('shopStatus').textContent = d.notice || '网页在 NAS 浏览器运行；可点击、滚动、拖选或输入文字。登录与验证请亲自操作。';
   $('shopDownloads').innerHTML = (d.downloads || []).map((f) => `<li><span>${esc(f.name)}</span>${f.status === 'complete'
-    ? `<a class="btn" href="api/store-browser?download=${encodeURIComponent(f.id)}&name=${encodeURIComponent(f.name)}">保存到电脑</a>`
+    ? `<a class="btn" href="api/store-browser?${shopView.buyer === 'payhip' ? 'platform=payhip&amp;' : ''}download=${encodeURIComponent(f.id)}&name=${encodeURIComponent(f.name)}">保存到电脑</a>`
     : `<small>${f.status === 'failed' ? '下载失败' : '下载中…'}</small>`}</li>`).join('');
   $('shopDownloadBox').hidden = !(d.downloads || []).length;
   const product = /^https:\/\/(?:[a-z0-9-]+\.)?booth\.pm\/(?:[a-z]{2}\/)?items\/\d{4,9}(?:[/?#]|$)/i.test(d.url || '');
@@ -89,7 +93,7 @@ function shopCommand(body) {
     if (seq !== shopView.seq || $('storeBrowserDialog').hidden) return;
     try {
       $('shopBusy').textContent = body.action === 'snapshot' ? '' : '正在操作…';
-      const d = await api('api/store-browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: shopView.tab, hash: shopView.hash, ...body }) });
+      const d = await api(shopView.buyer ? 'api/store-browser?platform=' + shopView.buyer : 'api/store-browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: shopView.tab, hash: shopView.hash, ...body }) });
       if (seq === shopView.seq && !$('storeBrowserDialog').hidden) renderShopFrame(d);
     } catch (e) {
       if (seq === shopView.seq) $('shopStatus').textContent = e.message;
@@ -108,10 +112,23 @@ function shopCommand(body) {
   return shopView.queue;
 }
 
-async function openLegacyStoreBrowser(item = null) {
+async function openLegacyStoreBrowser(item = null, buyer = '', shopURL = '') {
   if (!can('booth') || isGuestUser()) {
     toast('需要商品来源与 BOOTH 权限');
     return;
+  }
+  shopView.buyer = buyer;
+  shopView.purchasePage = buyer === 'payhip' && shopURL.includes('/b-account') && !$('payhipAccount').hidden;
+  const isolated = Boolean(buyer);
+  $('gumroadFinish').textContent = buyer === 'payhip' && !shopView.purchasePage ? '返回商店' : '登录完成并同步';
+  $('gumroadFinish').hidden = !isolated;
+  $('shopSearch').hidden = $('shopLookup').hidden = $('shopMode').hidden = isolated;
+  $('shopTabs').replaceChildren();
+  $('shopDownloadBox').hidden = true;
+  if (isolated) {
+    $('storeCatalogDialog').hidden = true;
+    shopView.tab = '';
+    shopView.hash = '';
   }
   if ($('storeBrowserDialog').hidden) {
     shopView.priorOverflow = document.body.style.overflow;
@@ -123,30 +140,31 @@ async function openLegacyStoreBrowser(item = null) {
   document.body.style.overflow = 'hidden';
   $('shopQuery').value = item ? shopMaterialQuery(item) : '';
   $('shopMaterial').textContent = item ? '当前素材：' + shownTitle(item) : '完整原站浏览 · 登录状态按素材库账号保留';
+  if (isolated) $('shopMaterial').textContent = '请在专用浏览器里登录 ' + sourcePlatform(buyer) + ' 并完成原站验证。';
   $('shopText').value = '';
   $('shopToken').value = '';
   $('shopLookupResult').textContent = '';
   $('shopSetup').hidden = !isAdminUser();
   const seq = shopView.seq;
   try {
-    const ready = await api('api/store-browser');
+    const ready = await api(isolated ? 'api/store-browser?platform=' + shopView.buyer : 'api/store-browser');
     if (seq !== shopView.seq) return;
     setShopMode(ready.mode || 'worker');
     if (isAdminUser()) {
       const c = await api('api/store-browser-config');
       if (seq !== shopView.seq) return;
       $('shopWorkerURL').value = c.url || 'http://127.0.0.1:18894';
-      $('shopMode').value = c.mode || 'worker';
+      $('shopMode').value = isolated ? 'worker' : c.mode || 'worker';
       $('shopCDPURL').value = c.cdpURL || 'http://127.0.0.1:16002';
       $('shopViewURL').value = c.viewURL || '';
       renderShopSetup();
-      $('shopSetup').open = c.mode === 'fnos' ? !c.cdpURL : !c.hasToken;
+      $('shopSetup').open = isolated ? !ready.configured : c.mode === 'fnos' ? !c.cdpURL : !c.hasToken;
     }
-    const url = item?.booth ? boothURL(item.booth) : shopSearchURL($('shopQuery').value);
+    const url = isolated ? (shopURL || 'https://gumroad.com/library') : item?.booth ? boothURL(item.booth) : shopSearchURL($('shopQuery').value);
     $('shopAddress').value = url;
     $('shopExternal').href = shopExternal(url);
     if (!ready.configured) {
-      $('shopStatus').textContent = '首次使用请在下方选择飞牛 Chrome 或独立组件，连接后可在这里浏览原站。';
+      $('shopStatus').textContent = isolated ? '请管理员先连接新版独立浏览器组件。' : '首次使用请在下方选择飞牛 Chrome 或独立组件，连接后可在这里浏览原站。';
       return;
     }
     if (ready.mode === 'fnos') renderShopFrame({ mode: 'fnos', viewURL: ready.viewURL, url, notice: '正在连接 NAS Chrome，完整窗口可用于登录和手动验证…' });
@@ -193,7 +211,7 @@ function bindStoreBrowser() {
       ? { mode, cdpURL: $('shopCDPURL').value.trim(), viewURL: $('shopViewURL').value.trim() }
       : { mode, url: $('shopWorkerURL').value.trim(), token: $('shopToken').value.trim() };
     try {
-      await api('api/store-browser-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      await api(shopView.buyer ? 'api/store-browser-config?platform=' + shopView.buyer : 'api/store-browser-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       $('shopToken').value = '';
       $('shopSetup').open = false;
       await shopCommand({ action: 'navigate', url: $('shopAddress').value });

@@ -14,6 +14,8 @@ import (
 )
 
 type settings struct {
+	StoreOffline *bool `json:"storeOffline,omitempty"`
+	StoreCacheMiB int `json:"storeCacheMiB,omitempty"`
 	ImportBindings map[string]string `json:"importBindings,omitempty"` // 迁入原件的树路径 → 可选商品号，仅保存在应用数据中
 	ImportFiles map[string]string `json:"importFiles,omitempty"` // 现有扫描规则未收录的单个原件，树路径 → 标题
 	KeptDuplicates map[string]bool         `json:"keptDuplicates,omitempty"`
@@ -76,6 +78,7 @@ func (lib *library) loadAnalysisState() {
 	lib.boothCache = map[string]*boothInfo{}
 	if data, err := os.ReadFile(lib.dataPath("settings.json")); err == nil {
 		_ = json.Unmarshal(data, &lib.settings)
+		lib.settings.collapseProductLinks()
 	} else {
 		lib.freshInstall = true // 新装或应用数据丢失：可以从资源库里的备份恢复
 		if os.IsNotExist(err) {
@@ -239,6 +242,7 @@ func (lib *library) pendingArchives() (jobs []archiveJob, total int) {
 
 func (lib *library) analyzeOnce() {
 	lib.importNoteBooth()
+	lib.importProductNotes()
 	jobs, total := lib.pendingArchives()
 	lib.mu.Lock()
 	lib.analysisTotal = total
@@ -504,6 +508,8 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 				On bool   `json:"on"`
 			} `json:"bodyGroupOn"`
 			MergeFolders  *bool     `json:"mergeFolders"`
+			StoreOffline *bool `json:"storeOffline"`
+			StoreCacheMiB *int `json:"storeCacheMiB"`
 			BoothGallery  *bool     `json:"boothGallery"`
 			AutoSync      *bool     `json:"autoSync"`
 			CoverFill     *bool     `json:"coverFill"`
@@ -516,6 +522,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			NoBoothDirs   *[]string `json:"noBoothDirs"`
 			NoSuggestDirs *[]string `json:"noSuggestDirs"`
 			IgnoreUpdate  *struct {
+				Source string `json:"source"`
 				Booth string `json:"booth"`
 				Sig   string `json:"sig"`
 			} `json:"ignoreUpdate"`
@@ -524,6 +531,10 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "设置格式错误"})
+			return
+		}
+		if body.StoreCacheMiB != nil && (*body.StoreCacheMiB < 64 || *body.StoreCacheMiB > 65536) {
+			writeJSON(w, 400, map[string]string{"error":"临时图片缓存上限应为 64 至 65536 MiB"})
 			return
 		}
 		var noSuggestDirs []string
@@ -545,6 +556,13 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		lib.mu.Lock()
+		prevStoreOffline, prevStoreLimit := lib.settings.StoreOffline, lib.settings.StoreCacheMiB
+		if body.StoreOffline != nil {
+			lib.settings.StoreOffline = body.StoreOffline
+		}
+		if body.StoreCacheMiB != nil {
+			lib.settings.StoreCacheMiB = *body.StoreCacheMiB
+		}
 		prevAllowDelete, prevBoothEnabled, prevBoothPause := lib.settings.AllowDelete, lib.settings.BoothEnabled, lib.boothPausedUntil
 		if body.AutoBackup != nil {
 			lib.settings.NoAutoBackup = !*body.AutoBackup
@@ -569,6 +587,9 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			if levelChanged {
 				lib.suggestStats.At = 0 // 马上重算，不等一分钟
 			}
+		}
+		if body.IgnoreUpdate != nil && body.IgnoreUpdate.Source != "" {
+			body.IgnoreUpdate.Booth = "store:" + body.IgnoreUpdate.Source
 		}
 		if body.IgnoreUpdate != nil && body.IgnoreUpdate.Booth != "" {
 			if lib.settings.IgnoredUpdates == nil {
@@ -641,6 +662,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			lib.settings.NoSuggestDirs = noSuggestDirs
 		}
 		if err := writeJSONAtomic(lib.dataPath("settings.json"), lib.settings); err != nil {
+			lib.settings.StoreOffline, lib.settings.StoreCacheMiB = prevStoreOffline, prevStoreLimit
 			lib.settings.AllowDelete, lib.settings.BoothEnabled, lib.boothPausedUntil = prevAllowDelete, prevBoothEnabled, prevBoothPause
 			lib.settings.NoSuggestDirs = prevSuggestDirs
 			lib.settings.NoBoothDirs, lib.settings.NoBoothFolderPaths = prevNoBoothDirs, prevNoBoothPaths
@@ -655,7 +677,14 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 			lib.suggestStats.At = 0
 		}
 		lib.catalogRevision.Add(1)
+		offline := lib.settings.productOffline()
 		lib.mu.Unlock()
+		if !offline && body.StoreOffline != nil {
+			lib.products.stop()
+		}
+		if body.StoreCacheMiB != nil {
+			lib.products.scheduleClean()
+		}
 		select {
 		case lib.boothWake <- struct{}{}:
 		default:
@@ -686,6 +715,7 @@ func (lib *library) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"avatarCount":   len(lib.avatarNames),
 		"dataDir":       lib.dataDir,
 		"mergeFolders":  lib.settings.MergeFolders,
+		"storeOffline": lib.settings.productOffline(), "storeCacheMiB": lib.settings.productLimit(),
 		"boothGallery":  lib.settings.BoothGallery,
 		"autoSync":      !lib.settings.NoAutoSync,
 		"coverFill":     !lib.settings.NoCoverFill,

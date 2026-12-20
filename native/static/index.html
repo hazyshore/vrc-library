@@ -78,7 +78,7 @@
         <option value="problem">压缩包有问题</option>
         <option value="dup">疑似重复</option>
         <option value="merge">可合并补全</option>
-        <option value="updated">BOOTH 有更新</option>
+        <option value="updated">商品有更新</option>
         <option value="gone">已下架</option>
         <option value="nobooth">没有商品来源</option>
         <option value="nosource">无公开来源</option>
@@ -150,7 +150,7 @@
       <button class="tag-page-btn no-guest" id="ownedBtn" type="button" aria-label="BOOTH 已购与免费鸡蛋" data-tip="BOOTH 已购与免费鸡蛋&#10;你在 BOOTH 买过 / 收到的商品：对上库里的素材、下载缺的到 NAS；也可以浏览、下载 BOOTH 上的免费鸡蛋（免费素材）">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 12.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9.5 15 2 2 3.5-4"/></svg><span class="side-tool-name">已购</span>
       </button>
-      <button class="tag-page-btn no-guest" id="storeBrowserBtn" type="button" aria-label="BOOTH 商店" data-tip="BOOTH 商店&#10;浏览、搜索 BOOTH 商品，看关注店铺的新品，核对库里有没有" hidden>
+      <button class="tag-page-btn no-guest" id="storeBrowserBtn" type="button" aria-label="素材商店" data-tip="素材商店&#10;浏览多平台商品，核对库里有没有" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/></svg><span class="side-tool-name">商店</span>
       </button>
     </div>
@@ -239,6 +239,7 @@
     <section class="intro" aria-labelledby="introTitle">
       <header class="intro-head">
         <h3 id="introTitle">商品介绍</h3>
+        <div id="introTabs" class="product-tabs" hidden></div>
         <span class="intro-source" id="introSource"></span>
       </header>
       <div class="intro-body" id="introBody"></div>
@@ -290,6 +291,7 @@
       <p class="booth-name" id="boothName" hidden></p>
       <div class="price-row" id="priceRow" hidden></div>
       <div class="chips" id="detailChips"></div>
+      <section id="productSources" class="product-sources" aria-label="关联商品" hidden></section>
       <div class="info-actions" id="detailActions"></div>
       <section class="info-block update-block" id="updateBlock" hidden>
         <h3 id="updateTitle">BOOTH 可能有新版本</h3>
@@ -410,7 +412,7 @@
       </nav>
       <div class="settings-content" id="settingsGroupPanel" role="tabpanel" aria-labelledby="settingsGroup-general">
         <div class="settings-subnav" id="settingsSubnav" role="tablist" aria-label="分类内设置" hidden>
-          <button id="settingsTab-booth" type="button" role="tab" data-owner="recognition" data-tab="booth" aria-selected="false" hidden>BOOTH</button>
+          <button id="settingsTab-booth" type="button" role="tab" data-owner="recognition" data-tab="booth" aria-selected="false" hidden>商品资料</button>
           <button id="settingsTab-fit" type="button" role="tab" data-owner="recognition" data-tab="fit" aria-selected="false" hidden>适配模型</button>
           <button id="settingsTab-merge" type="button" role="tab" data-owner="recognition" data-tab="merge" aria-selected="false" hidden>文件夹显示为一张卡</button>
           <button id="settingsTab-plan" type="button" role="tab" data-owner="recognition" data-tab="plan" aria-selected="false" hidden>分类方案</button>
@@ -591,11 +593,31 @@
           <div class="set-block">
             <div class="set-row">
               <div>
-                <h3>从 BOOTH 补充</h3>
-                <p class="set-help">从 BOOTH 补充适配模型和商品介绍。商品标题明确写了专用模型时，以标题为准。其他商品参考标题、标签、购买选项和说明中的适配段落。打开后 NAS 会访问 booth.pm，每 3 秒最多 1 次，已下架的商品会跳过。下面的选项都需要先打开这一项。</p>
+                <h3>自动补充商品资料</h3>
+                <p class="set-help">适用于 BOOTH、Gumroad、Payhip、itch.io 和 Jinxxy。扫描时优先从本地说明恢复，后台补全缺失资料。手动刷新和本地恢复不受此开关限制。</p>
               </div>
-              <label class="switch" for="boothToggle"><input id="boothToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">从 BOOTH 补充</span></label>
+              <label class="switch" for="boothToggle"><input id="boothToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">自动补充商品资料</span></label>
             </div>
+            <div class="set-line">
+              <div>
+                <span>没有预览图时补一张</span>
+                <p class="set-help">优先保留本地封面。BOOTH 沿用原命名，其他商店首图保存到素材旁的商品资料夹，已有离线原图会复用。</p>
+              </div>
+              <label class="switch" for="coverFillToggle"><input id="coverFillToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">没有预览图时补一张</span></label>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>定期检查商品更新与下架</span>
+                <p class="set-help">自动补充开启时，后台检查超过 30 天未查看的商品。商品名、介绍、价格或图片链接变化时标记「商品有更新」。下架后保留本地资料。</p>
+              </div>
+              <label class="switch" for="recheckToggle"><input id="recheckToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">定期检查商品更新与下架</span></label>
+            </div>
+            <div class="set-actions start">
+              <button class="btn" type="button" id="productCheckAll">检查全部商品</button>
+              <button class="btn" type="button" id="productRetry">重试失败项</button>
+              <button class="btn" type="button" id="storeOfflineStop" hidden>停止任务</button>
+            </div>
+            <p class="set-status" id="storeOfflineState" role="status"></p>
             <div class="progress-rows" id="boothProgress"></div>
             <p class="set-status" id="boothStatus"></p>
           </div>
@@ -662,6 +684,7 @@
             </div>
           </div>
           <div class="set-block booth-sub">
+            <h3>BOOTH · 下载说明与商品图</h3>
             <div class="set-line">
               <div>
                 <span>写回下载说明</span>
@@ -671,27 +694,38 @@
             </div>
             <div class="set-line">
               <div>
-                <span>没有预览图时补一张</span>
-                <p class="set-help">只有一个包的存成与包同名的图，多个包存成 Booth-商品号-01.jpg 起。</p>
-              </div>
-              <label class="switch" for="coverFillToggle"><input id="coverFillToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">没有预览图时补一张</span></label>
-            </div>
-            <div class="set-line">
-              <div>
                 <span>下载全部商品图（不含视频）</span>
                 <p class="set-help">把商品页上的全部商品图存进素材文件夹：同名配对存成「包名 [BOOTH-02].jpg」起，素材文件夹接着 Booth-商品号-01.jpg 编号，已有的跳过。下载的是 BOOTH 的压缩版（通常几百 KB），超过 2 MB 的转成宽 1600 像素的 JPEG。每秒最多 1 张；素材多时全部下完需要较长时间和较多空间。</p>
                 <p class="set-status" id="galleryStatus"></p>
               </div>
               <label class="switch" for="galleryToggle"><input id="galleryToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">下载全部商品图</span></label>
             </div>
+            <p class="set-help">这些写入都需要授权目录为「读写」。</p>
+          </div>
+          <div class="set-block" id="storeOfflinePanel">
+            <h3>其他商店 · 离线资料</h3>
             <div class="set-line">
               <div>
-                <span>定期检查商品更新与下架</span>
-                <p class="set-help">新商品都抓完后，慢慢重新查看超过 30 天没看过的商品（每 10 秒最多 1 个）：介绍里出现更新的版本号、或新增了购买选项时标为「BOOTH 有更新」；商品页已删除时标为「已下架」，之前抓到的资料保留。</p>
+                <span>保存 Markdown 介绍和原图</span>
+                <p class="set-help">关联或刷新 Gumroad、Payhip、itch.io、Jinxxy 商品时，在素材旁的「@商品资料」或「@包名-商品资料」里保存商品介绍.md、图集和正文动图。每张上限 64 MiB。视频保留链接。已有 TXT 和手动修改过的介绍会保留。</p>
               </div>
-              <label class="switch" for="recheckToggle"><input id="recheckToggle" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">定期检查商品更新与下架</span></label>
+              <label class="switch" for="storeOffline"><input id="storeOffline" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">保存其他商店离线资料</span></label>
             </div>
-            <p class="set-help">这些写入都需要授权目录为「读写」。</p>
+            <div class="net-proxy-row">
+              <button class="btn" type="button" id="storeOfflineFill">补齐已绑定商品</button>
+            </div>
+            <div class="set-line">
+              <div>
+                <span>临时图片缓存上限（MiB）</span>
+                <p class="set-help">只限制应用内的临时商品图，默认 1024 MiB。自动清理失去关联、超过 30 天或超出上限的图片。素材旁的离线资料不计入上限，解除绑定或清理缓存时仍会保留。</p>
+              </div>
+            </div>
+            <div class="net-proxy-row">
+              <input type="number" id="storeCacheMiB" min="64" max="65536" step="1" aria-label="临时图片缓存上限（MiB）">
+              <button type="button" class="btn" id="storeCacheSave">保存上限</button>
+              <button type="button" class="btn" id="storeCacheClean">清空临时图片</button>
+            </div>
+            <p class="set-status" id="storeCacheState"></p>
           </div>
           <div class="set-block">
             <h3>不需要 Booth 号的分类</h3>
@@ -1889,7 +1923,7 @@
         <input id="findRef" type="text" placeholder="或者粘贴 BOOTH 商品链接 / 商品号" autocomplete="off" spellcheck="false">
         <button class="btn" type="submit">绑定</button>
       </form>
-      <form class="find-form find-ref" id="findOtherForm" title="Payhip、Gumroad、Jinxxy、itch.io 等其他商店：只记录商品链接和名称，不下载商品图、不写下载说明、不参与标签整理">
+      <form class="find-form find-ref" id="findOtherForm" title="可关联其他商店商品，读取公开资料和封面">
         <input id="findOther" type="text" placeholder="其他商店商品链接：Payhip / Gumroad / Jinxxy / itch.io 等" autocomplete="off" spellcheck="false">
         <button class="btn" type="submit">保存来源</button>
       </form>
@@ -2338,6 +2372,7 @@
         <span class="owned-state" id="ownedState"></span>
         <button class="text-btn" id="ownedCookieChange" type="button">更换 Cookie</button>
         <button class="text-btn owned-danger" id="ownedCookieClear" type="button">断开</button>
+        <label class="owned-auto"><input type="checkbox" id="ownedAutoSync"> 每 6 小时同步</label>
         <button class="btn" id="ownedSync" type="button">重新读取</button>
       </div>
       <div class="owned-row" id="ownedFilterRow">
@@ -2445,7 +2480,7 @@
         <p class="set-help">每项最多两次模型请求，按服务商实际用量计费。封面缩略图、素材名、文件名和相对分类线索会发往所填地址，候选由你核对确认。密钥保存在应用的私有配置中。</p>
       </details>
       <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
-        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → 识别与分类 → BOOTH → 商店访问代理」调用，国内要先设好代理。</p>
+        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → 识别与分类 → 商品资料 → 商店访问代理」调用，国内要先设好代理。</p>
         <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
       </details>
     </details>
@@ -2497,6 +2532,7 @@
 <script src="js/core.js"></script>
 <script src="js/list.js"></script>
 <script src="js/product-body.js"></script>
+<script src="js/product-detail.js"></script>
 <script src="js/detail.js"></script>
 <script src="js/document-view.js"></script>
 <script src="js/status.js"></script>
@@ -2545,7 +2581,7 @@
 <script src="js/notice.js"></script>
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
     <section class="store-panel">
-      <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn" id="shopClose" type="button">关闭</button></header>
+      <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn primary" id="gumroadFinish" type="button" hidden>登录完成并同步</button><button class="btn" id="shopClose" type="button">关闭</button></header>
       <form id="shopSearch" class="store-tools"><input id="shopQuery" maxlength="500" placeholder="商品名、作者或商品号" aria-label="商店搜索关键词"><button class="btn primary" type="submit">搜索</button><select id="shopViewport" aria-label="网页布局"><option value="desktop">电脑网页</option><option value="mobile">手机网页</option></select></form>
       <div class="store-tools" id="shopNavigation"><button class="btn" id="shop-back" title="后退" type="button">←</button><button class="btn" id="shop-forward" title="前进" type="button">→</button><button class="btn" id="shop-reload" type="button">重新加载</button><form id="shopNavigate"><input id="shopAddress" aria-label="网页地址" placeholder="https://booth.pm/ja" autocomplete="off"><button class="btn" type="submit">前往</button></form><button class="btn" id="shop-new" type="button">新标签</button><button class="btn" id="shop-close" type="button">关闭标签</button><a class="btn" id="shopExternal" href="https://booth.pm/ja" target="_blank" rel="noopener noreferrer">本机打开 ↗</a></div>
       <nav class="store-tabs" id="shopTabs" aria-label="浏览器标签页"></nav>
@@ -2559,11 +2595,79 @@
     </section>
   </div>
 
-<div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="BOOTH 商店" hidden>
+<div class="detail store-browser catalog-dialog catalog-booth" id="storeCatalogDialog" role="dialog" aria-modal="true" aria-label="素材商店" hidden>
   <section class="store-panel catalog-panel">
     <header class="catalog-heading"><div class="catalog-brand"><h2><span class="catalog-wordmark">BOOTH</span> <span id="catalogTitle">商品浏览</span></h2><p id="catalogMaterial"></p></div>
       <form id="catalogSearch" class="catalog-search"><input id="catalogQuery" maxlength="500" placeholder="搜索商品、作者、适配模型…" aria-label="搜索商品"><button class="btn primary" type="submit" data-magnet>搜索</button><a class="btn" id="catalogExternal" target="_blank" rel="noopener noreferrer" data-magnet>原站搜索 ↗</a></form>
       <button class="btn" id="catalogClose" type="button" data-magnet>关闭</button></header>
+    <div class="catalog-store-tabs" id="storeTabs" role="group" aria-label="选择商店">
+      <button type="button" data-store="booth" aria-pressed="true">BOOTH</button>
+      <button type="button" data-store="gumroad" aria-pressed="false">Gumroad</button>
+      <button type="button" data-store="payhip" aria-pressed="false">Payhip</button>
+      <button type="button" data-store="jinxxy" aria-pressed="false">Jinxxy</button>
+      <button type="button" data-store="itch.io" aria-pressed="false">itch.io</button>
+    </div>
+    <details id="storeImport" hidden>
+      <summary>批量导入已拥有商品</summary>
+      <div id="savedLibrary" hidden>
+        <button class="btn" id="chooseLibraryPages" type="button">选择已保存的购买页</button>
+        <input id="libraryPages" type="file" accept=".html,.htm,.mht,.mhtml" multiple hidden>
+        <span class="set-help" id="libraryPageHelp"></span>
+        <p id="libraryPageStatus" role="status" hidden></p>
+      </div>
+      <form class="store-shelf-actions">
+        <textarea rows="3" required placeholder="每行粘贴一个公开商品链接，最多 200 件" aria-label="已拥有商品的公开链接"></textarea>
+        <button class="btn" type="submit">导入到当前账号</button>
+      </form>
+    </details>
+    <section id="payhipAccount" hidden>
+      <form id="payhipSync" class="store-shelf-actions">
+        <input id="payhipShops" maxlength="3200" placeholder="店铺名或 payhip.com/店铺名，多家用逗号分隔" aria-label="Payhip 店铺">
+        <button id="payhipLogin" type="button" class="btn">登录店铺</button>
+        <button id="payhipRead" type="submit" class="btn">同步购买库与愿望单</button>
+        <label><input id="payhipAuto" type="checkbox"> 每 6 小时同步</label>
+        <button id="payhipStop" class="text-btn" type="button" hidden>停止</button>
+        <button id="payhipDisconnect" type="button" class="text-btn" hidden>断开登录</button>
+      </form>
+      <p class="set-help" id="payhipState" role="status"></p>
+    </section>
+    <section id="itchOwned" hidden>
+    <div class="store-shelf-actions" id="gumroadControls" hidden>
+      <button type="button" class="btn" id="gumroadLogin">登录 Gumroad</button>
+      <button type="button" class="btn" id="gumroadCheck">同步并检查文件</button>
+      <button type="button" class="text-btn" id="gumroadDisconnect">断开登录</button>
+    </div>
+    <form id="itchSync" class="catalog-search">
+      <input type="password" autocomplete="off" placeholder="itch.io API 密钥" aria-label="itch.io API 密钥">
+      <button class="btn" type="submit" id="itchCheck">同步并检查文件</button>
+      <a class="text-btn" href="https://itch.io/user/settings/api-keys" target="_blank" rel="noopener noreferrer">获取密钥 ↗</a>
+    </form>
+    <div class="store-shelf-actions">
+      <button type="button" class="text-btn" id="itchAuto">保存密钥并每 6 小时同步</button>
+      <span id="itchTask" role="status"></span>
+      <button type="button" class="btn" id="storeResume" hidden>恢复上次下载</button>
+      <button type="button" class="text-btn" id="itchStop" hidden>停止</button>
+    </div>
+    <details id="storeTransferQueue" hidden>
+      <summary id="storeTransferTitle"></summary>
+      <div id="storeTransferRows"></div>
+    </details>
+    <details id="itchChanges" hidden>
+      <summary id="itchSummary"></summary>
+      <div id="itchFiles"></div>
+      <div class="store-shelf-actions" id="itchActions">
+        <label><input type="checkbox" id="itchSelectAll"> 全选</label>
+        <button type="button" class="btn" id="itchChoose" disabled>下载选中项</button>
+        <small>同名新版另存，保留原文件</small>
+      </div>
+      <div class="owned-picker" id="itchPicker" hidden>
+        <div id="itchCrumbs" class="move-crumbs"></div>
+        <div class="dirpick-fold" hidden><button type="button" class="text-btn">全部展开</button><button type="button" class="text-btn">全部收起</button></div>
+        <ul class="move-list" id="itchDirList"></ul>
+        <div class="owned-actions"><button class="btn primary" id="itchDownload" type="button" disabled>下载到这里</button><button class="btn" id="itchCancel" type="button">取消</button></div>
+      </div>
+    </details>
+    </section>
     <div class="catalog-body"><button class="btn catalog-filter-toggle" id="catalogFilterToggle" type="button" aria-expanded="false" aria-controls="catalogFilters">展开商品筛选</button>
       <form id="catalogFilters" class="catalog-filters" aria-label="BOOTH 筛选">
         <div class="catalog-filter-heading"><strong>筛选商品</strong><button class="text-btn" id="catalogReset" type="button">清空</button></div>
@@ -2579,7 +2683,7 @@
         <button class="btn primary" type="submit">应用筛选</button><p class="catalog-filter-note">筛选整个 BOOTH 搜索范围。库内标记按你可见的素材核对。</p>
       </form>
       <div class="catalog-main">
-        <div class="catalog-toolbar"><div class="catalog-summary"><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p><div id="catalogActiveFilters" class="catalog-active-filters"></div></div><div class="catalog-toolbar-end"><div class="catalog-feeds" role="group" aria-label="看哪些商品"><button type="button" data-catalog-feed="" aria-pressed="true">全部商品</button><button type="button" data-catalog-feed="follow" aria-pressed="false">关注新品</button><button type="button" data-catalog-feed="wish" aria-pressed="false">愿望单<span class="catalog-feed-badge" id="catalogWishBadge" hidden></span></button></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div></div>
+        <div class="catalog-toolbar"><div class="catalog-summary"><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p><div id="catalogActiveFilters" class="catalog-active-filters"></div></div><div class="catalog-toolbar-end"><div class="catalog-feeds" role="group" aria-label="看哪些商品"><button type="button" data-catalog-feed="" aria-pressed="true">全部商品</button><button type="button" data-catalog-feed="owned" hidden>已拥有</button><button type="button" data-catalog-feed="follow" aria-pressed="false">关注新品</button><button type="button" data-catalog-feed="wish" aria-pressed="false">愿望单<span class="catalog-feed-badge" id="catalogWishBadge" hidden></span></button></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div></div>
         <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button><button class="text-btn" id="catalogWishRefresh" type="button" hidden>重新读取愿望单</button></div>
         <section id="catalogRecent" class="catalog-recent" aria-label="最近浏览" hidden><strong>最近浏览</strong><div id="catalogRecentRow" class="catalog-recent-row"></div><button class="text-btn" id="catalogRecentClear" type="button">清空</button></section>
         <div class="catalog-workspace"><div class="catalog-list"><div id="catalogResults" class="catalog-grid"></div><nav class="catalog-pagination" aria-label="商品翻页"><button class="btn" id="catalogPrev" type="button" disabled>上一页</button><span id="catalogPage">第 1 页</span><button class="btn" id="catalogNext" type="button" disabled>下一页</button></nav></div><aside id="catalogDetail" class="catalog-detail" aria-label="商品详情"></aside></div>
@@ -2588,6 +2692,9 @@
   </section>
 </div>
 <script src="js/store-browser.js"></script>
+<script src="js/store-import.js"></script>
+<script src="js/payhip-owned.js"></script>
+<script src="js/itch-owned.js"></script>
 <script src="js/store-catalog.js"></script>
 <script src="js/spotlight.js"></script>
 <script src="js/desktop.js"></script>

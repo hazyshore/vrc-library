@@ -1,4 +1,8 @@
 import asyncio
+import json
+from html import escape
+from unittest.mock import AsyncMock
+from gumroad_library import GumroadLibrary, ORIGIN
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import tempfile
@@ -7,7 +11,7 @@ import threading
 import time
 import unittest
 
-from browser_worker import BrowserService, allowed_url, profile_name, number
+from browser_worker import BrowserService, allowed_url, profile_name, number, browser_proxy
 
 
 class BrowserBoundaryTests(unittest.TestCase):
@@ -27,6 +31,57 @@ class BrowserBoundaryTests(unittest.TestCase):
         self.assertEqual(profile_name('a'*64),'a'*64)
         for value in [float('nan'),float('inf'),-1,1280,True,'10']:
             with self.assertRaises(ValueError):number({'x':value},'x',0,1279)
+
+
+class GumroadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_purchase_and_file_scope(self):
+        def page(component, props):
+            raw = escape(json.dumps({'component': component, 'props': props}))
+            res = AsyncMock(status=200)
+            res.text.return_value = f'<div data-page="{raw}"></div>'
+            return res
+
+        request = AsyncMock()
+        library = GumroadLibrary(request)
+        request.get.return_value = page('Library/Index', {
+            'pagination': {'pages': 2, 'page': 1},
+            'results': [{'product': {'name': 'Dress', 'creator': {'profile_url': 'https://artist.gumroad.com'}},
+                         'purchase': {'id': 'one', 'download_url': ORIGIN + '/d/privatePurchase'}},
+                        {'purchase': {'id': 'skip', 'download_url': 'https://wrong.example/d/secret'}}]})
+        result = await library.library(1, False)
+        self.assertEqual(len(result['items']), 1)
+        self.assertNotIn('privatePurchase', json.dumps(result))
+        purchase = result['items'][0]['id']
+        request.get.return_value = page('UrlRedirects/DownloadPage', {
+            'token': 'privateToken', 'purchase': {'product_permalink': 'dress', 'email': 'private@example.org'},
+            'content': {'content_items': [{'type': 'folder', 'name': 'Assets', 'children': [
+                {'type': 'file', 'id': 'part', 'file_name': 'Pack', 'extension': 'ZIP', 'file_size': 4,
+                 'download_url': '/r/privateToken/product_files'},
+                {'type': 'file', 'file_name': 'Video', 'file_size': 123}]}]}})
+        info = await library.content(purchase)
+        self.assertEqual(info['url'], 'https://artist.gumroad.com/l/dress')
+        self.assertEqual(info['files'][0]['name'], 'Pack.zip')
+        self.assertEqual(info['files'][0]['folders'], ('Assets',))
+        self.assertEqual(info['skipped'], 1)
+        self.assertNotIn('private', json.dumps(info))
+        request.get.return_value = AsyncMock(status=200)
+        request.get.return_value.json.return_value = {'files': [{'url': 'https://files.gumroad.com/fixture'}]}
+        operation = {'action': 'resolve', 'purchase': purchase, 'file': info['files'][0]['id']}
+        self.assertIn('url', await library.command(operation))
+        self.assertEqual(request.get.call_args.kwargs['max_redirects'], 0)
+        self.assertEqual(request.get.call_args.kwargs['params'], {'product_file_ids[]': 'part'})
+        self.assertEqual(await GumroadLibrary(request).command(operation), {'error': 'expired'})
+
+    async def test_login_and_proxy(self):
+        self.assertTrue(allowed_url(ORIGIN + '/library', True))
+        self.assertFalse(allowed_url('https://gumroad.com.attacker.example/library', True))
+        self.assertEqual(browser_proxy('http://mihomo:7890'), {'server': 'http://mihomo:7890'})
+        request = AsyncMock()
+        request.get.side_effect = [
+            AsyncMock(status=301, headers={'location': 'https://app.gumroad.com/library'}),
+            AsyncMock(status=302, headers={'location': '/login'}),
+        ]
+        self.assertEqual(await GumroadLibrary(request).library(1, False), {'error': 'login'})
 
 
 class BrowserLiveFixtureTests(unittest.IsolatedAsyncioTestCase):
@@ -53,6 +108,30 @@ class BrowserLiveFixtureTests(unittest.IsolatedAsyncioTestCase):
         self.service=BrowserService(self.tmp.name,test_origin=self.origin)
     async def asyncTearDown(self):
         await self.service.close();self.server.shutdown();self.server.server_close();self.thread.join();self.tmp.cleanup()
+    async def test_payhip_library_wishlist_detail(self):
+        from payhip_library import payhip_page
+        session = await self.service.session('e' * 64)
+        page = await session['context'].new_page()
+        async def fixture(route):
+            path = route.request.url
+            if 'wishlists' in path:
+                body = '<article><a href="/b/coat">Coat</a></article>'
+            elif '/b-account' in path:
+                body = '<div class="grid-item"><a class="product-name" href="/Fox/b-account/digital/suit?private=1">Suit</a></div><a rel="next" href="?page=2">Next</a>'
+            else:
+                body = '<meta property="og:title" content="Suit"><meta property="og:description" content="Blue">'
+            await route.fulfill(status=200, content_type='text/html', body=body)
+        await page.route('https://payhip.com/**', fixture)
+        owned = await payhip_page(page, dict(action='owned', shop='Fox'))
+        self.assertTrue(owned['more'])
+        self.assertEqual(owned['cards'][0]['url'], 'https://payhip.com/b/suit')
+        self.assertNotIn('private', json.dumps(owned))
+        wish = await payhip_page(page, dict(action='wish', shop='Fox'))
+        self.assertEqual(wish['cards'][0]['name'], 'Coat')
+        detail = await payhip_page(page, dict(action='detail', code='suit'))
+        self.assertEqual(detail['cards'][0]['desc'], 'Blue')
+        self.assertEqual(await payhip_page(page, dict(action='owned', shop='../evil')), {'error': 'invalid'})
+
     async def test_real_pages_input_tabs_cookie_isolation_and_dialog(self):
         await asyncio.wait_for(self.exercise_browser(),timeout=40)
     async def exercise_browser(self):

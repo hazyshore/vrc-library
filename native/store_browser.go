@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,10 +28,8 @@ func (lib *library) storeBrowserConfig() storeBrowserSettings {
 	storeBrowserMu.Lock()
 	defer storeBrowserMu.Unlock()
 	var c storeBrowserSettings
-	if data, err := os.ReadFile(lib.dataPath("store-browser.json")); err == nil {
-		if json.Unmarshal(data, &c) != nil {
-			return storeBrowserSettings{}
-		}
+	if err := lib.readStoreConfig("store-browser.json", &c); err != nil {
+		return storeBrowserSettings{}
 	}
 	return c
 }
@@ -124,7 +121,9 @@ func (lib *library) handleStoreBrowserConfig(w http.ResponseWriter, r *http.Requ
 				writeJSON(w, 400, map[string]string{"error": "浏览器模式无效"})
 				return
 			}
-			c.Mode = "worker"
+			if !isolatedStore(r) || c.Mode != "fnos" {
+				c.Mode = "worker"
+			}
 			if body.URL != "" && strings.TrimRight(body.URL, "/") != strings.TrimRight(c.URL, "/") && body.Token == "" {
 				writeJSON(w, 400, map[string]string{"error": "更换组件地址时请重新填写专用密钥"})
 				return
@@ -153,7 +152,7 @@ func (lib *library) handleStoreBrowserConfig(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		storeBrowserMu.Lock()
-		err := writeJSONAtomic(lib.dataPath("store-browser.json"), c)
+		err := lib.writeStoreConfig("store-browser.json", c)
 		storeBrowserMu.Unlock()
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": "浏览器配置保存失败"})
@@ -176,6 +175,11 @@ func (lib *library) handleStoreBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := lib.storeBrowserConfig()
+	isolated := isolatedStore(r)
+	if isolated {
+		// 购买记录需要按素材库账号隔离的浏览器。共享 NAS Chrome 仍用于原有原站浏览。
+		c.Mode = "worker"
+	}
 	if c.Mode == "fnos" && a.Role != roleAdmin {
 		writeJSON(w, 403, map[string]string{"error": "NAS Chrome 使用共享登录资料，仅管理员可用"})
 		return
@@ -202,7 +206,11 @@ func (lib *library) handleStoreBrowser(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 403, map[string]string{"error": "没有下载原文件权限"})
 			return
 		}
-		endpoint := "/download?" + url.Values{"profile": {storeBrowserProfile(a)}, "id": {id}}.Encode()
+		profile := storeBrowserProfile(a)
+		if isolated {
+			profile = buyerProfile(r.URL.Query().Get("platform"), a)
+		}
+		endpoint := "/download?" + url.Values{"profile": {profile}, "id": {id}}.Encode()
 		res, err := storeBrowserRequest(r.Context(), c, endpoint, nil)
 		if err != nil {
 			writeJSON(w, 502, map[string]string{"error": err.Error()})
@@ -257,7 +265,10 @@ func (lib *library) handleStoreBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body["profile"] = storeBrowserProfile(a)
-	body["allowDownloads"] = a.can(permUpload) && a.can(permDownload)
+	if isolated {
+		body["profile"] = buyerProfile(r.URL.Query().Get("platform"), a)
+	}
+	body["allowDownloads"] = r.URL.Query().Get("platform") != "gumroad" && a.can(permUpload) && a.can(permDownload)
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
 	res, err := storeBrowserRequest(ctx, c, "/command", body)

@@ -126,7 +126,7 @@ function showSettingsTab(target) {
   if (tab === 'trash') loadTrash();
   if (tab === 'backup') loadBackupInfo();
   if (tab === 'https') loadHTTPS();
-  if (tab === 'booth') loadNetwork();
+  if (tab === 'booth') { loadNetwork(); refreshStoreArchive(); }
   else leaveBoothNetwork();
   if (tab === 'extension') loadExtensionSettings();
   if (tab === 'bot') loadBotAdmin();
@@ -157,6 +157,9 @@ function renderSettingsExtras() {
   $('noteWriteToggle').checked = settingsData.noteWrite !== false;
   $('coverFillToggle').checked = settingsData.coverFill !== false;
   $('galleryToggle').checked = Boolean(settingsData.boothGallery);
+  $('storeOffline').checked = settingsData.storeOffline !== false;
+  if (document.activeElement !== $('storeCacheMiB')) $('storeCacheMiB').value = settingsData.storeCacheMiB || 1024;
+  $('storeOfflineFill').disabled = !$('storeOffline').checked;
   $('recheckToggle').checked = settingsData.recheck !== false;
   document.querySelector('.booth-sub').classList.toggle('off', !settingsData.boothEnabled);
   const noBoothDirs = (settingsData.noBoothFolderPaths || []).map(pathLabel);

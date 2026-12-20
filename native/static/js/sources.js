@@ -121,6 +121,7 @@ async function reviewSource(action) {
   });
 }
 function bindSources() {
+  bindProductDetail();
   bindSourceAuto();
   bindNoSource();
   $('sourceQueueBtn').addEventListener('click', () => openSources());
@@ -251,8 +252,15 @@ function bindNoSource() {
     const btn = e.currentTarget.querySelector('button');
     btn.disabled = true;
     try {
-      const r = await sourcePost('api/source-direct', { id: item.id, url });
-      toast(`已记录 ${sourcePlatform(r.source.platform)} 来源${r.source.name ? '：' + r.source.name : ''}`);
+      const r = await sourcePost('api/source-direct', { id: item.id, url, action: 'link' });
+      const name = sourcePlatform(r.source.platform);
+      if (state.detail?.id === item.id) {
+        detailProduct.localIntro = false;
+        state.imageIndex = 0;
+      }
+      if (!r.source.details) productReadFailed(item, r.source, r.notice || '暂未读到商品资料，请重试。');
+      else productReads.delete(productKey(item, r.source));
+      toast(r.source.details ? '已关联 ' + name + ' · ' + r.source.name : '已保存 ' + name + ' 链接，商品资料暂未读取成功');
       closeBoothFind();
       if (state.detail && state.detail.id === item.id && !$('detail').hidden) openDetail(state.detail, 1);
       softReload();

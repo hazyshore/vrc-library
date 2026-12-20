@@ -15,8 +15,8 @@ func TestSourceDirect(t *testing.T) {
 	mine, bound := findItem(t, lib, "Mine"), findItem(t, lib, "Bound")
 	bound.Booth = "1234567"
 	old := readSourceMeta
-	readSourceMeta = func(context.Context, string) (sourceCandidate, bool) {
-		return sourceCandidate{Name: "Hair Set", Shop: "Artist"}, true
+	readSourceMeta = func(context.Context, string) (sourceCandidate, string) {
+		return sourceCandidate{Name: "Hair Set", Shop: "Artist"}, ""
 	}
 	defer func() { readSourceMeta = old }()
 	post := func(id, url string) int {

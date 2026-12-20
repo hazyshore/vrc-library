@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,6 +102,18 @@ func noteChanges(old, info *boothInfo) {
 	}
 	info.ChangeNote, info.ChangedAt = old.ChangeNote, old.ChangedAt // 沿用之前发现的变化
 	var notes []string
+	if old.Name != "" && info.Name != "" && old.Name != info.Name {
+		notes = append(notes, "商品名变化")
+	}
+	if old.Price != "" && info.Price != "" && old.Price != info.Price {
+		notes = append(notes, "价格变化")
+	}
+	if old.Desc != "" && info.Desc != "" && old.Desc != info.Desc {
+		notes = append(notes, "介绍变化")
+	}
+	if len(old.Images) > 0 && len(info.Images) > 0 && !slices.Equal(old.Images, info.Images) {
+		notes = append(notes, "图片变化")
+	}
 	if info.Version != "" && old.Version != "" && compareVersions(info.Version, old.Version) > 0 {
 		notes = append(notes, "版本 v"+old.Version+" → v"+info.Version)
 	}
@@ -118,7 +131,7 @@ func noteChanges(old, info *boothInfo) {
 	}
 	if len(notes) > 0 {
 		info.ChangeNote = strings.Join(notes, "；")
-		info.ChangedAt = time.Now().Unix()
+		info.ChangedAt = max(time.Now().Unix(), old.ChangedAt+1)
 	}
 }
 
@@ -135,6 +148,9 @@ func dropStaleVersionNote(note, version string) string {
 
 // itemUpdate：这个素材是否可能有新版本。调用方需持有读锁。
 func (lib *library) itemUpdate(item *Item) *updateRef {
+	if item.Booth == "" {
+		return lib.externalUpdate(item)
+	}
 	info := lib.boothCache[item.Booth]
 	if info == nil || info.Status != "ok" {
 		return nil
@@ -147,7 +163,7 @@ func (lib *library) itemUpdate(item *Item) *updateRef {
 	local := maxVersion(names...)
 	if info.Version != "" && local != "" && compareVersions(info.Version, local) > 0 {
 		u = &updateRef{Note: "BOOTH 上是 v" + info.Version + "，本地是 v" + local, Remote: info.Version, Local: local, Sig: "v" + info.Version}
-	} else if info.ChangeNote != "" && info.ChangedAt > item.Added && (local == "" || info.Version == "" || compareVersions(info.Version, local) > 0) {
+	} else if info.ChangeNote != "" && info.ChangedAt > item.Added && (strings.Contains(info.ChangeNote, "变化") || local == "" || info.Version == "" || compareVersions(info.Version, local) > 0) {
 		u = &updateRef{Note: "BOOTH 商品页有变化：" + info.ChangeNote + "（" + time.Unix(info.ChangedAt, 0).Format("2006-01-02") + " 发现）",
 			Remote: info.Version, Local: local, Sig: "c" + strconv.FormatInt(info.ChangedAt, 10)}
 	}
@@ -158,6 +174,9 @@ func (lib *library) itemUpdate(item *Item) *updateRef {
 }
 
 func (lib *library) isGone(item *Item) bool {
+	if item.Booth == "" {
+		return item.Source != nil && item.Source.Details != nil && item.Source.Details.Gone
+	}
 	info := lib.boothCache[item.Booth]
 	return info != nil && info.Status == "gone"
 }
@@ -178,7 +197,7 @@ func (lib *library) nextRecheckID() string {
 		}
 		seen[item.Booth] = true
 		info := lib.boothCache[item.Booth]
-		if info == nil || info.Status != "ok" || info.Fetched > cutoff {
+		if info == nil || (info.Status != "ok" && info.Status != "gone") || info.Fetched > cutoff {
 			continue
 		}
 		if best == "" || info.Fetched < bestAt {
@@ -222,7 +241,7 @@ func (lib *library) buildUpdates() {
 	updates := map[string]*updateRef{}
 	gone := map[string]bool{}
 	for _, item := range lib.index.Items {
-		if item.Booth == "" {
+		if item.Booth == "" && item.Source == nil {
 			continue
 		}
 		if lib.isGone(item) {

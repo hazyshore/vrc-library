@@ -285,6 +285,12 @@ func exportMigration(dir string, dst io.Writer, password, sourceVersion string, 
 			if err != nil {
 				return err
 			}
+			if name == "booth-accounts.json" || name == "booth-account.json" {
+				b, _, err = (&library{dataDir: dir}).decodeStoreConfig(name, b)
+				if err != nil {
+					return err
+				}
+			}
 			secret[name] = b
 		}
 		b, err := json.Marshal(secret)

@@ -127,6 +127,11 @@ const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 // 能触摸的设备（含接了触控板 / 键盘、报告为精确指针的 iPad，和触屏笔记本）：长按拖动也要启用，鼠标拖放同时保留
 const CAN_TOUCH = TOUCH || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 
+function productPreviewURL(item) {
+  if (!can('booth') || !item.source?.thumb) return '';
+  return 'api/source-image?' + new URLSearchParams({ id: item.id, candidate: item.source.id, v: item.source.details?.fetched || item.storeCoverVersion || 0 });
+}
+
 function cardHTML(item, index) {
   const exts = uniqueExts(item);
   const dirLabel = cardDirLabel(item);
@@ -137,6 +142,8 @@ function cardHTML(item, index) {
     cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else if (packagePreview) {
     cover = `<img src="${packagePreviewURL(item, window.devicePixelRatio > 1 ? 720 : 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
+  } else if (!item.storeCoverOff && productPreviewURL(item)) {
+    cover = `<img src="${esc(productPreviewURL(item))}" alt="商品封面" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.hidden=true">`;
   } else {
     cover = `<div class="placeholder">${esc((exts[0] || '无图').toUpperCase())}<small>${item.booth && !item.previewWriteDenied ? '没有预览图 · 打开可从 BOOTH 补图' : '没有预览图'}</small></div>`;
   }
@@ -162,7 +169,7 @@ function cardHTML(item, index) {
   return `<div class="card${pendingMoves.has(item.id) ? ' moved' : ''}" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}${purchased ? '，' + purchased : ''}${item.previewWriteDenied ? '，补图无权限' : ''}${previewLabel ? '，' + previewLabel : ''}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
     <div class="cover">${cover}${isNewItem(item) ? '<span class="new-dot" title="上次来过以后新入库的"></span>' : ''}${favButton(item, index)}${quickButtons(item)}${badge}${booth}${previewLabel ? `<span class="package-preview-tag">${previewLabel}</span>` : ''}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
-    <div class="card-meta"><span class="meta-chips">${spellBadge(item)}${adultBadge(item)}${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="BOOTH 商品页已删除">已下架</span>' : ''}${item.stray ? `<span class="gone-chip stray-chip" title="${esc(`压缩包「${item.stray.title}」在「${pathLabel(item.stray.path)}」，可在 质量检查 → 残留图片 里并回或删除`)}">残留</span>` : ''}${mineBadge(item)}${fitBadge(item)}${typeof deskBadge === 'function' ? deskBadge(item) : ''}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
+    <div class="card-meta"><span class="meta-chips">${spellBadge(item)}${adultBadge(item)}${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="商店商品页已下架">已下架</span>' : ''}${item.stray ? `<span class="gone-chip stray-chip" title="${esc(`压缩包「${item.stray.title}」在「${pathLabel(item.stray.path)}」，可在 质量检查 → 残留图片 里并回或删除`)}">残留</span>` : ''}${mineBadge(item)}${fitBadge(item)}${typeof deskBadge === 'function' ? deskBadge(item) : ''}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
     ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}
     ${item.suggest?.length ? `<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? '\n依据：' + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
   </div>`;

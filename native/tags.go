@@ -18,6 +18,14 @@ type tagCard struct {
 	Cover   string `json:"cover,omitempty"`
 }
 
+// 标签整理和搜索使用同一份商品资料。调用方持有 lib.mu 读锁。
+func (lib *library) productTagInfo(item *Item) *boothInfo {
+	if c := item.Source; item.Booth == "" && c != nil && c.Details != nil {
+		return &boothInfo{Status: "ok", Name: c.Name, Shop: c.Shop, Tags: c.Details.Tags}
+	}
+	return lib.boothCache[item.Booth]
+}
+
 // buildTagIndex：标签 / 店铺 → 素材 ID（按入库顺序，新的在前）。在重新匹配之后调用。
 func (lib *library) buildTagIndex() {
 	lib.mu.RLock()
@@ -59,7 +67,7 @@ func (lib *library) buildTagIndex() {
 	canonRaw := map[string]map[string]bool{}
 	otherNames := map[string]string{} // 折叠后 → 第一次见到的写法
 	for _, item := range lib.index.Items {
-		info := lib.boothCache[item.Booth]
+		info := lib.productTagInfo(item)
 		if info != nil && info.Status != "ok" && len(info.Tags) == 0 {
 			info = nil
 		}
@@ -112,7 +120,7 @@ func (lib *library) buildTagIndex() {
 	itemTagText := map[string]string{}
 	for _, item := range lib.index.Items {
 		b := tagText[item.ID]
-		if info := lib.boothCache[item.Booth]; info != nil && len(info.Tags) > 0 {
+		if info := lib.productTagInfo(item); info != nil && len(info.Tags) > 0 {
 			if b == nil {
 				b = &strings.Builder{}
 			}
@@ -372,13 +380,25 @@ func (lib *library) tagCards(item *Item, tags []string, vis *visibility) []tagCa
 // shopOthers：同一店铺的其他商品，每个商品取一个素材，最多 12 个。调用方需持有读锁。
 func (lib *library) shopOthers(item *Item, shop string, vis *visibility) (views []itemView, total int) {
 	views = []itemView{}
-	seen := map[string]bool{item.Booth: true}
+	identity := func(it *Item) string {
+		if it.Booth != "" {
+			return it.Booth
+		}
+		if it.Source != nil {
+			return it.Source.URL
+		}
+		return ""
+	}
+	seen := map[string]bool{identity(item): true}
 	for _, id := range lib.shopItems[shop] {
 		other := lib.item(id)
-		if other == nil || seen[other.Booth] || !vis.allows(lib, other) {
+		if other == nil || seen[identity(other)] || !vis.allows(lib, other) {
 			continue
 		}
-		seen[other.Booth] = true
+		if item.Booth != "" && other.Booth == "" || item.Booth == "" && (other.Source == nil || item.Source == nil || other.Source.Platform != item.Source.Platform) {
+			continue
+		}
+		seen[identity(other)] = true
 		total++
 		if len(views) < 12 {
 			views = append(views, lib.view(other))

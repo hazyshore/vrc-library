@@ -17,15 +17,18 @@ import (
 )
 
 type sourceCandidate struct {
-	ID       string `json:"id"`
-	Platform string `json:"platform"`
-	URL      string `json:"url"`
-	Name     string `json:"name"`
-	Shop     string `json:"shop,omitempty"`
-	Thumb    string `json:"thumb,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
-	Rejected bool   `json:"rejected,omitempty"`
-	Preview  string `json:"preview,omitempty"` // 内容哈希，仅由自动搜图生成
+	gone bool // 仅用于本次公开商品请求的 404/410 响应
+	Linked   bool            `json:"linked,omitempty"`
+	Details  *productDetails `json:"details,omitempty"`
+	ID       string          `json:"id"`
+	Platform string          `json:"platform"`
+	URL      string          `json:"url"`
+	Name     string          `json:"name"`
+	Shop     string          `json:"shop,omitempty"`
+	Thumb    string          `json:"thumb,omitempty"`
+	Evidence string          `json:"evidence,omitempty"`
+	Rejected bool            `json:"rejected,omitempty"`
+	Preview  string          `json:"preview,omitempty"` // 内容哈希，仅由自动搜图生成
 }
 
 type sourceReview struct {
@@ -117,9 +120,33 @@ func normalizeSource(c sourceCandidate) (sourceCandidate, error) {
 		}
 	}
 	// 外部导入不能声称已核对或提供可信相似度。
+	c.Linked = false
+	c.Details = nil
 	c.Rejected = false
 	c.Preview = ""
 	return c, nil
+}
+
+// 旧版把再次粘贴的商品标为附加来源。没有独立 BOOTH 绑定时采用最后追加的
+// 有效关联，其余保留为候选，不删除已经读到的资料，也不在解除后自动恢复。
+func (s *settings) collapseProductLinks() {
+	for key, rev := range s.SourceReviews {
+		last := ""
+		booth := s.BoothBinds[key] != "" || rev.Confirmed == ""
+		for i, c := range rev.Candidates {
+			if c.Platform == "booth" && c.ID == rev.Confirmed {
+				booth = true
+			}
+			if c.Linked && !c.Rejected && c.Platform != "booth" {
+				last = c.ID
+			}
+			rev.Candidates[i].Linked = false
+		}
+		if !booth && last != "" {
+			rev.Confirmed = last
+		}
+		s.SourceReviews[key] = rev
+	}
 }
 
 func (lib *library) confirmedSource(item *Item) *sourceCandidate {
@@ -137,6 +164,17 @@ func (lib *library) confirmedSource(item *Item) *sourceCandidate {
 
 func (lib *library) applySources(items []*Item) {
 	for _, item := range items {
+		// 明确填写的来源优先于从文件名自动推断的商品号。
+		key := bindKey(item)
+		if item.Booth != "" && lib.settings.BoothBinds[key] == "" && !lib.importBindingLocked(item) {
+			rev := lib.settings.SourceReviews[key]
+			for _, c := range rev.Candidates {
+				if c.ID == rev.Confirmed && !c.Rejected && c.Platform != "booth" {
+					item.Booth = ""
+					break
+				}
+			}
+		}
 		item.Source = lib.confirmedSource(item)
 		item.NoSource = ""
 		if item.Booth == "" && item.Source == nil {
@@ -452,6 +490,7 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 					return errors.New("已有 BOOTH 绑定，请先在详情中更换商品号")
 				}
 				rev.Confirmed = c.ID
+				delete(s.NoSource, key)
 				if booth != "" {
 					s.BoothBinds[key] = booth
 				}
@@ -489,6 +528,11 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if b.Action == "confirm" || b.Action == "unconfirm" {
+		lib.products.scheduleClean()
+		if b.Expected!="" { lib.detachProductArchive(b.ID,b.Expected) }
+		if b.Action == "confirm" {
+			lib.queueProduct(b.ID, false)
+		}
 		// 重新分析整个库要好几秒（素材多时更久），放后台做，确认马上返回
 		go func() {
 			lib.rematch()

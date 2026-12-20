@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>已购与入库 · VRC 素材库助手</title>
+  <link rel="icon" href="icons/48.png">
+  <link rel="stylesheet" href="base.css"><link rel="stylesheet" href="panel.css">
+</head><body>
+  <main class="wrap">
+    <header class="bar">
+      <a href="panel.html" class="brand"><img src="icons/48.png" alt="">VRC 素材库助手</a>
+      <div class="row"><a id="library" target="_blank" hidden></a><a class="link" href="settings.html">连接设置</a></div>
+    </header>
+    <nav><a href="panel.html" id="syncNav">已购同步</a><a href="panel.html?upload=1" id="transferNav">文件入库</a><a href="panel.html?local=1" id="localNav">BOOTH 本机清单</a></nav>
+    <div id="status" role="status" class="muted">连接素材库中…</div>
+    <section id="sync" class="stack" hidden>
+      <div id="shops" class="row"></div>
+      <div class="box stack">
+        <div class="bar"><h1 id="shopTitle">读取购买库</h1><a id="login" class="link" target="_blank" rel="noreferrer">打开原站 ↗</a></div>
+        <form id="readForm" class="row">
+          <input type="text" id="store" placeholder="店铺名或 https://payhip.com/店铺名" aria-label="Payhip 店铺" hidden>
+          <button class="primary" id="read" type="submit">读取并查库</button>
+          <button type="button" id="visible" hidden>读取当前页</button>
+          <button type="button" id="stop" hidden>停止</button>
+          <span id="hint" class="muted"></span>
+        </form>
+        <div id="schedule" hidden>
+          <label class="row"><input id="automatic" type="checkbox">浏览器运行时，每 6 小时同步最近购买</label>
+          <small id="lastSync"></small>
+        </div>
+        <p id="syncStatus" role="status" hidden></p>
+      </div>
+      <div id="results" class="box" hidden>
+        <div class="bar tools">
+          <label class="row"><input type="checkbox" id="all">全选</label>
+          <input type="search" id="filter" placeholder="筛选商品或作者" aria-label="筛选记录">
+          <button class="primary" id="import" disabled>同步所选</button>
+        </div>
+        <div id="rows"></div>
+      </div>
+    </section>
+    <section id="local" class="stack" hidden>
+      <div class="bar"><h1>BOOTH 本机清单</h1><small>仅当前浏览器及素材库账号可见</small></div>
+      <div class="box" id="bookmarks"></div>
+    </section>
+    <section id="transfer" class="stack" hidden>
+      <div class="box stack">
+        <div class="bar"><h1 id="transferTitle">文件入库</h1><button id="back" class="link" hidden>返回购买库</button></div>
+        <label id="sourceField" class="stack">关联商品<input type="url" id="product" placeholder="粘贴公开商品链接（选填）"></label>
+        <label class="stack">目标分类<select id="category" aria-label="目标分类"></select></label>
+        <label class="drop" id="drop"><input id="files" type="file" multiple><strong>选择文件，或拖到这里</strong><small>压缩包、UnityPackage、预览图和说明文件</small></label>
+        <div id="fileList"></div>
+        <div class="bar"><small id="progress" role="status">每个文件上传前核对 SHA-256</small>
+          <button id="start" class="primary" disabled>开始入库</button><button id="cancel" hidden>停止</button></div>
+      </div>
+      <small>传输期间请保留本页。中断后重新选择相同文件和分类可续传。</small>
+    </section>
+  </main>
+  <script type="module" src="panel.js"></script>
+</body></html>

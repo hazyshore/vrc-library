@@ -495,7 +495,7 @@ func requiredRole(method, path string) string {
 		return roleAdmin
 	case "/api/store-browser-config":
 		return roleAdmin
-	case "/api/store-browser", "/api/store-catalog":
+	case "/api/store-browser", "/api/store-catalog", "/api/store-shelf", "/api/itch-owned", "/api/gumroad-owned", "/api/payhip-owned":
 		return "perm:" + permBooth
 	case "/api/source-search":
 		if method == http.MethodGet {
@@ -507,7 +507,7 @@ func requiredRole(method, path string) string {
 		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"
 	case "/api/trash", "/api/trash-file", "/api/backup", "/api/migration", "/api/migration-preview/paths", "/api/source-migration/import", "/api/desktop-roots", "/api/candidate", "/api/folder-mode",
-		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/booth-accelerator", "/api/extension-settings", "/api/bot-admin", "/api/category-template":
+		"/api/accounts", "/api/diag", "/api/about/support", "/api/about/docker-update", "/diag", "/api/https", "/api/https/ca.crt", "/api/network", "/api/booth-accelerator", "/api/product-archive", "/api/extension-settings", "/api/bot-admin", "/api/category-template":
 		return roleAdmin
 	case "/api/live2d/core":
 		return roleAdmin
@@ -550,7 +550,7 @@ func requiredRole(method, path string) string {
 			return roleMember // 看合并方案
 		}
 		return "perm:" + permOrganize
-	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search", "/api/sources", "/api/source-review", "/api/source-import", "/api/no-source", "/api/source-direct", "/api/store-media", "/api/youtube-poster", "/api/youtube-lease", "/api/source-preview", "/api/source-image":
+	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search", "/api/sources", "/api/source-review", "/api/source-import", "/api/no-source", "/api/source-direct", "/api/product-assist", "/api/store-media", "/api/youtube-poster", "/api/youtube-lease", "/api/source-preview", "/api/source-image":
 		return "perm:" + permBooth
 	case "/api/netdisk", "/api/upload/start", "/api/upload/check", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel", "/api/upload/status":
 		return "perm:" + permUpload

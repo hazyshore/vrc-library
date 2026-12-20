@@ -4,7 +4,7 @@
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 // 一次可以传很多个素材：选的散文件按名字配对（同名的压缩包、预览图、下载说明算一个素材，规则和扫描一样），
-// 选的或拖进来的文件夹整个算一个素材（里面的子文件夹原样保留）；每个素材可以各填一个 BOOTH 链接。
+// 选的或拖进来的文件夹整个算一个素材（里面的子文件夹原样保留）；每个素材可以各填一个商品链接。
 // 传的过程中还可以接着添加，排在后面。
 const upload = { files: [], groups: [], target: '', running: false, chunk: 8 << 20, stallTimeout: 90000, controlTimeout: 30000, ackTimeout: 10000, cancelTimeout: 10000 };
 
@@ -301,7 +301,7 @@ function renderUploadList() {
       <span class="bar"><i data-group-bar="${i}" style="width:${st === 'done' ? 100 : pct}%"></i></span>
       ${g.inboxMatch ? `<span class="upload-gnote">${esc(g.inboxMatch)}</span>` : ''}
       ${renderUploadDuplicates(g)}
-      ${g.append ? `<span class="upload-gnote">${many ? '添加到此素材' : `添加 ${esc(files[0].file.name)}`}</span>` : g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable ? `<input class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `BOOTH 链接（选填；名字里的 #${esc(g.hint)} 会自动识别）` : 'BOOTH 链接（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
+      ${g.append ? `<span class="upload-gnote">${many ? '添加到此素材' : `添加 ${esc(files[0].file.name)}`}</span>` : g.replace ? `<span class="upload-gnote" title="${esc(g.files[0].file.name)}">替换 ${esc(g.replace)}</span>` : editable && can('booth') ? `<input title="BOOTH、Gumroad、Payhip、Jinxxy、itch.io" class="upload-gbooth" data-group-booth="${i}" type="text" value="${esc(g.booth)}" placeholder="${g.hint ? `商品链接（选填，名字里的 #${esc(g.hint)} 会自动识别）` : '商品链接 / BOOTH 商品号（选填）'}" autocomplete="off" spellcheck="false">` : g.booth ? `<span class="upload-gnote">绑定 ${esc(g.booth)}</span>` : ''}
       ${many ? `<details class="upload-files"${g.open ? ' open' : ''} data-group-files="${i}"><summary>查看 ${files.length} 个文件</summary><ul>${files.map((f) => `<li class="${f.status}"><span class="name" title="${esc(f.dir ? f.dir + '/' + f.file.name : f.file.name)}">${esc(f.dir ? f.dir.split('/').slice(1).concat(f.file.name).join('/') : f.file.name)}</span><span class="size">${formatSize(f.file.size)}</span><span class="state" data-file-state="${upload.files.indexOf(f)}">${esc(fileStateLabel(f))}</span>${uploadCancelable(f) || f.cancelError ? `<button class="text-btn upload-stop" type="button" data-upload-cancel-file="${upload.files.indexOf(f)}" aria-label="取消 ${esc(f.file.name)}">${f.cancelError ? '重试取消' : '取消'}</button>` : '<span></span>'}</li>`).join('')}</ul></details>` : ''}
     </li>`;
   }).join('') || '<li class="upload-empty">还没有选文件</li>';
@@ -551,14 +551,14 @@ function uploadChunk(f, blob) {
 }
 
 // 传一个文件：开始（或接着上次的进度）→ 分块 → 完成。开始、分块、完成和重试等待共用这个文件的取消信号。
-async function uploadOne(f, booth) {
+async function uploadOne(f, product) {
   const { file } = f;
   if (!f.finishing) {
     f.phase = '正在核对文件内容';
     renderUploadRow(f);
     const sha256 = await uploadDigest(f);
     uploadCheck(f);
-    const request = { target: upload.target, dir: f.dir, name: file.name, size: file.size, sha256, booth, item: f.item, file: f.oldFile, append: f.group.append };
+    const request = { target: upload.target, dir: f.dir, name: file.name, size: file.size, sha256, product, item: f.item, file: f.oldFile, append: f.group.append };
     if (await checkUploadDuplicate(f, request)) return;
     f.phase = '正在开始上传';
     renderUploadRow(f);
@@ -602,6 +602,7 @@ async function uploadOne(f, booth) {
   const done = await uploadControl(f, 'api/upload/finish', { id: f.id });
   f.committed = true;
   f.existed = Boolean(done.exists);
+  f.sourceWarning = done.sourceWarning;
   f.renamed = done.renamed ? done.name : '';
 }
 
@@ -643,7 +644,7 @@ async function startUpload(retryErrors = true) {
   let ok = 0;
   let skipped = 0;
   const groups = new Set();
-  let booths = 0;
+  let sourceWarning = '';
   // 每次取下一个还在等的文件：传的过程中新加进来的也会接着传
   for (let f; (f = upload.files.find((x) => x.status === 'wait'));) {
     f.status = 'run';
@@ -664,7 +665,7 @@ async function startUpload(retryErrors = true) {
       if (f.existed) { skipped++; continue; }
       ok++;
       groups.add(f.group);
-      if (f.group.booth.trim()) booths++;
+      if (f.sourceWarning) sourceWarning = '，商品未关联：' + f.sourceWarning;
     } catch (error) {
       if (f.committed) f.status = 'done';
       else if (f.status !== 'cancel') { f.status = 'error'; f.error = error.message; }
@@ -685,7 +686,7 @@ async function startUpload(retryErrors = true) {
       const destination = groups.size === 1 ? `「${groups.values().next().value.title}」` : `${groups.size} 个素材`;
       toast(`已向${destination}添加 ${ok} 个文件${alsoSkipped}`);
     } else {
-      toast(`已上传 ${groups.size} 个素材（${ok} 个文件）${alsoSkipped}${booths ? '，BOOTH 资料随后补上' : ''}`);
+      toast(`已上传 ${groups.size} 个素材（${ok} 个文件）${alsoSkipped}${sourceWarning}`);
     }
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 4000);

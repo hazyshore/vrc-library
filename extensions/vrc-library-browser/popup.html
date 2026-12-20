@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><title>VRC 素材库助手</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="popup.css">
+</head><body>
+  <header class="bar"><a href="#" class="brand" id="home" target="_blank"><img src="icons/48.png" alt="">VRC 素材库</a>
+    <button id="settings" class="link" title="连接设置"><span id="who">连接设置</span>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+    </button>
+  </header>
+  <main class="stack">
+    <section id="ticket" hidden>
+      <div class="bar"><span id="site"></span><strong id="stamp">查库中</strong></div>
+      <h1 id="title"></h1><small id="source"></small>
+      <div id="matches"></div>
+    </section>
+    <section id="empty" hidden><h1>浏览商品时，随手查库</h1><p class="muted">在商店商品页点开扩展，查看库内匹配或上传已下载的文件。</p></section>
+    <p id="status" role="status">正在连接素材库…</p>
+    <button id="connect" class="primary" hidden>连接素材库</button>
+    <div class="row" id="actions" hidden>
+      <button id="upload" class="primary">＋ 入库</button><button id="wish">♡ 愿望单</button><button id="owned">标记拥有</button>
+    </div>
+    <button id="sync" hidden>同步已购商品 <span aria-hidden="true">↗</span></button>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body></html>

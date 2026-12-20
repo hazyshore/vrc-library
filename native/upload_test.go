@@ -455,3 +455,32 @@ func TestUploadFolder(t *testing.T) {
 		t.Fatalf("同一子目录已有相同内容应跳过：%v", out)
 	}
 }
+
+func TestUploadProductResumeAndConfirm(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "A/Old.zip")
+	lib := newTestLibrary(t, root)
+	h := lib.routes()
+	body := map[string]any{"target": "0/A", "name": "1234567 Hair.zip", "size": 4, "product": "1234567"}
+	id := uploadTestPost(t, h, "/api/upload/start", body)["id"].(string)
+	body["product"] = "https://www.payhip.com/b/Hair?utm_source=foo"
+	if next := uploadTestPost(t, h, "/api/upload/start", body); next["id"] != id {
+		t.Fatal(next)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("PUT", "/api/upload/chunk?id="+id+"&offset=0", strings.NewReader("hair")))
+	if w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	for range 2 {
+		done := uploadTestPost(t, h, "/api/upload/finish", map[string]string{"id": id})
+		if done["sourceWarning"] != "" {
+			t.Fatal(done)
+		}
+	}
+	item := &Item{Booth: "1234567", Files: []FileEntry{{Name: "1234567 Hair.zip", Size: 4}}}
+	lib.applySources([]*Item{item})
+	if item.Booth != "" || item.Source == nil || item.Source.URL != "https://payhip.com/b/Hair" || len(lib.settings.SourceReviews[bindKey(item)].Candidates) != 1 {
+		t.Fatalf("来源绑定错误：%+v", item)
+	}
+}

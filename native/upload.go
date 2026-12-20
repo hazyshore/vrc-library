@@ -29,7 +29,7 @@ import (
 //   - 上传文件夹：每个文件带上它在文件夹里的相对位置（dir），传完建好子文件夹再放进去；文件夹里另外允许
 //     Unity 工程文件和常见贴图（解压开的商品）；
 //   - 网页先查文件内容，相同的成品可以跳过；同名同大小的不同文件仍可上传；
-//   - 选填 BOOTH 链接：传完的压缩包绑定到这个商品，扫描后立即补资料、预览图和介绍；
+//   - 选填商品链接：文件发布后记录来源，BOOTH 仍走原有补全流程；
 //   - 超过 24 小时没动静的上传自动清掉；需要「上传」权限，授权目录要是「读写」。
 
 const (
@@ -61,6 +61,7 @@ type uploadMeta struct {
 	Name      string `json:"name"`
 	Size      int64  `json:"size"`
 	Digest    string `json:"sha256,omitempty"`
+	Product   string `json:"product,omitempty"`
 	Booth     string `json:"booth,omitempty"`
 	Item      string `json:"item,omitempty"` // 上传到已有素材
 	File      string `json:"file,omitempty"`
@@ -111,6 +112,7 @@ func lockUpload(dir string, wait bool) (func(), bool) {
 
 type uploadReceipt struct {
 	user, name, path string
+	sourceWarning    string
 	renamed, existed bool
 	at               time.Time
 }
@@ -148,7 +150,7 @@ func (lib *library) rememberUpload(id string, value uploadReceipt) {
 }
 
 func (value uploadReceipt) response() map[string]any {
-	return map[string]any{"ok": true, "completed": true, "name": value.name, "renamed": value.renamed, "path": value.path, "exists": value.existed}
+	return map[string]any{"ok": true, "completed": true, "name": value.name, "renamed": value.renamed, "path": value.path, "exists": value.existed, "sourceWarning": value.sourceWarning}
 }
 
 // removeUploadDir：Windows 上别的请求正在读 meta.json 时删不掉（排队的下一个文件开始时会读所有会话），稍等重试。
@@ -303,6 +305,7 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		Name      string `json:"name"`
 		Size      int64  `json:"size"`
 		Digest    string `json:"sha256"`
+		Product   string `json:"product,omitempty"`
 		Booth     string `json:"booth"`
 		Item      string `json:"item"`
 		File      string `json:"file"`
@@ -317,11 +320,11 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	if body.Migration && (!isAdmin(r) || body.Item != "" || body.Booth != "" || sub != "" || body.Append) {
+	if body.Migration && (!isAdmin(r) || body.Item != "" || body.Booth != "" || body.Product != "" || sub != "" || body.Append) {
 		writeJSON(w, 403, map[string]string{"error": "迁入暂存只供管理员使用"})
 		return
 	}
-	if body.Append && (body.Item == "" || body.File != "" || sub != "" || body.Booth != "") {
+	if body.Append && (body.Item == "" || body.File != "" || sub != "" || body.Booth != "" || body.Product != "") {
 		writeJSON(w, 400, map[string]string{"error": "添加文件时只需指定素材"})
 		return
 	}
@@ -363,15 +366,35 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, code, map[string]string{"error": err.Error()})
 			return
 		}
-		sub, body.Booth = "", ""
+		sub, body.Booth, body.Product = "", "", ""
 		body.Target = treePath(item.Root, path.Dir(path.Join(item.Base, body.File)))
 	}
-	booth := ""
-	if strings.TrimSpace(body.Booth) != "" {
-		if booth = parseBoothRef(body.Booth); booth == "" {
-			writeJSON(w, 400, map[string]string{"error": "认不出 BOOTH 链接：请粘贴商品页链接（…/items/数字）或商品号"})
+	booth, product := "", ""
+	if ref := strings.TrimSpace(body.Product); ref != "" {
+		if body.Booth != "" {
+			writeJSON(w, 400, map[string]string{"error": "请只填写一个商品来源"})
 			return
 		}
+		platform, canonical, bad := canonicalSource(ref)
+		if bad != nil {
+			writeJSON(w, 400, map[string]string{"error": bad.Error()})
+			return
+		}
+		if platform == "booth" {
+			booth = parseBoothRef(canonical)
+		} else {
+			product = canonical
+		}
+	} else if strings.TrimSpace(body.Booth) != "" {
+		booth = parseBoothRef(body.Booth)
+		if booth == "" {
+			writeJSON(w, 400, map[string]string{"error": "认不出 BOOTH 商品链接或商品号"})
+			return
+		}
+	}
+	if (booth != "" || product != "") && lib.accounts != nil && !currentUser(r).can(permBooth) {
+		writeJSON(w, 403, map[string]string{"error": "关联商品需要商品来源权限"})
+		return
 	}
 	lib.mu.RLock()
 	root, rel, err := lib.parseTreePath(body.Target)
@@ -415,15 +438,18 @@ func (lib *library) handleUploadStart(w http.ResponseWriter, r *http.Request) {
 				}
 				defer unlock()
 				if info, err := os.Stat(filepath.Join(dir, "data")); err == nil {
-					m.Received, m.Booth, m.Updated = info.Size(), booth, time.Now().Unix()
-					_ = writeUploadMeta(dir, m)
+					m.Received, m.Booth, m.Product, m.Updated = info.Size(), booth, product, time.Now().Unix()
+					if err := writeUploadMeta(dir, m); err != nil {
+						writeJSON(w, 500, map[string]string{"error": "保存续传进度失败"})
+						return
+					}
 					writeJSON(w, 200, map[string]any{"id": m.ID, "received": m.Received, "resumed": m.Received > 0})
 					return
 				}
 			}
 		}
 	}
-	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Digest: body.Digest, Booth: booth, Item: body.Item, File: body.File,
+	m := &uploadMeta{ID: newUploadID(), User: user, Root: root, Target: rel, Dir: sub, Name: body.Name, Size: body.Size, Digest: body.Digest, Booth: booth, Product: product, Item: body.Item, File: body.File,
 		Migration: body.Migration, Append: body.Append, Created: time.Now().Unix(), Updated: time.Now().Unix()}
 	dir := filepath.Join(base, m.ID)
 	// meta.json 写好之前别的请求的 cleanStaleUploads 会把它当坏数据清掉，先占住这个会话。
@@ -685,13 +711,21 @@ func (lib *library) handleUploadFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := uploadReceipt{user: m.User, name: name, renamed: name != m.Name, path: treePath(m.Root, path.Join(m.Target, m.Dir, name)), at: time.Now()}
+	if listableOrArchive(name) && (m.Product != "" || m.Booth != "") {
+		if lib.accounts != nil && !currentUser(r).can(permBooth) {
+			result.sourceWarning = "商品来源权限已变更"
+		} else if m.Product != "" {
+			if err := lib.bindUploadedProduct(name, m.Size, m.Product, m.User); err != nil {
+				result.sourceWarning = err.Error()
+			}
+		} else {
+			lib.bindUploaded(name, m.Size, m.Booth)
+		}
+	}
 	lib.rememberUpload(body.ID, result)
 	_ = removeUploadDir(dir)
 	_ = os.Remove(filepath.Dir(dir)) // 临时文件夹空了就删
 	log.Printf("上传：%s 传入 %s（%s）", m.User, path.Join(m.Target, m.Dir, name), formatBytes(m.Size))
-	if m.Booth != "" && listableOrArchive(name) {
-		lib.bindUploaded(name, m.Size, m.Booth)
-	}
 	lib.scheduleUploadRescan()
 	where := m.Target
 	if where == "" {
@@ -772,8 +806,35 @@ func listableOrArchive(name string) bool {
 var uploadBinds = struct {
 	sync.Mutex
 	keys  map[string]string // 素材识别键（压缩包名 + 大小）→ 商品号：扫描后立即补资料
+	owners map[string]string
 	timer *time.Timer
-}{keys: map[string]string{}}
+}{keys: map[string]string{}, owners: map[string]string{}}
+
+// 文件落盘后先保存来源，网络读取放到扫描后，避免上传请求等待商店响应。
+func (lib *library) bindUploadedProduct(name string, size int64, ref, owner string) error {
+	c, err := normalizeSource(sourceCandidate{URL: ref, Evidence: "上传时关联"})
+	if err != nil {
+		return err
+	}
+	key := strings.ToLower(name) + "\x00" + strconv.FormatInt(size, 10)
+	err = lib.updateSources(func(rows map[string]sourceReview, s *settings) error {
+		if s.BoothBinds[key] != "" || rows[key].Confirmed != "" {
+			return errors.New("有相同文件记录，请在详情里核对来源")
+		}
+		for _, other := range lib.byID {
+			if bindKey(other) == key {
+				return errors.New("存在同名同大小的素材，请在详情里核对来源")
+			}
+		}
+		return confirmProduct(s, key, c)
+	})
+	if err == nil {
+		uploadBinds.Lock()
+		uploadBinds.keys[key], uploadBinds.owners[key] = ref, owner
+		uploadBinds.Unlock()
+	}
+	return err
+}
 
 // bindUploaded：把传上来的压缩包绑定到填的 BOOTH 商品（和「在 BOOTH 上找」的绑定相同，移动、改名后仍认得）。
 func (lib *library) bindUploaded(name string, size int64, booth string) {
@@ -813,7 +874,8 @@ func (lib *library) scheduleUploadRescan() {
 			time.Sleep(time.Second)
 		}
 		uploadBinds.Lock()
-		keys := uploadBinds.keys
+		keys, owners := uploadBinds.keys, uploadBinds.owners
+		uploadBinds.owners = map[string]string{}
 		uploadBinds.keys = map[string]string{}
 		uploadBinds.Unlock()
 		if len(keys) == 0 {
@@ -824,7 +886,15 @@ func (lib *library) scheduleUploadRescan() {
 		seen := map[string]bool{}
 		if lib.index != nil {
 			for _, item := range lib.index.Items {
-				if keys[bindKey(item)] != "" && !seen[item.Booth] {
+				ref := keys[bindKey(item)]
+				if ref == "" {
+					continue
+				}
+				if item.Source != nil && item.Source.URL == ref {
+					items = append(items, item)
+					continue
+				}
+				if item.Booth == ref && !seen[item.Booth] {
 					seen[item.Booth] = true
 					items = append(items, item)
 				}
@@ -832,6 +902,10 @@ func (lib *library) scheduleUploadRescan() {
 		}
 		lib.mu.RUnlock()
 		for _, item := range items {
+			if ref := keys[bindKey(item)]; strings.HasPrefix(ref, "https://") {
+				lib.refreshProduct(bindKey(item), ref, owners[bindKey(item)])
+				continue
+			}
 			if _, err := lib.refreshBooth(item); err != nil {
 				log.Printf("上传：补 BOOTH 资料失败 #%s：%v", item.Booth, err)
 			}

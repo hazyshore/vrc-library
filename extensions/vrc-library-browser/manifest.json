@@ -4,13 +4,13 @@
   "short_name": "VRC 素材库",
   "version": "0.1.4",
   "minimum_chrome_version": "116",
-  "description": "使用 NAS 的 Clash 节点加速 YouTube。",
-  "permissions": ["storage", "alarms", "proxy", "webRequest", "webRequestAuthProvider"],
+  "description": "查库、导入已购和补全商品资料，可选择使用 NAS 的 Clash 节点加速 YouTube。",
+  "permissions": ["activeTab", "scripting", "storage", "alarms", "offscreen", "proxy", "webRequest", "webRequestAuthProvider"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "icons": {"16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png"},
   "action": {
     "default_title": "VRC 素材库助手",
-    "default_popup": "settings.html",
+    "default_popup": "popup.html",
     "default_icon": {"16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png"}
   },
   "options_ui": {"page": "settings.html", "open_in_tab": true},

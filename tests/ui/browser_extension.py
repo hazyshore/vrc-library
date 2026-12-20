@@ -1,4 +1,5 @@
-"""Run the packaged extension against a disposable library and verify the proxy is left alone without a node."""
+"""Run the packaged extension against a disposable library and simulated shop pages."""
+import html
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,78 @@ VERSION = json.loads((ROOT / 'extensions/vrc-library-browser/manifest.json').rea
 PACKAGE = ROOT / 'dist' / f'vrc-library-browser_{VERSION}.zip'
 
 
-def exercise(ctx, base, password):
+def shop(route):
+    url = route.request.url
+    if 'product_files.json' in url:
+        return route.fulfill(json={'files': [{'url': 'https://files.gumroad.com/fixture.zip?private=1'}]})
+    if '/fixture.zip' in url:
+        return route.fulfill(content_type='application/zip', body=b'PK42')
+    if '/l/fox' in url:
+        return route.fulfill(content_type='text/html', body='<title>Fox</title><h1>Fox</h1>')
+    if '/d/' in url:
+        props = {'purchase': {'product_permalink': 'fox'}, 'token': 'fixture-private',
+                 'content': {'content_items': [{'type': 'file', 'id': 'part', 'extension': 'zip',
+                                                'file_name': 'Fox Pack', 'file_size': 4, 'download_url': '/r/fixture-private'}]}}
+    else:
+        props = {'pagination': {'pages': 1}, 'results': [{
+            'product': {'name': 'Fox', 'creator': {'name': 'Maker', 'profile_url': 'https://maker.gumroad.com'}},
+            'purchase': {'id': 'order-1', 'download_url': 'https://gumroad.com/d/fixture-private'}
+        }]}
+    payload = html.escape(json.dumps({'props': props}))
+    route.fulfill(content_type='text/html', body=f'<div id="app" data-page="{payload}"></div>')
+
+
+def assist(ctx, base, settings):
+    # Simulate the task queue while the packaged worker reads the open product tabs.
+    urls = ['https://payhip.com/b/test', 'https://maker.gumroad.com/l/test', 'https://creator.itch.io/hair',
+            'https://jinxxy.com/Artist/Top', 'https://payhip.com/b/blocked', 'https://payhip.com/b/not-found']
+    tabs, results = [], []
+    for url in urls:
+        markup = """<meta property="og:title" content="Example"><meta property="author" content="Maker">
+            <meta property="product:price:amount" content="6">
+            <div class="product-description"><h2>Details</h2><b>Body</b><a href="https://example.org/demo">Demo</a>
+            <input value="some-private-value"></div>"""
+        if url.endswith('blocked'):
+            markup = '<title>Attention Required! | Cloudflare</title>' + markup
+        if url.endswith('not-found'):
+            markup = '<title>Page not found</title>' + markup
+        tab = ctx.new_page()
+        tab.route(url, lambda route, _request, body=markup: route.fulfill(content_type='text/html', body=body))
+        tab.goto(url)
+        tabs.append(tab)
+    settings.bring_to_front()
+
+    def queue(route):
+        data = route.request.post_data_json
+        assert data['user'] == 'tester'
+        index = len(results)
+        if index >= len(urls):
+            return route.fulfill(status=409, json={'error': 'test complete'})
+        if data['action'] == 'claim':
+            return route.fulfill(json={'token': str(index), 'url': urls[index]})
+        assert data['token'] == str(index) and data['url'] == urls[index]
+        results.append(data.get('card'))
+        return route.fulfill(json={'ok': True})
+
+    ctx.route(base + 'api/product-assist', queue)
+    settings.locator('#assist').check()
+    for _ in range(100):
+        if len(results) == len(urls):
+            break
+        settings.wait_for_timeout(100)
+    settings.locator('#assist').uncheck()
+    assert len(results) == len(urls), results
+    for card in results[:4]:
+        assert card['name'] == 'Example' and card['shop'] == 'Maker' and '<h2>Details</h2>' in card['bodyHTML']
+        assert 'some-private-value' not in str(card)
+    assert results[4:] == [None, None]
+    for tab in tabs:
+        assert not tab.is_closed()
+        tab.close()
+    ctx.unroute(base + 'api/product-assist', queue)
+
+
+def exercise(ctx, base, password, root, data):
     errors = []
     ctx.on('weberror', lambda error: errors.append(str(error.error)))
     worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
@@ -43,6 +115,63 @@ def exercise(ctx, base, password):
     expect(settings.locator('#videoStatus')).to_contain_text('内置商店加速')
     expect(video).not_to_be_checked()
     assert before == settings.evaluate('async () => (await chrome.proxy.settings.get({incognito:false})).value')
+    ctx.route('https://*.gumroad.com/**', shop)
+    ctx.route('https://gumroad.com/**', shop)
+    page.goto('https://maker.gumroad.com/l/fox?utm_source=fixture', wait_until='networkidle')
+    page.bring_to_front()
+    worker.evaluate('chrome.action.openPopup()')
+    popup = "chrome.extension.getViews({type:'popup'})[0]?.document"
+    for _ in range(50):
+        if settings.evaluate(popup + "?.querySelector('#stamp')?.textContent") == '名称相似':
+            break
+        settings.wait_for_timeout(100)
+    else:
+        raise AssertionError('Popup did not match the test product')
+    settings.evaluate(popup + ".querySelector('#wish').click()")
+    for _ in range(50):
+        if settings.evaluate(popup + "?.querySelector('#wish')?.textContent") == '♥ 已收藏':
+            break
+        settings.wait_for_timeout(100)
+    else:
+        raise AssertionError('Could not add product to wishlist')
+    tab = ctx.new_page()
+    tab.goto(prefix + 'panel.html?shop=gumroad', wait_until='networkidle')
+    tab.locator('#read').click()
+    expect(tab.locator('#rows')).to_contain_text('maker.gumroad.com/l/fox')
+    tab.locator('#import').click()
+    expect(tab.locator('#syncStatus')).to_contain_text('已将 1 件')
+    tab.locator('#rows button').click()
+    tab.locator('#start').click()
+    expect(tab.locator('#fileList')).to_contain_text('已入库')
+    assert (root / 'Fox Pack.zip').read_bytes() == b'PK42'
+    shelf = next(data.glob('store-shelf-*.json')).read_text(encoding='utf8')
+    record = json.loads(shelf)['https://maker.gumroad.com/l/fox']
+    assert record['Wish'] and record['Manual']
+    assert not any(text in shelf for text in ('fixture-private', 'private=1', 'utm_source', 'mock_purchase_session'))
+    tab.goto(prefix + 'panel.html?upload=1', wait_until='networkidle')
+    tab.locator('#files').set_input_files([
+        {'name': 'Another.zip', 'mimeType': 'application/zip', 'buffer': b'PK42'},
+        {'name': 'Local.zip', 'mimeType': 'application/zip', 'buffer': b'PK' + bytes(9 << 20)}
+    ])
+    tab.locator('#start').click()
+    expect(tab.locator('#fileList')).to_contain_text('已跳过')
+    expect(tab.locator('#fileList')).to_contain_text('已入库', timeout=15000)
+    assert (root / 'Local.zip').stat().st_size == (9 << 20) + 2
+    assert not (root / 'Another.zip').exists()
+    ctx.route('https://payhip.com/**', lambda route: route.fulfill(
+        content_type='text/html; charset=utf-8',
+        body='<div class="grid-item"><a class="product-name" href="/Maker/b-account/digital/Hair?private=1">发型</a></div>'))
+    page.goto('https://payhip.com/Maker/b-account')
+    tab.goto(prefix + 'panel.html?shop=payhip&store=Maker', wait_until='networkidle')
+    tab.locator('#visible').click()
+    expect(tab.locator('#rows')).to_contain_text('payhip.com/b/Hair')
+    tab.locator('#import').click()
+    expect(tab.locator('#syncStatus')).to_contain_text('已将 1 件')
+    assist(ctx, base, settings)
+    page.goto(base)
+    page.evaluate("fetch('api/logout',{method:'POST',headers:{'X-VRC-Request':'1'}}).then(r=>r.status)")
+    tab.reload(wait_until='networkidle')
+    expect(tab.locator('#status')).to_contain_text('请在这个浏览器中登录素材库')
     assert not errors, errors
 
 
@@ -55,7 +184,9 @@ def run():
         # Pre-approve just the fixture origins in the disposable copy for headless Chromium.
         manifest = json.loads((ext / 'manifest.json').read_text(encoding='utf8'))
         assert 'cookies' not in manifest['permissions'] and not manifest.get('host_permissions')
-        manifest['host_permissions'] = ['http://127.0.0.1/*', 'https://*.youtube.com/*', 'https://*.youtube-nocookie.com/*',
+        manifest['host_permissions'] = ['http://127.0.0.1/*', 'https://*.gumroad.com/*', 'https://payhip.com/*',
+                                        'https://*.itch.io/*', 'https://jinxxy.com/*',
+                                        'https://*.youtube.com/*', 'https://*.youtube-nocookie.com/*',
                                         'https://*.googlevideo.com/*', 'https://*.ytimg.com/*', 'https://*.youtu.be/*',
                                         'https://youtubei.googleapis.com/*', 'https://youtube.googleapis.com/*',
                                         'https://yt3.ggpht.com/*', 'https://yt3.googleusercontent.com/*']
@@ -74,7 +205,7 @@ def run():
             ctx = pw.chromium.launch_persistent_context(str(test / 'profile'), channel='chromium', headless=True,
                 args=[f'--disable-extensions-except={ext}', f'--load-extension={ext}'])
             try:
-                exercise(ctx, f'http://127.0.0.1:{port}/', password)
+                exercise(ctx, f'http://127.0.0.1:{port}/', password, root, data)
             finally:
                 ctx.close()
         finally:

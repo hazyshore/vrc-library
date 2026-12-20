@@ -91,6 +91,15 @@ def test_package_file(name: str, data: bytes) -> bytes:
     return (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode()
 
 
+def build_browser_zip(target: Path):
+    browser_files = ['browser_worker.py', 'gumroad_library.py', 'payhip_library.py', 'requirements.txt', 'Dockerfile.browser.patch', 'compose.browser.yaml', 'seccomp_profile.json', 'setup_browser.py', 'README-browser.md', 'LICENSE-Playwright', '.dockerignore', 'test_browser_worker.py']
+
+    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
+        bundle.write(ROOT / 'LICENSE', 'source-worker/LICENSE')
+        for name in browser_files:
+            bundle.writestr('source-worker/' + name, (ROOT / 'source-worker' / name).read_bytes().replace(b'\r\n', b'\n'))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--test', action='store_true', help='构建使用独立包名和版本号的飞牛测试包')
@@ -115,12 +124,8 @@ def main():
         raise SystemExit(f'缺少 {binary.name}，请先用 build.ps1 构建相应的飞牛包')
     dist = (args.output_dir or dist).resolve()
     dist.mkdir(parents=True, exist_ok=True)
-    browser_files = ['browser_worker.py', 'requirements.txt', 'Dockerfile.browser.patch', 'compose.browser.yaml', 'seccomp_profile.json', 'setup_browser.py', 'README-browser.md', 'LICENSE-Playwright', '.dockerignore', 'test_browser_worker.py']
     if not args.test:
-        with zipfile.ZipFile(dist / f'vrc-store-browser_{version}.zip', 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
-            bundle.write(ROOT / 'LICENSE', 'source-worker/LICENSE')
-            for name in browser_files:
-                bundle.writestr('source-worker/' + name, (ROOT / 'source-worker' / name).read_bytes().replace(b'\r\n', b'\n'))
+        build_browser_zip(dist / f'vrc-store-browser_{version}.zip')
     icons = {n: icon_png(n) for n in (64, 256)}
     launcher = (ROOT / 'fnos/ui/config').read_bytes()
     if args.test:

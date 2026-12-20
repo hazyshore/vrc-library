@@ -8,13 +8,17 @@
 </head>
 <body>
   <main class="wrap connection">
-    <header class="bar"><div class="brand"><img src="icons/48.png" alt="">VRC 素材库助手</div></header>
+    <header class="bar"><div class="brand"><img src="icons/48.png" alt="">VRC 素材库助手</div><a href="panel.html">已购与入库 ↗</a></header>
     <div class="lead"><h1>连接你的素材库</h1><p>先在这个浏览器里登录素材库，再填写登录后的首页地址。</p></div>
     <form id="connection" class="box stack">
       <label>素材库首页<input type="url" id="base" required placeholder="http://192.168.1.10:18891/" spellcheck="false"></label>
-      <small>支持局域网、HTTPS。扩展沿用浏览器会话，无需填写密码。</small>
+      <small>支持局域网、HTTPS 和反向代理子路径。扩展沿用浏览器会话，无需填写密码。</small>
       <div class="row"><button type="submit" class="primary">连接并验证</button><button type="button" id="visit">打开登录页 ↗</button><button type="button" class="link" id="forget" hidden>断开</button></div>
       <p id="status" role="status"></p>
+      <hr>
+      <label class="row choice"><input type="checkbox" id="auto"><span>浏览商品时自动查库<small>访问 BOOTH、Gumroad、Payhip 和 itch.io 商品页时，向已连接的素材库查询公开链接和页面标题，在工具栏图标显示结果。Jinxxy 可点图标手动查询。</small></span></label>
+      <label class="row choice"><input type="checkbox" id="assist" disabled><span>服务端读取失败时自动补全商品资料<small>适用于 Gumroad、Payhip、itch.io 和 Jinxxy。仅处理当前素材库账号的请求。优先读取已打开的商品页，也会短暂打开后台标签页，回传公开商品资料。</small></span></label>
+      <small id="assistStatus" role="status" hidden></small>
       <hr>
       <label class="row choice"><input type="checkbox" id="video" disabled><span>YouTube 加速（使用 NAS 的 Clash 节点）<small>影响当前浏览器配置的所有普通标签页，包括素材库外的 YouTube 视频和相关资源。其他网站将直连，可能不再走系统代理。不会改系统或无痕窗口的代理设置。</small><small>需直连已开启内置加速的飞牛或 Docker 素材库。优先使用 HTTPS，HTTP 仅限可信局域网，短期代理凭证会明文传输。关闭开关或重启浏览器后恢复。建议使用单独的浏览器配置。</small></span></label>
       <small id="videoStatus" role="status"></small>

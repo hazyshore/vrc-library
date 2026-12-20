@@ -956,6 +956,38 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .price-row .gone { font: 600 13px var(--font-ui); color: var(--warn); }
 .info-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .info-actions .btn { flex: 1 1 auto; justify-content: center; }
+/* 详情：本地名称和操作独立于商店商品，切换来源时更新简介和图集。 */
+.product-sources { flex:none; min-width:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.product-store { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:650; }
+.product-store::before, button[data-store-name]::before { content:""; flex:none; width:9px; height:9px; border-radius:3px; transform:rotate(45deg); background:var(--accent); }
+.product-sources [data-store-name="gumroad"]::before { background:#bf478e; }
+.product-sources [data-store-name="payhip"]::before { background:#536bda; }
+.product-sources [data-store-name="itch.io"]::before { background:#448148; }
+.product-sources [data-store-name="jinxxy"]::before { background:#e68335; }
+.product-sources [data-store-name="booth"]::before { background:#ed4052; }
+.product-source-body { display:grid; padding:13px 14px; gap:10px; min-width:0; }
+.product-source-top, .product-source-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.product-source-top { justify-content:space-between; }
+.product-source-top strong { font:650 15px var(--font-data); color:var(--ink); }
+.product-source-name { color:var(--ink); font-size:15px; font-weight:650; line-height:1.45; overflow-wrap:anywhere; text-decoration:none; }
+.product-source-meta { display:flex; gap:6px 10px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+.product-source-meta b { font-weight:600; }
+.product-source-meta .text-btn, .product-source-actions .text-btn { font-size:12.5px; padding:2px; }
+.product-source-actions { border-top:1px solid var(--line); padding-top:10px; }
+.product-source-actions .btn { min-height:32px; font-size:12.5px; padding:5px 10px; }
+.product-source-actions [data-product-unlink] { margin-left:auto; color:var(--muted); }
+.product-source-message { color:var(--muted); font-size:12.5px; line-height:1.55; margin:0; }
+.product-source-message.failed { color:var(--warn); }
+#introTabs:not([hidden]) { border-radius:8px; background:var(--sunken); padding:3px; }
+.detail-panel.with-product .intro-head { flex-wrap:wrap; gap:8px; }
+.detail-panel.with-product .strip { align-items:center; }
+.strip-source { flex:none; width:1px; height:40px; background:var(--glass); margin:0 4px; }
+@media (min-width: 901px) {
+  .detail-panel.with-product .stage { height:calc(var(--panel-h) * .61); }
+}
+@media (hover: hover) {
+  .product-source-name:hover, .product-source-actions [data-product-unlink]:hover { color:var(--accent); }
+}
 .options, .passwords { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .options li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
 .options li:last-child { border-bottom: 0; }
@@ -1010,6 +1042,35 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .intro-body h4 { margin: 1.8em 0 .5em; font-size: 15px; line-height: 1.5; padding-top: 1em; border-top: 1px solid var(--line); }
 .intro-body h4:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .intro-body a { color: var(--accent); word-break: break-all; }
+/* 商店图文使用本地主题，保留原文的段落和字号层次。 */
+.intro-body:has(.product-body) { max-width:100%; }
+.product-body { font-size:15px; line-height:1.75; overflow-wrap:anywhere; min-width:0; color:var(--ink); }
+.catalog-rich .product-body { font-size:13px; }
+.product-body :is(h1,h2,h3,h4,h5,h6) { margin:1.25em 0 .55em; padding:0; border:0; line-height:1.4; font-weight:700; letter-spacing:normal; }
+.product-body :is(h1,h2,h3,h4,h5,h6):first-child { margin-top:0; }
+.product-body h1 { font-size:1.75em; }
+.product-body h2 { font-size:1.33em; }
+.product-body h3 { font-size:1.18em; }
+.product-body h4 { font-size:1.06em; }
+.product-body h5 { font-size:1em; }
+.product-body h6 { font-size:.9em; }
+.product-body p { margin:0 0 .8em; white-space:normal; }
+.product-body strong, .product-body b { font-weight:700; }
+.product-body a { color:var(--accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; word-break:normal; overflow-wrap:anywhere; }
+.product-body :is(ul,ol) { padding-left:1.6em; margin:.8em 0; }
+.product-body ul { list-style:disc; }
+.product-body ol { list-style:decimal; }
+.product-body li { margin:.4em 0; }
+.product-body li::marker { color:var(--muted); }
+.product-body hr { border:0; border-top:1px solid var(--line); margin:1.45em 0; }
+.product-body hr + :is(h1,h2,h3) { margin-top:0; }
+.product-body :is(h1,h2,h3) + hr { margin-top:0; }
+.product-body blockquote { margin:1em 0; border-left:3px solid var(--accent); background:var(--sunken); padding:.75em 1em; }
+.product-body pre { white-space:pre-wrap; padding:1em; background:var(--sunken); border-radius:8px; }
+.product-body table { display:block; overflow:auto; border-collapse:collapse; }
+.product-body td,.product-body th { padding:6px 10px; border:1px solid var(--line); }
+.product-body figure { margin:1em 0; }
+.product-body figcaption { font-size:.88em; color:var(--muted); text-align:center; }
 .product-body .product-inline-image { display:block; height:auto; max-width:100%; border-radius:8px; margin:12px auto; }
 .product-body .product-inline-image:not(.ready) { width:100%; aspect-ratio:16/9; background:var(--sunken); object-fit:contain; }
 .product-body .product-inline-image.unavailable { aspect-ratio:auto; padding:12px; color:var(--muted); }
@@ -2865,6 +2926,42 @@ body.streamer .pts-float { display: none; }
 .catalog-dialog { display:block; padding-top:0; }
 .catalog-panel { width:min(1680px,100%); min-height:calc(100vh - 12px); --catalog-accent:var(--accent); --catalog-head:60px; padding:0 16px 8px; border-top:0; border-top-left-radius:0; border-top-right-radius:0; } /* 内容少（读取中、结果少）时白色面板也铺满窗口，下面不露出灰底 */
 .catalog-booth .catalog-panel { --catalog-accent:#e94253; }
+.catalog-store-tabs { display:flex; gap:6px; padding-top:12px; border-bottom:1px solid var(--line); overflow-x:auto; }
+.catalog-store-tabs button { display:flex; align-items:center; gap:8px; flex:none; padding:9px 15px; background:transparent; color:var(--muted); border:1px solid transparent; border-bottom:2px solid transparent; border-radius:10px 10px 0 0; font:inherit; font-weight:600; cursor:pointer; }
+.catalog-store-tabs button::before { content:""; width:10px; height:10px; border-radius:3px; background:var(--store-color,#e94253); transform:rotate(45deg); }
+.catalog-store-tabs [data-store="gumroad"] { --store-color:#ba428f; }
+.catalog-store-tabs [data-store="payhip"] { --store-color:#5068d5; }
+.catalog-store-tabs [data-store="jinxxy"] { --store-color:#ed832e; }
+.catalog-store-tabs [data-store="itch.io"] { --store-color:#438049; }
+@media (hover: hover) { .catalog-store-tabs button:hover { color:var(--catalog-accent); border-color:var(--line); } }
+.catalog-store-tabs button[aria-pressed="true"] { color:var(--catalog-accent); background:var(--surface); border-color:var(--line); border-bottom-color:var(--store-color,#e94253); }
+#storeImport { margin:12px 0; font-size:13px; }
+#storeImport summary { cursor:pointer; }
+#savedLibrary { margin-top:12px; }
+#savedLibrary .set-help { margin-inline-start:6px; }
+#libraryPageStatus { margin:8px 0; overflow-wrap:anywhere; }
+#storeImport textarea { flex:1 1 320px; min-width:0; background:var(--sunken); color:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
+#itchSync { margin:12px 0; flex-wrap:wrap; }
+#payhipAccount { font-size:13px; }
+#payhipShops { flex:1 1 300px; min-width:0; padding:9px; border-radius:8px; border:1px solid var(--line); color:inherit; background:var(--sunken); }
+#payhipSync label { white-space:nowrap; }
+.owned-auto, #itchOwned { font-size:13px; }
+.owned-auto { white-space:nowrap; }
+#itchTask { color:var(--muted); }
+#itchChanges, #storeTransferQueue { margin:8px 0; }
+#storeTransferQueue summary { cursor:pointer; font-weight:600; }
+#storeTransferRows { max-height:25vh; overflow:auto; }
+#storeTransferRows p { display:flex; gap:10px; margin:0; padding:7px; border-bottom:1px solid var(--line); }
+#storeTransferRows span { flex:1; overflow-wrap:anywhere; }
+#storeTransferRows small { color:var(--muted); }
+#itchChanges summary { cursor:pointer; font-weight:600; }
+#itchFiles { max-height:35vh; overflow:auto; margin-top:8px; }
+#itchFiles label { display:flex; gap:8px; align-items:center; padding:7px; border-bottom:1px solid var(--line); }
+#itchFiles span { flex:1; min-width:0; overflow-wrap:anywhere; }
+#itchFiles small { flex:none; color:var(--muted); }
+#itchOwned .move-list { max-height:28vh; }
+.store-shelf-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0; }
+.store-shelf-actions small { color:var(--muted); }
 /* 标题、搜索、关闭并成一行，滚动时吸顶 */
 .catalog-heading { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:16px; min-height:var(--catalog-head); padding:10px 0; box-sizing:border-box; background:var(--surface); border-bottom:1px solid var(--line); }
 .catalog-brand { display:flex; align-items:center; gap:12px; min-width:0; flex:0 1 auto; }

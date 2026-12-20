@@ -7,6 +7,7 @@ const productBodyTags = new Set([
   'span', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'a',
 ]);
 const productObservers = new WeakMap();
+const productBodyKeys = new WeakMap();
 
 function clearProductBody(target) {
   const article = target.querySelector('.product-body');
@@ -69,8 +70,26 @@ function productVideoCard(node) {
 }
 
 function renderProductBody(target, body, source = null, media = null) {
+  // 状态轮询会返回新对象。正文和来源未变时复用节点，保留播放进度、动图和懒加载状态。
+  const key = source && JSON.stringify([detailProduct.itemId, source.id, can('booth') && !isGuestUser(), body]);
+  const localImage = index => 'api/source-image?' + new URLSearchParams({
+    id: detailProduct.itemId, candidate: source.id, inline: index, v: source.details.fetched,
+    saved: detailProduct.data?.productArchive?.version || '',
+  });
+  if (key && productBodyKeys.get(target.firstElementChild) === key) {
+    // 同一个网址可能换了图。只更新已加载的图片，不重建视频和整篇介绍。
+    for (const img of target.querySelectorAll('img[data-inline]')) {
+      const next = localImage(img.dataset.inline);
+      if (next === img.dataset.media) continue;
+      img.dataset.media = next;
+      img.classList.remove('unavailable');
+      if (img.hasAttribute('src')) img.src = next;
+    }
+    return;
+  }
   clearProductBody(target);
   const article = document.createElement('article');
+  if (key) productBodyKeys.set(article, key);
   article.className = 'product-body';
   const render = (parent, nodes) => {
     for (const node of nodes || []) {
@@ -89,7 +108,12 @@ function renderProductBody(target, body, source = null, media = null) {
         img.referrerPolicy = 'no-referrer';
         img.decoding = 'async';
         img.className = 'product-inline-image';
-        img.dataset.media = media?.[body.images[index]] ? 'api/store-media?id=' + encodeURIComponent(media[body.images[index]]) : url;
+        if (source && can('booth') && !isGuestUser()) {
+          img.dataset.inline = index;
+          img.dataset.media = localImage(index);
+        } else {
+          img.dataset.media = media?.[body.images[index]] ? 'api/store-media?id=' + encodeURIComponent(media[body.images[index]]) : url;
+        }
         img.onload = () => img.classList.add('ready');
         img.onerror = () => {
           if (img.src !== url) { img.src = url; return; }

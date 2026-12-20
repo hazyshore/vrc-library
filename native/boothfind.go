@@ -635,7 +635,16 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 	if booth == "" {
 		delete(lib.settings.ImportBindings, importBindingKey(item))
 		delete(lib.settings.BoothBinds, key)
+		if rev, ok := lib.settings.SourceReviews[key]; ok {
+			rev.Confirmed = ""
+			lib.settings.SourceReviews[key] = rev
+		}
 	} else if !body.SyncName {
+		if rev, ok := lib.settings.SourceReviews[key]; ok && rev.Confirmed != "" && previous != booth {
+			rev.Confirmed = ""
+			lib.settings.SourceReviews[key] = rev
+			item.Source = nil
+		}
 		if lib.settings.BoothBinds == nil {
 			lib.settings.BoothBinds = map[string]string{}
 		}
@@ -668,6 +677,7 @@ func (lib *library) handleBoothBind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !body.SyncName {
+		lib.products.scheduleClean()
 		lib.touchMatch(key)
 	}
 	needsScan := purged.Images > 0 || purged.Note

@@ -1,3 +1,17 @@
+export const stores = {
+  booth: { label: 'BOOTH', home: 'https://accounts.booth.pm/library', origins: ['https://*.booth.pm/*'] },
+  gumroad: { label: 'Gumroad', home: 'https://gumroad.com/library', origins: ['https://*.gumroad.com/*'] },
+  payhip: { label: 'Payhip', home: 'https://payhip.com/auth/login', origins: ['https://payhip.com/*'] },
+  'itch.io': { label: 'itch.io', home: 'https://itch.io/my-purchases', origins: ['https://*.itch.io/*'] },
+  jinxxy: { label: 'Jinxxy', home: 'https://jinxxy.com/my/inventory', origins: ['https://jinxxy.com/*'] }
+};
+
+export const assistOrigins = ['gumroad', 'payhip', 'itch.io', 'jinxxy'].flatMap(key => stores[key].origins);
+
+export const labels = {
+  confirmed_match: '已入库', candidate_match: '来源待核对', name_match: '名称相似', no_visible_match: '未查到匹配'
+};
+
 export function libraryBase(raw) {
   let u;
   try { u = new URL(raw.trim()); } catch { throw new Error('请输入包含 http:// 或 https:// 的完整素材库地址'); }
@@ -11,7 +25,47 @@ export function originPattern(base) {
   return url.protocol + '//' + url.hostname + '/*';
 }
 
-export const config = () => chrome.storage.local.get({ base: '' });
+// 只接受公开商品地址。私有购买页、订单、下载链接和查询参数都不能作为来源提交。
+export function product(raw, name = '') {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password || u.pathname.length > 1024) return null;
+  const host = u.hostname;
+  const path = u.pathname.replace(/\/$/, '');
+  let platform, url;
+  const booth = path.match(/^\/(?:[a-z-]+\/)?items\/(\d{4,9})$/i);
+  if (/^(?:[\w-]+\.)?booth\.pm$/.test(host) && booth) {
+    platform = 'booth';
+    url = 'https://booth.pm/ja/items/' + booth[1];
+  } else if (/^(?:[\w-]+\.)?gumroad\.com$/.test(host) && /^\/l\/[\w-]+$/.test(path)) {
+    platform = 'gumroad';
+    url = 'https://' + host.replace(/^(app|www)\./, '') + path;
+  } else if (/^(?:www\.)?payhip\.com$/.test(host) && /^\/b\/[\w-]+$/.test(path)) {
+    platform = 'payhip';
+    url = 'https://payhip.com' + path;
+  } else if (/^[\w-]+\.itch\.io$/.test(host) && /^\/[\w-]+$/.test(path)) {
+    platform = 'itch.io';
+    url = u.origin + path;
+  } else if (/^(www\.)?jinxxy\.com$/.test(host) && /^\/[\w.-]+\/[\w.-]+$/.test(path)
+      && !/^\/(market|my|auth|api|settings|dashboard|admin|login|user|orders|checkout|search|collections|notifications|account|store|help|products)\//i.test(path)) {
+    platform = 'jinxxy';
+    url = 'https://jinxxy.com' + path;
+  }
+  if (!platform) return null;
+  return { platform, url, name: String(name || '').replace(/\s+/g, ' ').trim().slice(0, 240) };
+}
+
+export function storeForPage(raw) {
+  let url;
+  try { url = new URL(raw); } catch { return ''; }
+  if (url.protocol !== 'https:') return '';
+  return Object.keys(stores).find(key => {
+    const domain = key === 'booth' ? 'booth.pm' : key === 'itch.io' ? key : key + '.com';
+    return url.hostname === domain || url.hostname.endsWith('.' + domain);
+  }) || '';
+}
+
+export const config = () => chrome.storage.local.get({ base: '', auto: false });
 
 export async function api(base, path, { body, chunk, signal, timeout = 30000 } = {}) {
   const headers = { 'X-VRC-Request': '1' };
@@ -51,9 +105,37 @@ export async function account(base, expected = '') {
   if (info.protocolVersion !== 1) throw new Error('素材库查询协议不兼容');
   const me = await api(base, 'me');
   if (!me.name || (expected && expected !== me.name)) throw new Error('素材库账号已变化，请重新打开扩展');
-  return me;
+  return { ...me, productSupplement: Boolean(info.productSupplement), productAssist: Boolean(info.productAssist) };
 }
 
 export function can(me, permission) {
   return me.role === 'admin' || (me.role !== 'guest' && Boolean(me.perms?.[permission]));
+}
+
+export function lookup(base, item) {
+  const params = new URLSearchParams({ url: item.url, name: item.name, limit: '5' });
+  return api(base, 'extension/lookup?' + params);
+}
+
+export function panelURL(params = {}) {
+  return chrome.runtime.getURL('panel.html') + '?' + new URLSearchParams(params);
+}
+
+export function itemURL(base, id) {
+  return base + '?' + new URLSearchParams({ item: id });
+}
+
+export function boothKey(base, name, action, url) {
+  return 'booth:' + JSON.stringify([base, name, action, url]);
+}
+
+export async function saveShelf(base, me, item, action) {
+  await account(base, me.name);
+  if (!can(me, 'booth')) throw new Error('需要商品来源权限');
+  if (item.platform === 'booth') {
+    const key = boothKey(base, me.name, action, item.url);
+    await chrome.storage.local.set({ [key]: item });
+  } else {
+    await api(base, 'store-shelf', { body: { action, enabled: true, platform: item.platform, card: { name: item.name, url: item.url } } });
+  }
 }

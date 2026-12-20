@@ -247,6 +247,7 @@ function bindContextMenu() {
     if (event.target.closest('.stage') && state.detail && !$('detail').hidden) {
       const thumb = event.target.closest('#strip [data-image]');
       const index = thumb ? Number(thumb.dataset.image) : state.imageIndex;
+      if (detailPreviews(state.detail)[index]?.remote) return;
       showMenu(stageMenu(state.detail, index, thumb || event.target.id === 'stageImg'), event.clientX, event.clientY);
       return;
     }

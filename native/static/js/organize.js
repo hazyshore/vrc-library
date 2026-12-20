@@ -427,11 +427,11 @@ function bindSuggest() {
     const item = state.detail;
     if (!item || !item.update) return;
     try {
-      await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ignoreUpdate: { booth: item.booth, sig: item.update.sig } }) });
+      await api('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ignoreUpdate: { booth: item.booth, source: item.booth ? undefined : item.source?.id, sig: item.update.sig } }) });
       item.update = null;
       renderUpdate(item);
       refreshCard(item);
-      toast('已忽略这次更新；BOOTH 再有新变化时会重新提示');
+      toast('已忽略这次更新，商品有新变化时会重新提示');
       setTimeout(refreshState, 1500);
     } catch (error) { toast(error.message); }
   });

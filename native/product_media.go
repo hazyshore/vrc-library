@@ -106,5 +106,6 @@ func (lib *library) serveProductMedia(w http.ResponseWriter, r *http.Request, sr
 	}
 	if temp.Close() == nil {
 		_ = os.Rename(temp.Name(), path)
+		lib.products.scheduleClean()
 	}
 }

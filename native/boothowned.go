@@ -50,11 +50,13 @@ var (
 /* ---------- 登录 Cookie 与下载位置 ---------- */
 
 type boothAccount struct {
-	Cookie  string `json:"cookie,omitempty"`
-	Target  string `json:"target,omitempty"` // 下载到哪个文件夹（树路径，如 0/未整理）
-	Checked int64  `json:"checked,omitempty"`
-	OK      bool   `json:"ok,omitempty"`
-	Error   string `json:"error,omitempty"`
+	AutoSync  bool   `json:"autoSync,omitempty"`
+	AutoOwner int64  `json:"autoOwner,omitempty"`
+	Cookie    string `json:"cookie,omitempty"`
+	Target    string `json:"target,omitempty"` // 下载到哪个文件夹（树路径，如 0/未整理）
+	Checked   int64  `json:"checked,omitempty"`
+	OK        bool   `json:"ok,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // 素材库账号名 → 这个账号的 BOOTH 登录和下载位置
@@ -64,14 +66,16 @@ var boothAcct = struct {
 	all    map[string]boothAccount
 }{}
 
-func (lib *library) loadBoothAccounts() {
+func (lib *library) loadBoothAccounts() error {
 	if boothAcct.loaded {
-		return
+		return nil
 	}
-	boothAcct.loaded, boothAcct.all = true, map[string]boothAccount{}
-	if data, err := os.ReadFile(lib.dataPath("booth-accounts.json")); err == nil {
-		json.Unmarshal(data, &boothAcct.all)
+	all := map[string]boothAccount{}
+	if err := lib.readStoreConfig("booth-accounts.json", &all); err != nil && !os.IsNotExist(err) {
+		return errStoreKey
 	}
+	boothAcct.loaded, boothAcct.all = true, all
+	return nil
 }
 
 func (lib *library) boothAccount(user string) boothAccount {
@@ -84,7 +88,9 @@ func (lib *library) boothAccount(user string) boothAccount {
 func (lib *library) setBoothAccount(user string, change func(*boothAccount)) error {
 	boothAcct.Lock()
 	defer boothAcct.Unlock()
-	lib.loadBoothAccounts()
+	if err := lib.loadBoothAccounts(); err != nil {
+		return err
+	}
 	next := map[string]boothAccount{}
 	for k, v := range boothAcct.all {
 		next[k] = v
@@ -96,7 +102,7 @@ func (lib *library) setBoothAccount(user string, change func(*boothAccount)) err
 	} else {
 		next[user] = a
 	}
-	if err := writeJSONAtomic(lib.dataPath("booth-accounts.json"), next); err != nil {
+	if err := lib.writeStoreConfig("booth-accounts.json", next); err != nil {
 		return err
 	}
 	boothAcct.all = next
@@ -106,12 +112,11 @@ func (lib *library) setBoothAccount(user string, change func(*boothAccount)) err
 // claimLegacyOwned：0.72.0–0.72.1 只有一份（只有管理员能用）。升级后第一个打开的管理员接过来，改成按账号存。
 func (lib *library) claimLegacyOwned(user string) {
 	legacy := lib.dataPath("booth-account.json")
-	data, err := os.ReadFile(legacy)
-	if err != nil {
+	var a boothAccount
+	if err := lib.readStoreConfig("booth-account.json", &a); err != nil {
 		return
 	}
-	var a boothAccount
-	if json.Unmarshal(data, &a) == nil && lib.boothAccount(user) == (boothAccount{}) {
+	if lib.boothAccount(user) == (boothAccount{}) {
 		if lib.setBoothAccount(user, func(x *boothAccount) { *x = a }) != nil {
 			return
 		}
@@ -206,6 +211,8 @@ func (lib *library) boothAccountGet(ctx context.Context, user, url string) ([]by
 /* ---------- 解析已购 / 礼物 / 免费下载列表 ---------- */
 
 type boothOwnedFile struct {
+	Change    string `json:"change,omitempty"`
+	SavedName string `json:"savedName,omitempty"`
 	ID        string `json:"id"` // downloadables 编号
 	Name      string `json:"name"`
 	Size      string `json:"size,omitempty"`      // BOOTH 上写的大小（「44.5 MB」），只有免费商品读得到
@@ -351,6 +358,7 @@ func (lib *library) startBoothOwnedSync(user string) {
 }
 
 func (lib *library) runBoothOwnedSync(ctx context.Context, user string) {
+	cookie := lib.boothAccount(user).Cookie
 	setMsg := func(s string) {
 		boothOwnedState.Lock()
 		ownedState(user).message = s
@@ -379,6 +387,10 @@ func (lib *library) runBoothOwnedSync(ctx context.Context, user string) {
 			items, maxPage := parseBoothOwned(string(body), list.kind, list.path)
 			if maxPage > last {
 				last = maxPage
+			}
+			if page == boothOwnedMaxPages && (last > page || len(items) > 0 && items[0].ID != prevFirst) {
+				failed = errors.New("已购列表超出读取上限，保留上一次清单")
+				break
 			}
 			if len(items) == 0 || items[0].ID == prevFirst {
 				break // 没有商品了；或者页码超出后 BOOTH 一直给最后一页
@@ -410,8 +422,13 @@ func (lib *library) runBoothOwnedSync(ctx context.Context, user string) {
 			break
 		}
 	}
-	if lib.boothAccount(user).Cookie != "" { // 读的过程中断开了就别再写回状态
+	if ctx.Err() != nil || lib.boothAccount(user).Cookie != cookie {
+		failed = context.Canceled
+	} else if cookie != "" {
 		lib.setBoothAccount(user, func(a *boothAccount) {
+			if a.Cookie != cookie {
+				return
+			}
 			a.Checked, a.OK, a.Error = time.Now().Unix(), failed == nil, ""
 			if failed != nil {
 				a.Error = failed.Error()
@@ -431,6 +448,11 @@ func (lib *library) runBoothOwnedSync(ctx context.Context, user string) {
 	for _, id := range order {
 		saved.Items = append(saved.Items, *byID[id])
 	}
+	if ctx.Err() != nil || lib.boothAccount(user).Cookie != cookie {
+		st.message = "已取消读取"
+		return
+	}
+	compareBoothFiles(st.saved, saved.Items)
 	os.MkdirAll(lib.dataPath("booth-owned"), 0o700)
 	if err := writeJSONAtomic(lib.ownedPath(user), saved); err != nil {
 		st.message = "保存失败：" + err.Error()
@@ -579,7 +601,7 @@ func (lib *library) boothOwnedViews(items []boothOwned, m *matcher, vis *visibil
 		}
 		matched, other := 0, 0
 		for _, f := range it.Files {
-			hits := byFile[ownedFileKey(f.Name)]
+			hits := byFile[ownedFileKey(firstNonEmpty(f.SavedName, f.Name))]
 			plain := !ownedGenericName(f.Name, m) && len(hits) <= ownedMaxNameHits
 			have := false
 			for _, item := range byBooth[it.ID] {
@@ -605,6 +627,12 @@ func (lib *library) boothOwnedViews(items []boothOwned, m *matcher, vis *visibil
 				} else if item.Booth != it.ID {
 					other++
 				}
+			}
+			if f.Change == "updated" {
+				have = false
+			}
+			if !have && f.Change == "" && len(byBooth[it.ID]) > 0 && listableOrArchive(f.Name) {
+				f.Change = "missing"
 			}
 			v.Files = append(v.Files, struct {
 				boothOwnedFile
@@ -672,6 +700,9 @@ func (lib *library) bindOwned(user string, vis *visibility, ids []string) ([]*It
 /* ---------- 下载到 NAS ---------- */
 
 type boothDownload struct {
+	Scope    string `json:"-"`
+	Base     string `json:"-"`
+	Changed  bool   `json:"-"`
 	User     string `json:"-"`    // 哪个素材库账号排的（用它的 BOOTH 登录和下载位置；只给它自己看）
 	File     string `json:"file"` // downloadables 编号
 	Variant  string `json:"-"`    // 免费商品的版本号（下载链接上的 variation_id）
@@ -747,6 +778,27 @@ func (lib *library) queueOwnedDownloadsAt(user string, fileIDs []string, at stri
 		}
 		lib.mu.RUnlock()
 	}
+	scope := ""
+	bases := map[string]string{}
+	if lib.accounts != nil {
+		if a := lib.accounts.userByName(user); a != nil {
+			scope = storeBrowserProfile(a)
+			for _, id := range fileIDs {
+				target := acct.Target
+				if existing {
+					target = targets[id]
+				}
+				if target == "" || bases[target] != "" {
+					continue
+				}
+				base, err := lib.storeDestination(a, target)
+				if err != nil {
+					return 0, err
+				}
+				bases[target] = base
+			}
+		}
+	}
 	boothDL.Lock()
 	defer boothDL.Unlock()
 	added := 0
@@ -766,12 +818,24 @@ func (lib *library) queueOwnedDownloadsAt(user string, fileIDs []string, at stri
 		if existing {
 			target = targets[id]
 		}
-		boothDL.list = append(boothDL.list, &boothDownload{User: user, File: id, Variant: info.f.Variation, Target: target, Existing: existing, Booth: info.booth, Name: info.f.Name, Title: titles[info.booth], Status: "queued", Updated: time.Now().UnixMilli()})
+		boothDL.list = append(boothDL.list, &boothDownload{User: user, Scope: scope, Base: bases[target], File: id, Changed: info.f.Change == "updated", Variant: info.f.Variation, Target: target, Existing: existing, Booth: info.booth, Name: info.f.Name, Title: titles[info.booth], Status: "queued", Updated: time.Now().UnixMilli()})
 		added++
 	}
-	// 只留最近 300 条记录
+	if added > 0 && scope != "" {
+		if err := lib.saveBoothQueue(); err != nil {
+			boothDL.list = boothDL.list[:len(boothDL.list)-added]
+			return 0, errors.New("保存下载队列失败")
+		}
+	}
+	// 保留最近 300 条记录和全部未完成任务
 	if n := len(boothDL.list); n > 300 {
-		boothDL.list = boothDL.list[n-300:]
+		kept := boothDL.list[:0]
+		for i, d := range boothDL.list {
+			if i >= n-300 || d.Status == "queued" || d.Status == "running" {
+				kept = append(kept, d)
+			}
+		}
+		boothDL.list = kept
 	}
 	if added > 0 && !boothDL.running {
 		boothDL.running = true
@@ -781,11 +845,6 @@ func (lib *library) queueOwnedDownloadsAt(user string, fileIDs []string, at stri
 }
 
 func (lib *library) runBoothDownloads() {
-	defer func() {
-		boothDL.Lock()
-		boothDL.running, boothDL.current, boothDL.curCancel, boothDL.speed = false, nil, nil, 0
-		boothDL.Unlock()
-	}()
 	for {
 		boothDL.Lock()
 		var next *boothDownload
@@ -795,17 +854,19 @@ func (lib *library) runBoothDownloads() {
 				break
 			}
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		if next != nil {
-			next.Status, next.Updated = "running", time.Now().UnixMilli()
-			boothDL.current, boothDL.curCancel = next, cancel
-		}
-		boothDL.Unlock()
 		if next == nil {
-			cancel()
+			boothDL.running, boothDL.speed = false, 0
+			boothDL.Unlock()
 			return
 		}
+		ctx, cancel := context.WithCancel(context.Background())
+		next.Status, next.Updated = "running", time.Now().UnixMilli()
+		boothDL.current, boothDL.curCancel = next, cancel
+		boothDL.Unlock()
 		path, size, skipped, err := lib.downloadOwnedFile(ctx, next)
+		if err == nil {
+			err = lib.recordOwnedDownload(next, filepath.Base(path))
+		}
 		stopped := ctx.Err() != nil
 		cancel()
 		boothDL.Lock()
@@ -831,6 +892,9 @@ func (lib *library) runBoothDownloads() {
 				}
 			}
 		}
+		if next.Scope != "" {
+			_ = lib.saveBoothQueue()
+		}
 		boothDL.Unlock()
 		if stopAll {
 			lib.setBoothAccount(next.User, func(a *boothAccount) { a.OK, a.Error = false, errBoothLoggedOut.Error() })
@@ -845,8 +909,8 @@ func (lib *library) runBoothDownloads() {
 					d.Status, d.Error = "failed", err.Error()
 				}
 			}
+			_ = lib.saveBoothQueue()
 			boothDL.Unlock()
-			return
 		}
 	}
 }
@@ -1042,6 +1106,7 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		var body struct {
+			AutoSync bool     `json:"autoSync"`
 			Action   string   `json:"action"`
 			Cookie   string   `json:"cookie"`
 			Target   string   `json:"target"`
@@ -1066,6 +1131,24 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch body.Action {
+		case "auto-sync":
+			if body.AutoSync && lib.boothAccount(user).Cookie == "" {
+				writeJSON(w, 400, map[string]string{"error": "请先连接 BOOTH"})
+				return
+			}
+			if err := lib.setBoothAccount(user, func(a *boothAccount) {
+				a.AutoSync = body.AutoSync
+				a.AutoOwner = 0
+				if body.AutoSync {
+					a.AutoOwner = me.Created
+				}
+			}); err != nil {
+				writeJSON(w, 500, map[string]string{"error": "保存自动同步设置失败"})
+				return
+			}
+			if body.AutoSync {
+				lib.startBoothOwnedSync(user)
+			}
 		case "cookie":
 			cookie := ""
 			if strings.TrimSpace(body.Cookie) != "" {
@@ -1075,7 +1158,13 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			if err := lib.setBoothAccount(user, func(a *boothAccount) { a.Cookie, a.OK, a.Error, a.Checked = cookie, false, "", 0 }); err != nil {
+			if err := lib.setBoothAccount(user, func(a *boothAccount) {
+				a.Cookie, a.OK, a.Error, a.Checked = cookie, false, "", 0
+				if cookie == "" {
+					a.AutoSync = false
+					a.AutoOwner = 0
+				}
+			}); err != nil {
 				writeJSON(w, 500, map[string]string{"error": "保存失败：" + err.Error()})
 				return
 			}
@@ -1244,12 +1333,14 @@ func (lib *library) stopOwned(user string) {
 	boothDL.Lock()
 	if boothDL.current != nil && boothDL.current.User == user && boothDL.curCancel != nil {
 		boothDL.curCancel()
+		boothDL.current.Scope = ""
 	}
 	for _, d := range boothDL.list {
 		if d.User == user && d.Status == "queued" {
 			d.Status, d.Error = "failed", "已停止"
 		}
 	}
+	_ = lib.saveBoothQueue()
 	boothDL.Unlock()
 }
 
@@ -1287,7 +1378,7 @@ func (lib *library) writeBoothOwned(w http.ResponseWriter, r *http.Request, extr
 	}
 	// items 保持 BOOTH 上的顺序（获取时间从新到旧）
 	out := map[string]any{
-		"hasCookie": acct.Cookie != "", "ok": acct.OK, "checked": acct.Checked, "error": acct.Error,
+		"autoSync": acct.AutoSync && acct.AutoOwner == me.Created, "hasCookie": acct.Cookie != "", "ok": acct.OK, "checked": acct.Checked, "error": acct.Error,
 		"target": acct.Target, "synced": saved.Synced, "syncing": syncing, "message": message,
 		"items": views, "counts": counts,
 		"downloads": downloads, "downloading": active, "speed": int64(speed),

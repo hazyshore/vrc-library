@@ -438,6 +438,11 @@ func (lib *library) moveItemsWith(ids []string, target string, rescan, suggested
 			return nil, err
 		}
 		entries = append(entries, companionEntries(rootDir, item, targetRel, entries)...)
+		if len(entries) > 0 {
+			if folder := archiveCompanion(rootDir, item); folder != "" {
+				entries = append(entries, moveEntry{From: folder, To: path.Join(targetRel, path.Base(folder))})
+			}
+		}
 		for _, e := range entries {
 			if !exists(displayPath(rootDir, e.From)) {
 				return nil, fmt.Errorf("「%s」的文件 %s 已经不在原位置，请刷新后重试", item.Title, path.Base(e.From))

@@ -247,21 +247,36 @@ func (lib *library) readBoothIntro(id string) string {
 
 // storeBooth 写入缓存与介绍文件。
 func (lib *library) storeBooth(id string, info *boothInfo, intro string) {
+	previousIntro := ""
 	if intro != "" {
+		previousIntro = lib.readBoothIntro(id)
 		if err := os.MkdirAll(filepath.Dir(lib.introPath(id)), 0o700); err == nil {
 			_ = os.WriteFile(lib.introPath(id), []byte(intro), 0o600)
 		}
 	}
 	lib.mu.Lock()
 	old := lib.boothCache[id]
-	if info.Status == "gone" && old != nil && old.Status == "ok" {
+	if info.Status == "gone" && old != nil && (old.Status == "ok" || old.Status == "gone") {
 		// 下架了：保留之前抓到的名称、标签、介绍等，只标记状态
 		kept := *old
-		kept.Status, kept.Fetched, kept.GoneSince = "gone", time.Now().Unix(), time.Now().Unix()
+		kept.Status, kept.Fetched = "gone", time.Now().Unix()
+		if kept.GoneSince == 0 {
+			kept.GoneSince = kept.Fetched
+		}
 		info = &kept
 	} else if info.Status == "ok" {
 		info.Version, info.VerDone, info.VerRule = maxVersion(info.Name, info.Desc, intro), true, versionRule
 		noteChanges(old, info)
+		if old != nil && old.Status == "gone" {
+			info.ChangeNote, info.ChangedAt = "商品页已恢复", time.Now().Unix()
+		} else if old != nil && previousIntro != "" && intro != previousIntro && (old.ChangedAt == info.ChangedAt || !strings.Contains(info.ChangeNote, "介绍变化")) {
+			if info.ChangedAt == old.ChangedAt {
+				info.ChangeNote = "介绍变化"
+			} else {
+				info.ChangeNote += "；介绍变化"
+			}
+			info.ChangedAt = max(time.Now().Unix(), old.ChangedAt+1)
+		}
 		// 补图、写说明的记录沿用
 		if old != nil {
 			info.NoteDone, info.GalleryDone = old.NoteDone, old.GalleryDone
@@ -325,13 +340,13 @@ func (lib *library) boothLoop() {
 				lib.setBoothRunning(false)
 				lib.waitBooth(recheckSpace)
 				if err := lib.fetchAndStore(id); err == nil {
-					lib.mu.Lock()
-					lib.boothSinceSave++
-					lib.mu.Unlock()
+					lib.flushProductBooth(false)
+					lib.buildUpdates()
 				}
 				continue
 			}
 			lib.setBoothRunning(false)
+			lib.flushProductBooth(true)
 			lib.waitBooth(2 * time.Minute)
 			continue
 		}
@@ -403,7 +418,7 @@ func (lib *library) setBoothRunning(running bool) {
 	wasRunning := lib.boothRunning
 	lib.boothRunning = running
 	pending := lib.boothSinceSave
-	if !running {
+	if wasRunning && !running {
 		lib.boothSinceSave = 0
 	}
 	lib.mu.Unlock()

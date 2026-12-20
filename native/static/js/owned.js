@@ -52,6 +52,7 @@ function renderOwned(d) {
   else state = '<span class="owned-dot"></span>还没读取过';
   $('ownedState').innerHTML = state;
   $('ownedSync').disabled = d.syncing;
+  $('ownedAutoSync').checked = Boolean(d.autoSync);
   $('ownedTargetPath').textContent = d.target ? pathLabel(d.target) : '还没选';
   $('ownedTargetChange').classList.toggle('unset', !d.target);
   $('ownedTargetChange').hidden = !d.canDownload;
@@ -60,6 +61,8 @@ function renderOwned(d) {
   // 筛选
   const c = d.counts || {};
   const tabs = [['all', '全部', d.items.length], ['missing', '库里没有', c.missing || 0], ['match', '可绑定', c.match || 0], ['bound', '已绑定', c.bound || 0], ['other', '绑着别的商品', c.other || 0]];
+  const changed = d.items.filter(hasOwnedChanges).length;
+  if (changed || owned.filter === 'changes') tabs.splice(1, 0, ['changes', '文件更新', changed]);
   $('ownedFilter').innerHTML = tabs.filter(([k, , n]) => k === 'all' || n).map(([k, label, n]) =>
     `<button type="button" role="tab" data-owned-filter="${k}" aria-selected="${owned.filter === k}">${label}<span class="num">${n}</span></button>`).join('');
   if (d.free) owned.free = d.free;
@@ -137,11 +140,19 @@ function renderOwnedFree() {
   </article>`;
 }
 
+function hasOwnedChanges(item) {
+  return item.files?.some(f => f.change && !f.have);
+}
+
+function ownedIncrement(items) {
+  return items.flatMap(it => (it.files || []).filter(f => !f.have && (owned.filter === 'changes' ? f.change : it.status === 'missing')));
+}
+
 function ownedVisible() {
   const d = owned.data;
   if (!d) return [];
   const q = foldQuery($('ownedQuery').value);
-  return d.items.filter((it) => (owned.filter === 'all' || it.status === owned.filter)
+  return d.items.filter((it) => (owned.filter === 'all' || it.status === owned.filter || (owned.filter === 'changes' && hasOwnedChanges(it)))
     && (!q || foldQuery([it.title, it.shop, ...(it.files || []).map((f) => f.name)].join(' ')).includes(q)));
 }
 
@@ -153,17 +164,22 @@ function renderOwnedList() {
   const items = ownedVisible();
   // 批量按钮：可绑定 → 全部绑定；库里没有 → 全部下载
   const bulk = $('ownedBulk');
-  const missingFiles = items.filter((it) => it.status === 'missing').flatMap((it) => (it.files || []).filter((f) => !f.have));
+  const missingFiles = ownedIncrement(items);
   const bindable = items.filter((it) => it.status === 'match');
   bulk.hidden = true;
   if (owned.filter === 'match' && bindable.length && d.canBind) { bulk.hidden = false; bulk.textContent = `全部绑定（${bindable.length} 个商品）`; bulk.dataset.action = 'bind'; }
   if (owned.filter === 'missing' && missingFiles.length && d.canDownload) { bulk.hidden = false; bulk.textContent = `全部下载到 NAS（${missingFiles.length} 个文件）`; bulk.dataset.action = 'download'; }
+  if (owned.filter === 'changes' && missingFiles.length && d.canDownload) {
+    bulk.hidden = false;
+    bulk.textContent = '增量下载（' + missingFiles.length + ' 个文件）';
+    bulk.dataset.action = 'download';
+  }
   if (!d.synced && !d.syncing) { $('ownedList').innerHTML = '<p class="set-help owned-empty">点「重新读取」把已购清单读进来。</p>'; return; }
   if (!items.length) { $('ownedList').innerHTML = `<p class="set-help owned-empty">${d.items.length ? '没有符合条件的商品。' : '已购、礼物、免费下载里都还没有商品。'}</p>`; return; }
   const queued = new Set((d.downloads || []).filter((x) => x.status === 'queued' || x.status === 'running').map((x) => x.file));
   $('ownedList').innerHTML = items.slice(0, 400).map((it) => {
     const st = OWNED_STATUS[it.status] || OWNED_STATUS.missing;
-    const files = (it.files || []).map((f) => `<li class="${f.have ? 'have' : ''}"><span class="owned-file-name" title="${esc(f.name)}">${esc(f.name)}</span>${f.size ? `<span class="owned-have">${esc(f.size)}</span>` : ''}${f.have
+    const files = (it.files || []).map((f) => `<li class="${f.have ? 'have' : ''}"><span class="owned-file-name" title="${esc(f.name)}">${esc(f.name)}</span>${!f.have && f.change ? '<span class="owned-have">' + (f.change === 'updated' ? '有新版' : f.change === 'missing' ? '待补下' : '新增') + '</span>' : ''}${f.size ? `<span class="owned-have">${esc(f.size)}</span>` : ''}${f.have
       ? '<span class="owned-have">✓ 库里有</span>'
       : queued.has(f.id) ? '<span class="owned-have">排队中…</span>' : d.canDownload ? `<button class="btn" type="button" data-owned-download="${esc(f.id)}">下载</button>` : '<span class="owned-have">库里没有</span>'}</li>`).join('');
     const locals = (it.local || []).slice(0, 4).map((l) => `<button type="button" class="owned-local" data-owned-open="${esc(l.id)}" title="${esc(pathLabel(l.path))}">${esc(l.title)}${l.booth && l.booth !== it.id ? ` <small>#${esc(l.booth)}</small>` : ''}</button>`).join('');
@@ -361,6 +377,13 @@ function bindOwned() {
   $('ownedCookieClear').addEventListener('click', () => {
     if (confirm('断开 BOOTH 账号？会删掉 NAS 上保存的 Cookie；已读到的清单和已下载的文件保留。')) run({ action: 'cookie', cookie: '' }, () => toast('已断开 BOOTH 账号'));
   });
+  $('ownedAutoSync').addEventListener('change', async (event) => {
+    const box = event.target;
+    box.disabled = true;
+    await run({ action: 'auto-sync', autoSync: box.checked });
+    box.checked = Boolean(owned.data.autoSync);
+    box.disabled = false;
+  });
   $('ownedSync').addEventListener('click', () => run({ action: 'sync' }));
   $('ownedTargetChange').addEventListener('click', () => {
     owned.pending = null;
@@ -400,7 +423,7 @@ function bindOwned() {
       const ids = items.filter((it) => it.status === 'match').map((it) => it.id);
       run({ action: 'bind', ids }, (d) => toast(`已绑定 ${d.bound} 个素材，正在补资料`));
     } else {
-      const files = items.filter((it) => it.status === 'missing').flatMap((it) => (it.files || []).filter((f) => !f.have).map((f) => f.id));
+      const files = ownedIncrement(items).map(f => f.id);
       pickThenDownload({ action: 'download', files }, `这 ${files.length} 个文件（会一个一个下，可以随时停止）`);
     }
   });

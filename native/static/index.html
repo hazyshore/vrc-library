@@ -600,14 +600,14 @@
             <p class="set-status" id="boothStatus"></p>
           </div>
           <div class="set-block">
-            <h3>访问 BOOTH 的代理</h3>
+            <h3>商店访问代理</h3>
             <div id="boothAccel" hidden>
               <div class="set-line">
                 <div>
-                  <span>BOOTH 加速</span>
-                  <p class="set-help">导入 Clash 订阅或 YAML 文件，选择节点后开启加速。</p>
+                  <span>商店加速</span>
+                  <p class="set-help">支持 BOOTH、Gumroad、Payhip、itch.io 和 Jinxxy 的商品资料与图片。导入 Clash 订阅或 YAML 后选择节点。YouTube 视频加速需在浏览器扩展「连接设置」中单独开启。</p>
                 </div>
-                <label class="switch" for="boothAccelEnabled"><input id="boothAccelEnabled" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">BOOTH 加速</span></label>
+                <label class="switch" for="boothAccelEnabled"><input id="boothAccelEnabled" type="checkbox"><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">商店加速</span></label>
               </div>
               <div class="net-proxy-row">
                 <input id="boothSubURL" type="password" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="粘贴 Clash 订阅链接（HTTPS）" aria-label="Clash 订阅链接">
@@ -638,7 +638,7 @@
               </div>
               <p class="set-status" id="boothAccelStatus" role="status"></p>
             </div>
-            <p class="set-help" id="boothAccelDockerHint" hidden>此 Docker 实例尚未启动 BOOTH 加速服务。用部署指南里的加速 Compose 配置启动后，即可导入 Clash 订阅或 YAML 文件。</p>
+            <p class="set-help" id="boothAccelDockerHint" hidden>此 Docker 实例尚未启动 商店加速服务。用部署指南里的加速 Compose 配置启动后，即可导入 Clash 订阅或 YAML 文件。</p>
             <p class="set-help" id="netProxyHelp">已有 HTTP 或 SOCKS5 代理时，可填写素材库后端能访问的地址。代理不可用时自动直连，5 分钟后再试。</p>
             <div class="net-proxy-row">
               <input id="netProxy" placeholder="http://127.0.0.1:7890" autocomplete="off" spellcheck="false" aria-label="外部代理地址">
@@ -647,14 +647,18 @@
             </div>
             <p class="set-status" id="netProxyStatus" role="status"></p>
             <div class="booth-latency" id="boothLatency" hidden>
-              <table aria-label="BOOTH 请求耗时">
+              <table aria-label="商店请求耗时">
                 <thead><tr><th scope="col">测速样本</th><th scope="col">直连</th><th scope="col">走代理</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">商品资料</th><td id="boothItemDirect"></td><td id="boothItemProxy"></td></tr>
-                  <tr><th scope="row">商品图</th><td id="boothImageDirect"></td><td id="boothImageProxy"></td></tr>
+                  <tr><th scope="row">BOOTH 商品资料</th><td id="boothItemDirect"></td><td id="boothItemProxy"></td></tr>
+                  <tr><th scope="row">BOOTH 商品图</th><td id="boothImageDirect"></td><td id="boothImageProxy"></td></tr>
+                  <tr><th scope="row">Gumroad 首页</th><td id="gumroadDirect"></td><td id="gumroadProxy"></td></tr>
+                  <tr><th scope="row">Payhip 首页</th><td id="payhipDirect"></td><td id="payhipProxy"></td></tr>
+                  <tr><th scope="row">itch.io 首页</th><td id="itchDirect"></td><td id="itchProxy"></td></tr>
+                  <tr><th scope="row">Jinxxy 首页</th><td id="jinxxyDirect"></td><td id="jinxxyProxy"></td></tr>
                 </tbody>
               </table>
-              <p class="set-help">显示完整读取同一份资料和图片的耗时。两条线路单独测速，代理失败时显示失败。</p>
+              <p class="set-help">两条线路分别测速。首页可访问时，具体商品仍可能需要验证。</p>
             </div>
           </div>
           <div class="set-block booth-sub">
@@ -2436,12 +2440,12 @@
         <div class="source-actions">
           <select id="sourceGPTMode" aria-label="请求模式"><option value="standard">标准 Responses</option><option value="codex">兼容模式（不设输出长度上限）</option></select>
           <select id="sourceGPTTool" aria-label="联网工具"><option value="auto">联网工具：自动</option><option value="web_search">web_search</option><option value="web_search_preview">web_search_preview（旧版）</option><option value="openrouter:web_search">openrouter:web_search</option></select>
-          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="sourceGPTProxy"> 使用「访问 BOOTH 的代理」</label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="sourceGPTProxy"> 使用「商店访问代理」</label>
         </div>
         <p class="set-help">每项最多两次模型请求，按服务商实际用量计费。封面缩略图、素材名、文件名和相对分类线索会发往所填地址，候选由你核对确认。密钥保存在应用的私有配置中。</p>
       </details>
       <details id="sourceVisionSetup"><summary>Google 识图 API 密钥</summary>
-        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → 识别与分类 → BOOTH → 访问 BOOTH 的代理」调用，国内要先设好代理。</p>
+        <p class="set-help">官方接口（Cloud Vision 网页检测），不用浏览器、不会遇到验证码，按次计费：每月前 1000 次免费，之后约 3.5 美元 / 1000 次。开通：Google Cloud 控制台新建项目 → 启用「Cloud Vision API」→ 绑定付款方式 →「API 和服务 → 凭据」创建 API 密钥（建议把密钥限制为只能调用 Cloud Vision API）。素材库经「设置 → 识别与分类 → BOOTH → 商店访问代理」调用，国内要先设好代理。</p>
         <div class="source-actions"><input id="sourceVisionKey" type="password" autocomplete="off" placeholder="AIza…（已保存时留空不改）" aria-label="Google 识图 API 密钥"><button class="btn" id="sourceVisionSave" type="button">保存密钥</button><button class="btn" id="sourceVisionClear" type="button">清除</button></div>
       </details>
     </details>
@@ -2492,6 +2496,7 @@
 <script src="js/support.js"></script>
 <script src="js/core.js"></script>
 <script src="js/list.js"></script>
+<script src="js/product-body.js"></script>
 <script src="js/detail.js"></script>
 <script src="js/document-view.js"></script>
 <script src="js/status.js"></script>

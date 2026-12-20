@@ -80,9 +80,9 @@
 2. 对照封面、店铺和适配版本后再绑定。批量处理时，可从侧栏进入「以图搜源」，选中素材后使用 AI 搜源或 Google 识图 API。配置 AI 搜源时填写服务商提供的地址、模型名和密钥。 [AI 搜源设置](docs/source-gpt.md)
 3. 新建素材库默认开启「从 BOOTH 补充」，管理员可在入门引导或「设置 → 识别与分类 → BOOTH」调整。需要把商品图或资料写进素材目录时，同时确认对应选项已启用，目录已授权读写。 [封面与下载说明](docs/asset-organization.md#封面与下载说明)
 
-### BOOTH 加速
+### 商店加速
 
-飞牛版安装带加速组件的 FPK 后，管理员可打开「设置 → 识别与分类 → BOOTH → 访问 BOOTH 的代理」。Docker 版在同一个 Compose 项目中加入 [compose.booth.yaml](compose.booth.yaml)。
+飞牛版安装带加速组件的 FPK 后，管理员可打开「设置 → 识别与分类 → BOOTH → 商店访问代理」。Docker 版在同一个 Compose 项目中加入 [compose.booth.yaml](compose.booth.yaml)。
 
 ```sh
 docker compose -f compose.yaml -f compose.booth.yaml up -d --build
@@ -92,9 +92,13 @@ docker compose -f compose.yaml -f compose.booth.yaml up -d --build
 
 订阅默认每 24 小时更新一次，可取消勾选或点「立即更新」。更新时优先保留同名节点，找不到时选中列表第一项。更新失败会保留原配置，开启自动更新后，到期的订阅会在失败一小时后重试。服务商通过 `Subscription-Userinfo` 提供用量和期限时，页面会显示剩余流量和到期日期。导入本地 YAML 会替换订阅并停止自动更新。
 
-点「节点测速」，飞牛或 Docker 会分别通过各节点请求 Cloudflare 的 HTTPS 测试地址。展开下拉列表可按延迟从低到高选择节点，再打开「BOOTH 加速」。测速期间可以随时停止，当前使用的节点由你选择。Docker 升级时请同步更新主容器和 `booth-mihomo` 容器。
+点「节点测速」，飞牛或 Docker 会分别通过各节点请求 Cloudflare 的 HTTPS 测试地址。展开下拉列表可按延迟从低到高选择节点，再打开「商店加速」。测速期间可以随时停止，当前使用的节点由你选择。Docker 升级时请同步更新主容器和 `booth-mihomo` 容器。
 
-点「对比直连和代理」，可以分别查看商品资料和商品图的完整读取耗时。测速从飞牛或 Docker 后端发起。素材库处理 BOOTH 请求时会优先使用所选节点，代理不可用时暂时直连。配置凭据保存在服务端应用数据目录。
+内置加速和外部代理支持 BOOTH、Gumroad、Payhip、itch.io 和 Jinxxy。开启内置加速后，四家新增商店的公开商品页、搜索、封面、图集和正文图片会使用已选节点。关闭后使用原来保存的外部代理。代理连接失败时会暂时回退直连。配置凭据保存在服务端应用数据目录。已购同步和文件下载仍使用各自的网络设置。
+
+YouTube 封面可以经商店代理读取。视频播放请在浏览器扩展的「连接设置」中单独开启 [YouTube 加速](extensions/vrc-library-browser/README.md#youtube-加速)，默认关闭。开启后当前浏览器配置所有普通标签页的 YouTube 相关请求走 NAS，其他网站直连，依赖系统代理时建议另用浏览器配置。
+
+点「对比直连和代理」，可以查看 BOOTH 商品资料和商品图、其他四家商店首页的请求结果。首页能访问时，单个商品仍可能需要验证。切换节点后在对应商品上点「重新读取」或「刷新资料」。
 
 ### 浏览商店、核对已购
 

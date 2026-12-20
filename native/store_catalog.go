@@ -17,6 +17,7 @@ import (
 )
 
 type catalogCard struct {
+	Body          *productBody     `json:"body,omitempty"`
 	ID       string           `json:"id"`
 	Name     string           `json:"name"`
 	URL      string           `json:"url"`
@@ -33,6 +34,7 @@ type catalogCard struct {
 	Drop     *catalogDrop     `json:"drop,omitempty"`  // 愿望单里降价了
 }
 type catalogResult struct {
+	Media   map[string]string `json:"media,omitempty"`
 	Status  string        `json:"status"`
 	Notice  string        `json:"notice,omitempty"`
 	URL     string        `json:"url"`
@@ -309,6 +311,9 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		out.Notice = "网页结果无法识别，请到原站检查"
 	}
 	out.Cards = cards
+	if via, _ := boothNet.transport(); boothNet.managedOn.Load() || via != nil {
+		out.Media = lib.catalogMedia.issue(a, cards)
+	}
 	out.Owned = &owned
 	writeJSON(w, 200, out)
 }

@@ -86,6 +86,10 @@ func dialPublicHost(ctx context.Context, network, host, port string) (net.Conn, 
 var sourceFetchSlots = make(chan struct{}, 4)
 
 func fetchSource(ctx context.Context, raw string, maxBytes int64) ([]byte, string, error) {
+	return fetchSourceWith(ctx, sourceHTTP, raw, maxBytes)
+}
+
+func fetchSourceWith(ctx context.Context, client *http.Client, raw string, maxBytes int64) ([]byte, string, error) {
 	if _, err := safeSourceURL(raw); err != nil {
 		return nil, "", err
 	}
@@ -100,7 +104,7 @@ func fetchSource(ctx context.Context, raw string, maxBytes int64) ([]byte, strin
 		return nil, "", err
 	}
 	req.Header.Set("User-Agent", boothUserAgent)
-	res, err := sourceHTTP.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, "", err
 	}
@@ -119,10 +123,10 @@ func fetchSource(ctx context.Context, raw string, maxBytes int64) ([]byte, strin
 }
 
 // 图搜缩略图和商店图床：Google 的 gstatic、Jinxxy / Gumroad 的图床在国内直连常常连不上，
-// 这些固定的公网图床域名走「访问 BOOTH 的代理」（代理不可用时照样直连）。
+// 这些固定的公网图床域名走商店代理（代理不可用时照样直连）。
 // 只认这张名单（跳转也要留在名单里），所以不用像任意商品页那样先查 IP 防内网。
-var sourceImageCDN = []string{"gstatic.com", "googleusercontent.com", "ggpht.com", "pximg.net", "bing.net", "bing.com",
-	"jinxxy-cdn.com", "jinxxy.com", "gumroad.com", "gumroadusercontent.com", "itch.zone", "payhip.com"}
+var productImageDomains = []string{"jinxxy-cdn.com", "jinxxy.com", "gumroad.com", "gumroadusercontent.com", "itch.zone", "payhip.com"}
+var sourceImageCDN = append([]string{"gstatic.com", "googleusercontent.com", "ggpht.com", "pximg.net", "bing.net", "bing.com"}, productImageDomains...)
 
 func proxiedImageURL(raw string) bool {
 	u, err := safeSourceURL(raw)
@@ -138,7 +142,7 @@ func proxiedImageURL(raw string) bool {
 	return false
 }
 
-var sourceImageHTTP = &http.Client{Timeout: 30 * time.Second, Transport: boothNet,
+var sourceImageHTTP = &http.Client{Timeout: 30 * time.Second, Transport: publicStoreTransport{boothNet},
 	CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) >= 4 || !proxiedImageURL(r.URL.String()) {
 			return errors.New("不支持的图片跳转")
@@ -231,7 +235,7 @@ func (lib *library) handleSourcePreview(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	page, final, err := fetchSource(r.Context(), ref, 3<<20)
+	page, final, err := fetchStorePage(r.Context(), ref, 3<<20)
 	if err != nil {
 		message := "暂时无法读取商店资料，可手动填写名称和封面，或打开商品页核对。"
 		if strings.Contains(err.Error(), "非公网") {
@@ -339,7 +343,7 @@ func (lib *library) cacheSourcePreview(key, cid string, data []byte) {
 
 // readSourceMeta：读商品页的名称、作者、封面（测试里换掉，不联网）。
 var readSourceMeta = func(ctx context.Context, ref string) (sourceCandidate, bool) {
-	page, final, err := fetchSource(ctx, ref, 3<<20)
+	page, final, err := fetchStorePage(ctx, ref, 6<<20)
 	if err != nil {
 		return sourceCandidate{}, false
 	}

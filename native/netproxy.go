@@ -16,10 +16,10 @@ import (
 	"time"
 )
 
-// 访问 BOOTH 的代理：填了代理地址（比如 NAS 上 Mihomo 的 http://127.0.0.1:7890）时 BOOTH 的请求先走代理，
+// 商店网络代理：设置代理地址后，受支持的商店请求先走代理。
 // 代理连不上、超时或代理自己回 502/503/504 时改为直连，并在 proxyCooldown 内都直连（免得每个请求都先卡一下）。
-// 只管 boothClient（商品资料、搜索、商品图）、Google 识图 API（source_vision.go）和名单里的图床（sourceImageCDN，候选商品图 / 图搜缩略图）；其他商店的商品页（sourceHTTP）要先自己解析域名、拦住内网地址，
-// 走代理就检查不了，所以仍然直连。配置在数据目录 network.json。
+// 用于 BOOTH、Google 识图 API、名单里的图床和四家商店的公开页面。
+// 自定义来源仍由 sourceHTTP 直连并校验公网地址。配置在数据目录 network.json。
 
 const proxyCooldown = 5 * time.Minute
 
@@ -152,6 +152,41 @@ func (p *proxyFallback) forRequest(r *http.Request) *proxyFallback {
 	return p
 }
 
+// 只有读取公开商品页面和图片的客户端使用这条线路。购买记录、密钥、
+// 文件下载、AI 和用户填写的自定义地址仍使用各自原来的客户端。
+type publicStoreTransport struct {
+	network *proxyFallback
+}
+
+func (t publicStoreTransport) route(r *http.Request) *proxyFallback {
+	p := t.network
+	if p.managedOn.Load() && r.Method == http.MethodGet && publicStoreResource(r.URL.String()) {
+		return p.managed
+	}
+	return p.forRequest(r)
+}
+
+func (t publicStoreTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return t.route(r).roundTrip(r, nil)
+}
+
+func publicStoreResource(raw string) bool {
+	if storeHost(raw) != "" {
+		return true
+	}
+	u, err := safeSourceURL(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, domain := range productImageDomains {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *proxyFallback) transport() (*http.Transport, *url.URL) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -248,7 +283,9 @@ func probeBoothResource(ctx context.Context, t http.RoundTripper, target, conten
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	req.Header.Set("User-Agent", boothUserAgent)
-	req.Header.Set("Referer", "https://booth.pm/")
+	if contentType != "text/html" {
+		req.Header.Set("Referer", "https://booth.pm/")
+	}
 	start := time.Now()
 	resp, err := t.RoundTrip(req)
 	if err != nil {
@@ -256,11 +293,15 @@ func probeBoothResource(ctx context.Context, t http.RoundTripper, target, conten
 	}
 	defer resp.Body.Close()
 	result := map[string]any{"ok": false, "ms": time.Since(start).Milliseconds(), "status": resp.StatusCode}
+	if contentType == "text/html" && resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
+		result["redirect"] = true
+		return result
+	}
 	if resp.StatusCode != http.StatusOK {
 		return result
 	}
 	if kind := resp.Header.Get("Content-Type"); !strings.HasPrefix(kind, contentType) {
-		result["error"] = "BOOTH 返回了意外的内容类型"
+		result["error"] = "商店返回了意外的内容类型"
 		return result
 	}
 	const maxSample = 8 << 20
@@ -339,7 +380,11 @@ func (lib *library) compareBoothRoutes(ctx context.Context) map[string]any {
 	type sample struct {
 		key, target, contentType string
 	}
-	samples := []sample{{"item", boothProbeItem, "application/json"}, {"image", boothProbeImage, "image/"}}
+	samples := []sample{
+		{"item", boothProbeItem, "application/json"}, {"image", boothProbeImage, "image/"},
+		{"gumroad", "https://gumroad.com/", "text/html"}, {"payhip", "https://payhip.com/", "text/html"},
+		{"itch", "https://itch.io/", "text/html"}, {"jinxxy", "https://jinxxy.com/", "text/html"},
+	}
 	type result struct {
 		key  string
 		data map[string]any
@@ -398,9 +443,9 @@ func (lib *library) handleNetwork(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if u != nil {
-				lib.note(r, "settings", "设置访问 BOOTH 的代理："+u.String())
+				lib.note(r, "settings", "设置商店外部代理："+u.String())
 			} else {
-				lib.note(r, "settings", "关闭访问 BOOTH 的代理")
+				lib.note(r, "settings", "关闭商店外部代理")
 			}
 		}
 	}

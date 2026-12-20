@@ -135,7 +135,7 @@ function bindHTTPS() {
   $('acmeClearToken').addEventListener('click', () => { if (confirm('删除保存的 Cloudflare API 令牌？删除后证书到期时不能自动续期。')) saveHTTPS({ cfToken: '-' }, '已删除令牌'); });
 }
 
-/* ---------- 设置 → BOOTH：访问 BOOTH 的代理（netproxy.go） ---------- */
+/* ---------- 设置 → BOOTH：商店访问代理（netproxy.go） ---------- */
 
 function netTime(sec) {
   return new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -143,6 +143,7 @@ function netTime(sec) {
 
 function probeText(r) {
   if (!r) return '无可用代理';
+  if (r.redirect) return `跳转 HTTP ${r.status}（${r.ms} ms）`;
   return r.ok ? `${r.ms} ms` : `失败（${r.error || 'HTTP ' + r.status}）`;
 }
 
@@ -167,14 +168,14 @@ function renderNetwork(d) {
   $('boothAccelDockerHint').hidden = !d.acceleratorDocker;
   if (a) renderBoothAccelerator(a);
   $('netProxyHelp').textContent = a?.enabled
-    ? 'BOOTH 正在使用内置加速。关闭内置加速后，BOOTH 会使用这里保存的外部代理。'
-    : '已有 HTTP 或 SOCKS5 代理时，可填写素材库后端能访问的地址。代理不可用时自动直连，5 分钟后再试。';
+    ? '五家商店的商品资料与图片优先使用当前节点。关闭内置加速后，使用下方保存的外部代理。'
+    : '外部 HTTP 或 SOCKS5 代理支持 BOOTH、Gumroad、Payhip、itch.io 和 Jinxxy 的商品资料与图片。代理不可用时自动直连，5 分钟后再试。';
   let text;
   if (a?.enabled && !a.ready) text = '加速组件暂时不可用，正在直连。';
-  else if (!a?.enabled && !d.proxy) text = '没有设代理，直接访问 BOOTH。';
+  else if (!a?.enabled && !d.proxy) text = '未设置代理，直接访问商店。';
   else if (d.downUntil) text = `代理暂时不可用，正在直连（${netTime(d.downUntil)} 后再试代理）${!a?.enabled && d.lastError ? '。原因：' + d.lastError : ''}`;
-  else if (d.route === 'proxy') text = '最近一次经代理访问 BOOTH 成功。';
-  else text = '已设代理，还没有访问过 BOOTH。';
+  else if (d.route === 'proxy') text = '最近一次请求已走代理。各商店的连通情况请点「对比直连和代理」。';
+  else text = '已设置代理，尚无访问记录。';
   $('netProxyStatus').textContent = text;
   $('boothLatency').hidden = !d.itemDirect;
   if (d.itemDirect) {
@@ -182,6 +183,9 @@ function renderNetwork(d) {
       itemDirect: 'boothItemDirect', itemProxy: 'boothItemProxy',
       imageDirect: 'boothImageDirect', imageProxy: 'boothImageProxy',
     })) $(id).textContent = probeText(d[key]);
+    for (const shop of ['gumroad', 'payhip', 'itch', 'jinxxy']) {
+      for (const route of ['Direct', 'Proxy']) $(shop + route).textContent = probeText(d[shop + route]);
+    }
   }
 }
 
@@ -395,7 +399,7 @@ function bindNetwork() {
     $('netProxySave').disabled = true;
     $('boothAccel').inert = true;
     $('boothLatency').hidden = true;
-    $('netProxyStatus').textContent = '正在请求商品资料和商品图，最多等待 15 秒…';
+    $('netProxyStatus').textContent = '正在对比五家商店的直连和代理，最多等待 15 秒…';
     try {
       renderNetwork(await api('api/network', networkJSON({ action: 'test' })));
     } catch (error) {

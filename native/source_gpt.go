@@ -721,7 +721,7 @@ func sourceGPTProduct(ctx context.Context, pick sourceGPTPick) (sourceSearchCand
 			c.Thumb = raw.Images[0].Original
 		}
 	} else {
-		page, final, err := fetchSource(ctx, c.URL, 3<<20)
+		page, final, err := fetchStorePage(ctx, c.URL, 3<<20)
 		if err != nil {
 			return sourceSearchCandidate{}, err
 		}

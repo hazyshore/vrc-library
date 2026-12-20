@@ -550,7 +550,7 @@ func requiredRole(method, path string) string {
 			return roleMember // 看合并方案
 		}
 		return "perm:" + permOrganize
-	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search", "/api/sources", "/api/source-review", "/api/source-import", "/api/no-source", "/api/source-direct", "/api/source-preview", "/api/source-image":
+	case "/api/booth-bind", "/api/booth-batch", "/api/booth-refresh", "/api/booth-search", "/api/sources", "/api/source-review", "/api/source-import", "/api/no-source", "/api/source-direct", "/api/store-media", "/api/youtube-poster", "/api/youtube-lease", "/api/source-preview", "/api/source-image":
 		return "perm:" + permBooth
 	case "/api/netdisk", "/api/upload/start", "/api/upload/check", "/api/upload/chunk", "/api/upload/finish", "/api/upload/cancel", "/api/upload/status":
 		return "perm:" + permUpload

@@ -35,6 +35,8 @@ var catalogEpoch = time.Now().UnixNano()
 var staticFiles embed.FS
 
 type library struct {
+	youtube youtubeLeases
+	catalogMedia catalogMedia
 	uploadChecks uploadCheckJobs
 	boothAccelerator *boothAccelerator
 	support *supportJournal
@@ -624,6 +626,9 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/source-gpt", lib.handleSourceGPT)
 	mux.HandleFunc("/api/store-browser", lib.handleStoreBrowser)
 	mux.HandleFunc("/api/store-catalog", lib.handleStoreCatalog)
+	mux.HandleFunc("/api/store-media", lib.handleStoreMedia)
+	mux.HandleFunc("/api/youtube-poster", lib.handleYouTubePoster)
+	mux.HandleFunc("/api/youtube-lease", lib.handleYouTubeLease)
 	mux.HandleFunc("/api/store-browser-config", lib.handleStoreBrowserConfig)
 	mux.HandleFunc("/api/delete", lib.handleDelete)
 	mux.HandleFunc("/api/delete-preview", lib.handleDeletePreview)
@@ -720,7 +725,7 @@ func (lib *library) routes() http.Handler {
 	if lib.accounts == nil {
 		return securityHeaders(mux)
 	}
-	return securityHeaders(lib.support.observe(mux, lib.authMiddleware(mux)))
+	return lib.youtubeHandler(securityHeaders(lib.support.observe(mux, lib.authMiddleware(mux))))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>连接素材库 · VRC 素材库助手</title>
+  <link rel="icon" href="icons/48.png">
+  <link rel="stylesheet" href="base.css">
+</head>
+<body>
+  <main class="wrap connection">
+    <header class="bar"><div class="brand"><img src="icons/48.png" alt="">VRC 素材库助手</div></header>
+    <div class="lead"><h1>连接你的素材库</h1><p>先在这个浏览器里登录素材库，再填写登录后的首页地址。</p></div>
+    <form id="connection" class="box stack">
+      <label>素材库首页<input type="url" id="base" required placeholder="http://192.168.1.10:18891/" spellcheck="false"></label>
+      <small>支持局域网、HTTPS。扩展沿用浏览器会话，无需填写密码。</small>
+      <div class="row"><button type="submit" class="primary">连接并验证</button><button type="button" id="visit">打开登录页 ↗</button><button type="button" class="link" id="forget" hidden>断开</button></div>
+      <p id="status" role="status"></p>
+      <hr>
+      <label class="row choice"><input type="checkbox" id="video" disabled><span>YouTube 加速（使用 NAS 的 Clash 节点）<small>影响当前浏览器配置的所有普通标签页，包括素材库外的 YouTube 视频和相关资源。其他网站将直连，可能不再走系统代理。不会改系统或无痕窗口的代理设置。</small><small>需直连已开启内置加速的飞牛或 Docker 素材库。优先使用 HTTPS，HTTP 仅限可信局域网，短期代理凭证会明文传输。关闭开关或重启浏览器后恢复。建议使用单独的浏览器配置。</small></span></label>
+      <small id="videoStatus" role="status"></small>
+    </form>
+  </main>
+  <script type="module" src="settings.js"></script>
+</body></html>

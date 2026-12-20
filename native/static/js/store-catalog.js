@@ -98,8 +98,12 @@ function catalogLink(raw) {
   }
 }
 
-function catalogImageHTML(src, name = '') {
-  return src ? `<img src="${esc(catalogLink(src))}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('loaded')">` : '<span class="catalog-noimage">暂无商品图</span>';
+function catalogImageHTML(src, name = '', media) {
+  if (!src) return '<span class="catalog-noimage">暂无商品图</span>';
+  const original = catalogLink(src);
+  const token = media?.[src];
+  const url = token ? 'api/store-media?id=' + encodeURIComponent(token) : original;
+  return `<img src="${esc(url)}"${token ? ' data-original="' + esc(original) + '"' : ''} alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('loaded')">`;
 }
 
 function catalogLibraryHTML(lib) {
@@ -374,6 +378,7 @@ async function catalogRequest(params, signal) {
   const response = await fetch('api/store-catalog?' + query, { signal, credentials: 'same-origin' });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '商店读取失败');
+  if (data.media) for (const card of data.cards || []) card.media = data.media;
   return data;
 }
 
@@ -393,7 +398,7 @@ function renderCatalogRows() {
   catalog.renderedRows = catalog.rows;
   $('catalogResults').innerHTML = catalog.rows.map((row, i) => [
     `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}${enter ? ' enter' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}"${enter ? ` style="--i:${Math.min(i, 24)}"` : ''}>`,
-    `<div class="catalog-cover">${catalogImageHTML(row.thumb)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${row.drop ? `<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
+    `<div class="catalog-cover">${catalogImageHTML(row.thumb, '', row.media)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${row.drop ? `<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
     `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${row.drop ? `<s>${yen(row.drop.from)}</s> ` : ''}${esc(row.price || '详情')}</span></span></div>`,
     '</button>',
   ].join('')).join('');
@@ -426,9 +431,9 @@ function renderCatalogDetail(row, loading = false) {
   $('catalogDetail').innerHTML = [
     '<div class="cd-bar"><button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>× 收起</button>',
     `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}" data-magnet>在 BOOTH 打开 ↗</a></div>`,
-    `<div class="cd-gallery${owned ? ' has-stamp' : ''}"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name)}</div>`,
+    `<div class="cd-gallery${owned ? ' has-stamp' : ''}"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name, row.media)}</div>`,
     owned ? `<span class="cd-stamp${again ? ' still' : ''}" aria-hidden="true">库里已有</span>` : '',
-    imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => `<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src)}</button>`).join('')}</div>` : '',
+    imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => `<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src, '', row.media)}</button>`).join('')}</div>` : '',
     '</div>',
     row.category ? `<p class="cd-cat">${esc(row.category)}</p>` : '',
     `<h3 class="cd-title">${esc(row.name)}</h3>`,
@@ -644,7 +649,12 @@ function bindStoreCatalog() {
     }
   });
   $('storeCatalogDialog').addEventListener('error', (e) => {
-    if (e.target.tagName !== 'IMG') return;
+    if (e.target.tagName !== 'IMG' || e.target.classList.contains('product-inline-image')) return;
+    if (e.target.dataset.original) {
+      e.target.src = e.target.dataset.original;
+      delete e.target.dataset.original;
+      return;
+    }
     const span = document.createElement('span');
     span.className = 'catalog-noimage';
     span.textContent = '图片暂时无法加载';
@@ -700,7 +710,7 @@ function bindStoreCatalog() {
     const shot = e.target.closest('[data-catalog-shot]');
     if (shot) {
       const img = shot.querySelector('img'), main = $('catalogDetail').querySelector('.cd-main');
-      if (img && main) main.innerHTML = catalogImageHTML(img.getAttribute('src'));
+      if (img && main) main.innerHTML = catalogImageHTML(img.dataset.original || img.getAttribute('src'), '', catalog.detailRow?.media);
       for (const b of shot.parentElement.children) b.classList.toggle('on', b === shot);
     }
     if (e.target.closest('[data-catalog-moretags]')) {

@@ -2380,6 +2380,30 @@ try {
     await page.eval(`await go(''); return true;`);
   });
 
+  await test('商店代理：分别显示五站测速，图集与正文使用商品图片票据', async () => {
+    const result = await page.eval(`
+      const original = await api('api/network');
+      try {
+        const success = { ok: true, ms: 38 };
+        renderNetwork({itemDirect:success, itemProxy:success, gumroadDirect:{status:403}, gumroadProxy:success, payhipProxy:{status:302,redirect:true}, itchProxy:success, jinxxyProxy:success});
+        const routes = !$('boothLatency').hidden && $('gumroadDirect').textContent.includes('403') &&
+          $('gumroadProxy').textContent==='38 ms' && $('payhipProxy').textContent.includes('302') &&
+          $('itchProxy').textContent==='38 ms' && $('jinxxyProxy').textContent==='38 ms';
+        const url = 'https://images.payhip.com/cover';
+        const box = document.createElement('div');
+        const media = {[url]:'test-token'};
+        box.innerHTML = catalogImageHTML(url, 'demo', media);
+        const img = box.querySelector('img');
+        const gallery = img.getAttribute('src')==='api/store-media?id=test-token' && img.dataset.original===url;
+        renderProductBody(box,{images:[url],nodes:[{kind:'img',image:0}]},null,media);
+        const body = box.querySelector('img').dataset.media==='api/store-media?id=test-token';
+        clearProductBody(box);
+        return { routes, gallery, body };
+      } finally { renderNetwork(original); }
+    `);
+    expect(Object.values(result).every(Boolean),JSON.stringify(result));
+  });
+
   await test('已删除 RipperStore / 闲鱼：未绑定素材详情只有「在 BOOTH 上找」，商店页只认 BOOTH',async()=>{
     const r=await page.eval(`
       const data=await api('api/items?q=Loose%20Item%2002'),item=data.items.find(i=>i.title==='Loose Item 02');

@@ -1,7 +1,7 @@
 'use strict';
 // 素材圆盘：在素材卡片上按住右键拖动，按下的地方弹出圆盘；鼠标往哪个方向就选中哪一格，松开右键执行。
 // 只是右键单击（没拖动）照旧弹右键菜单（menu.js）。只认鼠标，触屏不管（长按菜单在 drag.js）。
-// 格子：收藏、魔法咒语、下载、在 BOOTH 上找（已绑的是「在 BOOTH 打开」）、标记为无公开来源；做不了的格子变灰，停上去说明原因。
+// 格子：收藏、魔法咒语、下载、关联商品、标记为无公开来源；做不了的格子变灰，停上去说明原因。
 // 动效（0.148.17，和桌面版工具轮盘一样的手感）：各格从圆心依次长出来，中心圆边上的小三角跟着鼠标角度转，
 // 没选格子时中心显示素材封面，换格时中心弹一下换成那一格的图标，选中格往外探出；松开执行时选中格放大、其余收回圆心，
 // 停在灰掉的格子上那格抖一下；按住拖的那张卡片带描边、其余卡片变暗；每个动作执行时卡片上有自己的反馈（radialFx）。
@@ -12,8 +12,7 @@ const RADIAL_ICON = {
   star: 'M12 3.8 14.5 8.9l5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z',
   spell: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18',
   download: 'M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14',
-  booth: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM20 20l-5-5',
-  open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM20 20l-5-5',
   nosource: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.3 6.3l11.4 11.4',
   unity: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9',
 };
@@ -28,9 +27,10 @@ function radialItems(item) {
     { label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) },
     { label: '魔法咒语', icon: 'spell', why: guest || !can('download') ? '要有「下载原文件」权限' : !files.length ? '这个素材没有文件' : '', run: () => makeSpell(item) },
     { label: files.length > 1 ? '下载…' : '下载', icon: 'download', why: !canDownload(item) ? '没有下载权限' : !files.length ? '这个素材没有文件' : '', run: () => radialDownload(item) },
-    item.booth
-      ? { label: '在 BOOTH 打开', icon: 'open', run: () => window.open(boothURL(item.booth), '_blank', 'noopener') }
-      : { label: '在 BOOTH 上找', icon: 'booth', why: !boothOk ? '要有「BOOTH」权限' : item.source ? '已经有来源了' : '', run: async () => { await openDetail(item); openBoothFind(); } },
+    { label: '关联商品', icon: 'search', why: boothOk ? '' : '需要商品来源权限', run: async () => {
+      await openDetail(item);
+      if (state.detail === item) openBoothFind();
+    } },
     item.noSource
       ? { label: '撤销无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : '', run: () => setNoSource([item.id], '') }
       : { label: '标记无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : item.booth || item.source ? '已经有来源了' : '', run: () => noSourceMenu([item.id], radial.x, radial.y) },
@@ -206,7 +206,7 @@ function radialStamp(ids) {
 
 // radialFx：执行时卡片上的反馈。收藏：星星飞到卡片右上角，落下时迸出小星（取消收藏：灰星掉下去）；
 // 下载：箭头从卡片飞向右上角；魔法咒语：卡片四周闪一圈光点；标记无公开来源：选好原因、标好后盖「已标记」印章（radialStamp）；
-// 在 BOOTH 上找 / 打开：卡片轻轻弹一下。减少动态效果时不播。
+// 关联商品：卡片轻轻弹一下。减少动态效果时不播。
 function radialFx(kind, card, item, from) {
   if (radialCalm() || !card || !card.isConnected) return;
   const box = card.getBoundingClientRect();

@@ -670,6 +670,39 @@ try {
     expect(r.spot && r.needle && r.hub && r.unspot && r.flew, '圆盘动效（聚光、小三角、中心图标、松开后恢复、收藏星星）：' + JSON.stringify(r));
   });
 
+  await test('素材圆盘：未关联、BOOTH 和其他商店都从同一格关联商品，保留权限限制', async () => {
+    const result = await page.eval(`
+      const {items} = await api('api/items?q=Loose%20Item%2002');
+      const original = items.find(i => i.title === 'Loose Item 02');
+      const data = await api('api/item?passive=1&id=' + original.id);
+      const oldAPI = api, role = me.role, perms = me.perms;
+      try {
+        for (const binding of [{}, {booth:'123456'}, {source:{platform:'gumroad',id:'demo',url:'https://demo.gumroad.com/l/demo',details:{bodyVersion:1,fetched:123}}}]) {
+          const item = {...original,...binding};
+          api = (path,...args) => path.startsWith('api/item?') ? Promise.resolve({...data,item:{...data.item,...binding}}) : oldAPI(path,...args);
+          const row = radialItems(item)[3];
+          if (row.label !== '关联商品' || row.why) return '入口有误 ' + JSON.stringify(row);
+          await row.run();
+          if ($('boothFindDialog').hidden || findState.item !== item || $('findOtherForm').hidden) return '未打开当前素材的关联窗口';
+          const expected = item.booth || item.source ? '替换来源' : '保存来源';
+          if ($('findOtherForm').querySelector('button').textContent !== expected) return '关联操作应为' + expected;
+          closeBoothFind();
+          closeDetail();
+        }
+        me.role = 'member'; me.perms = {};
+        if (!radialItems({booth:'123456'})[3].why) return '缺少权限仍可换绑';
+        me.role = 'guest'; me.perms = {booth:true};
+        if (!radialItems(original)[3].why) return '访客仍可关联';
+        return 'ok';
+      } finally {
+        api = oldAPI; me.role = role; me.perms = perms;
+        if (findState.item) closeBoothFind();
+        if (state.detail) closeDetail();
+      }
+    `);
+    expect(result === 'ok', result);
+  });
+
   await test('扩展名称查询返回疑似匹配，详情链接能跨筛选打开素材', async () => {
     const found = await page.eval(`
       const r = await fetch('api/extension/lookup?' + new URLSearchParams({ name: 'Loose Item 02' }));

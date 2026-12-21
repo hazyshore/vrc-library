@@ -65,12 +65,24 @@ function renderOwned(d) {
   if (changed || owned.filter === 'changes') tabs.splice(1, 0, ['changes', '文件更新', changed]);
   $('ownedFilter').innerHTML = tabs.filter(([k, , n]) => k === 'all' || n).map(([k, label, n]) =>
     `<button type="button" role="tab" data-owned-filter="${k}" aria-selected="${owned.filter === k}">${label}<span class="num">${n}</span></button>`).join('');
-  if (d.free) owned.free = d.free;
-  renderOwnedList();
+  if (d.free) {
+    if (owned.free !== d.free) owned.freeImg = 0;
+    owned.free = d.free;
+  }
+  if (!owned.browse || !d.hasCookie) renderOwnedList();
   renderOwnedFree();
   renderOwnedDownloads();
   renderBrowse();
   ownedPoll();
+}
+
+// 代理开启时用当前账号的短期票据，主图优先加载，其他图片按需读取。
+function ownedImage(src, media, main = false) {
+  if (!src) return '';
+  const id = media?.[src];
+  const url = id ? 'api/booth-owned?image=' + encodeURIComponent(id) : src;
+  const fallback = id ? ` data-original="${esc(src)}"` : '';
+  return `<img src="${esc(url)}"${fallback} alt="" ${main ? 'fetchpriority="high"' : 'loading="lazy"'} referrerpolicy="no-referrer">`;
 }
 
 // 免费鸡蛋详情：商品图（可切换）+ 档位（免费的带文件和下载，收费的列价格）+ 商品介绍。
@@ -80,7 +92,7 @@ function renderOwnedFree() {
   const f = owned.free;
   const d = owned.data;
   box.hidden = !f || !d || !d.hasCookie;
-  if (box.hidden) { box.innerHTML = ''; return; }
+  if (box.hidden) { box.innerHTML = ''; owned.galleryItem = null; return; }
   const it = f.item;
   const dl = new Map((d.downloads || []).filter((x) => x.booth === it.id).reverse().map((x) => [x.file, x])); // 记录新的在前：反过来让最新一次覆盖
   const byId = new Map(it.files.map((x) => [x.id, x]));
@@ -120,12 +132,24 @@ function renderOwnedFree() {
   const imgs = f.images && f.images.length ? f.images : it.thumb ? [{ full: it.thumb, thumb: it.thumb }] : [];
   const at = Math.min(owned.freeImg || 0, Math.max(0, imgs.length - 1));
   const all = waiting.length > 1 && d.canDownload ? `<button class="btn primary" type="button" data-free-download="">全部下载（${waiting.length} 个）</button>` : '';
-  box.innerHTML = `<article class="free-detail">
-    <div class="free-gallery">
-      <a class="free-main" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 打开">${imgs.length ? `<img src="${esc(imgs[at].full)}" alt="" referrerpolicy="no-referrer">` : ''}</a>
-      ${imgs.length > 1 ? `<div class="free-thumbs">${imgs.map((g, i) => `<button type="button" class="${i === at ? 'on' : ''}" data-free-img="${i}" aria-label="第 ${i + 1} 张"><img src="${esc(g.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
-    </div>
-    <div class="free-info">
+  // 下载进度轮询时不重建正在读取的图集。
+  if (owned.galleryItem !== f || !box.firstElementChild) {
+    owned.galleryItem = f;
+    box.innerHTML = `<article class="free-detail">
+      <div class="free-gallery">
+        <a class="free-main" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 打开"></a>
+        ${imgs.length > 1 ? `<div class="free-thumbs">${imgs.map((g, i) => `<button type="button" data-free-img="${i}" aria-label="第 ${i + 1} 张">${ownedImage(g.thumb, f.media)}</button>`).join('')}</div>` : ''}
+      </div>
+      <div class="free-info"></div>
+    </article>`;
+  }
+  const main = box.querySelector('.free-main');
+  if (main.dataset.index !== String(at)) {
+    main.dataset.index = at;
+    main.innerHTML = ownedImage(imgs[at]?.full, f.media, true);
+    box.querySelectorAll('[data-free-img]').forEach((button, i) => button.classList.toggle('on', i === at));
+  }
+  box.querySelector('.free-info').innerHTML = `
       <div class="free-head">
         <a class="free-title" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${esc(it.title || '#' + it.id)}</a>
         <button class="text-btn free-close" type="button" data-free-close>收起</button>
@@ -136,8 +160,7 @@ function renderOwnedFree() {
       ${!d.canDownload && it.files.length ? '<p class="set-help">没有「上传」权限，不能下载到 NAS。</p>' : ''}
       ${paidHTML}
       ${f.desc ? `<details class="free-desc"><summary>商品介绍</summary><p>${esc(f.desc)}</p></details>` : ''}
-    </div>
-  </article>`;
+  `;
 }
 
 function hasOwnedChanges(item) {
@@ -184,7 +207,7 @@ function renderOwnedList() {
       : queued.has(f.id) ? '<span class="owned-have">排队中…</span>' : d.canDownload ? `<button class="btn" type="button" data-owned-download="${esc(f.id)}">下载</button>` : '<span class="owned-have">库里没有</span>'}</li>`).join('');
     const locals = (it.local || []).slice(0, 4).map((l) => `<button type="button" class="owned-local" data-owned-open="${esc(l.id)}" title="${esc(pathLabel(l.path))}">${esc(l.title)}${l.booth && l.booth !== it.id ? ` <small>#${esc(l.booth)}</small>` : ''}</button>`).join('');
     return `<article class="owned-item">
-      <a class="owned-thumb" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</a>
+      <a class="owned-thumb" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${ownedImage(it.thumb, d.media)}</a>
       <div class="owned-main">
         <div class="owned-title"><a href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${esc(it.title || '#' + it.id)}</a></div>
         <div class="owned-meta">${esc(it.shop || '')}${(it.kinds || []).map((k) => `<span class="chip">${OWNED_KIND[k] || k}</span>`).join('')}<span class="chip owned-st ${st.cls}" title="${st.help}">${st.label}</span>${it.status === 'match' && d.canBind ? `<button class="btn primary" type="button" data-owned-bind="${esc(it.id)}">绑定</button>` : ''}</div>
@@ -208,13 +231,17 @@ function renderOwnedDownloads() {
   const failed = count('failed');
   const cur = list.find((x) => x.status === 'running');
   const pct = cur && cur.size > 0 ? Math.min(100, Math.round((cur.got || 0) * 100 / cur.size)) : 0;
-  const route = (x) => ({ proxy: '文件代理', direct: '文件直连' }[x?.route] || '');
+  const route = (x) => {
+    const label = x?.route === 'proxy' ? '文件代理' : x?.route === 'direct' ? '文件直连' : '';
+    const reason = { fallback:'代理失败', cooldown:'该域名代理冷却中', 'not-ready':'加速未就绪', 'no-proxy':'未启用代理', slow:'低速换线', retry:'重试换线' }[x?.routeReason];
+    return label && reason ? label + '（' + reason + '）' : label;
+  };
   const summary = active
     ? `<b>下载中</b> 还剩 ${active} 个${d.speed ? ' · ' + formatSize(d.speed) + '/s' : ''}${route(cur) ? ' · ' + route(cur) : ''}${cur ? ` · <span class="owned-dl-cur" title="${esc(cur.name)}">${esc(cur.name)} ${pct}%${cur.message ? ' · ' + esc(cur.message) : ''}</span>` : ''}`
     : `<b>下载完成</b> ${done} 个已入库${failed ? ` · <span class="egg-bad">${failed} 个失败</span>` : ''}`;
   const rows = list.slice(0, 30).map((x) => {
     const p = x.size > 0 ? Math.min(100, Math.round((x.got || 0) * 100 / x.size)) : 0;
-    const text = { queued: '排队中', running: (x.size > 0 ? `${p}% · ${formatSize(x.got || 0)} / ${formatSize(x.size)}` : formatSize(x.got || 0)) + (route(x) ? ' · ' + route(x) : '') + (x.message ? ' · ' + x.message : ''), done: '✓ 已入库', skipped: '已经有了', failed: x.error || '失败' }[x.status];
+    const text = { queued: '排队中', running: (x.size > 0 ? `${p}% · ${formatSize(x.got || 0)} / ${formatSize(x.size)}` : formatSize(x.got || 0)) + (route(x) ? ' · ' + route(x) : '') + (x.message ? ' · ' + x.message : ''), done: '✓ 已入库' + (route(x) ? ' · ' + route(x) : ''), skipped: '已经有了', failed: x.error || '失败' }[x.status];
     return `<li class="owned-dl ${x.status}"><span class="owned-file-name" title="${esc(x.title)}">${esc(x.name)}</span><span class="owned-dl-state" title="${esc(x.path || x.error || '')}">${esc(text)}</span></li>`;
   }).join('');
   box.innerHTML = `<div class="owned-dl-head">
@@ -249,6 +276,7 @@ async function loadBrowse() {
     const d = await ownedPost({ action: 'free-browse', cat: b.cat, q: b.q, sort: b.sort, mode: b.mode, page: b.page });
     if (seq !== owned.browseSeq) return;
     b.data = d.browse;
+    b.media = d.media;
     const sel = $('ownedBrowseCat');
     if (sel.options.length <= 1) sel.insertAdjacentHTML('beforeend', (d.categories || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
   } catch (error) {
@@ -267,7 +295,12 @@ function renderBrowse() {
   $('ownedList').hidden = on;
   $('ownedFilterRow').hidden = on;
   $('ownedBrowseBtn').hidden = on;
-  if (!on) { placeFreeSide(false); return; }
+  if (!on) {
+    $('ownedBrowseGrid').replaceChildren();
+    $('ownedBrowsePager').replaceChildren();
+    placeFreeSide(false);
+    return;
+  }
   const d = b.data;
   $('ownedBrowseCat').value = b.cat;
   $('ownedBrowseSort').value = b.sort;
@@ -284,11 +317,18 @@ function renderBrowse() {
   if (b.loading) grid.innerHTML = '<p class="set-help owned-empty">正在读取 BOOTH…</p>';
   else if (b.error) grid.innerHTML = `<p class="set-help owned-empty">${esc(b.error)}</p>`;
   else if (!d || !d.cards.length) grid.innerHTML = `<div class="empty-mascot">${mascotHTML('search')}<span>没有符合条件的免费鸡蛋。</span></div>`;
-  else grid.innerHTML = d.cards.map((c) => `<button type="button" class="owned-card${c.id === pick ? ' picked' : ''}" data-browse-id="${esc(c.id)}" title="${esc(c.name)}">
-      <span class="owned-card-img">${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${badge(c)}</span>
+  else {
+    const html = d.cards.map((c) => `<button type="button" class="owned-card" data-browse-id="${esc(c.id)}" title="${esc(c.name)}">
+      <span class="owned-card-img">${ownedImage(c.thumb, b.media)}${badge(c)}</span>
       <span class="owned-card-name">${esc(c.name || '#' + c.id)}</span>
       <span class="owned-card-shop">${esc(c.shop || '')}</span>
     </button>`).join('');
+    if (b.gridHTML !== html || !grid.querySelector('.owned-card')) {
+      b.gridHTML = html;
+      grid.innerHTML = html;
+    }
+    grid.querySelectorAll('[data-browse-id]').forEach(card => card.classList.toggle('picked', card.dataset.browseId === pick));
+  }
   const pages = d ? Math.max(1, d.pages) : 1;
   $('ownedBrowsePager').innerHTML = d && !b.loading && d.cards.length ? `<button class="btn" type="button" data-browse-page="${b.page - 1}"${b.page <= 1 ? ' disabled' : ''}>上一页</button>
     <span>第 ${b.page} / ${pages} 页</span>
@@ -360,6 +400,11 @@ async function pickThenDownload(body, what) {
 /* ---------- 绑定事件 ---------- */
 
 function bindOwned() {
+  $('ownedDialog').addEventListener('error', ({ target }) => {
+    if (target.tagName !== 'IMG' || !target.dataset.original) return;
+    target.src = target.dataset.original;
+    delete target.dataset.original;
+  }, true);
   $('ownedBtn').addEventListener('click', () => { closeSidebar(); openOwned(); });
   document.querySelectorAll('[data-close-owned]').forEach((el) => el.addEventListener('click', closeOwned));
   const run = async (body, done) => {
@@ -404,11 +449,11 @@ function bindOwned() {
     const url = $('ownedFreeURL').value.trim();
     if (!url) { toast('请先贴 BOOTH 商品链接'); return; }
     $('ownedFreeGo').disabled = true;
-    run({ action: 'free', url }, () => { $('ownedFreeURL').value = ''; owned.freeImg = 0; renderOwnedFree(); }).finally(() => { $('ownedFreeGo').disabled = false; });
+    run({ action: 'free', url }, () => { $('ownedFreeURL').value = ''; }).finally(() => { $('ownedFreeGo').disabled = false; });
   };
   $('ownedFreeForm').addEventListener('submit', (e) => { e.preventDefault(); readFree(); });
   $('ownedBrowseBtn').addEventListener('click', openBrowse);
-  $('ownedBrowseBack').addEventListener('click', () => { owned.browse = null; owned.browseSeq++; renderBrowse(); });
+  $('ownedBrowseBack').addEventListener('click', () => { owned.browse = null; owned.browseSeq++; renderOwnedList(); renderBrowse(); });
   const browseBy = (change) => { Object.assign(owned.browse, change, { page: 1 }); loadBrowse(); };
   $('ownedBrowseCat').addEventListener('change', (e) => browseBy({ cat: e.target.value }));
   $('ownedBrowseSort').addEventListener('change', (e) => browseBy({ sort: e.target.value }));
@@ -453,7 +498,7 @@ function bindOwned() {
     const card = event.target.closest('[data-browse-id]');
     if (card) {
       card.classList.add('loading');
-      run({ action: 'free', url: card.dataset.browseId }, () => { owned.freeImg = 0; renderOwnedFree(); $('ownedBrowseSide').scrollTop = 0; })
+      run({ action: 'free', url: card.dataset.browseId }, () => { $('ownedBrowseSide').scrollTop = 0; })
         .finally(() => card.classList.remove('loading'));
       return;
     }

@@ -168,12 +168,12 @@ function renderNetwork(d) {
   $('boothAccelDockerHint').hidden = !d.acceleratorDocker;
   if (a) renderBoothAccelerator(a);
   $('netProxyHelp').textContent = a?.enabled
-    ? '五家商店的商品资料与图片优先使用当前节点。关闭内置加速后，使用下方保存的外部代理。'
-    : '外部 HTTP 或 SOCKS5 代理支持 BOOTH、Gumroad、Payhip、itch.io 和 Jinxxy 的商品资料与图片。代理不可用时自动直连，5 分钟后再试。';
+    ? '五家商店的商品资料和图片、BOOTH 已购和免费鸡蛋下载优先使用当前节点。关闭内置加速后使用下方的外部代理。'
+    : '外部 HTTP 或 SOCKS5 代理支持五家商店的商品资料和图片，以及 BOOTH 已购和免费鸡蛋下载。代理失败时仅该域名直连 5 分钟。';
   let text;
   if (a?.enabled && !a.ready) text = '加速组件暂时不可用，正在直连。';
   else if (!a?.enabled && !d.proxy) text = '未设置代理，直接访问商店。';
-  else if (d.downUntil) text = `代理暂时不可用，正在直连（${netTime(d.downUntil)} 后再试代理）${!a?.enabled && d.lastError ? '。原因：' + d.lastError : ''}`;
+  else if (d.downUntil) text = `最近请求的域名暂时直连（${netTime(d.downUntil)} 后再试代理）${!a?.enabled && d.lastError ? '。原因：' + d.lastError : ''}`;
   else if (d.route === 'proxy') text = '最近一次请求已走代理。各商店的连通情况请点「对比直连和代理」。';
   else text = '已设置代理，尚无访问记录。';
   $('netProxyStatus').textContent = text;

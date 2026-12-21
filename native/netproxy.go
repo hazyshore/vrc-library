@@ -17,11 +17,16 @@ import (
 )
 
 // 商店网络代理：设置代理地址后，受支持的商店请求先走代理。
-// 代理连不上、超时或代理自己回 502/503/504 时改为直连，并在 proxyCooldown 内都直连（免得每个请求都先卡一下）。
+// 代理连不上、超时或返回 502/503/504 时只让当前主机暂时直连，避免图片超时牵连文件下载。
 // 用于 BOOTH、Google 识图 API、名单里的图床和四家商店的公开页面。
 // 自定义来源仍由 sourceHTTP 直连并校验公网地址。配置在数据目录 network.json。
 
 const proxyCooldown = 5 * time.Minute
+
+type proxyFailure struct {
+	until  time.Time
+	reason string
+}
 
 type proxyFallback struct {
 	managed   *proxyFallback
@@ -31,9 +36,9 @@ type proxyFallback struct {
 	proxy     *url.URL
 	via       *http.Transport // 经代理
 	direct    *http.Transport
-	downUntil time.Time
+	cooldown  map[string]proxyFailure
+	lastHost  string
 	route     string // 最近一次请求走的路：proxy / direct / fallback
-	lastErr   string // 最近一次代理出错的原因
 	lastAt    time.Time
 }
 
@@ -100,7 +105,8 @@ func (p *proxyFallback) set(u *url.URL) {
 	if p.via != nil {
 		p.via.CloseIdleConnections()
 	}
-	p.proxy, p.via, p.downUntil, p.lastErr, p.route = u, nil, time.Time{}, "", ""
+	p.proxy, p.via, p.cooldown, p.route = u, nil, nil, ""
+	p.lastHost = ""
 	p.lastAt = time.Time{}
 	if u != nil {
 		p.via = newProxyTransport(u)
@@ -145,7 +151,7 @@ func (p *proxyFallback) RoundTrip(req *http.Request) (*http.Response, error) {
 func (p *proxyFallback) forRequest(r *http.Request) *proxyFallback {
 	if p.managedOn.Load() {
 		host := strings.ToLower(r.URL.Hostname())
-		if host == "booth.pm" || strings.HasSuffix(host, ".booth.pm") || host == "booth.pximg.net" {
+		if host == "booth.pm" || strings.HasSuffix(host, ".booth.pm") || host == "booth.pximg.net" || strings.HasSuffix(host, ".booth.pximg.net") {
 			return p.managed
 		}
 	}
@@ -194,27 +200,32 @@ func (p *proxyFallback) transport() (*http.Transport, *url.URL) {
 }
 
 // report 属于这一个请求，不能用共享的最近访问状态推断文件正在走哪条线路。
-func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http.Response, error) {
+func (p *proxyFallback) roundTrip(req *http.Request, report func(route, reason string)) (*http.Response, error) {
 	if report == nil {
-		report = func(string) {}
+		report = func(string, string) {}
 	}
+	host := strings.ToLower(req.URL.Hostname())
 	p.mu.Lock()
-	via, down := p.via, time.Now().Before(p.downUntil)
+	via, down := p.via, time.Now().Before(p.cooldown[host].until)
 	p.mu.Unlock()
 	if via == nil || down {
-		report("direct")
-		p.note(via, "direct", "")
+		if down {
+			report("direct", "cooldown")
+		} else {
+			report("direct", "no-proxy")
+		}
+		p.note(via, host, "direct", "")
 		return p.direct.RoundTrip(req)
 	}
 	// 有请求体的要能重放才能回退（BOOTH 的请求都是 GET，这里只是保险）
 	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
-		report("proxy")
+		report("proxy", "")
 		return via.RoundTrip(req)
 	}
-	report("proxy")
+	report("proxy", "")
 	resp, err := via.RoundTrip(req)
 	if !proxyFailed(resp, err) {
-		p.note(via, "proxy", "")
+		p.note(via, host, "proxy", "")
 		return resp, nil
 	}
 	if req.Context().Err() != nil { // 调用方自己取消或超时：不算代理坏了
@@ -230,42 +241,52 @@ func (p *proxyFallback) roundTrip(req *http.Request, report func(string)) (*http
 		reason = fmt.Sprintf("代理返回 HTTP %d", resp.StatusCode)
 		resp.Body.Close()
 	}
-	p.note(via, "fallback", reason)
+	p.note(via, host, "fallback", reason)
 	again := req.Clone(req.Context())
 	if req.GetBody != nil {
 		if again.Body, err = req.GetBody(); err != nil {
 			return nil, err
 		}
 	}
-	report("direct")
+	report("direct", "fallback")
 	return p.direct.RoundTrip(again)
 }
 
-func (p *proxyFallback) note(via *http.Transport, route, reason string) {
+func (p *proxyFallback) note(via *http.Transport, host, route, reason string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.via != via {
 		return
 	}
-	p.route, p.lastAt = route, time.Now()
+	p.route, p.lastAt, p.lastHost = route, time.Now(), host
 	if reason != "" {
-		p.lastErr = reason
-		p.downUntil = p.lastAt.Add(proxyCooldown)
+		if p.cooldown == nil {
+			p.cooldown = make(map[string]proxyFailure)
+		}
+		for key, failure := range p.cooldown {
+			if !p.lastAt.Before(failure.until) {
+				delete(p.cooldown, key)
+			}
+		}
+		p.cooldown[host] = proxyFailure{p.lastAt.Add(proxyCooldown), reason}
+	} else if route == "proxy" {
+		delete(p.cooldown, host)
 	}
 }
 
 func (p *proxyFallback) state() map[string]any {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	out := map[string]any{"proxy": "", "route": p.route, "lastError": p.lastErr}
+	out := map[string]any{"proxy": "", "route": p.route, "lastError": ""}
 	if p.proxy != nil {
 		out["proxy"] = p.proxy.String()
 	}
 	if !p.lastAt.IsZero() {
 		out["lastAt"] = p.lastAt.Unix()
 	}
-	if time.Now().Before(p.downUntil) {
-		out["downUntil"] = p.downUntil.Unix()
+	if failure := p.cooldown[p.lastHost]; time.Now().Before(failure.until) {
+		out["downUntil"] = failure.until.Unix()
+		out["lastError"] = failure.reason
 	}
 	return out
 }

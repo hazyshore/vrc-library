@@ -307,6 +307,68 @@ func TestOwnedDownloadFileRouteAndCookie(t *testing.T) {
 	if p.state()["proxy"] != proxy.URL {
 		t.Fatal("不能修改全局代理配置")
 	}
+	if d.Route != "direct" || d.RouteReason != "retry" {
+		t.Fatal("应说明代理断线后重试直连", d.Route, d.RouteReason)
+	}
+}
+
+func TestOwnedManagedRedirectAndImageCooldown(t *testing.T) {
+	old, client, base := boothNet, boothDownloadClient, ownedDownloadBase
+	defer func() { boothNet, boothDownloadClient, ownedDownloadBase = old, client, base }()
+	ownedDownloadBase = "https://booth.pm"
+	var proxy, direct []string
+	response := func(req *http.Request, code int) *http.Response {
+		return &http.Response{StatusCode: code, Header: make(http.Header), Request: req, Body: http.NoBody}
+	}
+	managed := &proxyFallback{via: newDirectTransport(), direct: newDirectTransport()}
+	managed.via.RegisterProtocol("https", sourceRoundTrip(func(req *http.Request) (*http.Response, error) {
+		host := req.URL.Hostname()
+		proxy = append(proxy, host)
+		switch host {
+		case "booth.pximg.net":
+			return response(req, 502), nil
+		case "booth.pm":
+			res := response(req, 302)
+			res.Header.Set("Location", "https://cdn.example.org/file?signature=temporary")
+			return res, nil
+		case "cdn.example.org":
+			if req.Header.Get("Cookie") != "" || req.Header.Get("Authorization") != "" {
+				t.Fatal("文件跳转不能携带账号凭据")
+			}
+		default:
+			t.Fatal(host)
+		}
+		return response(req, 200), nil
+	}))
+	managed.direct.RegisterProtocol("https", sourceRoundTrip(func(req *http.Request) (*http.Response, error) {
+		direct = append(direct, req.URL.Hostname())
+		return response(req, 200), nil
+	}))
+	boothNet = &proxyFallback{managed: managed}
+	boothNet.managedOn.Store(true)
+	boothDownloadClient = &http.Client{Transport: boothNet}
+	for _, want := range []string{"fallback", "cooldown"} {
+		req := httptest.NewRequest("GET", "https://booth.pximg.net/cover.jpg", nil)
+		var reason string
+		if _, err := managed.roundTrip(req, func(_, why string) { reason = why }); err != nil || reason != want {
+			t.Fatal(reason, err)
+		}
+	}
+	trace := &ownedRouteTrace{}
+	req, _ := http.NewRequest("GET", ownedDownloadBase+"/downloadables/1234", nil)
+	req.Header.Set("Cookie", "test=demo")
+	req.Header.Set("Authorization", "test")
+	res, err := ownedClient("", trace).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if strings.Join(proxy, ",") != "booth.pximg.net,booth.pm,cdn.example.org" || len(direct) != 2 || trace.route != "proxy" || trace.reason != "" {
+		t.Fatal(proxy, direct, trace)
+	}
+	if boothNet.forRequest(res.Request) != boothNet {
+		t.Fatal("下载之外的请求不应走这个节点")
+	}
 }
 
 func TestOwnedDownloadSustainedSlowRoute(t *testing.T) {
@@ -436,6 +498,9 @@ func TestOwnedDownloadSustainedSlowRoute(t *testing.T) {
 			}
 			if proxyHits.Load() != wantProxy || directHits.Load() != wantDirect || rangeHits.Load() != wantRange || d.Route != wantRoute {
 				t.Fatalf("低速仅换一次、直连慢能换回代理、安全续传及真实路线：proxy=%d direct=%d ranges=%d route=%s", proxyHits.Load(), directHits.Load(), rangeHits.Load(), d.Route)
+			}
+			if (wantRange == 1) != (d.RouteReason == "slow") {
+				t.Fatal("低速换线原因不符", mode, d.RouteReason)
 			}
 			if p.state()["proxy"] != proxy.URL {
 				t.Fatal("不能更改全局代理配置")

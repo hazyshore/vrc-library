@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image"
 	"image/png"
 	"io"
@@ -95,6 +96,104 @@ func TestCatalogMediaScope(t *testing.T) {
 	get(owner, refs[cover], 404)
 	if count != 1 {
 		t.Fatal(count)
+	}
+}
+
+func TestBoothOwnedMediaRoutes(t *testing.T) {
+	resetOwnedState()
+	defer resetOwnedState()
+	previous, oldHTTP := boothNet, sourceImageHTTP
+	defer func() { boothNet, sourceImageHTTP = previous, oldHTTP }()
+	lib := newTestLibrary(t, t.TempDir())
+	user := &account{Name: "buyer", Role: roleMember}
+	const thumb = "https://booth.pximg.net/c/300x300/i/123456/cover.png"
+	const full = "https://booth.pximg.net/i/123456/cover.png"
+	it := boothOwned{ID: "123456", Title: "Sample", Thumb: thumb, Kinds: []string{"free"}}
+	if err := lib.addOwnedItem(user.Name, it); err != nil {
+		t.Fatal(err)
+	}
+	boothOwnedState.Lock()
+	st := ownedState(user.Name)
+	st.free, st.freeAt = &boothFreeItem{boothOwned: it, Images: []freeImage{{Full: full, Thumb: thumb}}}, time.Now()
+	boothOwnedState.Unlock()
+	link, err := freeListURL("", "media-test", "", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freeListCache.Lock()
+	freeListCache.pages[link] = freeListCached{at: time.Now(), page: freePage{Cards: []freeCard{{ID: it.ID, Thumb: thumb}}}}
+	freeListCache.Unlock()
+	defer func() {
+		freeListCache.Lock()
+		delete(freeListCache.pages, link)
+		freeListCache.Unlock()
+	}()
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	via := newDirectTransport()
+	via.RegisterProtocol("https", sourceRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.Referer() != "https://booth.pm/" {
+			t.Fatal("商品图不应携带用户登录信息")
+		}
+		got = append(got, r.URL.String())
+		return &http.Response{StatusCode: 200, Request: r, Body: io.NopCloser(bytes.NewReader(img.Bytes())), ContentLength: int64(img.Len())}, nil
+	}))
+	boothNet = &proxyFallback{managed: &proxyFallback{via: via}}
+	sourceImageHTTP = &http.Client{Transport: publicStoreTransport{boothNet}}
+	call := func(a *account, body, token string, want int) []byte {
+		t.Helper()
+		method, uri := "GET", "/api/booth-owned"
+		if body != "" {
+			method = "POST"
+		}
+		if token != "" {
+			uri += "?image=" + token
+		}
+		r := httptest.NewRequest(method, uri, strings.NewReader(body))
+		r.Header.Set("Cookie", "session=test")
+		w := httptest.NewRecorder()
+		lib.handleBoothOwned(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, a)))
+		if w.Code != want {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	type response struct {
+		Media map[string]string
+		Free  struct{ Media map[string]string }
+	}
+	read := func(body string) response {
+		t.Helper()
+		var d response
+		if err := json.Unmarshal(call(user, body, "", 200), &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	const browse = `{"action":"free-browse","q":"media-test","page":1}`
+	if len(read(browse).Media) != 0 {
+		t.Fatal("未配置代理时应保留原图链接")
+	}
+	boothNet.managedOn.Store(true)
+	id := read(browse).Media[thumb]
+	d := read(`{"action":"free","url":"123456"}`)
+	if id == "" || d.Media[thumb] != id || d.Free.Media[thumb] != id || d.Free.Media[full] == "" || read("").Media[thumb] != id {
+		t.Fatal("列表、已购与图集应复用同一账号的图片票据", d)
+	}
+	call(&account{Name: "other", Role: roleMember}, "", id, 404)
+	call(&account{Name: user.Name, Role: roleGuest}, "", id, 403)
+	call(user, "", "https://booth.pximg.net/unissued", 404)
+	if !bytes.Equal(call(user, "", id, 200), img.Bytes()) {
+		t.Fatal("缩略图读取失败")
+	}
+	boothNet.managedOn.Store(false)
+	boothNet.via = via
+	call(user, "", d.Free.Media[full], 200)
+	if strings.Join(got, ",") != thumb+","+full {
+		t.Fatal(got)
 	}
 }
 

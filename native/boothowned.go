@@ -700,25 +700,26 @@ func (lib *library) bindOwned(user string, vis *visibility, ids []string) ([]*It
 /* ---------- 下载到 NAS ---------- */
 
 type boothDownload struct {
-	Scope    string `json:"-"`
-	Base     string `json:"-"`
-	Changed  bool   `json:"-"`
-	User     string `json:"-"`    // 哪个素材库账号排的（用它的 BOOTH 登录和下载位置；只给它自己看）
-	File     string `json:"file"` // downloadables 编号
-	Variant  string `json:"-"`    // 免费商品的版本号（下载链接上的 variation_id）
-	Target   string `json:"-"`    // 排队时选的下载位置（树路径）；每次下载可以选不同的分类
-	Existing bool   `json:"-"`    // Target 是现有商品目录，不再在里面建商品子目录
-	Booth    string `json:"booth"`
-	Name     string `json:"name"`
-	Title    string `json:"title"`
-	Status   string `json:"status"` // queued / running / done / skipped / failed
-	Error    string `json:"error,omitempty"`
-	Message  string `json:"message,omitempty"` // 重试 / 续传提示
-	Route    string `json:"route,omitempty"`   // 当前文件响应实际走的线路：proxy / direct
-	Size     int64  `json:"size,omitempty"`
-	Got      int64  `json:"got,omitempty"`
-	Path     string `json:"path,omitempty"` // 存到了哪（树路径）
-	Updated  int64  `json:"updated"`
+	Scope       string `json:"-"`
+	Base        string `json:"-"`
+	Changed     bool   `json:"-"`
+	User        string `json:"-"`    // 哪个素材库账号排的（用它的 BOOTH 登录和下载位置；只给它自己看）
+	File        string `json:"file"` // downloadables 编号
+	Variant     string `json:"-"`    // 免费商品的版本号（下载链接上的 variation_id）
+	Target      string `json:"-"`    // 排队时选的下载位置（树路径）；每次下载可以选不同的分类
+	Existing    bool   `json:"-"`    // Target 是现有商品目录，不再在里面建商品子目录
+	Booth       string `json:"booth"`
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Status      string `json:"status"` // queued / running / done / skipped / failed
+	Error       string `json:"error,omitempty"`
+	Message     string `json:"message,omitempty"`     // 重试 / 续传提示
+	Route       string `json:"route,omitempty"`       // 当前文件响应实际走的线路：proxy / direct
+	RouteReason string `json:"routeReason,omitempty"` // 只记录原因代码，不含签名地址
+	Size        int64  `json:"size,omitempty"`
+	Got         int64  `json:"got,omitempty"`
+	Path        string `json:"path,omitempty"` // 存到了哪（树路径）
+	Updated     int64  `json:"updated"`
 }
 
 var boothDL = struct {
@@ -1100,6 +1101,16 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "访客账号不能使用 BOOTH 已购"})
 		return
 	}
+	// 已购和免费鸡蛋允许普通成员浏览，只认当前账号获发的 BOOTH 图片票据。
+	if r.Method == http.MethodGet && r.URL.Query().Has("image") {
+		src := lib.catalogMedia.resolve(me, r.URL.Query().Get("image"))
+		if catalogImage(src) == "" {
+			http.NotFound(w, r)
+			return
+		}
+		lib.serveProductMedia(w, r, src, false)
+		return
+	}
 	user := me.Name
 	if me.Role == roleAdmin {
 		lib.claimLegacyOwned(user)
@@ -1233,7 +1244,15 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 					writeJSON(w, 400, map[string]string{"error": err.Error()})
 					return
 				}
-				lib.writeBoothOwned(w, r, map[string]any{"free": lib.freeView(it, lib.visibilityFor(r))})
+				free := lib.freeView(it, lib.visibilityFor(r))
+				if storeMediaEnabled() {
+					card := catalogCard{Thumb: it.Thumb}
+					for _, image := range it.Images {
+						card.Images = append(card.Images, image.Full, image.Thumb)
+					}
+					free["media"] = lib.catalogMedia.issue(me, []catalogCard{card})
+				}
+				lib.writeBoothOwned(w, r, map[string]any{"free": free})
 				return
 			}
 			if body.Target != "" && !body.Existing {
@@ -1258,7 +1277,15 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
 			}
-			writeJSON(w, 200, map[string]any{"browse": page, "categories": freeCategories})
+			out := map[string]any{"browse": page, "categories": freeCategories}
+			if storeMediaEnabled() {
+				images := make([]string, 0, len(page.Cards))
+				for _, card := range page.Cards {
+					images = append(images, card.Thumb)
+				}
+				out["media"] = lib.catalogMedia.issue(me, []catalogCard{{Images: images}})
+			}
+			writeJSON(w, 200, out)
 			return
 		case "suggest-dir":
 			// 预选下载分类：免费鸡蛋用刚读到的标签和类别，已购的用缓存里的商品资料，都没有就只看商品名
@@ -1383,6 +1410,13 @@ func (lib *library) writeBoothOwned(w http.ResponseWriter, r *http.Request, extr
 		"items": views, "counts": counts,
 		"downloads": downloads, "downloading": active, "speed": int64(speed),
 		"canBind": me.can(permBooth), "canDownload": me.can(permUpload),
+	}
+	if storeMediaEnabled() && len(views) > 0 {
+		images := make([]string, 0, len(views))
+		for _, view := range views {
+			images = append(images, view.Thumb)
+		}
+		out["media"] = lib.catalogMedia.issue(me, []catalogCard{{Images: images}})
 	}
 	for k, v := range extra {
 		out[k] = v

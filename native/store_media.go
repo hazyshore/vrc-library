@@ -11,14 +11,24 @@ import (
 type catalogMedia struct {
 	mu      sync.Mutex
 	entries map[string]catalogMediaEntry
+	byImage map[catalogMediaKey]string
 	order   []string
 }
 
-type catalogMediaEntry struct {
+type catalogMediaKey struct {
 	owner    string
 	streamer bool
 	url      string
-	until    time.Time
+}
+
+type catalogMediaEntry struct {
+	catalogMediaKey
+	until time.Time
+}
+
+func storeMediaEnabled() bool {
+	via, _ := boothNet.transport()
+	return boothNet.managedOn.Load() || via != nil
 }
 
 func (m *catalogMedia) issue(a *account, cards []catalogCard) map[string]string {
@@ -27,20 +37,35 @@ func (m *catalogMedia) issue(a *account, cards []catalogCard) map[string]string 
 	defer m.mu.Unlock()
 	if m.entries == nil {
 		m.entries = make(map[string]catalogMediaEntry)
+		m.byImage = make(map[catalogMediaKey]string)
 	}
 	now := time.Now()
 	refs := map[string]string{}
 	add := func(raw string) {
-		if raw == "" || refs[raw] != "" || len(refs) >= limit || !publicStoreResource(raw) || !proxiedImageURL(raw) {
+		if raw == "" || refs[raw] != "" || len(refs) >= limit {
+			return
+		}
+		// 已购下载进度每 1.5 秒轮询。复用仍有效的票据，让浏览器缓存和在途请求继续生效。
+		key := catalogMediaKey{a.Name, a.Streamer, raw}
+		if id := m.byImage[key]; id != "" && m.entries[id].until.After(now.Add(time.Minute)) {
+			refs[raw] = id
+			return
+		}
+		if !proxiedImageURL(raw) || (catalogImage(raw) == "" && !publicStoreResource(raw)) {
 			return
 		}
 		for len(m.order) > 0 && (len(m.order) >= limit || !m.entries[m.order[0]].until.After(now)) {
-			delete(m.entries, m.order[0])
+			old := m.order[0]
+			if k := m.entries[old].catalogMediaKey; m.byImage[k] == old {
+				delete(m.byImage, k)
+			}
+			delete(m.entries, old)
 			m.order = m.order[1:]
 		}
 		id := randomHex(20)
 		m.order = append(m.order, id)
-		m.entries[id] = catalogMediaEntry{a.Name, a.Streamer, raw, now.Add(30 * time.Minute)}
+		m.entries[id] = catalogMediaEntry{key, now.Add(30 * time.Minute)}
+		m.byImage[key] = id
 		refs[raw] = id
 	}
 	for _, card := range cards {
@@ -57,19 +82,26 @@ func (m *catalogMedia) issue(a *account, cards []catalogCard) map[string]string 
 	return refs
 }
 
+func (m *catalogMedia) resolve(a *account, id string) string {
+	m.mu.Lock()
+	entry, ok := m.entries[id]
+	m.mu.Unlock()
+	if !ok || a == nil || a.Role == roleGuest || entry.owner != a.Name || entry.streamer != a.Streamer || !entry.until.After(time.Now()) {
+		return ""
+	}
+	return entry.url
+}
+
 func (lib *library) handleStoreMedia(w http.ResponseWriter, r *http.Request) {
 	a := currentUser(r)
 	if r.Method != http.MethodGet || !a.can(permBooth) {
 		http.NotFound(w, r)
 		return
 	}
-	m := &lib.catalogMedia
-	m.mu.Lock()
-	entry, ok := m.entries[r.URL.Query().Get("id")]
-	m.mu.Unlock()
-	if !ok || entry.owner != a.Name || entry.streamer != a.Streamer || !entry.until.After(time.Now()) {
+	src := lib.catalogMedia.resolve(a, r.URL.Query().Get("id"))
+	if src == "" {
 		http.NotFound(w, r)
 		return
 	}
-	lib.serveProductMedia(w, r, entry.url, false)
+	lib.serveProductMedia(w, r, src, false)
 }

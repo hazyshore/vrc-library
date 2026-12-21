@@ -1133,6 +1133,42 @@ try {
     expect(r.shown && r.buttons.join() === '8001' && r.paidNote && r.busy && r.have && r.closed && r.picker.pending && r.picker.cancelled, JSON.stringify(r));
   });
 
+  await test('免费鸡蛋图片复用代理地址，刷新下载进度不重新加载图集', async () => {
+    const result = await page.eval(`
+      await openOwned();
+      const saved = owned.data, originalAPI = api;
+      const thumb = 'icon.svg', full = 'icon.svg?full';
+      const media = { [thumb]:'pic1', [full]:'pic2' };
+      try {
+        const item = {id:'7654321', title:'Demo', files:[], thumb};
+        const data = {...saved, hasCookie:true, synced:1, items:[item], media, downloads:[]};
+        renderOwned(data);
+        const proxied = (img, token) => img?.getAttribute('src') === 'api/booth-owned?image=' + token;
+        const list = proxied($('ownedList').querySelector('.owned-thumb img'), 'pic1');
+        api = (url,...args) => url==='api/booth-owned' ? Promise.resolve({browse:{cards:[item],total:1,pages:1},media}) : originalAPI(url,...args);
+        owned.browse = {cat:'', q:'', sort:'new', mode:'', page:1};
+        await loadBrowse();
+        const cover = $('ownedBrowseGrid').querySelector('img');
+        const grid = proxied(cover,'pic1');
+        renderOwned({...data,free:{item,images:[{thumb,full},{thumb,full:thumb}],media,variations:[]}});
+        const main = $('ownedFree').querySelector('.free-main img');
+        const thumbs = $('ownedFree').querySelectorAll('.free-thumbs img');
+        const gallery = proxied(main,'pic2') && main.fetchPriority==='high' && proxied(thumbs[0],'pic1');
+        renderOwned({...data,downloads:[{file:'123',booth:item.id,status:'running',route:'direct',routeReason:'cooldown'}]});
+        const stable = main.isConnected && cover.isConnected && thumbs[0].isConnected;
+        const reason = $('ownedDownloads').textContent.includes('文件直连（该域名代理冷却中）');
+        thumbs[1].parentElement.click();
+        const swapped = proxied($('ownedFree').querySelector('.free-main img'),'pic1') && thumbs[1].isConnected;
+        return {list,grid,gallery,stable,reason,swapped};
+      } finally {
+        api = originalAPI;
+        owned.browse = owned.free = null; owned.freeImg = 0;
+        renderOwned(saved); closeOwned();
+      }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
   await test('补下缺失文件：已购和免费鸡蛋沿用原商品目录，未确认目录仍选位置', async () => {
     const r = await page.eval(`
       await openOwned();

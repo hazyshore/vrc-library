@@ -14,6 +14,7 @@ import (
 const maxProductMedia = 64 << 20
 
 var productMediaSlots = make(chan struct{}, 3)
+var boothPreviewSlots = make(chan struct{}, 6)
 
 // 正文动图可能有数十 MB。按原字节流转发并缓存，避免解码整段动画或转换成静态缩略图。
 func (lib *library) serveProductMedia(w http.ResponseWriter, r *http.Request, src string, persist bool) {
@@ -38,9 +39,15 @@ func (lib *library) serveProductMedia(w http.ResponseWriter, r *http.Request, sr
 	if serveCached() {
 		return
 	}
+	// BOOTH 列表缩略图不与其他商店的大动图争用传输位置。
+	booth := catalogImage(src) != ""
+	slots := productMediaSlots
+	if booth && !persist {
+		slots = boothPreviewSlots
+	}
 	select {
-	case productMediaSlots <- struct{}{}:
-		defer func() { <-productMediaSlots }()
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
 	case <-r.Context().Done():
 		return
 	}
@@ -53,6 +60,9 @@ func (lib *library) serveProductMedia(w http.ResponseWriter, r *http.Request, sr
 		return
 	}
 	req.Header.Set("User-Agent", boothUserAgent)
+	if booth {
+		req.Header.Set("Referer", "https://booth.pm/")
+	}
 	client := *sourceImageHTTP
 	client.Timeout = 2 * time.Minute
 	res, err := client.Do(req)

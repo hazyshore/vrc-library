@@ -364,10 +364,8 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		out.Notice = "网页结果无法识别，请到原站检查"
 	}
 	out.Cards = cards
-	if external {
-		if via, _ := boothNet.transport(); boothNet.managedOn.Load() || via != nil {
-			out.Media = lib.catalogMedia.issue(a, cards)
-		}
+	if storeMediaEnabled() {
+		out.Media = lib.catalogMedia.issue(a, cards)
 	}
 	if !external {
 		out.Owned = &owned

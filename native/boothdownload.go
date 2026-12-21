@@ -112,24 +112,42 @@ type ownedFileTransport struct {
 
 type ownedRouteTrace struct {
 	route     string
+	reason    string
 	canSwitch bool
+	slow      bool
+}
+
+// 仅限 BOOTH 下载客户端跟随的公开 HTTPS 文件跳转。签名 CDN 可能不在 booth.pm 下，
+// 不把整个 CDN 域加入其他客户端的代理范围。跨站前由 ownedClient 清除登录信息。
+func (t ownedFileTransport) network(r *http.Request) *proxyFallback {
+	if boothNet.managedOn.Load() && t.origin == "https://booth.pm" && r.Response != nil && r.Method == http.MethodGet {
+		if _, err := safeSourceURL(r.URL.String()); err == nil {
+			return boothNet.managed
+		}
+	}
+	return boothNet.forRequest(r)
 }
 
 func (t ownedFileTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if t.base == boothNet {
 		isFile := r.URL.Scheme+"://"+r.URL.Host != t.origin
-		network := boothNet.forRequest(r)
+		network := t.network(r)
 		via, _ := network.transport()
 		t.trace.canSwitch = isFile && via != nil
 		if isFile && t.fileRoute == "direct" {
-			t.trace.route = "direct"
+			t.trace.route, t.trace.reason = "direct", "retry"
 			return network.direct.RoundTrip(r)
 		}
 		if isFile && t.fileRoute == "proxy" && via != nil {
-			t.trace.route = "proxy"
+			t.trace.route, t.trace.reason = "proxy", "retry"
 			return via.RoundTrip(r)
 		}
-		return network.roundTrip(r, func(route string) { t.trace.route = route })
+		return network.roundTrip(r, func(route, reason string) {
+			if reason == "no-proxy" && network == boothNet.managed {
+				reason = "not-ready"
+			}
+			t.trace.route, t.trace.reason = route, reason
+		})
 	}
 	return t.base.RoundTrip(r)
 }
@@ -214,7 +232,7 @@ func (lib *library) fetchOwnedFile(ctx context.Context, d *boothDownload, root, 
 				d.Message = "持续低速，正在切换文件线路（保留已下载进度）"
 			}
 		}
-		d.Route = ""
+		d.Route, d.RouteReason = "", ""
 		boothDL.speed = 0
 		boothDL.Unlock()
 		if attempt > 1 {
@@ -226,7 +244,7 @@ func (lib *library) fetchOwnedFile(ctx context.Context, d *boothDownload, root, 
 			case <-timer.C:
 			}
 		}
-		trace := &ownedRouteTrace{}
+		trace := &ownedRouteTrace{slow: errors.Is(last, errOwnedSlow)}
 		result, err := lib.ownedTransferAttempt(ctx, d, root, dest, dir, fileRoute, trace, !switchedSlow && attempt < ownedDownloadAttempts)
 		if err == nil {
 			return result, nil
@@ -239,8 +257,10 @@ func (lib *library) fetchOwnedFile(ctx context.Context, d *boothDownload, root, 
 		if !errors.As(err, &temporary) {
 			return ownedTransfer{}, err
 		}
-		fileRoute = "direct"
-		if trace.route == "direct" {
+		fileRoute = ""
+		if trace.canSwitch && trace.route == "proxy" {
+			fileRoute = "direct"
+		} else if trace.canSwitch && trace.route == "direct" {
 			fileRoute = "proxy"
 		}
 	}
@@ -365,7 +385,10 @@ func (lib *library) ownedTransferAttempt(parent context.Context, d *boothDownloa
 	}
 	boothDL.Lock()
 	d.Size, d.Got, d.Updated = size, offset, time.Now().UnixMilli()
-	d.Route = trace.route
+	d.Route, d.RouteReason = trace.route, trace.reason
+	if trace.slow && d.RouteReason == "retry" {
+		d.RouteReason = "slow"
+	}
 	if offset > 0 {
 		d.Message = "正在从 " + formatBytes(offset) + " 继续下载"
 	} else {

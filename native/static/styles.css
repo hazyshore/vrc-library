@@ -554,9 +554,9 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
   .dup-review-batch { width: 100%; }
   .dup-review-pages .btn, .dup-review-batch .btn, .dup-review-pages select, #dupReviewPageInput { height: 36px; }
 }
-.move-panel:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog) { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
-:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog):not([open]) { display: none; }
-:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog)::backdrop { background: rgba(10, 16, 22, .48); }
+.move-panel:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog, .append-dialog) { position: fixed; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
+:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog, .append-dialog):not([open]) { display: none; }
+:is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog, .append-dialog)::backdrop { background: rgba(10, 16, 22, .48); }
 :is(.model-category, .item-name-dialog, .app-update-dialog, .feedback-dialog) form { display: flex; flex-direction: column; min-height: 0; }
 :is(.model-category, .item-name-dialog, .feedback-dialog) .move-body { gap: 14px; }
 :is(.model-category, .item-name-dialog, .feedback-dialog) .set-help { margin: 0; overflow-wrap: anywhere; }
@@ -758,6 +758,17 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-help-warn { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--ink); }
 .upload-help-foot { color: var(--faint); }
 .upload-zone.over, .upload-dragging #tree .upload-over { border-color: var(--accent); background: var(--accent-soft); }
+.append-dialog .upload-zone { display: grid; justify-items: center; gap: 7px; flex: none; background: transparent; cursor: pointer; color: var(--ink); }
+.append-dialog .upload-zone:is(:hover, .over) { border-color: var(--accent); background: var(--accent-soft); }
+.append-dialog .upload-zone svg { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.append-dialog .upload-zone b { color: var(--accent); margin-left: 4px; }
+.append-dialog .upload-zone small, #appendUploadCount { color: var(--muted); font-size: 12px; }
+.append-dialog p, .append-dialog .upload-list { margin: 0; }
+.append-dialog .upload-list { flex: none; max-height: none; }
+.append-dialog .upload-row { grid-template-columns: minmax(0, 1fr) auto auto; padding-block: 2px; }
+.append-dialog :is(.upload-list, .set-status):empty { display: none; }
+.append-dialog .move-foot { align-items: center; flex-wrap: wrap; }
+#appendUploadCount { margin-right: auto; }
 .upload-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
 .upload-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .upload-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

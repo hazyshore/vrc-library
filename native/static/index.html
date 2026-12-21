@@ -1667,6 +1667,35 @@
   </article>
 </div>
 
+<dialog class="move-panel append-dialog" id="appendUploadDialog" aria-labelledby="appendUploadTitle" aria-describedby="appendUploadTarget appendUploadHelp">
+  <header class="settings-head">
+    <h2 id="appendUploadTitle">添加文件</h2>
+    <button type="button" class="icon-btn" data-close-append aria-label="关闭">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="move-body">
+    <div class="upload-target">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+      <span class="path" id="appendUploadTarget"></span>
+    </div>
+    <button type="button" class="upload-zone" id="appendUploadZone" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+      <span>拖动文件到这里，或<b>选择文件</b></span>
+      <small>支持多选压缩包、Unity 安装包、图片和说明文档</small>
+    </button>
+    <input id="appendUploadInput" type="file" multiple hidden>
+    <p class="set-help" id="appendUploadHelp"></p>
+    <p class="set-status warn" id="appendUploadStatus" role="status"></p>
+    <ul class="upload-list" id="appendUploadList"></ul>
+  </div>
+  <footer class="move-foot">
+    <span id="appendUploadCount" role="status"></span>
+    <button class="btn" type="button" data-close-append>取消</button>
+    <button class="btn primary" type="button" id="appendUploadStart" disabled>开始上传</button>
+  </footer>
+</dialog>
+
 <div class="detail" id="uploadDialog" hidden role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
   <div class="detail-backdrop" data-close-upload></div>
   <article class="move-panel upload-panel">
@@ -1706,7 +1735,6 @@
           <input id="uploadInput" type="file" multiple hidden>
           <input id="uploadFolderInput" type="file" webkitdirectory multiple hidden>
           <input id="replaceInput" type="file" accept=".zip,.rar,.7z,.unitypackage,.vrca,.vrcw,.gz,.tgz,.tar,.xz" hidden>
-          <input id="appendUploadInput" type="file" multiple hidden>
         </div>
         <button class="btn upload-mode-btn" id="netdiskOpen" type="button">从百度网盘导入</button>
         <ul class="upload-list" id="uploadList"></ul>

@@ -64,10 +64,7 @@ function showUploadVersion(item, anchor) {
   const rect = anchor.getBoundingClientRect();
   const menu = rows => showMenu(rows, rect.left, rect.bottom + 4, anchor);
   const rows = [];
-  if (canAppendUpload(item)) rows.push({ label: '添加文件…', icon: 'folderAdd', run: () => {
-    upload.appendItem = item;
-    $('appendUploadInput').click();
-  } });
+  if (canAppendUpload(item)) rows.push({ label: '添加文件…', icon: 'folderAdd', run: () => openAppendUpload(item) });
   const files = canReplace(item) ? item.files.filter(f => !isProductImage(f)) : [];
   if (files.length) rows.push({ label: '替换旧文件…', icon: 'replace', run: () => {
     if (files.length === 1) pickReplace(item, files[0].n);
@@ -76,15 +73,62 @@ function showUploadVersion(item, anchor) {
   if (rows.length) menu(rows);
 }
 
-function queueAppendedFiles(item, files) {
-  const selected = files.filter(f => f.size && !uploadSkipped(f.name) && UPLOAD_EXTS.has(uploadExt(f.name)));
-  if (selected.length < files.length) toast(`跳过了 ${files.length - selected.length} 个不能上传的文件（空文件或不支持的类型）`);
-  if (!selected.length) return;
+// 补传先独立暂存，确认之前不影响正在运行的上传，也不改变普通上传的目标分类。
+let appendDraft = null;
+
+function openAppendUpload(item) {
+  appendDraft = { id: item.id, files: [] };
+  $('appendUploadTarget').textContent = shownTitle(item);
+  $('appendUploadHelp').textContent = ['pair', 'image'].includes(item.kind)
+    ? '上传时会在当前分类下创建素材文件夹，将原有文件和新增文件放在一起，保留原文件。'
+    : '文件会添加到这个素材中，原有文件会保留。';
+  $('appendUploadInput').value = '';
+  renderAppendUpload();
+  $('appendUploadDialog').showModal();
+}
+
+function renderAppendUpload(message = '') {
+  const { files } = appendDraft;
+  $('appendUploadStatus').textContent = message;
+  $('appendUploadList').innerHTML = files.map((file, i) => `<li class="upload-row">
+    <span class="name" title="${esc(file.name)}">${esc(file.name)}</span>
+    <span class="size">${formatSize(file.size)}</span>
+    <button type="button" class="text-btn" data-append-remove="${i}" aria-label="移除 ${esc(file.name)}">移除</button>
+  </li>`).join('');
+  $('appendUploadCount').textContent = files.length ? `${files.length} 个文件 · ${formatSize(files.reduce((sum, f) => sum + f.size, 0))}` : '';
+  $('appendUploadStart').disabled = !files.length;
+  appendDraft.start = !upload.running && !upload.files.some(f => f.status === 'wait');
+  $('appendUploadStart').textContent = appendDraft.start ? '开始上传' : '加入上传队列';
+}
+
+function addAppendFiles(files, folders = 0) {
+  if (!appendDraft || !$('appendUploadDialog').open) return;
+  const notes = [];
+  if (folders) notes.push('请打开文件夹后拖入其中的文件');
+  let skipped = 0;
+  for (const file of files) {
+    if (!file.size || uploadSkipped(file.name) || !UPLOAD_EXTS.has(uploadExt(file.name))) {
+      skipped++;
+    } else if (!appendDraft.files.includes(file)) {
+      appendDraft.files.push(file);
+    }
+  }
+  if (skipped) notes.push(`已跳过 ${skipped} 个空文件或不支持的文件`);
+  renderAppendUpload(notes.join('。'));
+}
+
+function submitAppendUpload() {
+  if (!appendDraft || !$('appendUploadDialog').open) return;
+  const { id, files } = appendDraft;
+  const item = state.detail;
+  if (item?.id !== id || !canAppendUpload(item)) {
+    $('appendUploadStatus').textContent = '素材或上传权限已变化，请重新打开素材。';
+    return;
+  }
   const pending = upload.files.filter(f => f.group.append && f.item === item.id && uploadCancelable(f));
-  const added = selected.filter(file => !pending.some(f => f.file === file));
-  if (!added.length) { toast('所选文件已经在上传队列里'); return; }
-  if (['pair', 'image'].includes(item.kind) && !confirm(`把文件添加到「${shownTitle(item)}」？\n\n原有文件和新增文件会一起放进当前分类下的素材文件夹，原文件会保留。`)) return;
-  closeDetail();
+  const added = files.filter(file => !pending.some(f => f.file === file));
+  if (!added.length) { $('appendUploadStatus').textContent = '所选文件已经在上传队列里'; return; }
+  const start = appendDraft.start && !upload.running && !upload.files.some(f => f.status === 'wait');
   const group = { title: shownTitle(item), append: true, booth: '', open: true, files: [] };
   for (const file of added) {
     const f = { file, dir: '', group, status: 'wait', received: 0, error: '', inRun: upload.running, item: item.id };
@@ -92,7 +136,10 @@ function queueAppendedFiles(item, files) {
     upload.files.push(f);
   }
   upload.groups.push(group);
-  openUpload();
+  $('appendUploadDialog').close();
+  closeDetail();
+  openUpload(null, upload.target);
+  if (start) void startUpload(false);
 }
 
 function pickReplace(item, name) {
@@ -733,7 +780,61 @@ function droppedFiles(dt) {
   })();
 }
 
+function bindAppendUpload() {
+  const dialog = $('appendUploadDialog');
+  const zone = $('appendUploadZone');
+  const input = $('appendUploadInput');
+  zone.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    addAppendFiles(input.files);
+    input.value = '';
+  });
+  dialog.addEventListener('click', event => {
+    if (event.target.closest('[data-close-append]')) dialog.close();
+    const remove = event.target.closest('[data-append-remove]');
+    if (remove) {
+      appendDraft.files.splice(Number(remove.dataset.appendRemove), 1);
+      renderAppendUpload();
+    }
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    zone.classList.remove('over');
+    appendDraft = null;
+    $('appendUploadList').replaceChildren();
+  });
+  $('appendUploadStart').addEventListener('click', submitAppendUpload);
+  dialog.addEventListener('dragover', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'copy';
+    zone.classList.add('over');
+  });
+  dialog.addEventListener('dragleave', event => {
+    if (!dialog.contains(event.relatedTarget)) zone.classList.remove('over');
+  });
+  dialog.addEventListener('drop', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    zone.classList.remove('over');
+    if (!hasFiles(event)) return;
+    // 补传只收散文件，不能像普通上传一样把文件夹展开为新素材。
+    const items = [...event.dataTransfer.items].filter(item => item.kind === 'file');
+    if (!items.length) { addAppendFiles(event.dataTransfer.files); return; }
+    const files = [];
+    let folders = 0;
+    for (const item of items) {
+      if (item.webkitGetAsEntry?.()?.isDirectory) { folders++; continue; }
+      const file = item.getAsFile();
+      if (file) files.push(file);
+    }
+    addAppendFiles(files, folders);
+  });
+}
+
 function bindUpload() {
+  bindAppendUpload();
   document.addEventListener('dragstart', () => { drag.inPage = true; }, true);
   document.addEventListener('dragend', () => { setTimeout(() => { drag.inPage = false; }, 0); }, true);
   $('uploadBtn').addEventListener('click', () => openUpload());
@@ -795,13 +896,6 @@ function bindUpload() {
     if (file && pick) startReplace(pick.item, pick.name, file);
   });
   $('replaceInput').addEventListener('cancel', () => { upload.replacing = null; });
-  $('appendUploadInput').addEventListener('change', (event) => {
-    const item = upload.appendItem, files = [...event.target.files];
-    event.target.value = '';
-    upload.appendItem = null;
-    if (item && files.length) queueAppendedFiles(item, files);
-  });
-  $('appendUploadInput').addEventListener('cancel', () => { upload.appendItem = null; });
   $('uploadCancel').addEventListener('click', cancelUploads);
   $('uploadTargetChange').addEventListener('click', () => {
     $('uploadPicker').hidden = false;
@@ -829,7 +923,7 @@ function bindUpload() {
   });
   // 整个页面：拖文件进来
   document.addEventListener('dragover', (event) => {
-    if (!$('settings').hidden) return;
+    if (!$('settings').hidden || $('appendUploadDialog').open) return;
     if (!hasFiles(event) || !$('uploadDialog').hidden || !$('boardDialog').hidden || !can('upload')) return;
     event.preventDefault();
     const node = event.target.closest?.('#tree [data-dir]');
@@ -840,7 +934,7 @@ function bindUpload() {
   const clear = () => { document.body.classList.remove('upload-dragging'); document.querySelectorAll('#tree .upload-over').forEach((n) => n.classList.remove('upload-over')); };
   document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) clear(); });
   document.addEventListener('drop', (event) => {
-    if (!$('settings').hidden && hasFiles(event)) { event.preventDefault(); clear(); return; }
+    if ((!$('settings').hidden || $('appendUploadDialog').open) && hasFiles(event)) { event.preventDefault(); clear(); return; }
     if (!hasFiles(event) || !$('uploadDialog').hidden || !$('boardDialog').hidden || !can('upload')) return; // 搭配图里拖进来的是照片，不是上传
     event.preventDefault();
     const node = event.target.closest?.('#tree [data-dir]');

@@ -1523,7 +1523,7 @@ try {
     expect(r.btn && r.refused && r.asked && r.closed && r.status === 'done' && r.label.includes('回收站') && r.cover && r.same && r.trash, JSON.stringify(r));
   });
 
-  await test('上传新版本：删除关闭时也能给同一素材添加多种文件，保留原包、封面和原有入口', async () => {
+  await test('上传新版本：拖入和选择文件补传到同一素材，支持移除、取消，保留原包和封面', async () => {
     const r = await page.eval(`
       const item = (await api('api/items?q=ReplaceTest')).items[0];
       await openDetail(item);
@@ -1531,22 +1531,44 @@ try {
       button.click();
       const choices = [...$('ctxMenu').querySelectorAll('button')];
       const pick = $('appendUploadInput'), realClick = pick.click;
+      const dialog = $('appendUploadDialog'), zone = $('appendUploadZone');
+      const drop = (...files) => {
+        const dt = new DataTransfer();
+        files.forEach(file => dt.items.add(file));
+        for (const type of ['dragover', 'drop']) {
+          const e = new DragEvent(type, { bubbles:true, cancelable:true, dataTransfer:dt });
+          zone.dispatchEvent(e);
+          if (!e.defaultPrevented) throw Error('文件拖放未被接收');
+        }
+      };
       let picked = false;
-      pick.click = () => { picked = upload.appendItem?.id === item.id; };
-      choices.find(b => b.textContent === '添加文件…').click();
-      pick.click = realClick;
-      const chosen = new DataTransfer();
-      chosen.items.add(new File(['extra archive'], 'Different Archive.zip'));
-      chosen.items.add(new File(['extra preview'], 'Different Preview.png'));
-      chosen.items.add(new File(['guide'], 'Guide.pdf'));
-      const confirm0 = window.confirm;
-      window.confirm = () => true;
-      pick.files = chosen.files;
-      pick.dispatchEvent(new Event('change'));
-      window.confirm = confirm0;
+      pick.click = () => { picked = true; };
+      try {
+        choices.find(b => b.textContent === '添加文件…').click();
+        if (!dialog.open || picked || !$('appendUploadStart').disabled || $('appendUploadTarget').textContent !== shownTitle(item)) throw Error('应先显示当前素材的补传窗口');
+        drop(new File(['remove'], 'Remove.zip'), new File([], 'Empty.zip'));
+        if (!$('appendUploadStatus').textContent.includes('跳过')) throw Error('空文件应提示跳过');
+        $('appendUploadList').querySelector('[data-append-remove]').click();
+        if (!$('appendUploadStart').disabled) throw Error('移除全部文件后不能上传');
+        drop(new File(['cancel'], 'Cancel.zip'));
+        dialog.querySelector('[data-close-append]').click();
+        if (dialog.open || $('detail').hidden || !$('uploadDialog').hidden || upload.files.some(f=>f.item===item.id)) throw Error('取消不应改变上传队列');
+        button.click();
+        [...$('ctxMenu').querySelectorAll('button')].find(b => b.textContent === '添加文件…').click();
+        drop(new File(['extra archive'], 'Different Archive.zip'), new File(['extra preview'], 'Different Preview.png'));
+        zone.click();
+        pick.dispatchEvent(new Event('cancel'));
+        if (!dialog.open || $('appendUploadList').children.length !== 2) throw Error('取消文件选择不应清空拖入的文件');
+        const chosen = new DataTransfer();
+        chosen.items.add(new File(['guide'], 'Guide.pdf'));
+        pick.files = chosen.files;
+        pick.dispatchEvent(new Event('change'));
+        if ($('appendUploadList').children.length !== 3 || !$('uploadDialog').hidden) throw Error('文件应一起待确认');
+        $('appendUploadStart').click();
+      } finally { pick.click = realClick; }
       const group = upload.groups.find(g => g.append);
-      const queued = group?.files.length === 3 && $('uploadTargetPath').textContent === group.title;
-      await startUpload();
+      const queued = !dialog.open && group?.files.length === 3 && group.files.every(f => f.item === item.id) && $('uploadTargetPath').textContent === group.title;
+      await __t.until(() => !upload.running, 15000, '补传完成');
       const next = (await api('api/item?id=' + encodeURIComponent(item.id))).item;
       await __t.idle();
       const afterScan = (await api('api/item?id=' + encodeURIComponent(item.id))).item;

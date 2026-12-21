@@ -23,6 +23,7 @@
   .choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .12s; }
   .choice svg { grid-row: span 2; margin-top: 2px; color: var(--muted); transition: color .15s; }
   .choice b { font-size: 15px; }
+  .choice small { margin-left: 6px; padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); font-size: 11px; vertical-align: 1px; white-space: nowrap; }
   .choice span { grid-column: 2; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
   .choice:active { transform: scale(.985); }
   .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
@@ -35,6 +36,8 @@
   #recoveryForm h2 { font-size: 16px; }
   .hint { margin: 7px 0 16px; color: var(--muted); font-size: 12.5px; }
   .hint code { padding: 1px 5px; border-radius: 5px; background: var(--line); font-family: Consolas, monospace; }
+  .hint button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+  .hint button:hover { text-decoration: underline; }
   .folder { display: flex; gap: 8px; }
   .folder input { flex: 1; min-width: 0; font-family: Consolas, "Microsoft YaHei UI", monospace; font-size: 13px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -104,13 +107,13 @@
   </div>
 
   <div class="choices" role="group" aria-label="打开方式">
-    <button class="choice" type="button" data-mode="server" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>
-      <b>连接服务器</b><span>打开 NAS 上的素材库，素材留在 NAS，多台设备共用</span>
-    </button>
     <button class="choice" type="button" data-mode="local" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>
-      <b>本地素材库</b><span>用这台电脑上的文件夹，本机自己跑一个素材库，只有本机能用</span>
+      <b>本地素材库<small>推荐</small></b><span>选择电脑上的素材文件夹，直接在本机管理，无需服务器。</span>
+    </button>
+    <button class="choice" type="button" data-mode="server" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>
+      <b>连接已有服务器</b><span>打开 NAS 或其他电脑上已搭建的 VRC 素材库，多台设备共用。</span>
     </button>
   </div>
 
@@ -120,8 +123,8 @@
       <div class="saved" id="saved" role="list"></div>
     </div>
     <label for="server" id="serverLabel">素材库地址</label>
-    <input id="server" autocomplete="url" spellcheck="false" placeholder="http://192.168.1.10:18891">
-    <div class="hint">局域网填 NAS 的 IP 加端口（默认 <code>18891</code>）；外网填飞牛反向代理或自己域名的 https 地址。登录状态会记住。连过的地址会保存在上面，各服务器分别记住登录。</div>
+    <input id="server" autocomplete="url" spellcheck="false" placeholder="例如 http://192.168.1.10:18891" aria-describedby="serverHint">
+    <div class="hint" id="serverHint">填写浏览器中打开素材库的网址，或向管理员索取。<br>局域网可用 NAS 的 IP 和端口（默认 <code>18891</code>），外网请用 HTTPS 地址。<br>没有服务器？<button type="button" id="useLocal">使用本地素材库</button></div>
     <div class="row">
       <button class="btn primary" id="serverGo" type="submit">连接</button>
       <button class="btn" id="serverAnyway" type="button" hidden>仍然打开</button>
@@ -132,15 +135,15 @@
     <label for="root">素材所在的文件夹</label>
     <div class="folder">
       <input id="root" spellcheck="false" placeholder="例如 D:\VRChat 素材">
-      <button class="btn" id="pick" type="button">选择…</button>
+      <button class="btn" id="pick" type="button">选择文件夹…</button>
     </div>
-    <div class="hint">素材文件留在这个文件夹里，不会被复制。素材库自己的索引和设置存在本机的应用数据目录。</div>
+    <div class="hint">素材库会扫描这个文件夹，文件留在原处，不会复制。</div>
     <div id="adminBox" hidden>
       <div class="pair">
         <div><label for="admin">管理员用户名</label><input id="admin" autocomplete="username" maxlength="32"></div>
         <div><label for="password">密码</label><input id="password" type="password" autocomplete="new-password"></div>
       </div>
-      <div class="hint">第一次创建本地素材库：设一个管理员账号，进素材库时用它登录（至少 6 个字）。</div>
+      <div class="hint">请为本地素材库设置登录账号和密码，密码至少 6 个字符。</div>
     </div>
     <div class="row"><button class="btn primary" id="localGo" type="submit">打开本地素材库</button></div>
   </form>
@@ -298,6 +301,7 @@ async function openLocal() {
 }
 
 document.querySelectorAll('.choice').forEach((b) => b.addEventListener('click', () => choose(b.dataset.mode)));
+$('useLocal').addEventListener('click', () => choose('local'));
 async function connect(value) {
   try {
     const data = await post('/server', { server: value });
@@ -428,14 +432,14 @@ $('recoveryForm').addEventListener('submit', async event => {
   cfg = macLauncher ? await post('/config') : await (await fetch('/config')).json();
   if (macLauncher) switching = cfg.switching;
   $('ver').textContent = '桌面版 ' + cfg.version;
-  if (!cfg.mode) $('homeHelp').textContent = '先选择素材放在哪里。连接 NAS 可使用已有的素材库，也可以用电脑上的文件夹创建本地素材库。';
+  if (!cfg.mode) $('homeHelp').textContent = '不知道怎么选？用「本地素材库」就可以，不用填服务器地址。';
   else if (macLauncher) $('homeHelp').textContent = '选择要打开的素材库。按 ⌘L 可以随时切换。';
   else $('homeWheelShortcut').textContent = cfg.wheelShortcut || 'Alt+Q';
   servers = cfg.servers || [];
   $('server').value = servers.length ? '' : cfg.server || ''; // 有保存的服务器时，这一栏只用来填新的
   renderSaved();
   $('root').value = cfg.root || '';
-  choose(cfg.mode || (macLauncher ? 'local' : 'server'));
+  choose(cfg.mode || 'local');
   if (switching && cfg.mode === 'server' && launchParams.get('entry') === 'login') {
     $('server').value = cfg.server;
     $('server').focus();

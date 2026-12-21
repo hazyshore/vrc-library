@@ -61,6 +61,16 @@ func TestStorageOnDemand(t *testing.T) {
 	}
 	put(filepath.Join(root, "hair.ZIP"), 100)
 	put(filepath.Join(root, ".hidden", "ignore.zip"), 777)
+	put(filepath.Join(root, "@其他资料", archiveNote), 777)
+	put(filepath.Join(root, "发型", "@商品资料", archiveNote), 21)
+	put(filepath.Join(root, "发型", "@商品资料", archiveMarker), 22)
+	put(filepath.Join(root, "发型", "@商品资料", "images", "cover.jpg"), 23)
+	put(filepath.Join(root, "发型", "@商品资料", "images", ".partial.png"), 777)
+	put(filepath.Join(root, "发型", "@商品资料", "临时文件", "ignore.jpg"), 777)
+	put(filepath.Join(other, "@帽子-商品资料", archiveNote), 24)
+	put(filepath.Join(other, "@帽子-商品资料", "images", "detail.gif"), 25)
+	put(filepath.Join(other, "cover.jpg"), 26)
+	put(filepath.Join(root, trashDirName, "batch", "@商品资料", archiveNote), 27)
 	put(filepath.Join(other, "base.UNITYPACKAGE"), 202)
 	put(filepath.Join(other, "sample.7z.001"), 40)
 	put(filepath.Join(root, trashDirName, "batch", "hat.zip"), 33)
@@ -72,15 +82,17 @@ func TestStorageOnDemand(t *testing.T) {
 	put(filepath.Join(data, "index.json"), 17)
 	put(filepath.Join(data, "settings.json"), 11)
 	want := map[string]storageAmount{
-		"archives": {140, 2}, "unity": {202, 1}, "trash": {33, 1}, "backups": {44, 1},
+		"archives": {140, 2}, "unity": {202, 1}, "trash": {60, 2}, "backups": {44, 1},
+		"productOffline": {115, 5}, "images": {26, 1},
 		"transfers": {5, 1}, "thumbnails": {22, 1}, "previews": {45, 2}, "indexes": {17, 1}, "app": {11, 1},
 	}
 	if report := lib.measureStorage(t.Context()); report.Skipped != 1 || !reflect.DeepEqual(report.Parts, want) {
 		t.Fatalf("incorrect totals or skipped entries: %+v", report)
 	}
 	lib.cleanProductCache(true)
-	if got := lib.measureStorage(t.Context()).Parts["previews"]; got != (storageAmount{Bytes: 15, Files: 1}) {
-		t.Fatalf("清空临时商品图后应只剩素材包预览：%+v", got)
+	want["previews"] = storageAmount{Bytes: 15, Files: 1}
+	if got := lib.measureStorage(t.Context()).Parts; !reflect.DeepEqual(got, want) {
+		t.Fatalf("清空临时商品图不应影响素材包预览或商品离线资料：%+v", got)
 	}
 	put(filepath.Join(root, "hair.ZIP"), 80)
 	if lib.measureStorage(t.Context()).Parts["archives"].Bytes != 120 {

@@ -3,7 +3,7 @@
 const storageGroups = [
   { name: '素材数据', color: '#3188e7', parts: [
     ['archives', '压缩包'], ['unity', 'Unity 安装包'], ['models', '模型与世界'],
-    ['images', '图片与贴图'], ['misc', '其他素材文件'],
+    ['images', '图片与贴图'], ['productOffline', '商品离线资料'], ['misc', '其他素材文件'],
   ] },
   { name: '缓存数据', color: '#21b39b', parts: [
     ['thumbnails', '缩略图'], ['previews', '素材与来源预览'], ['booth', 'BOOTH 商品资料'],

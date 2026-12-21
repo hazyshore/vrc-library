@@ -40,6 +40,11 @@ func storagePathKey(path string) string {
 	return path
 }
 
+// 对应 archiveFolder 的整件素材和同名配对两种目录。其他 @ 目录仍然跳过。
+func storageProductFolder(name string) bool {
+	return name == "@商品资料" || strings.HasPrefix(name, "@") && strings.HasSuffix(name, "-商品资料")
+}
+
 // Walk each configured directory once, even if a root contains another root
 // or the application data directory. Never descend through links inside it.
 func (lib *library) measureStorage(ctx context.Context) storageReport {
@@ -79,6 +84,8 @@ func (lib *library) measureStorage(ctx context.Context) storageReport {
 		if importCache != "" && insideRoot(importCache, root) {
 			continue
 		}
+		// WalkDir 深度优先遍历，在同一轮统计离线文件，不按清单中的链接重复计数。
+		var productDir string
 		_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -105,6 +112,9 @@ func (lib *library) measureStorage(ctx context.Context) storageReport {
 			if key == dataKey {
 				group = storageAppPart(first)
 			} else {
+				if productDir != "" && !strings.HasPrefix(path, productDir) {
+					productDir = ""
+				}
 				switch {
 				case first == trashDirName:
 					group = "trash"
@@ -112,6 +122,22 @@ func (lib *library) measureStorage(ctx context.Context) storageReport {
 					group = "backups"
 				case first == uploadDirName || first == ".vrc-BOOTH下载中" || strings.HasPrefix(first, ".vrc-netdisk-"):
 					group = "transfers"
+				case productDir != "":
+					name := path[len(productDir):]
+					if entry.IsDir() {
+						if name == "images" {
+							return nil
+						}
+						return filepath.SkipDir
+					}
+					image := strings.HasPrefix(name, "images"+string(filepath.Separator)) && !skipName(entry.Name()) && imageExts[strings.ToLower(filepath.Ext(name))]
+					if name != archiveMarker && name != archiveNote && !image {
+						return nil
+					}
+					group = "productOffline"
+				case entry.IsDir() && storageProductFolder(entry.Name()):
+					productDir = path + string(filepath.Separator)
+					return nil
 				case skipName(entry.Name()):
 					if entry.IsDir() {
 						return filepath.SkipDir

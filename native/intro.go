@@ -157,21 +157,22 @@ func collectExtras(base string, notes []string, boothID string) itemExtras {
 		case ".txt", ".md":
 			text := readNoteText(file)
 			_, boothIntro, rest := parseBoothBlock(text)
-			text = rest
 			if boothIntro != "" && !seen[boothIntro] {
 				seen[boothIntro] = true
 				extras.Intros = append(extras.Intros, introBlock{Source: "note-booth", URL: "https://booth.pm/ja/items/" + boothID, File: name, Text: clipIntro(boothIntro)})
 			}
-			for _, block := range parseNoteIntros(text) {
-				if !seen[block.Text] {
-					seen[block.Text] = true
-					block.File = name
-					extras.Intros = append(extras.Intros, block)
+			for _, section := range strings.Split(rest, folderNoteSection) {
+				for _, block := range parseNoteIntros(section) {
+					if !seen[block.Text] {
+						seen[block.Text] = true
+						block.File = name
+						extras.Intros = append(extras.Intros, block)
+					}
 				}
-			}
-			for _, p := range parseNotePasswords(text) {
-				if !containsString(extras.Passwords, p) {
-					extras.Passwords = append(extras.Passwords, p)
+				for _, p := range parseNotePasswords(section) {
+					if !containsString(extras.Passwords, p) {
+						extras.Passwords = append(extras.Passwords, p)
+					}
 				}
 			}
 		case ".htm", ".html":

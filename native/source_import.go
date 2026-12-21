@@ -668,7 +668,7 @@ func mergeImportMap(old, added map[string]string) map[string]string {
 // authorized root. Carry location-scoped metadata with the originals.
 func (lib *library) moveImportLocationsLocked(rootDir string, records []moveItemRecord, reverse bool) error {
 	root := slices.Index(lib.rootPaths(), rootDir)
-	if root < 0 || len(lib.settings.ImportBindings)+len(lib.settings.ImportFiles) == 0 {
+	if root < 0 || len(lib.settings.ImportBindings)+len(lib.settings.ImportFiles)+len(lib.settings.FolderModes) == 0 {
 		return nil
 	}
 	next := lib.settings
@@ -685,6 +685,14 @@ func (lib *library) moveImportLocationsLocked(rootDir string, records []moveItem
 			if from == to {
 				continue
 			}
+			// 手动合并的素材也要跟随文件夹移动，撤销后才能在原位置还原下载说明。
+			for key, mode := range next.FolderModes {
+				if key == from || strings.HasPrefix(key, from+"/") {
+					next.FolderModes[to+key[len(from):]] = mode
+					delete(next.FolderModes, key)
+					changed = true
+				}
+			}
 			for key, val := range next.ImportBindings {
 				if key != from && !strings.HasPrefix(key, from+"/") {
 					continue
@@ -693,10 +701,6 @@ func (lib *library) moveImportLocationsLocked(rootDir string, records []moveItem
 				next.ImportBindings[dest] = val
 				delete(next.ImportBindings, key)
 				changed = true
-				if mode := next.FolderModes[key]; mode != "" {
-					next.FolderModes[dest] = mode
-					delete(next.FolderModes, key)
-				}
 			}
 			for key, val := range next.ImportFiles {
 				if key != from && !strings.HasPrefix(key, from+"/") {

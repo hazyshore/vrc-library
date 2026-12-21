@@ -213,10 +213,16 @@ function renderFix(item, data) {
   const rows = [];
   if (modes.base) {
     rows.push(`<button class="text-btn" type="button" data-folder-mode="" data-folder-path="${esc(modes.basePath)}">恢复自动判断「${esc(last(item.base))}」</button>`);
+    if (modes.notes) {
+      const restore = modes.notes === 'restore';
+      rows.push(`<button class="text-btn" type="button" data-folder-mode="item" data-folder-path="${esc(modes.basePath)}" data-folder-notes="${esc(modes.notes)}">${restore ? '还原各版本下载说明' : '合并下载说明'}</button>`);
+      rows.push(restore ? '<small>原件保存在 @下载说明备份.zip。恢复自动判断时也会还原说明。</small>' : '<small>先备份原件，再把各版本的下载说明合并为一份「下载说明.txt」。</small>');
+    }
   } else if (item.kind === 'extracted' || item.kind === 'pack' || item.kind === 'folder') {
     rows.push(`<button class="text-btn" type="button" data-folder-mode="category" data-folder-path="${esc(modes.basePath)}">将「${esc(last(item.base))}」识别为分类文件夹</button>`);
   }
-  if (item.dir && (item.kind === 'pair' || item.kind === 'image')) {
+  const canGroup = item.dir && (item.kind === 'pair' || item.kind === 'image');
+  if (canGroup) {
     rows.push(modes.dir
       ? `<button class="text-btn" type="button" data-folder-mode="" data-folder-path="${esc(modes.dirPath)}">恢复自动判断「${esc(last(item.dir))}」</button>`
       : `<button class="text-btn" type="button" data-folder-mode="item" data-folder-path="${esc(modes.dirPath)}">将文件夹「${esc(last(item.dir))}」识别为单个素材</button>`);
@@ -225,13 +231,13 @@ function renderFix(item, data) {
   if (item.booth) rows.push(`<button class="text-btn" type="button" data-booth-find>${item.bound ? `Booth #${esc(item.booth)} 是手动绑定的，不对？重新绑定` : 'Booth 号不对？重新绑定'}</button>`);
   // 「识别不对？」只给管理员看：拆开 / 整体当作一个素材会改全局的识别规则（后端也只认管理员）
   $('fixBlock').hidden = !data || rows.length === 0 || !isAdminUser();
-  box.innerHTML = rows.join('') + (folderRows ? '<small>修改后会重新扫描资源库，记录在应用设置里。</small>' : '');
+  box.innerHTML = rows.join('') + (folderRows ? `<small>修改后会重新扫描资源库，记录在应用设置里。${canGroup && !modes.dir ? '设为单个素材时会先备份再合并下载说明。' : ''}</small>` : '');
 }
 
-async function setFolderMode(folderPath, mode) {
+async function setFolderMode(folderPath, mode, notes = '') {
   try {
-    await api('api/folder-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: folderPath, mode }) });
-    toast(mode === 'item' ? '已设为整体一个素材，正在重新扫描' : mode === 'category' ? '已设为分类文件夹，正在重新扫描' : '已恢复自动判断，正在重新扫描');
+    const result = await api('api/folder-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: folderPath, mode, notes }) });
+    toast(result.message || (mode === 'item' ? '已设为整体一个素材，正在重新扫描' : mode === 'category' ? '已设为分类文件夹，正在重新扫描' : '已恢复自动判断，正在重新扫描'));
     closeDetail();
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
@@ -381,7 +387,9 @@ function renderDetail(item, data) {
   $('passwordList').innerHTML = passwords.map((p) => `<li><code>${esc(p)}</code><button class="text-btn" type="button" data-copy="${esc(p)}">复制</button></li>`).join('');
 
   const extracted = item.kind === 'extracted' || item.kind === 'pack';
-  const files = (item.files || []).map((f) => extracted && !isProductImage(f)
+  // 旧索引和混合工程仍可能标为解压文件夹，实际存在的安装包和压缩包照常下载。
+  const downloadable = f => isProductImage(f) || /\.(?:zip|rar|7z|unitypackage|vrca|vrcw|tar|gz|tgz|xz|(?:zip|rar|7z)\.\d{3})$/i.test(f.n);
+  const files = (item.files || []).map((f) => extracted && !downloadable(f)
     ? `<li class="file plain">
       <span class="ext ${esc(f.e.toLowerCase())}">${esc(f.e)}</span>
       <span class="file-name">${esc(f.n)}</span>
@@ -404,7 +412,7 @@ function renderDetail(item, data) {
         : `<a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>`}
     </li>`);
   setTimeout(renderQuotaNote);
-  $('filesTitle').textContent = extracted && !(item.files || []).some(isProductImage)
+  $('filesTitle').textContent = extracted && !(item.files || []).some(downloadable)
     ? `${KIND_LABEL[item.kind]} · ${item.count || 0} 个文件 · ${formatSize(item.size)}（不提供下载，可复制 NAS 位置到文件管理打开）`
     : item.files && item.files.length ? `文件 · ${item.files.length} 个 · ${formatSize(item.size)}` : '文件';
   $('detailFiles').innerHTML = files.concat(notes).join('') || '<li class="file-size">只有图片，没有压缩包</li>';

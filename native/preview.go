@@ -2,9 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"net/http"
 	"path"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -137,8 +141,9 @@ func (lib *library) handleFolderMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Path string `json:"path"`
-		Mode string `json:"mode"`
+		Path  string `json:"path"`
+		Mode  string `json:"mode"`
+		Notes string `json:"notes"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || body.Path == "" || strings.Contains(body.Path, "..") {
 		writeJSON(w, 400, map[string]string{"error": "文件夹路径无效"})
@@ -148,22 +153,110 @@ func (lib *library) handleFolderMode(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "未知的处理方式"})
 		return
 	}
-	lib.mu.Lock()
-	if lib.settings.FolderModes == nil {
-		lib.settings.FolderModes = map[string]string{}
-	}
-	if body.Mode == "" {
-		delete(lib.settings.FolderModes, body.Path)
-	} else {
-		lib.settings.FolderModes[body.Path] = body.Mode
-	}
-	lib.mu.Unlock()
-	if err := lib.saveSettings(); err != nil {
-		writeJSON(w, 500, map[string]string{"error": "设置保存失败：" + err.Error()})
+	if body.Notes != "" && (body.Mode != "item" || body.Notes != "merge" && body.Notes != "restore") {
+		writeJSON(w, 400, map[string]string{"error": "下载说明操作无效"})
 		return
 	}
+	fileOpsMu.Lock()
+	defer fileOpsMu.Unlock()
+	lib.mu.RLock()
+	old := lib.settings.FolderModes[body.Path]
+	lib.mu.RUnlock()
+	if body.Notes == "restore" && old != "item" {
+		writeJSON(w, 400, map[string]string{"error": "请先将文件夹识别为单个素材"})
+		return
+	}
+	// 新指定的文件夹主动整理一次。已有规则只在用户点「合并下载说明」时整理，
+	// 不能让启动扫描、预览规则或还原后的重新扫描改写原件。
+	group := body.Mode == "item" && old != "item"
+	if old == "item" && body.Mode != "item" {
+		body.Notes = "reset"
+	}
+	var message string
+	if !group && body.Notes != "" {
+		var err error
+		message, err = lib.changeFolderNotes(body.Path, body.Notes)
+		if err != nil {
+			go lib.rescan()
+			writeJSON(w, 409, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	if old != body.Mode {
+		lib.mu.Lock()
+		next := lib.settings
+		next.FolderModes = maps.Clone(next.FolderModes)
+		if next.FolderModes == nil {
+			next.FolderModes = map[string]string{}
+		}
+		if body.Mode == "" {
+			delete(next.FolderModes, body.Path)
+		} else {
+			next.FolderModes[body.Path] = body.Mode
+		}
+		err := writeJSONAtomic(lib.dataPath("settings.json"), next)
+		if err == nil {
+			lib.settings = next
+			lib.catalogRevision.Add(1)
+		}
+		lib.mu.Unlock()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "设置保存失败：" + err.Error()})
+			return
+		}
+	}
+	if group {
+		var err error
+		message, err = lib.changeFolderNotes(body.Path, "merge")
+		if err != nil {
+			message = "已设为单个素材，说明整理未完成：" + err.Error()
+		}
+	}
 	go lib.rescan()
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": message})
+}
+
+func (lib *library) changeFolderNotes(key, action string) (string, error) {
+	root, rel, err := lib.parseTreePath(key)
+	if err != nil || rel == "" || treePath(root, rel) != key || !filepath.IsLocal(rel) || strings.ContainsAny(rel, "\\:") || slices.ContainsFunc(strings.Split(rel, "/"), skipName) {
+		return "", errors.New("素材文件夹路径无效")
+	}
+	roots := lib.rootPaths()
+	target := archiveTarget{root: roots[root], base: rel, folder: folderNoteBackup}
+	if err := target.checkBase(); err != nil {
+		if action == "reset" && errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		return "", err
+	}
+	base := displayPath(roots[root], rel)
+	if action != "merge" {
+		if action == "reset" && !exists(target.dir()) {
+			return "", nil
+		}
+		if err := restoreFolderNotes(base); err != nil {
+			return "", err
+		}
+		return "已还原各版本的下载说明，正在重新扫描", nil
+	}
+	item, err := importedFolder(roots, root, rel)
+	if err != nil {
+		return "", err
+	}
+	names := folderNoteNames(item)
+	if len(names) == 0 || len(names) == 1 && names[0] == folderNote {
+		return "", nil
+	}
+	lib.mu.RLock()
+	keep := lib.keepImportOriginalLocked(item)
+	lib.mu.RUnlock()
+	if keep {
+		return "", errors.New("此素材设置了保留迁入原件")
+	}
+	if err := mergeFolderNotes(base, names); err != nil {
+		return "", err
+	}
+	return "已合并下载说明，原件已备份到 " + folderNoteBackup, nil
 }
 
 func (lib *library) scanOptions() scanOptions {

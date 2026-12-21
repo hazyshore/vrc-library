@@ -510,17 +510,10 @@ func (s *scanner) classify(root int, n *dirNode) {
 		if isAvatarFolder(n) {
 			dir = n.rel
 		}
-		kind := productKind(n)
-		if (boothFromName(n.name) != "" || n.imageProduct != "") && n.subArch > 0 {
-			kind = "folder"
-			if n.subArch == n.imageFileCount && !n.sig {
-				kind = "pack"
-			}
-		}
-		s.addProduct(root, n, dir, kind)
-		if boothFromName(n.name) != "" {
-			s.watchProduct(root, n)
-		}
+		// 手动指定的是商品边界。子目录中的各版本安装包和压缩包都要能下载，
+		// 不依赖文件夹名称中是否有 BOOTH 号。
+		s.addProduct(root, n, dir, attachedFolderKind(n))
+		s.watchProduct(root, n)
 		return
 	}
 	ownDir := parentDir

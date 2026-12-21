@@ -1365,6 +1365,13 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		lib.filterStreamLinks(&shopViews[i], vis, pathVisible)
 	}
 	lib.mu.RUnlock()
+	if modes["base"] == "item" && (isAdmin(r) || lib.accounts == nil) {
+		if exists(filepath.Join(nasPath, folderNoteBackup)) {
+			modes["notes"] = "restore"
+		} else if names := folderNoteNames(view.Item); len(names) > 1 || len(names) == 1 && names[0] != folderNote {
+			modes["notes"] = "merge"
+		}
+	}
 	var saved any
 	if offline.folder != "" && offline.checkBase() == nil {
 		if m, err := readProductManifest(offline.dir()); err == nil && m.Source == offline.source.ID && m.NoteHash != "" && exists(filepath.Join(offline.dir(), archiveNote)) {

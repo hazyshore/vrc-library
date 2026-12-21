@@ -245,7 +245,7 @@ function bindFit() {
   // 详情和设置里的「整体 / 拆开 / 恢复自动」按钮
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-folder-mode]');
-    if (button) setFolderMode(button.dataset.folderPath, button.dataset.folderMode);
+    if (button) setFolderMode(button.dataset.folderPath, button.dataset.folderMode, button.dataset.folderNotes);
   });
 }
 

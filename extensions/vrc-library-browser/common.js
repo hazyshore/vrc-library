@@ -1,9 +1,9 @@
 export const stores = {
-  booth: { label: 'BOOTH', home: 'https://accounts.booth.pm/library', origins: ['https://*.booth.pm/*'] },
-  gumroad: { label: 'Gumroad', home: 'https://gumroad.com/library', origins: ['https://*.gumroad.com/*'] },
-  payhip: { label: 'Payhip', home: 'https://payhip.com/auth/login', origins: ['https://payhip.com/*'] },
-  'itch.io': { label: 'itch.io', home: 'https://itch.io/my-purchases', origins: ['https://*.itch.io/*'] },
-  jinxxy: { label: 'Jinxxy', home: 'https://jinxxy.com/my/inventory', origins: ['https://jinxxy.com/*'] }
+  booth: { label: 'BOOTH', icon: 'booth.ico', color: '#fc4d50', home: 'https://accounts.booth.pm/library', origins: ['https://*.booth.pm/*'] },
+  gumroad: { label: 'Gumroad', icon: 'gumroad.png', color: '#f09be2', home: 'https://gumroad.com/library', origins: ['https://*.gumroad.com/*'] },
+  payhip: { label: 'Payhip', icon: 'payhip.ico', color: 'var(--payhip-mark,#1a214d)', home: 'https://payhip.com/auth/login', origins: ['https://payhip.com/*'] },
+  'itch.io': { label: 'itch.io', icon: 'itch.ico', color: '#e96a61', home: 'https://itch.io/my-purchases', origins: ['https://*.itch.io/*'] },
+  jinxxy: { label: 'Jinxxy', icon: 'jinxxy.png', color: 'var(--jinxxy-mark,#0a0a0a)', home: 'https://jinxxy.com/my/inventory', origins: ['https://jinxxy.com/*'] }
 };
 
 export const assistOrigins = ['gumroad', 'payhip', 'itch.io', 'jinxxy'].flatMap(key => stores[key].origins);

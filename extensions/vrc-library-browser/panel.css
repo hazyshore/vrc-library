@@ -4,7 +4,7 @@ nav .active { border-color:var(--accent); color:var(--ink); }
 #status:not(:empty) { margin-bottom:16px; }
 #shops { flex-wrap:wrap; gap:8px; }
 #shops a { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:7px 14px; display:flex; align-items:center; gap:8px; font-weight:600; }
-#shops a::before { content:""; width:10px; height:10px; border-radius:3px; background:var(--spot); transform:rotate(45deg); }
+#shops a::before { content:""; flex:none; width:18px; height:18px; border-radius:3px; background:var(--store-icon) center / contain no-repeat; }
 #shops .active { border-color:var(--spot); }
 #shops a:hover { color:var(--ink); border-color:var(--spot); }
 #login { color:var(--accent); }

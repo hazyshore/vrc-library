@@ -28,12 +28,12 @@ const CATALOG_RECENT_KEY = 'vrc-catalog-recent';
 function setCatalogPlatform(platform) {
   catalog.platform = platform;
   const booth = platform === 'booth';
+  const panel = $('storeCatalogDialog').querySelector('.catalog-panel');
+  panel.dataset.storeName = platform;
   for (const tab of $('storeTabs').querySelectorAll('[data-store]')) {
-    const active = tab.dataset.store === platform;
-    tab.setAttribute('aria-pressed', String(active));
-    if (active) $('storeCatalogDialog').querySelector('.catalog-panel').style.setProperty('--catalog-accent', getComputedStyle(tab).getPropertyValue('--store-color') || '#e94253');
+    tab.setAttribute('aria-pressed', String(tab.dataset.store === platform));
   }
-  $('storeCatalogDialog').querySelector('.catalog-wordmark').textContent = catalogLabel();
+  panel.querySelector('.catalog-wordmark').textContent = catalogLabel();
   $('catalogFilters').hidden = $('catalogFilterToggle').hidden = $('catalogSortLabel').hidden = !booth;
   document.querySelector('[data-catalog-feed="follow"]').hidden = !booth;
   document.querySelector('[data-catalog-feed="owned"]').hidden = booth;

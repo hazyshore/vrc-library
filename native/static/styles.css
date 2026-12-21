@@ -979,12 +979,21 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 /* 详情：本地名称和操作独立于商店商品，切换来源时更新简介和图集。 */
 .product-sources { flex:none; min-width:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
 .product-store { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:650; }
-.product-store::before, button[data-store-name]::before { content:""; flex:none; width:9px; height:9px; border-radius:3px; transform:rotate(45deg); background:var(--accent); }
-.product-sources [data-store-name="gumroad"]::before { background:#bf478e; }
-.product-sources [data-store-name="payhip"]::before { background:#536bda; }
-.product-sources [data-store-name="itch.io"]::before { background:#448148; }
-.product-sources [data-store-name="jinxxy"]::before { background:#e68335; }
-.product-sources [data-store-name="booth"]::before { background:#ed4052; }
+/* 商店标签、浏览面板和商品来源共用标识色。小字号文字另按明暗主题配色。 */
+:root[data-theme="dark"] { --gumroad-text:#f09be2; --payhip-text:#abbcff; --jinxxy-text:#fafafa; --itch-text:#ff9188; }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) { --gumroad-text:#f09be2; --payhip-text:#abbcff; --jinxxy-text:#fafafa; --itch-text:#ff9188; }
+}
+[data-store="gumroad"], [data-store-name="gumroad"] { --store-color:#f09be2; --store-on-color:#000; --store-text:var(--gumroad-text,#913678); --store-mark:var(--store-color); }
+[data-store="payhip"], [data-store-name="payhip"] { --store-color:#1a214d; --store-on-color:#fff; --store-text:var(--payhip-text,var(--store-color)); --store-mark:var(--store-text); }
+[data-store="jinxxy"], [data-store-name="jinxxy"] { --store-color:#0a0a0a; --store-on-color:#fafafa; --store-text:var(--jinxxy-text,var(--store-color)); --store-mark:var(--store-text); }
+[data-store="itch.io"], [data-store-name="itch.io"] { --store-color:#e96a61; --store-on-color:#231513; --store-text:var(--itch-text,#b83c35); --store-mark:var(--store-color); }
+[data-store="booth"], [data-store-name="booth"] { --store-icon:url("store-icons/booth.ico"); }
+[data-store="gumroad"], [data-store-name="gumroad"] { --store-icon:url("store-icons/gumroad.png"); }
+[data-store="payhip"], [data-store-name="payhip"] { --store-icon:url("store-icons/payhip.ico"); }
+[data-store="jinxxy"], [data-store-name="jinxxy"] { --store-icon:url("store-icons/jinxxy.png"); }
+[data-store="itch.io"], [data-store-name="itch.io"] { --store-icon:url("store-icons/itch.ico"); }
+.product-store::before, .catalog-store-tabs button::before { content:""; flex:none; width:16px; height:16px; border-radius:3px; background:var(--store-icon) center / contain no-repeat; }
 .product-source-body { display:grid; padding:13px 14px; gap:10px; min-width:0; }
 .product-source-top, .product-source-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .product-source-top { justify-content:space-between; }
@@ -2945,16 +2954,14 @@ body.streamer .pts-float { display: none; }
 /* BOOTH browsing: a filter rail and image-first storefront, with details on demand. */
 .catalog-dialog { display:block; padding-top:0; }
 .catalog-panel { width:min(1680px,100%); min-height:calc(100vh - 12px); --catalog-accent:var(--accent); --catalog-head:60px; padding:0 16px 8px; border-top:0; border-top-left-radius:0; border-top-right-radius:0; } /* 内容少（读取中、结果少）时白色面板也铺满窗口，下面不露出灰底 */
-.catalog-booth .catalog-panel { --catalog-accent:#e94253; }
+.catalog-booth .catalog-panel { --catalog-accent:var(--store-text,#e94253); }
 .catalog-store-tabs { display:flex; gap:6px; padding-top:12px; border-bottom:1px solid var(--line); overflow-x:auto; }
 .catalog-store-tabs button { display:flex; align-items:center; gap:8px; flex:none; padding:9px 15px; background:transparent; color:var(--muted); border:1px solid transparent; border-bottom:2px solid transparent; border-radius:10px 10px 0 0; font:inherit; font-weight:600; cursor:pointer; }
-.catalog-store-tabs button::before { content:""; width:10px; height:10px; border-radius:3px; background:var(--store-color,#e94253); transform:rotate(45deg); }
-.catalog-store-tabs [data-store="gumroad"] { --store-color:#ba428f; }
-.catalog-store-tabs [data-store="payhip"] { --store-color:#5068d5; }
-.catalog-store-tabs [data-store="jinxxy"] { --store-color:#ed832e; }
-.catalog-store-tabs [data-store="itch.io"] { --store-color:#438049; }
-@media (hover: hover) { .catalog-store-tabs button:hover { color:var(--catalog-accent); border-color:var(--line); } }
-.catalog-store-tabs button[aria-pressed="true"] { color:var(--catalog-accent); background:var(--surface); border-color:var(--line); border-bottom-color:var(--store-color,#e94253); }
+.catalog-store-tabs button::before { width:18px; height:18px; }
+.catalog-store-tabs [data-store="booth"] { --store-mark:#e94253; --store-text:#e94253; }
+@media (hover: hover) { .catalog-store-tabs button:hover { color:var(--store-text); border-color:var(--line); } }
+.catalog-store-tabs button[aria-pressed="true"] { color:var(--catalog-accent); background:var(--surface); border-color:var(--line); border-bottom-color:var(--store-mark); }
+.catalog-store-tabs [data-store="jinxxy"]:is(:hover,:focus-visible)::before { filter:drop-shadow(1px 1px #51b9c9) drop-shadow(1px 1px #d342b9); }
 #storeImport { margin:12px 0; font-size:13px; }
 #storeImport summary { cursor:pointer; }
 #savedLibrary { margin-top:12px; }
@@ -2986,14 +2993,18 @@ body.streamer .pts-float { display: none; }
 .catalog-heading { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:16px; min-height:var(--catalog-head); padding:10px 0; box-sizing:border-box; background:var(--surface); border-bottom:1px solid var(--line); }
 .catalog-brand { display:flex; align-items:center; gap:12px; min-width:0; flex:0 1 auto; }
 .catalog-heading h2 { display:flex; align-items:center; gap:10px; margin:0; font-size:15px; white-space:nowrap; }
-.catalog-wordmark { position:relative; overflow:hidden; display:inline-block; background:var(--catalog-accent); color:#fff; font:900 italic 19px/1.25 Arial,sans-serif; padding:4px 11px; border-radius:5px; letter-spacing:-.5px; }
+.catalog-wordmark { position:relative; overflow:hidden; display:inline-block; background:var(--store-color,var(--catalog-accent)); color:var(--store-on-color,#fff); font:900 italic 19px/1.25 Arial,sans-serif; padding:4px 11px; border-radius:5px; letter-spacing:-.5px; }
+.catalog-panel[data-store-name="jinxxy"] .catalog-wordmark:hover,
+.catalog-panel[data-store-name="jinxxy"]:has([data-store="jinxxy"]:is(:hover,:focus-visible)) .catalog-wordmark {
+  text-shadow:1px 1px #51b9c9,2px 2px #d342b9,3px 3px #e13d68,2px 3px 7px #e13d68;
+}
 .catalog-wordmark::after { content:''; position:absolute; inset:0; background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%); transform:translateX(-120%); pointer-events:none; }
 .catalog-heading p { margin:0; max-width:260px; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .catalog-search { display:flex; flex:1 1 360px; gap:6px; min-width:0; margin:0 0 0 auto; max-width:760px; }
 .catalog-search input { flex:1; min-width:0; height:36px; padding:0 12px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background:var(--sunken); font:inherit; font-size:13px; box-sizing:border-box; transition:border-color .15s,background .15s; }
 .catalog-search input:focus { outline:0; border-color:var(--catalog-accent); background:var(--surface); }
 .catalog-search .btn,.catalog-heading>.btn { flex-shrink:0; min-height:36px; padding-top:0; padding-bottom:0; font-size:13px; }
-.catalog-booth .catalog-search .primary,.catalog-booth .catalog-filters>.primary { background:var(--catalog-accent); border-color:var(--catalog-accent); color:#fff; }
+.catalog-booth .catalog-search .primary,.catalog-booth .catalog-filters>.primary { background:var(--store-color,var(--catalog-accent)); border-color:var(--store-color,var(--catalog-accent)); color:var(--store-on-color,#fff); }
 .catalog-body { display:grid; grid-template-columns:184px minmax(0,1fr); align-items:start; }
 .catalog-body:has(.catalog-filters[hidden]) { grid-template-columns:minmax(0,1fr); }
 /* 筛选栏：紧凑排列，随页面滚动吸附在标题下 */

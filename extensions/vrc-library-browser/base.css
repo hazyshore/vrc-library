@@ -43,6 +43,7 @@ small,.muted { color:var(--sub); font-size:13px; }
 .connection .choice small { display:block; font-weight:400; margin-top:4px; }
 hr { width:100%; margin:4px 0; border:0; border-top:1px solid var(--line); }
 @media (prefers-color-scheme:dark) {
+  :root { --payhip-mark:#abbcff; --jinxxy-mark:#fafafa; }
   :root { color-scheme:dark; --ink:#e9eff7; --sub:#b6c3d4; --line:#3b485e; --fog:#151e2d; --paper:#202c3d; --accent:#ff8893; --green:#70d9b7; --warm:#fac06c; --tint:#3c2935; }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important; } }

@@ -254,10 +254,10 @@ async function init() {
     return;
   }
   mode('sync');
-  const colors = ['#fc4d50', '#bd438b', '#536ce1', '#438049', '#e7842f'];
-  Object.entries(stores).forEach(([id, store], i) => {
+  Object.entries(stores).forEach(([id, store]) => {
     const node = element('a', store.label, id === platform ? 'active' : '');
-    node.style.setProperty('--spot', colors[i]);
+    node.style.setProperty('--spot', store.color);
+    node.style.setProperty('--store-icon', `url("store-icons/${store.icon}")`);
     node.href = panelURL({ shop: id });
     $('shops').append(node);
   });

@@ -19,6 +19,9 @@ def build():
     assets = {p.name: p for p in SOURCE.iterdir() if p.suffix in ('.js', '.css', '.html', '.json', '.md')}
     for path in ['upload-hash.js', 'vendor/js-sha256/sha256.min.js', 'vendor/js-sha256/LICENSE.txt']:
         assets[path] = STATIC / path
+    for icon in (STATIC.parent / 'store-icons').iterdir():
+        if icon.suffix in ('.ico', '.png'):
+            assets['store-icons/' + icon.name] = icon
     for path, source in assets.items():
         dest = unpacked / path
         dest.parent.mkdir(parents=True, exist_ok=True)

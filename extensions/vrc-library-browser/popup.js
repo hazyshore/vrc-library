@@ -6,7 +6,6 @@ const { base } = await config();
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 const shop = storeForPage(tab?.url);
 const card = product(tab?.url, tab?.title);
-const colors = { booth: '#fc4d50', gumroad: '#bd438b', payhip: '#536ce1', jinxxy: '#e7842f', 'itch.io': '#438049' };
 
 function configure() {
   const settings = new URL(chrome.runtime.getURL('settings.html'));
@@ -80,7 +79,8 @@ async function run() {
   if (card) {
     $('ticket').hidden = false;
     $('site').textContent = stores[shop].label;
-    $('ticket').style.setProperty('--brand', colors[shop]);
+    $('ticket').style.setProperty('--brand', stores[shop].color);
+    $('site').style.setProperty('--store-icon', `url("store-icons/${stores[shop].icon}")`);
     $('source').textContent = card.url.slice(8);
     $('title').textContent = card.name || card.url;
     try {

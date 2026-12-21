@@ -31,7 +31,7 @@ var catalogEpoch = time.Now().UnixNano()
 
 // Embed the runtime and its licenses without bundling any model directories.
 //
-//go:embed static/index.html static/styles.css static/icon.svg static/js static/login static/docs static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
+//go:embed static/index.html static/styles.css static/icon.svg static/store-icons static/js static/login static/docs static/pdfjs static/live2d/*.js static/live2d/*.md static/live2d/*.html static/live2d/*.txt
 var staticFiles embed.FS
 
 type library struct {

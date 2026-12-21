@@ -1092,6 +1092,7 @@ func copyCounting(ctx context.Context, w io.Writer, r io.Reader, d *boothDownloa
 //	POST /api/booth-owned {action:"download", files:[文件编号], target?} 下载到 NAS（target：这次选的位置，同时记成默认）
 //	POST /api/booth-owned {action:"free", url}                    读免费商品（商品链接或商品号）的文件
 //	POST /api/booth-owned {action:"free-download", url, files}   下载免费商品的文件（files 为空 = 全部）
+//	POST /api/booth-owned {action:"free-daily", date, mode, page} 每日鸡蛋（日期留空取最新一期）
 //	POST /api/booth-owned {action:"free-browse", cat, q, sort, mode, page} 浏览 BOOTH 上的免费商品（VRChat 标签；mode 见 freeModes）
 //	POST /api/booth-owned {action:"stop"}                         停止读取和下载
 //	POST /api/booth-owned {action:"clear"}                        清掉已结束的下载记录
@@ -1131,6 +1132,7 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 			Sort     string   `json:"sort"`
 			Mode     string   `json:"mode"`
 			Page     int      `json:"page"`
+			Date     string   `json:"date"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) != nil {
 			writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
@@ -1271,13 +1273,21 @@ func (lib *library) handleBoothOwned(w http.ResponseWriter, r *http.Request) {
 			}
 			lib.writeBoothOwned(w, r, map[string]any{"queued": n})
 			return
-		case "free-browse":
-			page, err := lib.browseFree(user, lib.visibilityFor(r), body.Cat, body.Q, body.Sort, body.Mode, body.Page)
+		case "free-browse", "free-daily":
+			var page freePage
+			var err error
+			out := map[string]any{}
+			if body.Action == "free-daily" {
+				page, out["daily"], err = lib.browseDaily(r.Context(), user, lib.visibilityFor(r), body.Date, body.Mode, body.Page)
+			} else {
+				page, err = lib.browseFree(user, lib.visibilityFor(r), body.Cat, body.Q, body.Sort, body.Mode, body.Page)
+				out["categories"] = freeCategories
+			}
 			if err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
 			}
-			out := map[string]any{"browse": page, "categories": freeCategories}
+			out["browse"] = page
 			if storeMediaEnabled() {
 				images := make([]string, 0, len(page.Cards))
 				for _, card := range page.Cards {

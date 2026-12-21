@@ -246,6 +246,8 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 
 Special thanks to [@sthsmall](https://github.com/sthsmall) for creating [BOOTH Lens](https://booth.catlee.fun/). Its API lets you break down an outfit and search by image in **Find parts from a reference**.
 
+Thanks to 焦糖可可 for letting us use [BOOTH Daily](https://loliice.github.io/booth-daily/) in **每日鸡蛋**. Browse free items, listings with free variants, and popular picks, then add free files to your library in one click.
+
 ## QQ Group
 
 Search for group `1102570050` in QQ to get help with setup, share tips, or report issues.

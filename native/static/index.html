@@ -2442,6 +2442,10 @@
         <input id="ownedFreeURL" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="免费鸡蛋 / 限时免费鸡蛋：贴 BOOTH 商品链接，直接下载到 NAS" aria-label="BOOTH 免费鸡蛋链接">
         <button class="btn" id="ownedFreeGo" type="submit">读取</button>
         <button class="btn primary" id="ownedBrowseBtn" type="button" title="列出 BOOTH 上 VRChat 标签、价格为 0 的免费鸡蛋（含限时免费）">浏览免费鸡蛋</button>
+        <div id="ownedBrowseSources" role="group" aria-label="免费鸡蛋来源" hidden>
+          <button type="button" data-browse-source="search" aria-pressed="true">BOOTH 搜索</button>
+          <button type="button" data-browse-source="daily" aria-pressed="false">每日鸡蛋</button>
+        </div>
       </form>
       <div class="owned-picker" id="ownedPicker" hidden>
         <p class="owned-pick-note" id="ownedPickNote"></p>
@@ -2474,13 +2478,25 @@
       <!-- 浏览 BOOTH 上的免费商品：点卡片读出文件（显示在上面的免费卡片里） -->
       <section class="owned-browse" id="ownedBrowse" hidden>
         <div class="owned-browse-bar">
-          <select id="ownedBrowseCat" aria-label="分类"><option value="">全部分类</option></select>
-          <input id="ownedBrowseQ" type="search" placeholder="关键词（可空）" aria-label="关键词">
-          <select id="ownedBrowseMode" aria-label="范围" title="有的商品只有一个版本免费（比如某个模型版限时免费），BOOTH 显示的价格是「¥ 300~」，只看 ¥0 时找不到；「含部分免费」改搜标题写着無料 / Free 的商品，点开确认有没有免费版本">
-            <option value="">只看 ¥0</option><option value="muryo">含部分免费（無料）</option><option value="free">含部分免费（Free）</option>
-          </select>
-          <select id="ownedBrowseSort" aria-label="排序"><option value="new">最新</option><option value="">人气</option></select>
-          <span class="owned-browse-total" id="ownedBrowseTotal"></span>
+          <div id="ownedDailyBar" hidden>
+            <div class="owned-filter" id="ownedDailyGroups" role="group" aria-label="日报栏目">
+              <button type="button" data-daily-group="free">全部免费<span class="num"></span></button>
+              <button type="button" data-daily-group="partial">部分免费<span class="num"></span></button>
+              <button type="button" data-daily-group="hot">热门<span class="num"></span></button>
+            </div>
+            <select id="ownedDailyDate" aria-label="选择日报日期"></select>
+            <button class="owned-target" id="ownedDailyTarget" type="button"></button>
+            <span class="owned-daily-credit">数据来源By焦糖可可：<a id="ownedDailyLink" href="https://loliice.github.io/booth-daily/" target="_blank" rel="noopener noreferrer">https://loliice.github.io/booth-daily</a></span>
+          </div>
+          <div id="ownedSearchBar">
+            <select id="ownedBrowseCat" aria-label="分类"><option value="">全部分类</option></select>
+            <input id="ownedBrowseQ" type="search" placeholder="关键词（可空）" aria-label="关键词">
+            <select id="ownedBrowseMode" aria-label="范围" title="有的商品只有一个版本免费（比如某个模型版限时免费），BOOTH 显示的价格是「¥ 300~」，只看 ¥0 时找不到；「含部分免费」改搜标题写着無料 / Free 的商品，点开确认有没有免费版本">
+              <option value="">只看 ¥0</option><option value="muryo">含部分免费（無料）</option><option value="free">含部分免费（Free）</option>
+            </select>
+            <select id="ownedBrowseSort" aria-label="排序"><option value="new">最新</option><option value="">人气</option></select>
+            <span class="owned-browse-total" id="ownedBrowseTotal"></span>
+          </div>
           <button class="btn" id="ownedBrowseBack" type="button">返回已购</button>
         </div>
         <div class="owned-browse-main">

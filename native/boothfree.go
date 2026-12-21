@@ -275,6 +275,8 @@ type freeCard struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Shop  string `json:"shop"`
+	ZH    string `json:"zh,omitempty"`   // 日报提供的译名
+	Note  string `json:"note,omitempty"` // 部分免费商品的样品、试用等提示
 	Thumb string `json:"thumb,omitempty"`
 	Price string `json:"price,omitempty"` // 列表上的价格不是 0（「部分免费」模式下，标题写着無料 / Free 的）
 	Owned bool   `json:"owned,omitempty"` // 在自己的已购 / 免费清单里
@@ -436,7 +438,11 @@ func (lib *library) browseFreeSince(user string, vis *visibility, cat, q, sort, 
 		freeListCache.pages[link] = cached
 		freeListCache.Unlock()
 	}
-	out := cached.page
+	return lib.markFreePage(user, vis, cached.page), nil
+}
+
+// 不把账号的领取记录和可见素材写回公开索引缓存。
+func (lib *library) markFreePage(user string, vis *visibility, out freePage) freePage {
 	out.Cards = append([]freeCard{}, out.Cards...)
 	owned := map[string]bool{}
 	for _, it := range lib.boothOwnedItems(user).Items {
@@ -455,5 +461,5 @@ func (lib *library) browseFreeSince(user string, vis *visibility, cat, q, sort, 
 	for i := range out.Cards {
 		out.Cards[i].Owned, out.Cards[i].Have = owned[out.Cards[i].ID], have[out.Cards[i].ID]
 	}
-	return out, nil
+	return out
 }

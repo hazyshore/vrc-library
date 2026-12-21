@@ -246,6 +246,8 @@ Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは
 
 [BOOTH Lens](https://booth.catlee.fun/) の開発者 [@sthsmall](https://github.com/sthsmall) さんに感謝します。「照图找件」では、BOOTH Lens の API を利用してコーデをパーツごとに分け、画像で検索できます。
 
+「每日鸡蛋」への [BOOTH Daily](https://loliice.github.io/booth-daily/) のデータ利用を許可してくださった焦糖可可さんに感謝します。無料商品、無料版のある商品、人気商品を閲覧し、無料のファイルをワンクリックでライブラリに追加できます。
+
 ## QQ Group
 
 QQ でグループ番号 `1102570050` を検索してください。インストールや使い方の相談、不具合の報告にご利用ください。

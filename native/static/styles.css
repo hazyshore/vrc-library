@@ -2596,6 +2596,30 @@ body.streamer .pts-float { display: none; }
 
 /* 浏览免费鸡蛋：左边网格自己滚，右边详情栏自己滚 */
 #ownedBrowseBtn { height: 32px; flex: none; }
+#ownedBrowseSources { display: flex; flex: none; gap: 2px; padding: 3px; border-radius: 10px; background: var(--sunken); }
+#ownedBrowseSources button { border: 0; border-radius: 7px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--muted); background: transparent; cursor: pointer; }
+#ownedBrowseSources button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px #0002; }
+#ownedSearchBar, #ownedDailyBar { display: contents; }
+#ownedDailyTarget { max-width: 190px; display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.owned-daily-credit { display: flex; flex: 1 1 205px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.owned-daily-credit a { color: var(--accent); text-underline-offset: 3px; }
+.owned-daily-card { display: flex; flex-direction: column; min-width: 0; gap: 7px; }
+.owned-daily-card .owned-card { flex: 1; }
+.owned-daily-card .owned-card-shop { max-width: 100%; margin-top: auto; }
+.owned-daily-card .btn { justify-content: center; height: 32px; font-size: 13px; text-decoration: none; }
+.owned-daily-card button.btn:enabled { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+@media (hover: hover) { .owned-daily-card button.btn:enabled:hover { border-color: var(--accent); } }
+@media (max-width: 600px) {
+  .owned-free-row { gap: 6px; }
+  #ownedBrowseSources button { padding-inline: 7px; }
+  .owned-free-row:has(#ownedBrowseSources:not([hidden])) .owned-free-icon { display: none; }
+  #ownedDailyGroups { flex-basis: 100%; }
+  #ownedDailyGroups button { flex: 1; padding: 5px 2px; white-space: nowrap; }
+  #ownedDailyGroups .num { margin-left: 3px; }
+  #ownedDailyTarget { flex: 1 1 120px; min-width: 0; max-width: none; }
+  .owned-daily-credit { justify-content: flex-start; margin: 0 auto 0 0; }
+  #ownedBrowse:has(#ownedDailyBar:not([hidden])) .owned-browse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .owned-browse { margin-top: 12px; }
 .owned-body.browsing { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; }
 .owned-body.browsing > .owned-downloads { flex: none; }
@@ -2639,7 +2663,7 @@ body.streamer .pts-float { display: none; }
 .owned-picker .move-list { max-height: 240px; overflow: auto; background: var(--surface); }
 .owned-filter button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 16px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .owned-filter button .num { margin-left: 6px; color: var(--muted); font: 12px var(--font-data); }
-.owned-filter button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.owned-filter button[aria-selected="true"], .owned-filter button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .owned-empty { text-align: center; padding: 40px 0; }
 .owned-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .owned-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--sunken); display: block; }

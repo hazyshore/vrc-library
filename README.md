@@ -246,6 +246,8 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 
 特别感谢 [@sthsmall](https://github.com/sthsmall) 开发并维护 [BOOTH Lens](https://booth.catlee.fun/)。接入其 API 后，「照图找件」可以拆解整套穿搭，也可以框选单个部位搜索同款。
 
+「每日鸡蛋」经授权接入 BOOTH Daily，可浏览免费、部分免费和热门商品，一键将免费文件收入素材库。数据来源By焦糖可可：<https://loliice.github.io/booth-daily/>
+
 ## QQ Group
 
 遇到 Bug 或有改进想法，可以在素材库「设置 → 关于 → 诊断与支持」点「反馈问题或建议」，提交到项目的 [GitHub Issues](https://github.com/hazyshore/vrc-library/issues)。也可以在 QQ 搜索群号 `1102570050`，交流使用体验或反馈问题。

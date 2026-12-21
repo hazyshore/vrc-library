@@ -261,8 +261,22 @@ function formatSize(n) {
 
 /* ---------- 浏览 BOOTH 上的免费商品（VRChat 标签、价格为 0，每页 60 个） ---------- */
 
-function openBrowse() {
-  if (!owned.browse) owned.browse = { cat: '', q: '', sort: 'new', mode: '', page: 1, data: null, loading: false, error: '' };
+const dailyPending = new Set();
+
+function openBrowse(source = 'search') {
+  if (!owned.browse) {
+    owned.browse = { source, cat: '', q: '', sort: 'new', mode: '', page: 1, group: 'free', date: '' };
+    $('ownedBrowseQ').value = '';
+    $('ownedDailyDate').replaceChildren(new Option('最新一期', ''));
+  }
+  const b = owned.browse;
+  if (b.source !== source) {
+    b.source = source;
+    b.page = 1;
+    b.data = null;
+    owned.free = null;
+    renderOwnedFree();
+  }
   loadBrowse();
 }
 
@@ -273,19 +287,76 @@ async function loadBrowse() {
   b.loading = true; b.error = '';
   renderBrowse();
   try {
-    const d = await ownedPost({ action: 'free-browse', cat: b.cat, q: b.q, sort: b.sort, mode: b.mode, page: b.page });
+    const d = await ownedPost(b.source === 'daily'
+      ? { action: 'free-daily', date: b.date, mode: b.group, page: b.page }
+      : { action: 'free-browse', cat: b.cat, q: b.q, sort: b.sort, mode: b.mode, page: b.page });
     if (seq !== owned.browseSeq) return;
     b.data = d.browse;
     b.media = d.media;
-    const sel = $('ownedBrowseCat');
-    if (sel.options.length <= 1) sel.insertAdjacentHTML('beforeend', (d.categories || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+    if (d.daily) {
+      b.issue = d.daily;
+      if (!b.date) {
+        $('ownedDailyDate').replaceChildren(new Option('最新 · ' + d.daily.date, ''),
+          ...(d.daily.dates || []).map(date => new Option(date, date)));
+      }
+    } else {
+      const sel = $('ownedBrowseCat');
+      if (sel.options.length <= 1) sel.insertAdjacentHTML('beforeend', (d.categories || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+    }
   } catch (error) {
     if (seq !== owned.browseSeq) return;
     b.error = error.message;
+    b.data = null;
   }
   b.loading = false;
   renderBrowse();
   $('ownedBrowseLeft').scrollTop = 0;
+}
+
+function renderDailyBar(b) {
+  for (const button of $('ownedDailyGroups').children) {
+    const group = button.dataset.dailyGroup;
+    button.setAttribute('aria-pressed', String(group === b.group));
+    button.querySelector('.num').textContent = b.issue?.counts[group] ?? '';
+  }
+  $('ownedDailyDate').value = b.date;
+  const target = $('ownedDailyTarget');
+  target.hidden = !owned.data.canDownload;
+  target.textContent = owned.data.target ? '入库到 ' + pathLabel(owned.data.target) : '选择入库位置';
+  target.title = target.textContent + '（点击更改）';
+}
+
+// 同一文件重试成功后，旧失败记录不再影响卡片。
+function browseDownloadStates(downloads) {
+  const states = new Map();
+  const seen = new Set();
+  for (const job of downloads) {
+    if (seen.has(job.file)) continue;
+    seen.add(job.file);
+    if (!states.has(job.booth)) states.set(job.booth, new Set());
+    states.get(job.booth).add(job.status);
+  }
+  return states;
+}
+
+function dailyCard(c, card, states, done) {
+  let action = '';
+  if (c.price) {
+    action = `<a class="btn" href="${esc(boothURL(c.id))}" target="_blank" rel="noopener noreferrer">${esc(c.price)} ↗</a>`;
+  } else if (owned.data.canDownload) {
+    const active = states.has('queued') || states.has('running');
+    const failed = states.has('failed');
+    const checking = dailyPending.has(c.id);
+    const disabled = active || checking || (done && !failed);
+    let label = '一键入库';
+    if (active) label = '入库中…';
+    else if (checking) label = '核对中…';
+    else if (failed) label = '重试入库';
+    else if (done) label = '✓ 已入库';
+    const title = owned.data.target ? '下载全部免费文件到「' + pathLabel(owned.data.target) + '」' : '选择分类并下载全部免费文件';
+    action = `<button type="button" class="btn" data-daily-add="${esc(c.id)}" title="${esc(title)}"${disabled ? ' disabled' : ''}>${label}</button>`;
+  }
+  return `<div class="owned-daily-card">${card}${action}</div>`;
 }
 
 function renderBrowse() {
@@ -295,6 +366,7 @@ function renderBrowse() {
   $('ownedList').hidden = on;
   $('ownedFilterRow').hidden = on;
   $('ownedBrowseBtn').hidden = on;
+  $('ownedBrowseSources').hidden = !on;
   if (!on) {
     $('ownedBrowseGrid').replaceChildren();
     $('ownedBrowsePager').replaceChildren();
@@ -302,27 +374,46 @@ function renderBrowse() {
     return;
   }
   const d = b.data;
+  const daily = b.source === 'daily';
+  $('ownedDailyBar').hidden = !daily;
+  $('ownedSearchBar').hidden = daily;
+  for (const button of $('ownedBrowseSources').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.browseSource === (b.source || 'search')));
+  }
+  if (daily) renderDailyBar(b);
   $('ownedBrowseCat').value = b.cat;
   $('ownedBrowseSort').value = b.sort;
   $('ownedBrowseMode').value = b.mode;
   $('ownedBrowseTotal').textContent = d && !b.loading ? `共 ${d.total.toLocaleString()} 件` : '';
   const pick = owned.free?.item.id;
   placeFreeSide(on);
-  const done = new Set((owned.data.downloads || []).filter((x) => x.status === 'done' || x.status === 'skipped').map((x) => x.booth));
-  const mine = new Set((owned.data.items || []).map((x) => x.id));
-  const badge = (c) => c.have || done.has(c.id) ? '<span class="chip owned-st ok">✓ 已入库</span>'
-    : c.owned || mine.has(c.id) ? '<span class="chip owned-st accent">已领</span>'
-    : c.price ? `<span class="chip owned-st warn" title="列表上的价格是 ${esc(c.price)}，标题写着无料 / Free：多半只有部分版本免费，点开确认">部分免费？${esc(c.price)}</span>` : '';
   const grid = $('ownedBrowseGrid');
-  if (b.loading) grid.innerHTML = '<p class="set-help owned-empty">正在读取 BOOTH…</p>';
-  else if (b.error) grid.innerHTML = `<p class="set-help owned-empty">${esc(b.error)}</p>`;
+  if (b.loading) grid.innerHTML = `<p class="set-help owned-empty">正在读取 ${daily ? 'BOOTH Daily' : 'BOOTH'}…</p>`;
+  else if (b.error) grid.innerHTML = `<p class="set-help owned-empty">${esc(b.error)} <button type="button" class="text-btn" data-browse-retry>重试</button></p>`;
   else if (!d || !d.cards.length) grid.innerHTML = `<div class="empty-mascot">${mascotHTML('search')}<span>没有符合条件的免费鸡蛋。</span></div>`;
   else {
-    const html = d.cards.map((c) => `<button type="button" class="owned-card" data-browse-id="${esc(c.id)}" title="${esc(c.name)}">
-      <span class="owned-card-img">${ownedImage(c.thumb, b.media)}${badge(c)}</span>
-      <span class="owned-card-name">${esc(c.name || '#' + c.id)}</span>
-      <span class="owned-card-shop">${esc(c.shop || '')}</span>
-    </button>`).join('');
+    const downloads = browseDownloadStates(owned.data.downloads || []);
+    const mine = new Map((owned.data.items || []).map(x => [x.id, x]));
+    const html = d.cards.map((c) => {
+      const states = downloads.get(c.id) || new Set();
+      const done = c.have || states.has('done') || states.has('skipped') || mine.get(c.id)?.status === 'bound';
+      let tag = '';
+      if (done && (!daily || c.price || !owned.data.canDownload)) {
+        tag = '<span class="chip owned-st ok">✓ 已入库</span>';
+      } else if (c.note) {
+        tag = `<span class="chip owned-st warn">${esc(c.note)}</span>`;
+      } else if (!done && (c.owned || mine.has(c.id))) {
+        tag = '<span class="chip owned-st accent">已领</span>';
+      } else if (!daily && c.price) {
+        tag = `<span class="chip owned-st warn" title="列表上的价格是 ${esc(c.price)}，标题写着无料 / Free：多半只有部分版本免费，点开确认">部分免费？${esc(c.price)}</span>`;
+      }
+      const card = `<button type="button" class="owned-card" data-browse-id="${esc(c.id)}" title="${esc(c.name)}">
+        <span class="owned-card-img">${ownedImage(c.thumb, b.media)}${tag}</span>
+        <span class="owned-card-name">${esc(c.zh || c.name || '#' + c.id)}</span>
+        <span class="owned-card-shop">${esc(c.shop || '')}</span>
+      </button>`;
+      return daily ? dailyCard(c, card, states, done) : card;
+    }).join('');
     if (b.gridHTML !== html || !grid.querySelector('.owned-card')) {
       b.gridHTML = html;
       grid.innerHTML = html;
@@ -358,9 +449,9 @@ function loadOwnedDir(path) {
 }
 
 // 已绑定到唯一商品文件夹时直接补下；其他情况仍选择分类并新建商品文件夹。
-async function pickThenDownload(body, what) {
+async function pickThenDownload(body, what, freeItem = owned.free?.item) {
   const items = body.action === 'free-download'
-    ? [owned.free?.item].filter(Boolean)
+    ? [freeItem].filter(Boolean)
     : (body.files || []).map(id => owned.data?.items.find(it => it.files?.some(f => f.id === id)));
   if (items.length && items.every(it => it?.downloadDir)) {
     try {
@@ -430,19 +521,29 @@ function bindOwned() {
     box.disabled = false;
   });
   $('ownedSync').addEventListener('click', () => run({ action: 'sync' }));
-  $('ownedTargetChange').addEventListener('click', () => {
+  function chooseTarget() {
     owned.pending = null;
-    $('ownedPickNote').textContent = '默认打开的下载位置（每次下载时还可以再选）';
+    $('ownedPickNote').textContent = '每日鸡蛋一键入库使用这里选的分类，普通下载时可重新选择。';
     $('ownedPicker').hidden = false;
     const t = owned.data?.target || uploadDefaultTarget();
     loadOwnedDir(t);
-  });
+  }
+  $('ownedTargetChange').addEventListener('click', chooseTarget);
+  $('ownedDailyTarget').addEventListener('click', chooseTarget);
   $('ownedPickCancel').addEventListener('click', () => { owned.pending = null; $('ownedPicker').hidden = true; });
-  $('ownedPickHere').addEventListener('click', () => {
+  $('ownedPickHere').addEventListener('click', async () => {
     const body = owned.pending;
-    owned.pending = null;
-    if (body) run({ ...body, target: owned.picking }, (d) => { $('ownedPicker').hidden = true; toast(d.queued ? `已开始下载 ${d.queued} 个文件到「${pathLabel(owned.picking)}」` : '已经在下载了'); });
-    else run({ action: 'target', target: owned.picking }, () => { $('ownedPicker').hidden = true; toast('已设好默认下载位置'); });
+    const target = owned.picking;
+    $('ownedPickHere').disabled = true;
+    await run(body ? { ...body, target } : { action: 'target', target }, (d) => {
+      if (owned.pending === body) {
+        owned.pending = null;
+        $('ownedPicker').hidden = true;
+      }
+      if (!body) toast('已设好默认下载位置');
+      else toast(d.queued ? `已开始下载 ${d.queued} 个文件到「${pathLabel(target)}」` : '已经在下载了');
+    });
+    if (owned.pending === body) $('ownedPickHere').disabled = false;
   });
   $('ownedQuery').addEventListener('input', renderOwnedList);
   const readFree = () => {
@@ -452,9 +553,23 @@ function bindOwned() {
     run({ action: 'free', url }, () => { $('ownedFreeURL').value = ''; }).finally(() => { $('ownedFreeGo').disabled = false; });
   };
   $('ownedFreeForm').addEventListener('submit', (e) => { e.preventDefault(); readFree(); });
-  $('ownedBrowseBtn').addEventListener('click', openBrowse);
+  $('ownedBrowseBtn').addEventListener('click', () => openBrowse());
+  $('ownedBrowseSources').addEventListener('click', (e) => {
+    const source = e.target.closest('[data-browse-source]')?.dataset.browseSource;
+    if (source && source !== owned.browse?.source) openBrowse(source);
+  });
   $('ownedBrowseBack').addEventListener('click', () => { owned.browse = null; owned.browseSeq++; renderOwnedList(); renderBrowse(); });
   const browseBy = (change) => { Object.assign(owned.browse, change, { page: 1 }); loadBrowse(); };
+  const changeDaily = (change) => {
+    owned.free = null;
+    renderOwnedFree();
+    browseBy(change);
+  };
+  $('ownedDailyGroups').addEventListener('click', (e) => {
+    const group = e.target.closest('[data-daily-group]')?.dataset.dailyGroup;
+    if (group && group !== owned.browse.group) changeDaily({ group });
+  });
+  $('ownedDailyDate').addEventListener('change', (e) => changeDaily({ date: e.target.value, issue: null }));
   $('ownedBrowseCat').addEventListener('change', (e) => browseBy({ cat: e.target.value }));
   $('ownedBrowseSort').addEventListener('change', (e) => browseBy({ sort: e.target.value }));
   $('ownedBrowseMode').addEventListener('change', (e) => browseBy({ mode: e.target.value }));
@@ -495,10 +610,32 @@ function bindOwned() {
     if (event.target.closest('[data-free-close]')) { owned.free = null; renderOwnedFree(); renderBrowse(); return; }
     const img = event.target.closest('[data-free-img]');
     if (img) { owned.freeImg = Number(img.dataset.freeImg); renderOwnedFree(); return; }
+    if (event.target.closest('[data-browse-retry]')) { loadBrowse(); return; }
+    const add = event.target.closest('[data-daily-add]');
+    if (add) {
+      const id = add.dataset.dailyAdd;
+      const card = owned.browse.data.cards.find(c => c.id === id);
+      if (!card || dailyPending.has(id)) return;
+      const body = { action: 'free-download', url: id, files: [] };
+      if (!owned.data.target) {
+        pickThenDownload(body, `「${card.zh || card.name}」的全部免费文件`, { id, title: card.name });
+        return;
+      }
+      dailyPending.add(id);
+      renderBrowse();
+      run(body, d => toast(d.queued ? `已加入下载队列，共 ${d.queued} 个文件` : '已经在下载了'))
+        .finally(() => { dailyPending.delete(id); renderBrowse(); });
+      return;
+    }
     const card = event.target.closest('[data-browse-id]');
     if (card) {
       card.classList.add('loading');
-      run({ action: 'free', url: card.dataset.browseId }, () => { $('ownedBrowseSide').scrollTop = 0; })
+      const seq = owned.browseSeq;
+      ownedPost({ action: 'free', url: card.dataset.browseId }).then(d => {
+        if (seq !== owned.browseSeq) return;
+        renderOwned(d);
+        $('ownedBrowseSide').scrollTop = 0;
+      }).catch(error => { if (seq === owned.browseSeq) toast(error.message); })
         .finally(() => card.classList.remove('loading'));
       return;
     }

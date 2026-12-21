@@ -1744,6 +1744,49 @@ try {
     expect(r.shown && r.count === 4 && r.badges === '✓ 已入库,已领,✓ 已入库,部分免费？¥ 300~' && r.prevDisabled && r.nextEnabled && r.total.includes('23,245') && r.back, JSON.stringify(r));
   });
 
+  await test('每日鸡蛋：标注日报来源，免费商品一键入库，付费商品仅跳转 BOOTH', async () => {
+    const result = await page.eval(`
+      await openOwned();
+      const real = owned.data, realFetch = window.fetch;
+      const connected = { ...real, hasCookie: true, canDownload: true, items: [], target: '0/Clothes', downloads: [] };
+      const downloads = [];
+      window.fetch = async (url, opts) => {
+        if (!String(url).endsWith('api/booth-owned') || opts?.method !== 'POST') return realFetch(url, opts);
+        const body = JSON.parse(opts.body);
+        if (body.action === 'free-download') {
+          downloads.push(body);
+          return Response.json({ ...connected, queued: 1, downloads: [
+            { booth: '12345', file: '1', name: 'A.zip', status: 'done' },
+            { booth: '12345', file: '1', name: 'A.zip', status: 'failed' }
+          ] });
+        }
+        const cards = [{ id: '12345', name: 'Free' }, { id: '54321', name: 'Paid', price: '500 JPY' }];
+        return Response.json({ daily: { date: '2026-12-21', dates: ['2026-12-20'], counts: { free: 1, hot: 2 } },
+          browse: { cards: body.mode === 'hot' ? cards : cards.slice(0, 1), total: 2, pages: 1 } });
+      };
+      try {
+        renderOwned(connected);
+        $('ownedBrowseBtn').click();
+        document.querySelector('[data-browse-source="daily"]').click();
+        await __t.until(() => !owned.browse.loading, 3000, '日报');
+        document.querySelector('[data-daily-group="hot"]').click();
+        await __t.until(() => !owned.browse.loading, 3000, '热门');
+        const link = $('ownedDailyLink');
+        const credit = link.parentElement.textContent === '数据来源By焦糖可可：https://loliice.github.io/booth-daily' && link.href === 'https://loliice.github.io/booth-daily/';
+        const paid = document.querySelector('.owned-daily-card a.btn')?.href.includes('/items/54321') && !document.querySelector('[data-daily-add="54321"]');
+        document.querySelector('[data-daily-add="12345"]').click();
+        await __t.until(() => document.querySelector('[data-daily-add="12345"]').textContent.includes('已入库'), 3000, '一键入库');
+        const added = downloads.length === 1 && downloads[0].url === '12345' && !downloads[0].files.length && $('ownedPicker').hidden;
+        return { credit, paid, added };
+      } finally {
+        window.fetch = realFetch;
+        $('ownedBrowseBack').click();
+        renderOwned(real);
+        closeOwned();
+      }`);
+    expect(result.credit && result.paid && result.added, JSON.stringify(result));
+  });
+
   await test('左侧分类按 A–Z 排序（中文拼音与英文混排）', async () => {
     const top = await page.eval(`return [...document.querySelectorAll('#tree > ul > li > .node [data-dir], #tree .node-link')].map((e) => e.textContent.trim())`);
     const at = (s) => top.findIndex((t) => t.startsWith(s));

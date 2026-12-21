@@ -246,6 +246,8 @@ Windows 앱은 `build/desktop/`에, FPK는 `dist/`에 생성됩니다. [전체 �
 
 [BOOTH Lens](https://booth.catlee.fun/)를 개발한 [@sthsmall](https://github.com/sthsmall) 님께 특별히 감사드립니다. 「照图找件」에서는 BOOTH Lens API로 코디를 부위별로 나누고 이미지로 검색할 수 있습니다.
 
+「每日鸡蛋」에서 [BOOTH Daily](https://loliice.github.io/booth-daily/) 데이터를 사용할 수 있도록 허락해 주신 焦糖可可 님께 감사드립니다. 무료 상품, 무료 버전이 있는 상품, 인기 상품을 둘러보고 클릭 한 번으로 무료 파일을 라이브러리에 추가할 수 있습니다.
+
 ## QQ 그룹
 
 QQ에서 그룹 번호 `1102570050`을 검색하세요. 설치나 사용 방법을 묻거나 문제를 제보할 수 있습니다.

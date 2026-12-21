@@ -242,6 +242,10 @@ Go 1.24.6、Python 3、Pillow を用意します。fnOS 向けのビルドでは
 
 [BOOTH 商品ブラウザー](docs/store-browser.md) · [百度網盤](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [ボット HTTP API](native/static/docs/bot-api.md) · [変更履歴](CHANGELOG.md)
 
+## パートナー
+
+[BOOTH Lens](https://booth.catlee.fun/) の開発者 [@sthsmall](https://github.com/sthsmall) さんに感謝します。「照图找件」では、BOOTH Lens の API を利用してコーデをパーツごとに分け、画像で検索できます。
+
 ## QQ Group
 
 QQ でグループ番号 `1102570050` を検索してください。インストールや使い方の相談、不具合の報告にご利用ください。

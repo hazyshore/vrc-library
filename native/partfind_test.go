@@ -68,7 +68,7 @@ func TestPartFind(t *testing.T) {
 			}
 			reply = `{"results":[` + strings.Join(rows, ",") + `]}`
 		case strings.Contains(sent, "拆成部位"):
-			reply = `{"parts":[{"part":"马尾","tags":["双马尾","高马尾"],"desc":"高双马尾","search":"ツインテール ヘア"},{"part":"上衣","tags":["水手服"],"desc":"水手服上衣","search":"セーラー服"},{"part":"尾巴尖","tags":["x"]}],"colors":["银"],"style":["可爱"],"summary":"银发双马尾水手服"}`
+			reply = `{"parts":[{"part":"马尾","point":[0.45,0.21],"tags":["双马尾","高马尾"],"desc":"高双马尾","search":"ツインテール ヘア"},{"part":"上衣","point":[2,0.4],"tags":["水手服"],"desc":"水手服上衣","search":"セーラー服"},{"part":"尾巴尖","tags":["x"]}],"colors":["银"],"style":["可爱"],"summary":"银发双马尾水手服"}`
 		case strings.Contains(sent, "只看一个部位"):
 			reply = `{"results":[{"n":1,"score":0.9,"reason":"也是高双马尾"}]}`
 		default:
@@ -140,6 +140,9 @@ func TestPartFind(t *testing.T) {
 		t.Fatalf("两个部位（认不出的部位不要）：%+v", got)
 	}
 	tail, top := got.Results[0], got.Results[1]
+	if len(tail.Point) != 2 || tail.Point[0] != 0.45 || tail.Point[1] != 0.21 || top.Point != nil {
+		t.Fatalf("应保留有效部位位置、忽略越界点：%v %v", tail.Point, top.Point)
+	}
 	if tail.Part != "马尾" || len(tail.Items) != 1 || tail.Items[0].Title != "Twin A" || !tail.Items[0].Split || tail.Items[0].Reason != "也是高双马尾" || tail.Items[0].Score <= 0.5 {
 		t.Fatalf("马尾只找发型：Twin A 对上，单马尾和衣服（模特的头发）都不算：%+v", tail)
 	}

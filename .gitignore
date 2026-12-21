@@ -1,6 +1,7 @@
 build/
 dist/
 /.release-keys/
+/native/booth_lens_defaults/local.key
 *.exe
 .playwright-cli/
 output/playwright/

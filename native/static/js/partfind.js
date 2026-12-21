@@ -1,20 +1,23 @@
 // 照图找件（native/partfind.go）：发一张参考图，AI 拆成部位，每个部位分别在库里和 BOOTH 上找像的。
-// 每个部位可以「选这个」，左边排出拼装清单，复制成文字贴给 AI 改模。
+// 每个部位可以「选这个」，图下排出拼装清单，复制成文字贴给 AI 改模。
 // 参考图在页面里先缩到 1280 像素宽的 JPEG 再发；结果只在服务器内存里放一小时，这里也只放在内存里。
 
-const pf = { image: '', scope: '', job: null, timer: 0, seq: 0, picks: {}, profTimer: 0, opened: false };
+const pf = { image: '', scope: '', job: null, timer: 0, seq: 0, picks: Object.create(null), profTimer: 0, rows: [], hidden: new Set(), expanded: new Set(), frame: 0 };
 
 function openPartFind() {
   if (isGuestUser()) { toast('访客不能用照图找件'); return; }
   $('partFindDialog').hidden = false;
   document.body.style.overflow = 'hidden';
   loadPartProfiles();
+  loadBoothLensSettings();
+  schedulePartLines();
   if (!pf.image) $('pfDrop').focus();
 }
 
 function closePartFind() {
   $('partFindDialog').hidden = true;
   document.body.style.overflow = '';
+  $('pfLensKey').value = $('pfLensPersonal').value = '';
   clearTimeout(pf.profTimer);
 }
 
@@ -49,6 +52,18 @@ async function setPartFindImage(file) {
   } catch (e) { toast(e.message); return; }
   $('pfRef').src = pf.image;
   resetBoothLensImage();
+  ++pf.seq;
+  clearTimeout(pf.timer);
+  pf.job = null;
+  pf.hidden.clear();
+  pf.expanded.clear();
+  pf.picks = Object.create(null);
+  $('pfStep').textContent = '';
+  $('pfStep').classList.remove('busy', 'bad');
+  $('pfSum').hidden = true;
+  renderPartPlan();
+  renderPartResults();
+  $('pfBody').scrollTop = 0;
   $('pfRef').hidden = false;
   $('pfDropTip').hidden = true;
   $('pfGo').disabled = false;
@@ -86,17 +101,23 @@ async function startPartProfiles() {
 
 async function startPartFind() {
   if (!pf.image) { $('pfFile').click(); return; }
-  showBoothLensResults(false);
+  if ($('pfGo').disabled) return;
+  pfLens.instances = [];
+  if (!$('pfLensGo').disabled) searchBoothLens();
+  else if (!pfLens.request) boothLensStatus('');
   const seq = ++pf.seq;
   clearTimeout(pf.timer);
-  pf.picks = {};
+  pf.picks = Object.create(null);
+  pf.hidden.clear();
+  pf.expanded.clear();
   pf.job = null;
   renderPartPlan();
   $('pfGo').disabled = true;
   $('pfStep').textContent = '正在上传参考图…';
   $('pfStep').classList.add('busy');
   $('pfSum').hidden = true;
-  $('pfResults').innerHTML = '';
+  $('pfStep').classList.remove('bad');
+  renderPartResults();
   try {
     const job = await api('api/part-find', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: pf.image, note: $('pfNote').value.trim(), scope: pf.scope }) });
     if (seq === pf.seq) pollPartFind(job.id, seq);
@@ -105,7 +126,8 @@ async function startPartFind() {
     $('pfStep').textContent = e.message;
     $('pfStep').classList.remove('busy');
     $('pfGo').disabled = false;
-    $('pfResults').innerHTML = `<div class="pf-empty">${esc(e.message)}</div>`;
+    $('pfStep').classList.add('bad');
+    renderPartResults();
   }
 }
 
@@ -113,20 +135,24 @@ async function pollPartFind(id, seq) {
   let job;
   try { job = await api('api/part-find?id=' + encodeURIComponent(id)); } catch (e) { job = { status: 'error', error: e.message }; }
   if (seq !== pf.seq) return;
+  const previous = pf.job;
   pf.job = job;
   const done = job.status === 'done' || job.status === 'error';
   $('pfStep').textContent = job.status === 'error' ? job.error : job.step || (job.status === 'done' ? pfDoneText(job) : '');
   $('pfStep').classList.toggle('busy', !done);
   $('pfStep').classList.toggle('bad', job.status === 'error');
-  renderPartSummary(job);
-  renderPartResults(job);
   if (done) $('pfGo').disabled = false;
-  else pf.timer = setTimeout(() => pollPartFind(id, seq), 1200);
+  // 部位搜索逐个完成，进度未变化时保留当前焦点、展开的说明和图片。
+  if (done || previous?.status !== job.status || job.results?.some((r, i) => r.items && !previous?.results?.[i]?.items)) {
+    renderPartSummary(job);
+    renderPartResults();
+  }
+  if (!done) pf.timer = setTimeout(() => pollPartFind(id, seq), 1200);
 }
 
 function pfDoneText(job) {
-  const n = (job.results || []).reduce((s, r) => s + r.items.length, 0);
-  return `找完了：${(job.results || []).length} 个部位，库里找到 ${n} 个候选` + (job.profiles ? '' : '。本次库内候选按标题和 BOOTH 商品资料匹配，建立部位档案可以提高准确度。');
+  const n = (job.results || []).reduce((s, r) => s + (r.items?.length || 0), 0);
+  return `默认 · ${(job.results || []).length} 个部位，库内 ${n} 个候选` + (job.profiles ? '' : '（未建档，按标题和商品资料匹配）');
 }
 
 function renderPartSummary(job) {
@@ -134,13 +160,6 @@ function renderPartSummary(job) {
   const chips = [...(job.colors || []), ...(job.style || [])].map((w) => `<span class="pf-chip">${esc(w)}</span>`).join('');
   $('pfSum').innerHTML = `<p>${esc(job.summary)}</p>${chips ? `<div class="pf-chips">${chips}</div>` : ''}`;
   $('pfSum').hidden = false;
-}
-
-const pfKey = (r) => r.part;
-
-function pfScore(h) {
-  const pct = Math.round(Math.max(0, Math.min(1, h.score)) * 100);
-  return `<span class="pf-score" title="像不像：${pct} 分（AI 对着参考图看封面的分为主，加上特征对上的多少）"><i style="width:${pct}%"></i></span>`;
 }
 
 function pfBadges(h, part) {
@@ -153,62 +172,170 @@ function pfBadges(h, part) {
   return out.join('');
 }
 
-function pfCard(r, h, i, store) {
-  const picked = pf.picks[pfKey(r)];
-  const on = picked && (store ? picked.url === h.url : picked.id === h.id);
-  const img = store ? (h.thumb ? `<img src="${esc(catalogLink(h.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pf-noimg">无图</span>')
-    : h.cover ? `<img src="${thumbURL(h, h.cover, 320)}" alt="" loading="lazy">` : '<span class="pf-noimg">无封面</span>';
-  const sub = store ? [h.price, h.shop].filter(Boolean).map(esc).join(' · ') : esc(h.summary || '');
-  return `<div class="pf-card${on ? ' picked' : ''}" style="--i:${i}" data-pf-part="${esc(r.part)}" data-pf-${store ? 'store' : 'item'}="${i}">
-    <button class="pf-open" type="button" title="${store ? '在 BOOTH 商店里看这个商品' : '打开素材详情'}">${img}</button>
-    <div class="pf-info">
-      <b title="${esc(h.title)}">${esc(h.title)}</b>
-      ${pfScore(h)}
-      ${h.reason ? `<p class="pf-why">${esc(h.reason)}</p>` : sub ? `<p class="pf-why">${sub}</p>` : ''}
-      ${h.matched?.length ? `<p class="pf-match">对上：${h.matched.map(esc).join('、')}</p>` : ''}
-      <div class="pf-tags">${pfBadges(h, r.part)}</div>
-      <button class="btn pf-pick" type="button" aria-pressed="${on ? 'true' : 'false'}">${on ? '✓ 已选' : '选这个'}</button>
+// 将 Lens 的大类与默认拆出的细分部位对齐。不同检测框（例如左右鞋）各自保留。
+const pfGroups = {
+  whole: '主衣装', onepiece: '连衣裙', hair: '头发', upper: '上衣', lower: '下装', outer: '外套', dress: '连衣裙',
+  shoe: '鞋', shoes: '鞋', footwear: '鞋', accessory: '配饰', accessories: '配饰', acc: '配饰', socks: '袜子',
+};
+const pfColors = ['#238e89', '#e35c43', '#8754db', '#d68718', '#d84489', '#169769'];
+const pfHair = ['前发', '后发', '马尾', '侧发', '头发'];
+
+function pfCenterPoint(box) {
+  if (box?.length !== 4 || !box.every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
+      box[2] <= box[0] || box[3] <= box[1]) return;
+  return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+}
+
+function pfRows() {
+  const rows = (pf.job?.results || []).map(r => ({ ...r }));
+  const extra = [];
+  // 两路并行请求时先显示默认结果，避免 Lens 先返回时用户看到的卡片随后改名或移位。
+  const instances = $('pfStep').classList.contains('busy') && !rows.some(r => r.items) ? [] : pfLens.instances;
+  const counts = new Map(rows.map(r => [r.part, 1]));
+  // 优先配对同名部位，避免「主衣装」占用「上衣」等细部框。
+  const parts = instances.map(x => {
+    const category = x.pool === 'hair' ? '头发' : x.pool === 'accessories' ? '配饰' : '衣装';
+    const part = x.group === 'custom' ? '框选' + category : Object.hasOwn(pfGroups, x.group) ? pfGroups[x.group] : category;
+    return { part, point: pfCenterPoint(x.box), hits: x.hits, primary: x.tier === 'primary' };
+  });
+  for (const lens of parts) {
+    let row = rows.find(r => !r.lens && r.part === lens.part);
+    if (!row && (lens.part === '头发' || lens.part === '主衣装')) {
+      const names = lens.part === '头发' ? pfHair : ['上衣', '连衣裙', '外套'];
+      row = rows.find(r => !r.lens && names.includes(r.part) && !parts.some(p => p.part === r.part));
+    }
+    if (!row) {
+      const n = (counts.get(lens.part) || 0) + 1;
+      counts.set(lens.part, n);
+      row = { part: lens.part + (n > 1 ? ' #' + n : ''), lensOnly: true };
+      extra.push(row);
+    }
+    row.lens = lens;
+    if (row.part === lens.part || !row.point) row.point = lens.point || row.point;
+  }
+  return [...rows, ...extra].map((r, i) => ({
+    ...r, color: pfColors[i % pfColors.length],
+    primary: r.lens?.primary || pfHair.includes(r.part) || ['主衣装', '上衣', '连衣裙', '外套', '下装'].includes(r.part),
+  }));
+}
+
+function pfCard(r, h, i, source) {
+  const store = source !== 'items', lens = source === 'lens';
+  const mixed = !lens && r.items.length && r.store?.length;
+  const picked = pf.picks[r.part];
+  const on = picked?.source === source && (store ? picked.hit.url === h.url : picked.hit.id === h.id);
+  const src = store ? h.thumb && catalogLink(h.thumb) : h.cover && thumbURL(h, h.cover, 320);
+  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pf-noimg">无封面</span>';
+  const sub = h.reason || (store ? [h.price, h.shop].filter(Boolean).join(' · ') : h.summary);
+  const score = lens ? '相似度 ' + Number(h.score).toFixed(2) : Math.round(h.score * 100) + ' 分';
+  const detail = [score, sub, h.matched?.length && '对上：' + h.matched.join('、')].filter(Boolean).join('\n');
+  return `<article class="pf-card${on ? ' picked' : ''}" data-source="${source}" data-index="${i}" title="${esc(h.title)}&#10;${esc(detail)}">
+    <div class="pf-cover">
+      <button class="pf-open" type="button" aria-label="打开 ${esc(h.title)}">${img}
+        <span class="pf-rank">#${i + 1}${mixed ? (store ? '<span> 商店</span>' : '<span> 库内</span>') : ''}</span>
+        ${h.hearts ? `<span class="pf-hearts">♥ ${Number(h.hearts).toLocaleString()}</span>` : ''}
+      </button>
+      <button class="pf-pick" type="button" aria-pressed="${on}" title="${on ? '取消选择' : '加入拼装清单'}" aria-label="选择 ${esc(h.title)}">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="${on ? 'M3 8l3 3 7-7' : 'M3 8h10M8 3v10'}"/></svg>
+      </button>
     </div>
+    <div class="pf-info">
+      <details><summary>${esc(h.title)}</summary><p>${esc(detail)}</p></details>
+      <div class="pf-tags">${pfBadges(h, r.part)}</div>
+    </div>
+  </article>`;
+}
+
+function pfGrid(r, entries, limit, source) {
+  const key = source + ':' + r.part;
+  const expanded = pf.expanded.has(key);
+  const cards = entries.slice(0, expanded ? entries.length : limit).map(([h, i, from]) => pfCard(r, h, i, from));
+  const lens = source === 'lens';
+  const label = lens ? 'BOOTH Lens' : '默认';
+  const info = lens ? (r.lens.part === r.part ? '' : r.lens.part)
+    : [r.items.length && `库内 ${r.items.length}`, r.store?.length && `商店 ${r.store.length}`].filter(Boolean).join(' · ');
+  const action = expanded ? '收起' : '展开其余 ' + (entries.length - limit) + ' 个';
+  const more = entries.length > limit ? `<button class="pf-more" type="button" data-more="${esc(key)}" aria-expanded="${expanded}"
+      title="${action}" aria-label="${esc(r.part)} · ${label} · ${action}">${expanded ? '收起' : '+' + (entries.length - limit)}</button>` : '';
+  return `<div class="${lens ? 'pf-supplement' : 'pf-default'}">
+    <div class="pf-source"><b>${lens ? '<span>BOOTH </span>Lens' : label}</b>${info ? `<small>${esc(info)}</small>` : ''}${more}</div>
+    ${!lens && r.note ? `<p class="pf-note">${esc(r.note)}</p>` : ''}
+    ${entries.length ? `<div class="pf-grid">${cards.join('')}</div>` : `<p class="pf-none">${lens ? '没有匹配商品' : '库里没找到像的'}</p>`}
   </div>`;
 }
 
-function renderPartResults(job) {
-  const box = $('pfResults');
-  const results = job.results || [];
-  if (!results.length) {
-    if (job.status === 'error') box.innerHTML = `<div class="pf-empty">${esc(job.error || '没找成')}</div>`;
-    else if (!box.querySelector('.pf-wait')) box.innerHTML = '<div class="pf-empty pf-wait"><span class="pf-spin"></span>AI 正在看参考图…</div>';
-    return;
+function pfSection(r, order) {
+  const title = `<header class="pf-part-head"><h3>${esc(r.part)}</h3>
+    ${r.desc ? `<span class="pf-desc">${esc(r.desc)}</span>` : ''}
+    ${r.search && can('booth') ? `<button class="text-btn pf-booth" type="button" data-pf-search="${esc(r.search)}" title="在 BOOTH 搜「${esc(r.search)}」">BOOTH ↗</button>` : ''}
+    ${r.tags?.length ? `<span class="pf-chips">${r.tags.map(t => `<span class="pf-chip">${esc(t)}</span>`).join('')}</span>` : ''}
+  </header>`;
+  let normal = '';
+  if (!r.lensOnly) {
+    const entries = [...(r.items || []).map((h, i) => [h, i, 'items']), ...(r.store || []).map((h, i) => [h, i, 'store'])];
+    normal = r.items ? pfGrid(r, entries, 4, 'default') : '<p class="pf-wait-row"><span class="pf-spin"></span>正在找相似款…</p>';
   }
-  const open = new Set([...box.querySelectorAll('details.pf-more[open]')].map((d) => d.dataset.part));
-  const was = new Set([...box.querySelectorAll('.pf-part[data-ready]')].map((s) => s.dataset.part));
-  box.innerHTML = results.map((r) => {
-    const ready = r.items !== undefined && r.items !== null;
-    const tags = (r.tags || []).map((t) => `<span class="pf-chip">${esc(t)}</span>`).join('');
-    const head = `<header class="pf-part-head"><h3>${esc(r.part)}</h3><span class="pf-desc">${esc(r.desc || '')}</span><span class="pf-chips">${tags}</span>
-      ${r.search && can('booth') ? `<button class="btn pf-booth" type="button" data-pf-search="${esc(r.search)}" title="在 BOOTH 商店里搜「${esc(r.search)}」">BOOTH 搜「${esc(r.search)}」</button>` : ''}</header>`;
-    if (!ready) return `<section class="pf-part" data-part="${esc(r.part)}">${head}<div class="pf-wait-row"><span class="pf-spin"></span>正在找、让 AI 对着参考图挑…</div></section>`;
-    const items = r.items.length ? r.items.map((h, i) => pfCard(r, h, i, false)).join('') : '<p class="pf-none">库里没找到像的</p>';
-    const store = (r.store || []).length ? `<details class="pf-more" data-part="${esc(r.part)}"${open.has(r.part) ? ' open' : ''}><summary>BOOTH 商店里的 ${r.store.length} 个</summary><div class="pf-grid">${r.store.map((h, i) => pfCard(r, h, i, true)).join('')}</div></details>` : '';
-    return `<section class="pf-part${was.has(r.part) ? '' : ' fresh'}" data-part="${esc(r.part)}" data-ready>${head}${r.note ? `<p class="pf-note">${esc(r.note)}</p>` : ''}<div class="pf-grid">${items}</div>${store}</section>`;
-  }).join('');
+  const lens = r.lensOnly || r.items ? r.lens : null;
+  const supplement = lens ? pfGrid(r, lens.hits.map((h, i) => [h, i, 'lens']), r.lensOnly ? 4 : 2, 'lens') : '';
+  return `<section class="pf-part" style="--part:${r.color};--order:${order}" data-part="${esc(r.part)}">${title}<div class="pf-groups">${normal}${supplement}</div></section>`;
 }
 
-function pfHit(el) {
-  const card = el.closest('.pf-card');
-  if (!card || !pf.job) return null;
-  const r = (pf.job.results || []).find((x) => x.part === card.dataset.pfPart);
-  if (!r) return null;
-  const store = card.dataset.pfStore !== undefined;
-  const h = store ? r.store[Number(card.dataset.pfStore)] : r.items[Number(card.dataset.pfItem)];
-  return h && { r, h, store };
+function renderPartResults() {
+  pf.rows = pfRows();
+  const visible = pf.rows.filter(r => !pf.hidden.has(r.part));
+  $('pfResults').classList.toggle('has-parts', !!pf.rows.length);
+  $('pfEmpty').hidden = !!pf.rows.length;
+  $('pfParts').hidden = !pf.rows.length;
+  $('pfParts').innerHTML = pf.rows.map(r =>
+    `<button type="button" style="--part:${r.color}" aria-pressed="${!pf.hidden.has(r.part)}" data-toggle="${esc(r.part)}">${esc(r.part)} <small>${(r.items?.length || 0) + (r.store?.length || 0) + (r.lens?.hits.length || 0)}</small></button>`).join('') +
+    (pf.rows.some(r => r.primary) && pf.rows.some(r => !r.primary) ? '<button type="button" data-all="primary">只看主件</button>' : '') +
+    '<button type="button" data-all="show">全选</button><button type="button" data-all="hide">清空</button>';
+  const rails = [[], []];
+  const pins = [];
+  for (const [i, r] of visible.entries()) {
+    rails[i % 2].push(pfSection(r, i));
+    if (r.point) pins.push(`<button type="button" class="pf-pin" style="--part:${r.color};left:${100*r.point[0]}%;top:${100*r.point[1]}%" data-pin="${esc(r.part)}" aria-label="查看${esc(r.part)}"></button>`);
+  }
+  $('pfLeft').innerHTML = rails[0].join('');
+  $('pfRight').innerHTML = rails[1].join('');
+  $('pfPins').innerHTML = pins.join('');
+  schedulePartLines();
+}
+
+function schedulePartLines() {
+  if (pf.frame) return;
+  pf.frame = requestAnimationFrame(() => {
+    pf.frame = 0;
+    const svg = $('pfLines');
+    if (!svg.getClientRects().length) return;
+    const box = svg.getBoundingClientRect();
+    const pins = new Map([...$('pfPins').children].map(pin => [pin.dataset.pin, pin]));
+    const paths = [];
+    for (const el of $('pfResults').querySelectorAll('.pf-part')) {
+      const pin = pins.get(el.dataset.part);
+      if (!pin) continue;
+      const from = pin.getBoundingClientRect(), to = el.querySelector('h3').getBoundingClientRect();
+      const left = el.parentElement === $('pfLeft');
+      const x = from.left + from.width / 2 - box.left, y = from.top + from.height / 2 - box.top;
+      const end = (left ? el.getBoundingClientRect().right : el.getBoundingClientRect().left) - box.left;
+      const h = to.top + to.height / 2 - box.top;
+      const d = left ? 10 : -10;
+      // 远处的卡片先沿参考图边缘走线，避开下方的筛选和拼装清单。
+      const bend = end + d * 2;
+      const start = Math.abs(h - y) > 120 ? end + Math.sign(d) * Math.min(70, Math.abs(end - x)) : x;
+      paths.push(`<g data-line="${esc(el.dataset.part)}" style="color:${pin.style.getPropertyValue('--part')}">
+        <path d="M${x} ${y} H${start} C${bend} ${y} ${bend} ${h} ${end+d} ${h}"/>
+        <path fill="currentColor" stroke="none" d="M${end} ${h}l${d} -5v10Z"/></g>`);
+    }
+    svg.innerHTML = paths.join('');
+  });
 }
 
 function renderPartPlan() {
-  const rows = (pf.job?.results || []).filter((r) => pf.picks[pfKey(r)]);
+  const rows = Object.values(pf.picks);
   $('pfPlan').hidden = !rows.length;
   $('pfPlanList').innerHTML = rows.map((r) => {
-    const h = pf.picks[pfKey(r)];
+    const h = r.hit;
     return `<li><b>${esc(r.part)}</b><span title="${esc(h.title)}">${esc(h.title)}</span><small>${h.url ? (h.inLib || h.owned ? 'BOOTH · 已有' : 'BOOTH · 还没有') : '库里'}</small><button type="button" class="pf-unpick" data-pf-unpick="${esc(r.part)}" aria-label="不要这个">×</button></li>`;
   }).join('');
 }
@@ -216,11 +343,10 @@ function renderPartPlan() {
 function partPlanText() {
   const job = pf.job;
   const lines = [`照图拼装清单${job?.summary ? `（参考：${job.summary}）` : ''}`];
-  for (const r of job?.results || []) {
-    const h = pf.picks[pfKey(r)];
-    if (!h) continue;
+  for (const r of Object.values(pf.picks)) {
+    const h = r.hit;
     const where = h.url ? `BOOTH ${h.url}${h.inLib || h.owned ? '（已有）' : '（还没有）'}` : `素材库「${h.title}」`;
-    lines.push(`- ${r.part}：${h.url ? `「${h.title}」` : ''}${where}——要的是：${r.desc || (r.tags || []).join('、')}`);
+    lines.push(`- ${r.part}：${h.url ? `「${h.title}」` : ''}${where}——要的是：${r.desc || r.part}`);
   }
   lines.push('每个素材只留下对应的部位，其他部分关掉；颜色统一成参考图的样子。');
   return lines.join('\n');
@@ -242,7 +368,7 @@ function bindPartFind() {
     if (f) setPartFindImage(f);
   });
   document.addEventListener('paste', (e) => {
-    if ($('partFindDialog').hidden || e.target === $('pfNote') || e.target === $('pfLensKey')) return;
+    if ($('partFindDialog').hidden || e.target.matches('textarea, input')) return;
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
     if (f) { e.preventDefault(); setPartFindImage(f); }
   });
@@ -263,27 +389,67 @@ function bindPartFind() {
     if (!b) return;
     delete pf.picks[b.dataset.pfUnpick];
     renderPartPlan();
-    if (pf.job) renderPartResults(pf.job);
+    renderPartResults();
   });
-  $('pfResults').addEventListener('click', async (e) => {
+  $('pfParts').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const key = b.dataset.toggle;
+    if (b.dataset.all === 'primary') pf.hidden = new Set(pf.rows.filter(r => !r.primary).map(r => r.part));
+    else if (b.dataset.all) pf.hidden = new Set(b.dataset.all === 'hide' ? pf.rows.map(r => r.part) : []);
+    else if (pf.hidden.has(key)) pf.hidden.delete(key);
+    else pf.hidden.add(key);
+    renderPartResults();
+    [...$('pfParts').children].find(x => x.dataset.toggle === key && x.dataset.all === b.dataset.all)?.focus({ preventScroll: true });
+  });
+  $('pfBody').addEventListener('scroll', schedulePartLines, { passive: true });
+  $('pfResults').addEventListener('toggle', schedulePartLines, true);
+  const observer = new ResizeObserver(schedulePartLines);
+  for (const id of ['pfResults', 'pfPicture', 'pfLeft', 'pfRight']) observer.observe($(id));
+  $('pfResults').addEventListener('click', async e => {
     const search = e.target.closest('[data-pf-search]');
     if (search) { await openStoreBrowser(); $('catalogQuery').value = search.dataset.pfSearch; searchCatalog(); return; }
-    const hit = pfHit(e.target);
-    if (!hit) return;
-    const { r, h, store } = hit;
+    const pin = e.target.closest('[data-pin]');
+    if (pin) {
+      const target = [...$('pfResults').querySelectorAll('.pf-part')].find(el => el.dataset.part === pin.dataset.pin);
+      target?.querySelector('button')?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'center', behavior: pfCalm() ? 'instant' : 'smooth' });
+      return;
+    }
+    const more = e.target.closest('[data-more]');
+    if (more) {
+      const key = more.dataset.more;
+      const oldTop = more.parentElement.getBoundingClientRect().top;
+      if (pf.expanded.has(key)) pf.expanded.delete(key); else pf.expanded.add(key);
+      renderPartResults();
+      const button = [...$('pfResults').querySelectorAll('[data-more]')].find(x => x.dataset.more === key);
+      if (button) {
+        const newTop = button.parentElement.getBoundingClientRect().top;
+        $('pfBody').scrollTop += newTop - Math.max(oldTop, $('pfBody').getBoundingClientRect().top);
+        button.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const card = e.target.closest('.pf-card');
+    if (!card) return;
+    const r = pf.rows.find(x => x.part === card.closest('.pf-part').dataset.part);
+    const { source, index } = card.dataset;
+    const h = (source === 'lens' ? r.lens.hits : r[source])[index];
     if (e.target.closest('.pf-pick')) {
-      const cur = pf.picks[pfKey(r)];
-      if (cur === h) delete pf.picks[pfKey(r)]; else pf.picks[pfKey(r)] = h;
+      if (card.classList.contains('picked')) delete pf.picks[r.part];
+      else pf.picks[r.part] = { hit: h, source, part: r.part, desc: r.desc || r.tags?.join('、') };
       renderPartPlan();
-      renderPartResults(pf.job);
-      if (pf.picks[pfKey(r)] && !pfCalm()) {
-        const li = [...$('pfPlanList').children].find((x) => x.querySelector('b')?.textContent === r.part);
+      renderPartResults();
+      const section = [...$('pfResults').querySelectorAll('.pf-part')].find(el => el.dataset.part === r.part);
+      section?.querySelector(`[data-source="${source}"][data-index="${index}"] .pf-pick`)?.focus({ preventScroll: true });
+      if (pf.picks[r.part] && !pfCalm()) {
+        const li = [...$('pfPlanList').children].find(x => x.querySelector('b')?.textContent === r.part);
         li?.classList.add('fresh');
       }
       return;
     }
     if (e.target.closest('.pf-open')) {
-      if (!store) openItemById(h.id);
+      if (source === 'items') openItemById(h.id);
       else if (h.inLib) openItemById(h.inLib);
       else if (can('booth')) openStoreBrowser({ title: h.title, booth: h.booth, boothName: h.title });
       else window.open(h.url, '_blank', 'noopener');

@@ -242,6 +242,10 @@ The desktop build goes to `build/desktop/` and the FPK goes to `dist/`. [Full bu
 
 [BOOTH browser](docs/store-browser.md) · [Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [Bot HTTP API](native/static/docs/bot-api.md) · [Changelog](CHANGELOG.md)
 
+## Partners
+
+Special thanks to [@sthsmall](https://github.com/sthsmall) for creating [BOOTH Lens](https://booth.catlee.fun/). Its API lets you break down an outfit and search by image in **Find parts from a reference**.
+
 ## QQ Group
 
 Search for group `1102570050` in QQ to get help with setup, share tips, or report issues.

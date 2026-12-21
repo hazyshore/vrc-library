@@ -1,21 +1,42 @@
 'use strict';
 
-const pfLens = { configured: false, settingsBusy: false, crop: null, drag: null, request: null };
+const pfLens = {
+  configured: false, shared: false, personal: false, remaining: null, dailyLimit: 0,
+  builtinAvailable: false, builtinShared: false,
+  settingsBusy: false, crop: null, drag: null, request: null, instances: [],
+};
 
-function showBoothLensResults(show) {
-  $('pfResults').hidden = show;
-  $('pfLensResults').hidden = !show;
+function updateBoothLensAccess(status) {
+  pfLens.configured = status.configured;
+  pfLens.shared = status.shared;
+  pfLens.personal = status.personal;
+  pfLens.remaining = status.remaining;
+  pfLens.dailyLimit = status.dailyLimit;
+  pfLens.builtinAvailable = Boolean(status.builtinAvailable);
+  pfLens.builtinShared = Boolean(status.builtinShared);
 }
 
 function renderBoothLensControls() {
   const imageReady = Boolean(pf.image && $('pfRef').complete && $('pfRef').naturalWidth);
-  $('pfLensSearchControls').hidden = !pfLens.configured;
-  $('pfLensCropArea').hidden = !imageReady;
+  const exhausted = pfLens.shared && !pfLens.personal && pfLens.remaining === 0;
+  const busy = pfLens.settingsBusy || Boolean(pfLens.request);
+  $('pfLensQuota').textContent = pfLens.personal ? '使用个人 Key' : pfLens.shared
+    ? `今日剩余 ${pfLens.remaining}/${pfLens.dailyLimit} 次` : '';
+  $('pfLensExhausted').hidden = !exhausted;
+  $('pfLensSearchControls').hidden = !pfLens.configured || exhausted;
+  $('pfLensCropArea').hidden = !imageReady || $('pfLensPool').value === 'outfit';
   $('pfLensResetCrop').hidden = !pfLens.crop;
-  $('pfLensClearKey').hidden = !pfLens.configured;
-  $('pfLensSaveKey').disabled = $('pfLensClearKey').disabled = pfLens.settingsBusy;
-  $('pfLensKey').placeholder = pfLens.configured ? '已保存，填写可替换' : 'bl_live_…';
-  $('pfLensGo').disabled = !pfLens.configured || !imageReady || !$('pfLensConsent').checked || pfLens.settingsBusy || Boolean(pfLens.request);
+  $('pfLensClearKey').hidden = !pfLens.shared;
+  $('pfLensRestoreBuiltin').hidden = !pfLens.builtinAvailable || pfLens.builtinShared;
+  $('pfLensClearPersonal').hidden = !pfLens.personal;
+  $('pfLensSaveKey').disabled = $('pfLensClearKey').disabled = busy;
+  $('pfLensRestoreBuiltin').disabled = busy;
+  $('pfLensSavePersonal').disabled = $('pfLensClearPersonal').disabled = busy;
+  $('pfLensKey').placeholder = pfLens.builtinShared ? '正在使用内置 Key' : pfLens.shared ? '已保存，填写可替换' : 'bl_live_…';
+  $('pfLensPersonal').placeholder = pfLens.personal ? '已保存，填写可替换' : 'bl_live_…';
+  $('pfLensPool').disabled = $('pfLensConsent').disabled = Boolean(pfLens.request) || exhausted;
+  $('pfLensGo').disabled = $('pfLens').hidden || !pfLens.configured || exhausted || !imageReady || !$('pfLensConsent').checked || busy;
+  $('pfGo').textContent = $('pfLensGo').disabled ? '开始拆解' : '开始拆解 + Lens';
 }
 
 function boothLensStatus(message, error = false) {
@@ -24,29 +45,31 @@ function boothLensStatus(message, error = false) {
 }
 
 async function loadBoothLensSettings() {
-  if (pfLens.settingsBusy) return;
+  if ($('pfLens').hidden || pfLens.settingsBusy) return;
   pfLens.settingsBusy = true;
   renderBoothLensControls();
   try {
-    const status = await api('api/booth-lens');
-    pfLens.configured = status.configured;
-    boothLensStatus(pfLens.configured || isAdminUser() ? '' : '请联系管理员配置 BOOTH Lens API Key');
+    updateBoothLensAccess(await api('api/booth-lens'));
   } catch (error) { boothLensStatus(error.message, true); }
   finally { pfLens.settingsBusy = false; renderBoothLensControls(); paintBoothLensCrop(); }
 }
 
-async function saveBoothLensKey(clear) {
-  const input = $('pfLensKey');
-  if (!clear && !input.value.trim()) { input.focus(); boothLensStatus('请填写 BOOTH Lens API Key', true); return; }
+async function saveBoothLensKey(clear, personal, useBuiltin = false) {
+  const input = $(personal ? 'pfLensPersonal' : 'pfLensKey');
+  const label = personal ? '个人 Key' : '共享 Key';
+  const key = clear || useBuiltin ? '' : input.value.trim();
+  if (!clear && !useBuiltin && !key) { input.focus(); boothLensStatus('请填写 BOOTH Lens ' + label, true); return; }
   pfLens.settingsBusy = true;
   renderBoothLensControls();
   try {
     const status = await api('api/booth-lens-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(clear ? { clear: true } : { key: input.value.trim() }) });
-    pfLens.configured = status.configured;
+      body: JSON.stringify({ personal, clear, key, useBuiltin }) });
+    updateBoothLensAccess(status);
     input.value = '';
     $('pfLensConsent').checked = false;
-    boothLensStatus(clear ? '已清除 BOOTH Lens API Key' : '已保存 BOOTH Lens API Key');
+    if (useBuiltin) boothLensStatus('已恢复 BOOTH Lens 内置共享 Key');
+    else if (clear && !personal) boothLensStatus('已停用 BOOTH Lens 共享 Key');
+    else boothLensStatus((clear ? '已清除' : '已保存') + ' BOOTH Lens ' + label);
   } catch (error) { boothLensStatus(error.message, true); }
   finally { pfLens.settingsBusy = false; renderBoothLensControls(); paintBoothLensCrop(); }
 }
@@ -76,8 +99,7 @@ function resetBoothLensImage() {
   pfLens.request?.abort();
   pfLens.request = pfLens.crop = pfLens.drag = null;
   $('pfLensConsent').checked = false;
-  $('pfLensHits').replaceChildren();
-  showBoothLensResults(false);
+  pfLens.instances = [];
   boothLensStatus('');
   renderBoothLensControls();
 }
@@ -93,61 +115,74 @@ function boothLensQueryImage() {
   return canvas.toDataURL('image/jpeg', .88);
 }
 
-function renderBoothLensHits(hits) {
-  const target = $('pfLensHits');
-  if (!hits.length) { target.innerHTML = '<p class="pf-none">BOOTH Lens 没找到匹配商品</p>'; return; }
-  target.innerHTML = `<div class="pf-grid">${hits.map(hit => `<article class="pf-card pf-lens-card">
-    <a class="pf-open" href="${esc(catalogLink(hit.url))}" target="_blank" rel="noopener noreferrer" aria-label="在 BOOTH 打开 ${esc(hit.title)}">${hit.thumb ? `<img src="${esc(catalogLink(hit.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pf-noimg">无商品图</span>'}</a>
-    <div class="pf-info"><b title="${esc(hit.title)}">${esc(hit.title)}</b>
-      <p class="pf-why">余弦相似度 ${Number(hit.score).toFixed(2)}</p>
-      ${hit.inLib ? `<button class="btn pf-pick" type="button" data-pf-lens-item="${esc(hit.inLib)}">库里有 · 打开素材</button>` : ''}
-    </div></article>`).join('')}</div>`;
-}
-
+// 全图拆解与手动框选共用上传确认。框选只发送选区，点位映射回原图。
 async function searchBoothLens() {
   if ($('pfLensGo').disabled) return;
   const request = new AbortController();
+  const pool = $('pfLensPool').value;
+  const decompose = pool === 'outfit';
+  const crop = decompose ? null : pfLens.crop;
+  const scope = pf.scope;
   pfLens.request = request;
-  showBoothLensResults(true);
+  $('pfLens').open = false;
   renderBoothLensControls();
-  const waiting = '正在用 BOOTH Lens 搜图…';
-  $('pfLensHits').textContent = waiting;
-  boothLensStatus(waiting);
+  boothLensStatus(decompose ? 'BOOTH Lens 正在拆解穿搭…' : 'BOOTH Lens 正在搜图…');
   try {
     const result = await api('api/booth-lens', { method: 'POST', signal: request.signal,
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: boothLensQueryImage(), pool: $('pfLensPool').value, consent: true }) });
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(decompose
+        ? { image: pf.image, decompose, consent: true }
+        : { image: boothLensQueryImage(), pool, consent: true }) });
     if (pfLens.request !== request) return;
-    renderBoothLensHits(result.hits);
-    boothLensStatus(`BOOTH Lens 返回 ${result.hits.length} 个候选`);
+    const instances = decompose ? result.instances.filter(x => !scope || (x.pool === 'hair') === (scope === 'hair'))
+      : [{ group: 'custom', pool, hits: result.hits, box: crop && [crop.x, crop.y, crop.x + crop.w, crop.y + crop.h] }];
+    // 手动补搜时保留整图的拆解，只替换同一类别的上次框选。
+    const previous = pfLens.instances.filter(x => x.group !== 'custom' || x.pool !== pool);
+    pfLens.instances = decompose ? instances : [...previous, ...instances];
+    const n = instances.reduce((sum, x) => sum + x.hits.length, 0);
+    boothLensStatus(n ? `BOOTH Lens${decompose ? '' : ' 框选'} · ${instances.length} 个部位，${n} 个候选` : 'BOOTH Lens 没找到匹配商品，可以换个范围或手动框选。');
+    renderPartResults();
   } catch (error) {
-    if (pfLens.request !== request) return;
-    $('pfLensHits').textContent = error.message;
-    boothLensStatus(error.message, true);
+    if (pfLens.request === request) boothLensStatus(error.message, true);
   } finally {
-    if (pfLens.request === request) { pfLens.request = null; renderBoothLensControls(); }
+    if (pfLens.request === request) {
+      if (!pfLens.personal) await loadBoothLensSettings();
+      if (pfLens.request !== request) return;
+      pfLens.request = null;
+      $('pfLensConsent').checked = false;
+      renderBoothLensControls();
+    }
   }
 }
 
 function bindBoothLens() {
   $('pfLens').hidden = isGuestUser() || !can('booth');
+  $('pfLensHint').hidden = $('pfLens').hidden;
   $('pfLensSettings').hidden = !isAdminUser();
-  $('pfLens').addEventListener('toggle', () => { if ($('pfLens').open) loadBoothLensSettings(); });
+  $('pfLens').addEventListener('toggle', () => {
+    if ($('pfLens').open && !pfLens.request) loadBoothLensSettings();
+  });
+  $('pfLensUsePersonal').addEventListener('click', () => {
+    $('pfLens').open = true;
+    $('pfLensPersonal').focus();
+  });
   $('pfRef').addEventListener('load', () => { renderBoothLensControls(); paintBoothLensCrop(); });
   $('pfLensConsent').addEventListener('change', renderBoothLensControls);
   $('pfLensGo').addEventListener('click', searchBoothLens);
-  $('pfLensBack').addEventListener('click', () => showBoothLensResults(false));
-  $('pfLensSaveKey').addEventListener('click', () => saveBoothLensKey(false));
-  $('pfLensClearKey').addEventListener('click', () => saveBoothLensKey(true));
+  $('pfLensPool').addEventListener('change', () => {
+    pfLens.crop = null;
+    $('pfLensConsent').checked = false;
+    renderBoothLensControls(); paintBoothLensCrop();
+  });
+  $('pfLensSaveKey').addEventListener('click', () => saveBoothLensKey(false, false));
+  $('pfLensClearKey').addEventListener('click', () => saveBoothLensKey(true, false));
+  $('pfLensRestoreBuiltin').addEventListener('click', () => saveBoothLensKey(false, false, true));
+  $('pfLensSavePersonal').addEventListener('click', () => saveBoothLensKey(false, true));
+  $('pfLensClearPersonal').addEventListener('click', () => saveBoothLensKey(true, true));
   $('pfLensResetCrop').addEventListener('click', () => {
     pfLens.crop = null;
     $('pfLensConsent').checked = false;
     renderBoothLensControls(); paintBoothLensCrop();
   });
-  $('pfLensHits').addEventListener('click', event => {
-    const button = event.target.closest('[data-pf-lens-item]');
-    if (button) openItemById(button.dataset.pfLensItem);
-  });
-
   const canvas = $('pfLensCrop');
   const pointer = event => {
     const box = canvas.getBoundingClientRect();

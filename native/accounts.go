@@ -65,6 +65,9 @@ type account struct {
 	Favorites    []string        `json:"favorites,omitempty"` // 收藏的素材（bindKey：第一个压缩包名 + 大小，移动后仍认得）
 	Prefs        map[string]any  `json:"prefs,omitempty"`     // 显示偏好（页面保存什么就存什么）
 	Perms        map[string]bool `json:"perms,omitempty"`     // 成员的逐项权限（见 permNames）；没设过的项按 defaultPerms
+	// BOOTH Lens 共享额度按素材库账号计算，个人 Key 不占用。
+	LensDay  string `json:"lensDay,omitempty"`
+	LensUsed int    `json:"lensUsed,omitempty"`
 	// 每日下载限量（quota.go）：上限（字节，0 不限）、今天的日期、今天已用、今天开始下载过的文件
 	DailyLimit int64            `json:"dailyLimit,omitempty"`
 	DLDay      string           `json:"dlDay,omitempty"`
@@ -541,10 +544,8 @@ func requiredRole(method, path string) string {
 		return "perm:" + permOrganize
 	case "/api/part-find": // 照图找件：成员能用（访客在 handler 里拒绝），建部位档案要「整理」权限（handler 里查）
 		return roleMember
-	case "/api/booth-lens":
-		return "perm:" + permBooth
-	case "/api/booth-lens-settings":
-		return roleAdmin
+	case "/api/booth-lens", "/api/booth-lens-settings":
+		return "perm:" + permBooth // 修改共享 Key 还需管理员权限，由 handler 校验
 	case "/api/merge":
 		if method == http.MethodGet || method == http.MethodHead {
 			return roleMember // 看合并方案

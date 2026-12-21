@@ -242,6 +242,10 @@
 
 [Каталог BOOTH](docs/store-browser.md) · [Импорт из Baidu Netdisk](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [HTTP API для ботов](native/static/docs/bot-api.md) · [История изменений](CHANGELOG.md)
 
+## Партнёры
+
+Особая благодарность [@sthsmall](https://github.com/sthsmall) за создание [BOOTH Lens](https://booth.catlee.fun/). Благодаря этому сервису в разделе «Поиск деталей по референсу» можно разобрать образ на части и найти похожие вещи по изображению.
+
 ## Группа QQ
 
 Чтобы задать вопрос об установке, обсудить работу библиотеки или сообщить о проблеме, найдите в QQ группу `1102570050`.

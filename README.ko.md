@@ -242,6 +242,10 @@ Windows 앱은 `build/desktop/`에, FPK는 `dist/`에 생성됩니다. [전체 �
 
 [BOOTH 상점](docs/store-browser.md) · [바이두 넷디스크에서 가져오기](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [봇 HTTP API](native/static/docs/bot-api.md) · [변경 내역](CHANGELOG.md)
 
+## 파트너
+
+[BOOTH Lens](https://booth.catlee.fun/)를 개발한 [@sthsmall](https://github.com/sthsmall) 님께 특별히 감사드립니다. 「照图找件」에서는 BOOTH Lens API로 코디를 부위별로 나누고 이미지로 검색할 수 있습니다.
+
 ## QQ 그룹
 
 QQ에서 그룹 번호 `1102570050`을 검색하세요. 설치나 사용 방법을 묻거나 문제를 제보할 수 있습니다.

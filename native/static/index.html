@@ -2222,59 +2222,84 @@
         <button class="btn" data-close-partfind type="button">关闭</button>
       </span>
     </header>
-    <div class="pf-body">
-      <section class="pf-side" aria-label="参考图">
-        <label class="pf-drop" id="pfDrop" tabindex="0" title="点这里选图，也可以把图拖进来、Ctrl+V 粘贴">
-          <img id="pfRef" alt="参考图" hidden>
-          <span class="pf-drop-tip" id="pfDropTip">选一张参考图<br><small>动漫角色、别人的模型截图都行<br>拖进来或 Ctrl+V 粘贴也可以</small></span>
-          <input type="file" id="pfFile" accept="image/*" hidden>
-        </label>
+    <div class="pf-body" id="pfBody">
+      <div class="pf-tools">
         <div class="pf-scope" id="pfScope" role="group" aria-label="找什么">
           <button type="button" data-pf-scope="" aria-pressed="true">头发和衣服</button><button type="button" data-pf-scope="hair" aria-pressed="false">只找头发</button><button type="button" data-pf-scope="clothes" aria-pressed="false">只找衣服</button>
         </div>
-        <textarea id="pfNote" rows="2" maxlength="300" placeholder="补充说明（可不填）：比如「双马尾要低一点的」「前发要空气刘海」"></textarea>
-        <button class="btn primary" id="pfGo" type="button" disabled>开始找</button>
-        <p class="pf-step" id="pfStep" aria-live="polite"></p>
+        <textarea id="pfNote" rows="1" maxlength="300" placeholder="补充说明（可选），例如「低双马尾、空气刘海」"></textarea>
+        <button class="btn primary" id="pfGo" type="button" disabled>开始拆解</button>
+      </div>
+      <div class="pf-options">
         <details class="pf-lens" id="pfLens" hidden>
-          <summary>用 BOOTH Lens 找同款</summary>
+          <summary>BOOTH Lens 设置与框选 <span id="pfLensQuota" aria-live="polite"></span></summary>
           <div class="pf-lens-controls">
-            <div class="pf-lens-controls" id="pfLensSettings" hidden>
-              <label for="pfLensKey">BOOTH Lens API Key</label>
-              <input id="pfLensKey" type="password" autocomplete="off" maxlength="512" placeholder="bl_live_…">
+            <div class="pf-lens-controls">
               <div class="pf-lens-actions">
-                <button class="btn" id="pfLensSaveKey" type="button">保存 Key</button>
-                <button class="text-btn" id="pfLensClearKey" type="button" hidden>清除</button>
-                <a class="text-btn" href="https://booth.catlee.fun/keys" target="_blank" rel="noopener noreferrer">创建 Key ↗</a>
+                <label for="pfLensPersonal">个人 Key</label>
+                <a class="text-btn" href="https://booth.catlee.fun/keys" target="_blank" rel="noopener noreferrer">官网注册 / 创建 Key ↗</a>
               </div>
+              <div class="pf-lens-key">
+                <input id="pfLensPersonal" type="password" autocomplete="off" maxlength="512" placeholder="bl_live_…">
+                <button class="btn" id="pfLensSavePersonal" type="button">保存</button>
+                <button class="text-btn" id="pfLensClearPersonal" type="button" hidden>清除</button>
+              </div>
+              <small>个人 Key 仅供当前账号使用，按官网额度查询，优先于共享 Key。</small>
+              <details id="pfLensSettings" hidden>
+                <summary>管理共享 Key</summary>
+                <div class="pf-lens-key">
+                  <input id="pfLensKey" aria-label="共享 Key" type="password" autocomplete="off" maxlength="512" placeholder="bl_live_…">
+                  <button class="btn" id="pfLensSaveKey" type="button">保存</button>
+                  <button class="text-btn" id="pfLensClearKey" type="button" hidden>停用</button>
+                  <button class="text-btn" id="pfLensRestoreBuiltin" type="button" hidden>恢复内置</button>
+                </div>
+                <small>本库每个账号每天 3 次，整图和框选共用，北京时间零点刷新。</small>
+              </details>
             </div>
             <div class="pf-lens-controls" id="pfLensSearchControls" hidden>
-              <label for="pfLensPool">找什么</label>
-              <select id="pfLensPool"><option value="clothing">衣装</option><option value="hair">发型</option></select>
+              <label for="pfLensPool">检索方式</label>
+              <select id="pfLensPool"><option value="outfit">整图穿搭拆解</option><option value="clothing">框选衣装</option><option value="hair">框选头发</option><option value="accessories">框选配饰</option></select>
               <div id="pfLensCropArea" hidden>
-                <p class="set-help" id="pfLensCropHelp">在图上拖框选取衣服或头发。未框选时会发送整张参考图。</p>
+                <p class="set-help" id="pfLensCropHelp">在图上拖框选取部位。未框选时会发送整张参考图。</p>
                 <canvas id="pfLensCrop" aria-label="框选 BOOTH Lens 搜索区域" aria-describedby="pfLensCropHelp"></canvas>
                 <button class="text-btn" id="pfLensResetCrop" type="button" hidden>恢复整张图</button>
               </div>
-              <label class="pf-lens-consent"><input id="pfLensConsent" type="checkbox">我知道 BOOTH Lens 会收到并保存上传的查询图片。</label>
-              <button class="btn primary" id="pfLensGo" type="button" disabled>搜索同款</button>
+              <label class="pf-lens-consent"><input id="pfLensConsent" type="checkbox">同意 BOOTH Lens 接收并保存查询图片。勾选后可一起拆解，也可单独运行。</label>
+              <button class="btn primary" id="pfLensGo" type="button" disabled>单独运行 BOOTH Lens</button>
             </div>
-            <p class="pf-step" id="pfLensStatus" aria-live="polite"></p>
           </div>
         </details>
-        <div class="pf-sum" id="pfSum" hidden></div>
-        <section class="pf-plan" id="pfPlan" hidden aria-label="拼装清单">
-          <div class="pf-plan-head"><b>拼装清单</b><button class="btn" id="pfPlanCopy" type="button" title="复制成文字，可以贴给 AI 改模">复制清单</button></div>
-          <ol id="pfPlanList"></ol>
+        <div class="pf-progress">
+          <p class="pf-step" id="pfStep" aria-live="polite"></p>
+          <p class="pf-step" id="pfLensStatus" aria-live="polite"></p>
+          <p class="pf-step" id="pfLensExhausted" role="status" hidden>今日共享次数已用完，明天可再用。<a href="https://booth.catlee.fun/keys" target="_blank" rel="noopener noreferrer">去官网注册</a> 后可<button class="text-btn" id="pfLensUsePersonal" type="button">填写个人 Key</button>继续使用。</p>
+        </div>
+      </div>
+      <section class="pf-results" id="pfResults" aria-label="穿搭拆解">
+        <div class="pf-rail" id="pfLeft"></div>
+        <section class="pf-side" id="pfCenter" aria-label="参考图">
+          <div class="pf-picture" id="pfPicture">
+            <label class="pf-drop" id="pfDrop" tabindex="0" title="点这里选图，也可以把图拖进来、Ctrl+V 粘贴">
+              <img id="pfRef" alt="参考图" hidden>
+              <span class="pf-drop-tip" id="pfDropTip">选一张参考图<br><small>动漫角色、别人的模型截图都行<br>拖进来或 Ctrl+V 粘贴也可以</small></span>
+              <input type="file" id="pfFile" accept="image/*" hidden>
+            </label>
+            <div id="pfPins"></div>
+          </div>
+          <div class="pf-parts" id="pfParts" role="group" aria-label="显示部位" hidden></div>
+          <div class="pf-sum" id="pfSum" hidden></div>
+          <section class="pf-plan" id="pfPlan" hidden aria-label="拼装清单">
+            <div class="pf-plan-head"><b>拼装清单</b><button class="btn" id="pfPlanCopy" type="button" title="复制成文字，可以贴给 AI 改模">复制清单</button></div>
+            <ol id="pfPlanList"></ol>
+          </section>
         </section>
-      </section>
-      <section class="pf-results" id="pfResults" aria-label="找到的素材">
-        <div class="pf-empty" id="pfEmpty">AI 会把参考图拆成前发、后发、马尾、侧发、上衣、下装等部位，<br>每个部位分别在素材库和 BOOTH 商店里找像的，再对着参考图挑一遍。<br><small>每个部位点「选这个」，左边会排出一张拼装清单。</small></div>
-      </section>
-      <section class="pf-results" id="pfLensResults" aria-label="BOOTH Lens 搜索结果" hidden>
-        <section class="pf-part">
-          <header class="pf-part-head"><h3>BOOTH Lens</h3><button class="text-btn" id="pfLensBack" type="button">返回拆部位结果</button></header>
-          <div id="pfLensHits"></div>
-        </section>
+        <div class="pf-rail" id="pfRight"></div>
+        <div class="pf-empty" id="pfEmpty">
+          <h3>穿搭拆解</h3>
+          <p>按部位在素材库和 BOOTH 商店找相似款。点封面右上角的「＋」加入拼装清单。</p>
+          <p id="pfLensHint" hidden>红框是默认结果，绿框是 BOOTH Lens 补充的候选。</p>
+        </div>
+        <svg id="pfLines" aria-hidden="true"></svg>
       </section>
     </div>
   </article>

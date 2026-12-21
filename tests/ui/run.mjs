@@ -824,8 +824,8 @@ try {
 
   await test('已购与成员已购标在卡片左上角，和新入库点及其他角标错开', async () => {
     const result = await page.eval(`
-      const item = {...state.items[0], kind:'folder', files:[{n:'a.zip',e:'zip',s:2},{n:'b.zip',e:'zip',s:3}],
-        boothPurchase:'member', previewWriteDenied:true};
+      const item = {...state.items[0], kind:'folder', files:Array.from({length:29}, (_, n) => ({n:n+'.zip',e:'zip',s:2})),
+        boothPurchase:'member', previewWriteDenied:true, fav:true, dup:{kind:'file',count:2,others:[]}};
       const sample = document.createElement('div');
       sample.style.cssText = 'position:fixed;width:140px;left:0;top:0';
       document.body.appendChild(sample);
@@ -839,6 +839,17 @@ try {
           cover.querySelector('.new-dot').getBoundingClientRect().right <= rect.left &&
           rect.bottom <= cover.querySelector('.preview-write-badge').getBoundingClientRect().top &&
           rect.right <= cover.getBoundingClientRect().right;
+        sample.classList.add('selecting');
+        const check = getComputedStyle(cover, '::after');
+        const bounds = cover.getBoundingClientRect();
+        const right = bounds.left + parseFloat(check.left) + parseFloat(check.width) + 2 * parseFloat(check.borderLeftWidth);
+        const bottom = bounds.top + parseFloat(check.top) + parseFloat(check.height) + 2 * parseFloat(check.borderTopWidth);
+        const box = selector => cover.querySelector(selector).getBoundingClientRect();
+        const separate = parseFloat(check.left) === 8 && right <= box('.fav-btn').left &&
+          bottom <= box('.new-dot').top && bottom <= box('.purchase-badge').top &&
+          box('.badge').bottom <= box('.dup-badge').top;
+        sample.classList.remove('selecting');
+        if (!separate || box('.purchase-badge').top !== rect.top) throw Error('多选框应在左上角，避开收藏、新入库圆点和角标，退出时恢复');
         const member = status.textContent === '成员已购' && sample.querySelector('.card').getAttribute('aria-label').includes('，成员已购，补图无权限');
         item.boothPurchase = 'self';
         sample.innerHTML = cardHTML(item, 0);

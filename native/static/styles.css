@@ -417,7 +417,12 @@ select { height: 34px; border: 1px solid var(--line); border-radius: 8px; backgr
 
 /* 选择与移动 */
 .selecting .card { cursor: pointer; }
-.selecting .card .cover::after { content: ""; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 6px; border: 2px solid #fff; background: rgba(10, 16, 22, .35); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.selecting .card .cover::after { content: ""; position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 6px; border: 2px solid #fff; background: rgba(10, 16, 22, .35); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+/* 多选时左上角留给勾选框，新入库圆点和角标一起下移。 */
+.selecting .card .new-dot { top: 44px; }
+.selecting .card .cover .cover-badges { top: 40px; left: 8px; }
+.selecting .card .new-dot ~ .cover-badges > :first-child { margin-left: 20px; max-width: calc(100% - 20px); }
+.selecting .card .health-badge { max-width: calc(100% - 82px); line-height: 1.2; }
 .selecting .card.selected .cover::after { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 16px no-repeat; border-color: var(--accent); }
 .selecting .card.selected .cover { box-shadow: 0 0 0 3px var(--accent); }
 .selecting .booth-link { display: none; }

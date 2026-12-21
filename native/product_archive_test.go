@@ -49,6 +49,21 @@ func testArchiveTarget(t *testing.T) (*library, *Item, archiveTarget) {
 	return lib, it, target
 }
 
+func TestProductOfflineDefault(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		s := settings{NoNoteWrite: disabled}
+		if !s.productOffline() {
+			t.Fatalf("未设置时应默认开启其他商店离线保存，NoNoteWrite=%v", disabled)
+		}
+		for _, on := range []bool{false, true} {
+			s.StoreOffline = &on
+			if s.productOffline() != on {
+				t.Fatalf("应保留用户选择，StoreOffline=%v，NoNoteWrite=%v", on, disabled)
+			}
+		}
+	}
+}
+
 func TestProductOfflineArchive(t *testing.T) {
 	lib, it, target := testArchiveTarget(t)
 	if !strings.HasPrefix(target.folder, "@") || !skipName(target.folder) {

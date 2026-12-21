@@ -68,14 +68,19 @@ func TestStorageOnDemand(t *testing.T) {
 	put(filepath.Join(other, uploadDirName, "part"), 5)
 	put(filepath.Join(data, "thumbs", "00", "small.jpg"), 22)
 	put(filepath.Join(data, "package-previews", "small.png"), 15)
+	put(lib.productCacheFile("https://example.org/product.gif"), 30)
 	put(filepath.Join(data, "index.json"), 17)
 	put(filepath.Join(data, "settings.json"), 11)
 	want := map[string]storageAmount{
 		"archives": {140, 2}, "unity": {202, 1}, "trash": {33, 1}, "backups": {44, 1},
-		"transfers": {5, 1}, "thumbnails": {22, 1}, "previews": {15, 1}, "indexes": {17, 1}, "app": {11, 1},
+		"transfers": {5, 1}, "thumbnails": {22, 1}, "previews": {45, 2}, "indexes": {17, 1}, "app": {11, 1},
 	}
 	if report := lib.measureStorage(t.Context()); report.Skipped != 1 || !reflect.DeepEqual(report.Parts, want) {
 		t.Fatalf("incorrect totals or skipped entries: %+v", report)
+	}
+	lib.cleanProductCache(true)
+	if got := lib.measureStorage(t.Context()).Parts["previews"]; got != (storageAmount{Bytes: 15, Files: 1}) {
+		t.Fatalf("清空临时商品图后应只剩素材包预览：%+v", got)
 	}
 	put(filepath.Join(root, "hair.ZIP"), 80)
 	if lib.measureStorage(t.Context()).Parts["archives"].Bytes != 120 {

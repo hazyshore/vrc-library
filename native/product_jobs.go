@@ -34,11 +34,10 @@ type productJobs struct {
 }
 
 func (s *settings) productOffline() bool {
-	if s.StoreOffline != nil {
-		return *s.StoreOffline
-	}
-	return !s.NoNoteWrite
+	// 其他商店默认保存离线资料，独立于 BOOTH 的下载说明写回选项。
+	return s.StoreOffline == nil || *s.StoreOffline
 }
+
 func (s *settings) productLimit() int {
 	if s.StoreCacheMiB <= 0 {
 		return 1024

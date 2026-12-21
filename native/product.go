@@ -224,6 +224,24 @@ func parseProduct(page, raw string) sourceCandidate {
 	return c
 }
 
+// 纯文本按原顺序输出相邻的文字，避免在拆开的网址中间再插入一次目标地址。
+func splitProductURL(a *html.Node, target string) bool {
+	if a == nil || a.Type != html.ElementNode || a.Data != "a" || attr(a, "href") != target || a.NextSibling == nil {
+		return false
+	}
+	next := a.NextSibling
+	if next.Type == html.ElementNode && next.Data == "a" && attr(next, "href") == target {
+		if next.FirstChild == nil || next.FirstChild != next.LastChild {
+			return false
+		}
+		next = next.FirstChild
+	}
+	for next.Type == html.ElementNode && productLinkStyle(next.Data) && next.FirstChild == next.LastChild && next.FirstChild != nil {
+		next = next.FirstChild
+	}
+	return next.Type == html.TextNode && productLinkEnd(target, nodeText(a), next.Data) != ""
+}
+
 // 商品正文按段落转成纯文本，保留链接和列表，禁止原站 HTML 进入本地页面。
 func productText(root *html.Node) string {
 	var b strings.Builder
@@ -256,7 +274,8 @@ func productText(root *html.Node) string {
 			b.WriteString("\n\n")
 		case "a":
 			target := strings.TrimSpace(attr(n, "href"))
-			if _, err := safeSourceURL(target); err == nil && target != nodeText(n) {
+			if _, err := safeSourceURL(target); err == nil && target != nodeText(n) &&
+				!splitProductURL(n, target) && !splitProductURL(n.PrevSibling, target) {
 				b.WriteString(" " + target + " ")
 			}
 		}

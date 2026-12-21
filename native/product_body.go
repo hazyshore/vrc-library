@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -24,6 +27,89 @@ type productNode struct {
 	Size     int           `json:"size,omitempty"`
 	Align    string        `json:"align,omitempty"`
 	Children []productNode `json:"children,omitempty"`
+}
+
+// 旧缓存和离线清单也可能保留了原站拆开的链接。
+func (b *productBody) UnmarshalJSON(data []byte) error {
+	type body productBody
+	if err := json.Unmarshal(data, (*body)(b)); err != nil {
+		return err
+	}
+	b.Nodes = joinProductLinks(b.Nodes)
+	return nil
+}
+
+// 部分商店编辑器把网址的最后一个字符留在链接外。只合并与实际地址
+// 完全匹配的显示文本（允许省略协议），不猜测自定义标签或修改跳转地址。
+func productLinkEnd(href, label, after string) string {
+	if label == "" || after == "" {
+		return ""
+	}
+	if !strings.HasPrefix(href, label) {
+		_, href, _ = strings.Cut(href, "://")
+	}
+	end, ok := strings.CutPrefix(href, label)
+	if !ok || utf8.RuneCountInString(end) != 1 || !strings.HasPrefix(after, end) {
+		return ""
+	}
+	// 不从相邻单词中截取首字母。
+	if r, _ := utf8.DecodeRuneInString(after[len(end):]); unicode.IsLetter(r) || unicode.IsDigit(r) {
+		return ""
+	}
+	return end
+}
+
+func productLinkStyle(kind string) bool {
+	switch kind {
+	case "u", "span", "strong", "b", "em", "i":
+		return true
+	}
+	return false
+}
+
+func productInlineText(n *productNode) *string {
+	for n.Kind != "text" {
+		if !productLinkStyle(n.Kind) || len(n.Children) != 1 {
+			return nil
+		}
+		n = &n.Children[0]
+	}
+	return &n.Text
+}
+
+func joinProductLink(a, next *productNode) (consumed bool) {
+	if a.Kind != "a" || len(a.Children) != 1 {
+		return false
+	}
+	if next.Kind == "a" && next.Link == a.Link && len(next.Children) == 1 {
+		next = &next.Children[0]
+	}
+	label, after := productInlineText(&a.Children[0]), productInlineText(next)
+	if label == nil || after == nil {
+		return false
+	}
+	end := productLinkEnd(a.Link, *label, *after)
+	if end == "" {
+		return false
+	}
+	*label += end
+	*after = (*after)[len(end):]
+	return *after == ""
+}
+
+func joinProductLinks(nodes []productNode) []productNode {
+	out := nodes[:0]
+	for _, n := range nodes {
+		if len(n.Children) > 0 {
+			n.Children = joinProductLinks(n.Children)
+		}
+		if len(out) > 0 && joinProductLink(&out[len(out)-1], &n) {
+			continue
+		}
+		out = append(out, n)
+	}
+	clear(nodes[len(out):])
+	return out
 }
 
 func productLink(base *url.URL, raw string) string {
@@ -184,7 +270,7 @@ func parseProductBody(root *html.Node, base *url.URL) *productBody {
 		}
 		return nodes
 	}
-	body.Nodes = collect(root, 0)
+	body.Nodes = joinProductLinks(collect(root, 0))
 	if len(body.Nodes) == 0 || budget < 0 || remaining <= 0 {
 		return nil
 	}

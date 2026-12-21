@@ -2516,12 +2516,19 @@ body.streamer .pts-float { display: none; }
 .owned-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 /* 顶部两行：状态 + 操作；筛选、搜索、下载位置。在滚动区外面，列表滚动时不动 */
 .owned-body { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 24px; }
-.owned-head { flex: none; padding: 10px 20px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.owned-head { flex: none; padding: 10px 20px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .owned-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; font-size: 13.5px; }
-.owned-state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.owned-row .text-btn { font-size: 13px; font-weight: 500; color: var(--muted); }
+.owned-state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
+.owned-row .text-btn, .owned-auto, #ownedSync { display: inline-flex; align-items: center; height: 32px; padding-block: 0; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.owned-row .text-btn { font-weight: 500; color: var(--muted); }
 .owned-row .owned-danger { color: var(--danger, #d64545); }
-.owned-row #ownedSync { height: 32px; }
+.owned-auto { gap: 6px; cursor: pointer; }
+.owned-auto input { margin: 0; width: 14px; height: 14px; cursor: inherit; }
+@media (max-width: 600px) {
+  .owned-state { flex-basis: 100%; }
+  .owned-head > .owned-row:first-child { gap: 4px 6px; }
+  #ownedSync { margin-left: auto; padding-inline: 6px; }
+}
 .owned-filter { display: flex; gap: 6px; flex-wrap: wrap; }
 #ownedQuery { flex: 1 1 180px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 #ownedBulk { height: 32px; }
@@ -2972,8 +2979,7 @@ body.streamer .pts-float { display: none; }
 #payhipAccount { font-size:13px; }
 #payhipShops { flex:1 1 300px; min-width:0; padding:9px; border-radius:8px; border:1px solid var(--line); color:inherit; background:var(--sunken); }
 #payhipSync label { white-space:nowrap; }
-.owned-auto, #itchOwned { font-size:13px; }
-.owned-auto { white-space:nowrap; }
+#itchOwned { font-size:13px; }
 #itchTask { color:var(--muted); }
 #itchChanges, #storeTransferQueue { margin:8px 0; }
 #storeTransferQueue summary { cursor:pointer; font-weight:600; }

@@ -1185,7 +1185,7 @@ try {
           variations: [{ name: 'Full Set', price: 0, files: files.map(x => x.id) }] } });
       clearTimeout(owned.timer); return true;`);
     try {
-      for (const width of [1280, 834, 402]) {
+      for (const width of [1280, 834, 402, 320]) {
         await page.device({ width, height: 900 });
         const r = await page.eval(`
           const box = document.querySelector('#ownedFree .free-var');
@@ -1198,6 +1198,15 @@ try {
               const b=e.getBoundingClientRect(); return b.left >= rect.left && b.right <= rect.right;
             })) };`);
         expect(r.count === 4 && r.noOverflow && r.names && r.states, width + 'px：' + JSON.stringify(r));
+        const aligned = await page.eval(`
+          const controls = [$('ownedCookieChange'), $('ownedCookieClear'), $('ownedAutoSync'), $('ownedSync')];
+          const centers = controls.map(el => {
+            const r = el.getBoundingClientRect();
+            return r.top + r.height / 2;
+          });
+          return Math.max(...centers) - Math.min(...centers) < 0.5 && $('ownedSync').getBoundingClientRect().right <= innerWidth;
+        `);
+        expect(aligned, width + 'px：已购账号操作和同步复选框应在同一水平线上');
       }
     } finally {
       await page.device({ width: 1280, height: 800 });

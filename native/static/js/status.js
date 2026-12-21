@@ -34,6 +34,8 @@ async function readLibraryState(mode) {
   if (s.unchanged) return true;
   // pending：移动后等着的延迟扫描（连续移动只扫一次）。这期间不提示扫描、不刷新列表，只继续轮询
   const wasScanning = lastState && (lastState.scanning || lastState.settling || lastState.pending);
+  // 短扫描可能在两次轮询之间完成，首次打开时不重播旧结果。
+  const newSummary = lastState && s.lastScan?.at && s.lastScan.at !== lastState.lastScan?.at;
   const wasAnalyzing = lastState && lastState.analysis && (lastState.analysis.running || (lastState.analysis.booth && lastState.analysis.booth.running));
   const deleteChanged = Boolean(lastState && lastState.allowDelete) !== Boolean(s.allowDelete);
   const changed = displayedRevision && displayedRevision !== s.revision;
@@ -49,12 +51,20 @@ async function readLibraryState(mode) {
   updateCheckCounts(s);
   $('scanState').textContent = s.scanning ? `扫描中 · ${s.walked} 个文件夹` : s.settling ? '等待导入完成' : '';
   const notice = $('notice');
-  const problems = [].concat(s.errors || [], s.error ? [s.error] : []);
-  notice.hidden = problems.length === 0;
+  const errors = s.errors || [];
+  notice.hidden = !errors.length && !s.error;
   notice.className = 'notice warn';
-  notice.textContent = problems.length ? `有 ${problems.length} 个目录无法读取：${problems.slice(0, 3).join('；')}` : '';
+  notice.textContent = [s.error, errors.length ? `有 ${errors.length} 个目录无法读取：${errors.slice(0, 3).join('；')}` : ''].filter(Boolean).join('；');
   const busy = s.scanning || s.settling || s.pending;
   renderScanBar();
+  if (!busy && (wasScanning || newSummary && (s.lastScan.added || s.lastScan.removed))) {
+    const ls = s.lastScan;
+    const changes = ls && (ls.added || ls.removed)
+      ? `新增 ${ls.added.toLocaleString()} 个、移走 ${ls.removed.toLocaleString()} 个`
+      : `共 ${(s.count || 0).toLocaleString()} 项`;
+    toast(`${notice.hidden ? '扫描完成' : '扫描有异常'}，${changes}`, true);
+    if (!$('settings').hidden) loadMergePreview();
+  }
   if (state.started && (mode === 'manual' || (changed && (!busy || Date.now() - lastListRefresh >= 6000)))) {
     if (drag.ids || drag.touching || document.hidden || (mode !== 'manual' && state.loading)) return false;
     applyAccountAccess(await api('api/me'));
@@ -71,14 +81,6 @@ async function readLibraryState(mode) {
     if (!state.tree && s.ready) await loadTree();
     displayedRevision = s.revision;
   }
-  if (wasScanning && !busy) {
-    const ls = s.lastScan;
-    const changes = ls && (ls.added || ls.removed)
-      ? `新增 ${ls.added.toLocaleString()} 个${ls.removed ? `、移走 ${ls.removed.toLocaleString()} 个` : ''}${ls.added && s.analysis?.booth?.enabled ? '，后台开始补介绍与图片' : ''}`
-      : `共 ${(s.count || 0).toLocaleString()} 项`;
-    toast(`扫描完成，${changes}`, true);
-    if (!$('settings').hidden) loadMergePreview();
-  }
   return true;
 }
 
@@ -87,6 +89,7 @@ function renderScanBar() {
   const s = lastState || {};
   const bar = $('scanBar');
   const action = $('scanBarAction');
+  const refresh = $('refreshLibraryBtn');
   clearInterval(renderScanBar.timer);
   const fresh = s.fresh;
   const booth = s.analysis?.booth;
@@ -107,7 +110,7 @@ function renderScanBar() {
     const added = s.freshCount ? `新增 ${s.freshCount.toLocaleString()} 个` : '';
     if (s.scanning) {
       mode = 'scanning';
-      title = s.round > 1 ? `正在扫描资源库（第 ${s.round} 轮）` : '正在扫描资源库';
+      title = `正在扫描资源库（第 ${s.round || 1} 轮）`;
       detail = () => [`已读 ${(s.walked || 0).toLocaleString()} 个文件夹`, added, `用时 ${clock((Date.now() - renderScanBar.start) / 1000)}`].filter(Boolean).join(' · ');
     } else {
       mode = 'settling';
@@ -117,24 +120,41 @@ function renderScanBar() {
       action.hidden = false;
       action.dataset.act = 'rescan';
     }
-    renderScanBar.timer = setInterval(() => { $('scanBarDetail').textContent = detail(); }, 1000);
   } else if (freshBooth || (fresh && listing)) {
     mode = 'background';
     title = `后台为 ${fresh.total.toLocaleString()} 个新素材补充资料`;
     const parts = [];
     if (freshBooth) parts.push(`BOOTH 介绍 ${fresh.boothDone}/${fresh.booth}`);
     if (listing) parts.push('读取压缩包内文件');
-    if (booth.pausedUntil && new Date(booth.pausedUntil) > new Date()) parts.push('BOOTH 暂停中');
+    if (booth?.pausedUntil && new Date(booth.pausedUntil) > new Date()) parts.push('BOOTH 暂停中');
     detail = () => parts.join(' · ');
     action.textContent = '查看进度';
     action.hidden = false;
     action.dataset.act = 'settings';
   }
-  if (mode !== 'scanning' && mode !== 'settling') renderScanBar.start = 0;
+  const timed = mode === 'scanning' || mode === 'settling';
+  if (!timed) renderScanBar.start = renderScanBar.until = 0;
   bar.hidden = !mode;
   bar.className = `scanbar ${mode}`;
   $('scanBarTitle').textContent = title;
-  $('scanBarDetail').textContent = detail();
+  // 刷新按钮只展示进度，点击仍刷新当前页面；和手动刷新的 spinning 状态相互独立。
+  if (!mode) {
+    delete refresh.dataset.scan;
+    delete refresh.dataset.scanTip;
+    refresh.removeAttribute('aria-describedby');
+    refresh.title = refresh.getAttribute('aria-label');
+    return;
+  }
+  refresh.dataset.scan = mode;
+  refresh.removeAttribute('title');
+  refresh.setAttribute('aria-describedby', 'scanBarTitle scanBarDetail');
+  const update = () => {
+    const text = detail();
+    $('scanBarDetail').textContent = text;
+    refresh.dataset.scanTip = [title, text].filter(Boolean).join('\n');
+  };
+  update();
+  if (timed) renderScanBar.timer = setInterval(update, 1000);
 }
 
 // 从文件管理切回来时比对分类文件夹，有改动就自动重新扫描（10 秒内最多一次）

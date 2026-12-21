@@ -235,6 +235,43 @@ try {
     `);
     expect(persisted, '清空此浏览器存储后仍应记住设置，可回到常规再次打开并修改');
   });
+  await test('扫描提示随列表滚走，刷新按钮显示进度，异常保留，完成提示增减数量', async () => {
+    const result = await page.eval(`
+      await stateRequest;
+      clearTimeout(pollTimer);
+      const before = lastState, original = api, main = $('main'), bar = $('scanBar'), btn = $('refreshLibraryBtn');
+      const idle = {...before, revision:displayedRevision, scanning:false, settling:false, pending:false, error:'', errors:[], fresh:null};
+      let next = idle;
+      api = (url,options) => url === 'api/state' ? Promise.resolve(next) : original(url,options);
+      try {
+        main.scrollTop = 0;
+        next = {...idle, settling:true, round:7, settleIn:12};
+        await readLibraryState();
+        const full = !bar.hidden && !$('scanBarAction').hidden && $('scanBarAction').dataset.act === 'rescan' &&
+          bar.getBoundingClientRect().bottom > main.getBoundingClientRect().top && btn.dataset.scanTip.includes('第 8 轮');
+        main.scrollTop = 900;
+        await __t.wait(250);
+        const compact = bar.getBoundingClientRect().bottom <= main.getBoundingClientRect().top && btn.dataset.scan === 'settling';
+        next = {...idle, scanning:true, round:8, walked:32, elapsed:4};
+        await readLibraryState();
+        const progress = btn.dataset.scanTip.includes('32 个文件夹') && btn.dataset.scanTip.includes('第 8 轮') && !btn.disabled;
+        next = {...idle, lastScan:{added:3,removed:2,at:new Date().toISOString()}};
+        await readLibraryState();
+        const finished = bar.hidden && !btn.dataset.scan && btn.title === '刷新当前页面' && $('toast').textContent.includes('新增 3 个、移走 2 个');
+        next = {...next, error:'索引保存失败',errors:['无法读取测试目录']};
+        await readLibraryState();
+        await __t.wait(250);
+        const warning = !$('notice').hidden && $('notice').textContent.includes('索引保存失败') &&
+          $('notice').getBoundingClientRect().top >= main.getBoundingClientRect().top && $('notice').getBoundingClientRect().bottom < innerHeight;
+        return {full,compact,progress,finished,warning};
+      } finally {
+        api=original; main.scrollTop=0; lastState=before; hideToast();
+        await refreshState();
+      }
+    `);
+    expect(Object.values(result).every(Boolean),JSON.stringify(result));
+  });
+
   await test('绑定 BOOTH 的素材也按精简标题开关显示，详情保留本地原名和原始商品名', async () => {
     const result = await page.eval(`
       const raw = '⭐発売記念セール開催中⭐ Foxfire Grace 『22アバター対応』';

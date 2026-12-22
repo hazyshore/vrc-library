@@ -40,7 +40,7 @@ jobs:
         id: package
         run: |
           bash build-macos.sh
-          version=$(tr -d '\r\n' < VERSION)
+          version=$(tr -d '\r\n' < PREVIEW_VERSION)
           echo "zip=build/macos/vrc-library-macos-arm64-$version.zip" >> "$GITHUB_OUTPUT"
       - name: Test the packaged local library
         run: node tests/ui/desktop-library-stdio.mjs 'build/macos/VRC 素材库.app/Contents/MacOS/vrc-library-server'

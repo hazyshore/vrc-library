@@ -107,7 +107,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("找不到用户配置目录：%v", err)
 		}
-		dataDir = filepath.Join(base, "VRC素材库")
+		dataDir = filepath.Join(base, "VRC Library Preview")
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatalf("无法创建数据目录：%v", err)
@@ -126,7 +126,7 @@ func main() {
 	}
 
 	err := wails.Run(&options.App{
-		Title:            "VRC 素材库",
+		Title:            "VRC 素材库 Preview",
 		Width:            1440,
 		Height:           900,
 		MinWidth:         960,
@@ -178,7 +178,7 @@ func main() {
 
 // instanceID：同一个数据目录只开一个（换了数据目录的——测试用——各开各的，不会顶掉正在用的那个）。
 func instanceID(dataDir string) string {
-	id := "vrc-library-desktop-6f1c2b"
+	id := "vrc-library-preview-6f1c2b"
 	if os.Getenv("VRC_DESKTOP_DATA") != "" {
 		sum := sha256.Sum256([]byte(strings.ToLower(dataDir)))
 		id += "-" + hex.EncodeToString(sum[:6])

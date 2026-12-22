@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $go = Join-Path $GoRoot 'bin\go.exe'
 if (-not (Test-Path -LiteralPath $go)) { throw "找不到 Go 编译器：$go" }
-$version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+$version = (Get-Content -LiteralPath (Join-Path $root 'PREVIEW_VERSION') -Raw).Trim()
 $out = if ($OutputDir) { [IO.Path]::GetFullPath($OutputDir) } else { Join-Path $root 'build\desktop' }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'CHANGELOG.md') -Destination (Join-Path $out 'CHANGELOG.md') -Force

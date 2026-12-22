@@ -230,7 +230,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             return URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL
         }
         return try manager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("VRC素材库", isDirectory: true)
+            .appendingPathComponent("VRC Library Preview", isDirectory: true)
     }
 
     private func acquireLock(in directory: URL) throws {

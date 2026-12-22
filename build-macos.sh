@@ -10,7 +10,7 @@ root=$(cd "$(dirname "$0")" && pwd)
 output=${1:-"$root/build/macos"}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
-version=$(tr -d '\r\n' < "$root/VERSION")
+version=$(tr -d '\r\n' < "$root/PREVIEW_VERSION")
 source="$root/desktop/macos"
 app_name='VRC 素材库.app'
 zip_name="vrc-library-macos-arm64-$version.zip"

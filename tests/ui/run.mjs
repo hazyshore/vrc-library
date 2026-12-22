@@ -2382,6 +2382,34 @@ try {
     await page.eval(`const s = window.__boardSaved2; Object.assign(board, { cards: s.cards, theme: s.theme, photo: s.photo, sign: s.sign }); board.fold.finder = s.fold; renderBoardFold(); closeBoard(); saveBoardDraft(true); return true`);
   });
 
+  await test('照图找件：拖入参考图只更新预览，拖到弹窗其他位置也不触发素材上传', async () => {
+    const result = await page.eval(`
+      const count = upload.files.length;
+      const canvas = document.createElement('canvas');
+      canvas.width = 48;
+      canvas.height = 36;
+      const blob = await new Promise(resolve => canvas.toBlob(resolve));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], 'reference.png', { type: 'image/png' }));
+      const fire = (target, type) => target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const untouched = () => $('uploadDialog').hidden && upload.files.length === count && !document.body.classList.contains('upload-dragging');
+      openPartFind();
+      try {
+        fire($('pfDropTip'), 'dragover');
+        const hover = $('pfDrop').classList.contains('over') && untouched();
+        fire($('pfDropTip'), 'drop');
+        await __t.until(() => !$('pfRef').hidden && $('pfRef').naturalWidth === 48, 3000, '拖入的图片成为参考图');
+        const preview = untouched() && !$('pfGo').disabled && !$('pfDrop').classList.contains('over');
+        fire($('partFindTitle'), 'dragover');
+        const outside = untouched();
+        fire($('partFindTitle'), 'drop');
+        await __t.wait(0);
+        return { hover, preview, outside, noUpload: untouched() };
+      } finally { closePartFind(); }
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
   await test('穿搭拆解：先显示默认候选，按部位补充 Lens 结果，共享三次用完可改用个人 Key，支持选件、展开、隐藏和换图', async () => {
     const r = await page.eval(`
       const old=window.fetch, posts=[];
@@ -3127,6 +3155,13 @@ try {
         document.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:td}));
         await __t.wait(200);
         const textOnly=posts.length===1;
+        const count = upload.files.length;
+        for (const type of ['dragover', 'drop']) {
+          $('sourcePasteImg').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+          if (document.body.classList.contains('upload-dragging')) throw Error('搜图时不应高亮上传区域');
+        }
+        await __t.until(() => posts.length === 2 && !sourceState.busy, 5000, '拖入图片后再次搜源');
+        if (!$('uploadDialog').hidden || upload.files.length !== count) throw Error('搜图时不应加入素材上传队列');
         const other=sourceState.rows.find(x=>x.item.id!==sourceState.row.item.id);
         if(other) selectSourceRow(other);
         const reset=!other||$('sourcePasteImg').hidden;

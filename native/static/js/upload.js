@@ -921,10 +921,11 @@ function bindUpload() {
     zone.classList.remove('over');
     droppedFiles(event.dataTransfer).then(addUploadFiles);
   });
-  // 整个页面：拖文件进来
+  // 专用拖放区已接收的文件不再入队。选图弹窗内即使没对准投放区，也不应触发页面上传。
+  const pageUploadBlocked = (event) => event.defaultPrevented || !$('partFindDialog').hidden ||
+    !$('sourceDialog').hidden || !$('boardDialog').hidden || !$('settings').hidden || $('appendUploadDialog').open;
   document.addEventListener('dragover', (event) => {
-    if (!$('settings').hidden || $('appendUploadDialog').open) return;
-    if (!hasFiles(event) || !$('uploadDialog').hidden || !$('boardDialog').hidden || !can('upload')) return;
+    if (!hasFiles(event) || pageUploadBlocked(event) || !$('uploadDialog').hidden || !can('upload')) return;
     event.preventDefault();
     const node = event.target.closest?.('#tree [data-dir]');
     document.querySelectorAll('#tree .upload-over').forEach((n) => { if (n !== node) n.classList.remove('upload-over'); });
@@ -934,11 +935,12 @@ function bindUpload() {
   const clear = () => { document.body.classList.remove('upload-dragging'); document.querySelectorAll('#tree .upload-over').forEach((n) => n.classList.remove('upload-over')); };
   document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) clear(); });
   document.addEventListener('drop', (event) => {
-    if ((!$('settings').hidden || $('appendUploadDialog').open) && hasFiles(event)) { event.preventDefault(); clear(); return; }
-    if (!hasFiles(event) || !$('uploadDialog').hidden || !$('boardDialog').hidden || !can('upload')) return; // 搭配图里拖进来的是照片，不是上传
+    if (!hasFiles(event)) return;
+    clear();
+    if (pageUploadBlocked(event)) { event.preventDefault(); return; }
+    if (!$('uploadDialog').hidden || !can('upload')) return;
     event.preventDefault();
     const node = event.target.closest?.('#tree [data-dir]');
-    clear();
     const target = node && node.dataset.dir ? node.dataset.dir : undefined;
     droppedFiles(event.dataTransfer).then((files) => openUpload(files, target));
   });

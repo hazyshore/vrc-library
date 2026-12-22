@@ -138,16 +138,31 @@ The seven shortcuts sit above the folder tree, in the order shown below. With pe
 <a name="sidebar-screenshots"></a>
 
 <p align="center">
-  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="The built-in BOOTH store shows library matches, purchases, and gifts directly on product covers."></a>
-  <br><sub>The built-in BOOTH store shows library matches, purchases, and gifts directly on product covers.</sub>
+  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="Switch between five stores at the top. BOOTH cards show library matches, purchases and gifts."></a>
+  <br><sub>Switch between five stores at the top. BOOTH cards show library matches, purchases and gifts.</sub>
 </p>
 
 <details>
-<summary>Show the free item browser and download panel</summary>
+<summary>Show Daily Picks and one-click downloads</summary>
 
 <p align="center">
-  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="Filter for ¥0 listings, then check the free variant’s filename, size, and download button in the detail panel."></a>
-  <br><sub>Filter for ¥0 listings, then check the free variant’s filename, size, and download button in the detail panel.</sub>
+  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="Choose a date and browse free items, listings with free variants or popular picks. Select a category and add a free file to your library in one click."></a>
+  <br><sub>Choose a date and browse free items, listings with free variants or popular picks. Select a category and add a free file to your library in one click.</sub>
+</p>
+
+</details>
+
+<details>
+<summary>Show how Find parts from a reference identifies parts and compares matches</summary>
+
+<p align="center">
+  <a href="docs/readme/part-finder-overview.png"><img src="docs/readme/part-finder-overview.png" width="950" alt="Colored lines connect the bangs, ponytails and hair accessories in the reference to matching assets on either side."></a>
+  <br><sub>Colored lines connect the bangs, ponytails and hair accessories in the reference to matching assets on either side.</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/part-finder-outfits.png"><img src="docs/readme/part-finder-outfits.png" width="950" alt="Scroll down to compare outfits and bottoms found by BOOTH Lens. The green labels mark assets already in your library. Click + to add a match to your parts list."></a>
+  <br><sub>Scroll down to compare outfits and bottoms found by BOOTH Lens. The green labels mark assets already in your library. Click + to add a match to your parts list.</sub>
 </p>
 
 </details>

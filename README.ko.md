@@ -138,16 +138,31 @@ Apple Silicon Mac에서 로컬 라이브러리를 만들거나 기존 서버에 
 <a name="sidebar-screenshots"></a>
 
 <p align="center">
-  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="내장 BOOTH 상점은 상품 표지 위에 라이브러리와의 일치 여부, 구매 및 선물 표시를 보여 줍니다."></a>
-  <br><sub>내장 BOOTH 상점은 상품 표지 위에 라이브러리와의 일치 여부, 구매 및 선물 표시를 보여 줍니다.</sub>
+  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="상단 탭에서 다섯 스토어를 전환합니다. BOOTH 상품 카드에는 라이브러리 일치 여부와 구매·선물 표시가 나타납니다."></a>
+  <br><sub>상단 탭에서 다섯 스토어를 전환합니다. BOOTH 상품 카드에는 라이브러리 일치 여부와 구매·선물 표시가 나타납니다.</sub>
 </p>
 
 <details>
-<summary>무료 에셋 목록과 다운로드 화면 펼치기</summary>
+<summary>‘每日鸡蛋’에서 무료 에셋을 찾아 한 번에 추가하는 화면 보기</summary>
 
 <p align="center">
-  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="¥0 상품으로 필터링하면 오른쪽에서 무료 옵션의 파일명과 크기를 확인하고 다운로드할 수 있습니다."></a>
-  <br><sub>¥0 상품으로 필터링하면 오른쪽에서 무료 옵션의 파일명과 크기를 확인하고 다운로드할 수 있습니다.</sub>
+  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="날짜별로 전체 무료, 일부 무료, 인기 상품을 둘러보세요. 저장할 카테고리를 선택한 뒤 ‘一键入库’를 누르면 무료 파일이 라이브러리에 추가됩니다."></a>
+  <br><sub>날짜별로 전체 무료, 일부 무료, 인기 상품을 둘러보세요. 저장할 카테고리를 선택한 뒤 ‘一键入库’를 누르면 무료 파일이 라이브러리에 추가됩니다.</sub>
+</p>
+
+</details>
+
+<details>
+<summary>‘照图找件’에서 참고 이미지를 파츠별로 나누고 후보를 비교하는 예시 보기</summary>
+
+<p align="center">
+  <a href="docs/readme/part-finder-overview.png"><img src="docs/readme/part-finder-overview.png" width="950" alt="참고 이미지 속 앞머리, 포니테일, 헤어 액세서리와 양쪽의 후보 에셋이 색상별 선으로 연결됩니다."></a>
+  <br><sub>참고 이미지 속 앞머리, 포니테일, 헤어 액세서리와 양쪽의 후보 에셋이 색상별 선으로 연결됩니다.</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/part-finder-outfits.png"><img src="docs/readme/part-finder-outfits.png" width="950" alt="아래로 스크롤하면 BOOTH Lens가 찾은 의상과 하의를 비교할 수 있습니다. ‘库里有’는 이미 보유한 에셋입니다. ‘＋’를 눌러 조합 목록에 추가하세요."></a>
+  <br><sub>아래로 스크롤하면 BOOTH Lens가 찾은 의상과 하의를 비교할 수 있습니다. ‘库里有’는 이미 보유한 에셋입니다. ‘＋’를 눌러 조합 목록에 추가하세요.</sub>
 </p>
 
 </details>

@@ -138,16 +138,31 @@ Apple Silicon 搭載の Mac でローカルライブラリを作成したり、�
 <a name="sidebar-screenshots"></a>
 
 <p align="center">
-  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="内蔵 BOOTH ストアでは、ライブラリとの一致、購入済み、ギフトの印が各商品の画像に表示されます。"></a>
-  <br><sub>内蔵 BOOTH ストアでは、ライブラリとの一致、購入済み、ギフトの印が各商品の画像に表示されます。</sub>
+  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="上部のタブで 5 つのストアを切り替えます。BOOTH の商品カードには、ライブラリとの一致、購入済み、ギフトのマークが表示されます。"></a>
+  <br><sub>上部のタブで 5 つのストアを切り替えます。BOOTH の商品カードには、ライブラリとの一致、購入済み、ギフトのマークが表示されます。</sub>
 </p>
 
 <details>
-<summary>無料素材の一覧とダウンロード画面を見る</summary>
+<summary>「每日鸡蛋」で無料素材を探してワンクリックで取り込む画面を見る</summary>
 
 <p align="center">
-  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="¥0 の商品に絞り込むと、右側で無料版のファイル名とサイズを確認してダウンロードできます。"></a>
-  <br><sub>¥0 の商品に絞り込むと、右側で無料版のファイル名とサイズを確認してダウンロードできます。</sub>
+  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="日付を選んで、無料商品、無料版のある商品、人気商品を閲覧できます。保存先のカテゴリを指定し、「一键入库」で無料ファイルを取り込みます。"></a>
+  <br><sub>日付を選んで、無料商品、無料版のある商品、人気商品を閲覧できます。保存先のカテゴリを指定し、「一键入库」で無料ファイルを取り込みます。</sub>
+</p>
+
+</details>
+
+<details>
+<summary>「照图找件」で参考画像をパーツに分けて候補を比べる例を見る</summary>
+
+<p align="center">
+  <a href="docs/readme/part-finder-overview.png"><img src="docs/readme/part-finder-overview.png" width="950" alt="参考画像の前髪、ポニーテール、髪飾りと、左右に並ぶ候補が色別の線で結ばれています。"></a>
+  <br><sub>参考画像の前髪、ポニーテール、髪飾りと、左右に並ぶ候補が色別の線で結ばれています。</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/part-finder-outfits.png"><img src="docs/readme/part-finder-outfits.png" width="950" alt="下にスクロールすると、BOOTH Lens が見つけた衣装やボトムスを比較できます。「库里有」は登録済みの素材です。「＋」でパーツリストに追加できます。"></a>
+  <br><sub>下にスクロールすると、BOOTH Lens が見つけた衣装やボトムスを比較できます。「库里有」は登録済みの素材です。「＋」でパーツリストに追加できます。</sub>
 </p>
 
 </details>

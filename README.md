@@ -138,16 +138,31 @@ Mac 用户可以在本机建库，也可以连接已有服务器。上传前会�
 <a name="sidebar-screenshots"></a>
 
 <p align="center">
-  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="内置 BOOTH 商店把库内来源匹配和账号的已购、礼物标记显示在商品封面上。"></a>
-  <br><sub>内置 BOOTH 商店把库内来源匹配和账号的已购、礼物标记显示在商品封面上。</sub>
+  <a href="docs/readme/booth-store.png"><img src="docs/readme/booth-store.png" width="950" alt="在顶部切换五家商店。BOOTH 商品卡片会标出库内匹配、已购和礼物状态。"></a>
+  <br><sub>在顶部切换五家商店。BOOTH 商品卡片会标出库内匹配、已购和礼物状态。</sub>
 </p>
 
 <details>
-<summary>展开免费鸡蛋浏览与下载界面</summary>
+<summary>展开「每日鸡蛋」浏览与一键入库界面</summary>
 
 <p align="center">
-  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="筛选 ¥0 商品后，可在右侧查看免费档位的文件名、大小和下载按钮。"></a>
-  <br><sub>筛选 ¥0 商品后，可在右侧查看免费档位的文件名、大小和下载按钮。</sub>
+  <a href="docs/readme/booth-free-items.png"><img src="docs/readme/booth-free-items.png" width="950" alt="按日期查看全部免费、部分免费和热门商品。选好入库分类后，点「一键入库」下载免费文件。"></a>
+  <br><sub>按日期查看全部免费、部分免费和热门商品。选好入库分类后，点「一键入库」下载免费文件。</sub>
+</p>
+
+</details>
+
+<details>
+<summary>展开「照图找件」示例，查看部位拆解和候选对比</summary>
+
+<p align="center">
+  <a href="docs/readme/part-finder-overview.png"><img src="docs/readme/part-finder-overview.png" width="950" alt="彩色连线把参考图中的前发、马尾和发饰指向两侧的候选素材，方便逐个对照。"></a>
+  <br><sub>彩色连线把参考图中的前发、马尾和发饰指向两侧的候选素材，方便逐个对照。</sub>
+</p>
+
+<p align="center">
+  <a href="docs/readme/part-finder-outfits.png"><img src="docs/readme/part-finder-outfits.png" width="950" alt="向下查看 BOOTH Lens 找到的主衣装和下装。「库里有」标出已收录的素材，点「＋」加入拼装清单。"></a>
+  <br><sub>向下查看 BOOTH Lens 找到的主衣装和下装。「库里有」标出已收录的素材，点「＋」加入拼装清单。</sub>
 </p>
 
 </details>

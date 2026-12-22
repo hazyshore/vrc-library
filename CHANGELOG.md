@@ -1,8 +1,8 @@
 # 更新记录
 
-## 1.0.8 · Preview 1 · 2026-12-22
+## 1.0.8 · 2026-12-22
 
-- 新增 Apple Silicon Mac 桌面预览版，可创建本地库或连接服务器。Windows 和 Mac 预览版把配置保存在独立的 VRC Library Preview 目录。
+- Preview 1 新增 Apple Silicon Mac 桌面预览版，可创建本地库或连接服务器。Windows 和 Mac 预览版把配置保存在独立的 VRC Library Preview 目录。
 - 统一多商店商品资料管理，支持离线保存介绍和图片。Payhip 可导入浏览器保存的商品页和目录页。
 - BOOTH 支持每日免费商品入库，照图找件可配置 BOOTH Lens。飞牛新增商店加速与节点测速。
 - 上传前按内容查重，可向已有素材补传文件。设置中可查看素材数据和缓存的空间占用。

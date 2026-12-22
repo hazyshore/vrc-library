@@ -22,11 +22,16 @@ type productAssists struct {
 type productAssist struct {
 	owner, ref, token string
 	done              chan struct{}
-	result            sourceCandidate
+	result            assistResult
 	waiters           int
 }
 
-var publicAssistURL = regexp.MustCompile(`^https://(?:(?:[\w-]+\.)?gumroad\.com/l/[\w-]+|payhip\.com/b/[\w-]+|[\w-]+\.itch\.io/[\w-]+|(?:www\.)?jinxxy\.com/[\w.-]+/[\w.-]+)$`)
+type assistResult struct {
+	product sourceCandidate
+	cards   []catalogCard
+}
+
+var publicAssistURL = regexp.MustCompile(`^https://(?:(?:[\w-]+\.)?gumroad\.com/l/[\w-]+|(?:payhip\.com|(?:www\.)?novapies\.com)/b/[\w-]{1,100}|[\w-]+\.itch\.io/[\w-]+|(?:www\.)?jinxxy\.com/[\w.-]+/[\w.-]+)$`)
 
 func canAssist(a *account) bool {
 	return a.can(permBooth) && a.Name != "" && !extensionSettings.get().Disabled
@@ -38,19 +43,24 @@ func (q *productAssists) request(ctx context.Context, a *account, ref string) (s
 }
 
 func (q *productAssists) read(ctx context.Context, a *account, ref string) (sourceCandidate, string) {
-	if !canAssist(a) {
-		return sourceCandidate{}, "当前未开放扩展补全。"
-	}
 	if !publicAssistURL.MatchString(ref) || len(ref) > 1100 {
-		return sourceCandidate{}, "扩展不支持此链接。"
+		return sourceCandidate{}, "此链接不支持自动补全，可在原站用扩展「补资料」。"
+	}
+	result, notice := q.wait(ctx, a, ref)
+	return result.product, notice
+}
+
+func (q *productAssists) wait(ctx context.Context, a *account, ref string) (assistResult, string) {
+	if !canAssist(a) {
+		return assistResult{}, "当前未开放扩展补全。"
 	}
 	if ctx.Err() != nil {
-		return sourceCandidate{}, "请求已取消。"
+		return assistResult{}, "请求已取消。"
 	}
 	q.mu.Lock()
 	if !time.Now().Before(q.online[a.Name]) {
 		q.mu.Unlock()
-		return sourceCandidate{}, "未检测到此账号的自动补全扩展。请在浏览器登录同一素材库账号，开启「自动补全商品资料」后重试。"
+		return assistResult{}, "未检测到此账号的自动补全扩展。请在浏览器登录同一素材库账号，开启「自动补全商品资料」后重试。"
 	}
 	var job *productAssist
 	count := 0
@@ -66,7 +76,7 @@ func (q *productAssists) read(ctx context.Context, a *account, ref string) (sour
 	if job == nil {
 		if count >= 12 || len(q.jobs) >= 128 {
 			q.mu.Unlock()
-			return sourceCandidate{}, "扩展补全队列已满，请稍后重试。"
+			return assistResult{}, "扩展补全队列已满，请稍后重试。"
 		}
 		job = &productAssist{owner: a.Name, ref: ref, done: make(chan struct{})}
 		q.jobs = append(q.jobs, job)
@@ -96,12 +106,15 @@ func (q *productAssists) read(ctx context.Context, a *account, ref string) (sour
 	case <-ctx.Done():
 	case <-timer.C:
 	case <-job.done:
-		if job.result.Details != nil && canAssist(a) {
+		if (job.result.product.Details != nil || len(job.result.cards) != 0) && canAssist(a) {
 			return job.result, ""
 		}
-		return sourceCandidate{}, "浏览器扩展也未读到资料，请打开原站核对并点扩展「补资料」。"
+		if ref == payhipCatalogURL {
+			return assistResult{}, "请更新扩展，在浏览器打开 Payhip 目录完成验证后重试。"
+		}
+		return assistResult{}, "浏览器扩展也未读到资料，请打开原站核对并点扩展「补资料」。"
 	}
-	return sourceCandidate{}, "等待浏览器扩展超时，请检查扩展连接后重试。"
+	return assistResult{}, "等待浏览器扩展超时，请检查扩展连接后重试。"
 }
 
 // 多个设备同时在线也只交给一台。完成后立即作废随机令牌。
@@ -155,7 +168,7 @@ func (q *productAssists) claim(ctx context.Context, a *account) (string, string)
 	return "", ""
 }
 
-func (q *productAssists) finish(owner, token, ref string, c sourceCandidate) bool {
+func (q *productAssists) finish(owner, token, ref string, result assistResult) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, j := range q.jobs {
@@ -165,7 +178,7 @@ func (q *productAssists) finish(owner, token, ref string, c sourceCandidate) boo
 				return false
 			default:
 			}
-			j.result = c
+			j.result = result
 			close(j.done)
 			return true
 		}
@@ -182,6 +195,7 @@ func (lib *library) handleProductAssist(w http.ResponseWriter, r *http.Request) 
 	var b struct {
 		Action, User, Token, URL string
 		Card                     *catalogCard
+		Cards                    []catalogCard
 	}
 	a := currentUser(r)
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&b) != nil || !canAssist(a) || a.Name != b.User {
@@ -193,20 +207,22 @@ func (lib *library) handleProductAssist(w http.ResponseWriter, r *http.Request) 
 		token, ref := lib.assists.claim(r.Context(), a)
 		writeJSON(w, 200, map[string]string{"token": token, "url": ref})
 	case "finish":
-		var c sourceCandidate
+		var result assistResult
 		var err error
-		if b.Card != nil {
+		if b.URL == payhipCatalogURL {
+			result.cards = payhipCatalogCards(b.Cards)
+		} else if b.Card != nil {
 			if !publicAssistURL.MatchString(b.URL) || blockedProductName(b.Card.Name) {
 				writeJSON(w, 400, map[string]string{"error": "请在商店完成验证后重试"})
 				return
 			}
-			c, err = browserProduct(b.URL, *b.Card)
+			result.product, err = browserProduct(b.URL, *b.Card)
 			if err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
 			}
 		}
-		if !lib.assists.finish(a.Name, b.Token, b.URL, c) {
+		if !lib.assists.finish(a.Name, b.Token, b.URL, result) {
 			writeJSON(w, 409, map[string]string{"error": "补全请求已结束"})
 			return
 		}

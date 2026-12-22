@@ -1,4 +1,4 @@
-import { libraryBase, originPattern, account, config, stores, assistOrigins, can } from './common.js';
+import { libraryBase, originPattern, account, config, stores, assistOrigins, payhipShopOrigins, can } from './common.js';
 
 import { videoOrigins } from './youtube.js';
 
@@ -28,7 +28,7 @@ $('assist').onchange = async () => {
       status('自动补全已关闭。');
       return;
     }
-    if (!await chrome.permissions.request({ origins: assistOrigins })) throw new Error('需要允许扩展读取这四家商店的商品页');
+    if (!await chrome.permissions.request({ origins: [...assistOrigins, ...payhipShopOrigins] })) throw new Error('需要允许扩展读取这四家商店的商品页');
     const { base } = await config();
     const me = await account(base);
     if (!can(me, 'booth')) throw new Error('当前账号没有商品来源权限');

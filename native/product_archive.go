@@ -469,7 +469,11 @@ func (lib *library) archiveProduct(ctx context.Context, t archiveTarget, force b
 	failures := 0
 	urls := productImageURLs(t.source)
 	if t.coverOnly {
-		urls = []string{productCover(t.source)}
+		if cover := productCover(t.source); cover != "" {
+			urls = []string{cover}
+		} else {
+			return nil
+		}
 	}
 	for _, src := range urls {
 		if ctx.Err() != nil {
@@ -481,7 +485,18 @@ func (lib *library) archiveProduct(ctx context.Context, t archiveTarget, force b
 			m.Files[src] = prev
 			continue
 		}
-		name, err := lib.downloadArchiveImage(ctx, stage, src, force)
+		var name string
+		var err error
+		if t.source.Details.Imported && src == t.source.Thumb && previewHash.MatchString(t.source.Preview) {
+			var file *os.File
+			file, err = os.Open(filepath.Join(lib.dataPath("source-previews"), t.source.Preview))
+			if err == nil {
+				name, err = stageArchiveImage(stage, file)
+				file.Close()
+			}
+		} else {
+			name, err = lib.downloadArchiveImage(ctx, stage, src, force)
+		}
 		if err != nil {
 			if first == nil {
 				first = err

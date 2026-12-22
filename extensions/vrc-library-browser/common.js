@@ -7,6 +7,8 @@ export const stores = {
 };
 
 export const assistOrigins = ['gumroad', 'payhip', 'itch.io', 'jinxxy'].flatMap(key => stores[key].origins);
+// 旧版已授权的主站仍可使用。独立店铺只在用户再次开启补全时请求授权。
+export const payhipShopOrigins = ['https://novapies.com/*', 'https://www.novapies.com/*'];
 
 export const labels = {
   confirmed_match: '已入库', candidate_match: '来源待核对', name_match: '名称相似', no_visible_match: '未查到匹配'
@@ -40,7 +42,7 @@ export function product(raw, name = '') {
   } else if (/^(?:[\w-]+\.)?gumroad\.com$/.test(host) && /^\/l\/[\w-]+$/.test(path)) {
     platform = 'gumroad';
     url = 'https://' + host.replace(/^(app|www)\./, '') + path;
-  } else if (/^(?:www\.)?payhip\.com$/.test(host) && /^\/b\/[\w-]+$/.test(path)) {
+  } else if (/^(?:www\.)?payhip\.com$/.test(host) && /^\/b\/[\w-]{1,100}$/.test(path)) {
     platform = 'payhip';
     url = 'https://payhip.com' + path;
   } else if (/^[\w-]+\.itch\.io$/.test(host) && /^\/[\w-]+$/.test(path)) {
@@ -50,6 +52,10 @@ export function product(raw, name = '') {
       && !/^\/(market|my|auth|api|settings|dashboard|admin|login|user|orders|checkout|search|collections|notifications|account|store|help|products)\//i.test(path)) {
     platform = 'jinxxy';
     url = 'https://jinxxy.com' + path;
+  } else if (/^\/b\/[\w-]{1,100}$/.test(path) && !/(^|\.)(booth\.pm|gumroad\.com|itch\.io|jinxxy\.com)$/.test(host)
+      && (payhipShopOrigins.includes(originPattern(raw)) || u.searchParams.get('layout') === 'mp')) {
+    platform = 'payhip';
+    url = u.origin + path + (payhipShopOrigins.includes(originPattern(raw)) ? '' : '?layout=mp');
   }
   if (!platform) return null;
   return { platform, url, name: String(name || '').replace(/\s+/g, ' ').trim().slice(0, 240) };

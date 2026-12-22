@@ -25,6 +25,9 @@ class BrowserBoundaryTests(unittest.TestCase):
         self.assertTrue(allowed_url('https://booth.pximg.net/file.jpg'))
         self.assertFalse(allowed_url('https://booth.pximg.net/file.jpg',True))
         self.assertFalse(allowed_url('https://169.254.169.254/latest/meta-data/'))
+        self.assertTrue(allowed_url('https://novapies.com/b/63Hfh?layout=mp', True))
+        self.assertFalse(allowed_url('https://novapies.com/b-account', True))
+        self.assertFalse(allowed_url('https://novapies.com.evil.test/b/63Hfh', True))
     def test_scopes_and_pointer(self):
         for value in ['../other','a'*63,'A'*64,'x'*64,None]:
             with self.assertRaises(ValueError):profile_name(value)
@@ -118,10 +121,15 @@ class BrowserLiveFixtureTests(unittest.IsolatedAsyncioTestCase):
                 body = '<article><a href="/b/coat">Coat</a></article>'
             elif '/b-account' in path:
                 body = '<div class="grid-item"><a class="product-name" href="/Fox/b-account/digital/suit?private=1">Suit</a></div><a rel="next" href="?page=2">Next</a>'
+            elif '/marketplace/3d' in path:
+                body = """<article></article><script>setTimeout(() => {
+                    document.querySelector('article').innerHTML = '<a href="https://novapies.com/b/63Hfh?layout=mp&amp;marketplace=search">Winter</a>';
+                }, 1050)</script>"""
             else:
                 body = '<meta property="og:title" content="Suit"><meta property="og:description" content="Blue">'
             await route.fulfill(status=200, content_type='text/html', body=body)
         await page.route('https://payhip.com/**', fixture)
+        await page.route('https://novapies.com/**', fixture)
         owned = await payhip_page(page, dict(action='owned', shop='Fox'))
         self.assertTrue(owned['more'])
         self.assertEqual(owned['cards'][0]['url'], 'https://payhip.com/b/suit')
@@ -130,6 +138,12 @@ class BrowserLiveFixtureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(wish['cards'][0]['name'], 'Coat')
         detail = await payhip_page(page, dict(action='detail', code='suit'))
         self.assertEqual(detail['cards'][0]['desc'], 'Blue')
+        detail = await payhip_page(page, dict(action='detail', code='63Hfh', host='novapies.com'))
+        self.assertEqual(detail['cards'][0]['url'], 'https://novapies.com/b/63Hfh')
+        catalog = await payhip_page(page, dict(action='catalog'))
+        self.assertEqual(catalog['cards'][0]['url'], 'https://novapies.com/b/63Hfh?layout=mp')
+        self.assertEqual(await payhip_page(page, dict(action='detail', code='suit', host='example.com')), {'error': 'invalid'})
+        self.assertEqual(await payhip_page(page, dict(action='owned', shop='Fox', host='novapies.com')), {'error': 'invalid'})
         self.assertEqual(await payhip_page(page, dict(action='owned', shop='../evil')), {'error': 'invalid'})
 
     async def test_real_pages_input_tabs_cookie_isolation_and_dialog(self):

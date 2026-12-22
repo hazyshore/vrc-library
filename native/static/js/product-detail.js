@@ -20,7 +20,7 @@ function productShots(item) {
   const source = detailProduct.active;
   if (detailProduct.itemId !== item?.id || !source || !can('booth') || isGuestUser()) return [];
   const shots = source.details?.images || [];
-  if (!shots.length) return source.thumb ? [productPreviewURL({ id: item.id, source })] : [];
+  if (!shots.length) return source.thumb || source.preview ? [productPreviewURL({ id: item.id, source })] : [];
   return shots.map((_, image) => 'api/source-image?' + new URLSearchParams({
     id: item.id, candidate: source.id, image, v: source.details.fetched || 0, saved: detailProduct.data?.productArchive?.version || '',
   }));
@@ -92,7 +92,10 @@ function renderProductSources(item, data) {
   const loading = !data || read?.busy || auto;
   const shots = productShots(item);
   const label = source.name && source.name !== source.url ? source.name : source.url.replace(/^https:\/\//, '');
-  const message = loading ? '正在读取商品资料…' : read?.error || (!d ? '已关联链接，暂未读到商品资料。可重试，或在原站用浏览器扩展补全。' : '');
+  const offline = source.platform === 'payhip' && canEdit && !loading && (!d || read?.error);
+  const message = offline
+    ? (read?.error || '暂未读到商品资料。') + ' 可在原站按 Ctrl+S 保存商品页，再点「导入网页」。'
+    : loading ? '正在读取商品资料…' : read?.error || (!d ? '已关联链接，暂未读到商品资料。可重试，或在原站用浏览器扩展补全。' : '');
   const saved = data?.productArchive;
   const shop = source.shop && source.shop.toLowerCase() !== name.toLowerCase() ? source.shop : '';
   box.innerHTML = `<div class="product-source-body">
@@ -105,12 +108,13 @@ function renderProductSources(item, data) {
       ${shop ? `<b>${esc(shop)}</b>` : ''}
       ${shots.length ? `<button class="text-btn" type="button" data-product-gallery>商品图 ${shots.length} 张</button>` : ''}
       ${saved ? `<span title="${esc(saved.path)}">离线图片 ${saved.images}/${saved.total}</span>` : ''}
-      ${d?.fetched ? `<span title="${esc(new Date(d.fetched * 1000).toLocaleString())}">${Date.now() / 1000 - d.fetched < 60 ? '刚刚' : timeAgo(d.fetched)}${d.viaBrowser ? '由扩展补全' : '更新'}</span>` : ''}
+      ${d?.fetched ? `<span title="${esc(new Date(d.fetched * 1000).toLocaleString())}">${Date.now() / 1000 - d.fetched < 60 ? '刚刚' : timeAgo(d.fetched)}${d.imported ? '本地导入' : d.viaBrowser ? '由扩展补全' : '更新'}</span>` : ''}
     </div>` : ''}
     ${message ? `<p role="status" class="product-source-message${loading ? '' : ' failed'}">${esc(message)}</p>` : ''}
     <div class="product-source-actions">
       <a class="btn primary" target="_blank" rel="noopener noreferrer" href="${esc(source.url)}">${ICON.open}打开原站</a>
       ${canEdit ? `<button class="btn" type="button" data-product-refresh ${loading ? 'disabled' : ''}>${REFRESH_ICON}${d ? '刷新资料' : '重新读取'}</button>
+      ${source.platform === 'payhip' ? '<button class="btn" type="button" data-payhip-import>导入网页</button>' : ''}
       <button type="button" class="text-btn" data-product-unlink>解除</button>` : ''}
     </div></div>`;
   if (auto) refreshDetailProduct(item, source, true);
@@ -154,6 +158,8 @@ function bindProductDetail() {
       $('stageImg').closest('.stage').scrollIntoView({ block: 'nearest' });
     } else if (button.hasAttribute('data-product-refresh')) {
       await refreshDetailProduct(item, source);
+    } else if (button.hasAttribute('data-payhip-import')) {
+      openPayhipImport(item, source);
     } else if (button.hasAttribute('data-product-unlink')) {
       if (!confirm('解除「' + (source.name || source.url) + '」的商品关联？本地素材文件会保留。')) return;
       button.disabled = true;

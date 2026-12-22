@@ -38,7 +38,7 @@ func (lib *library) cleanProductCache(manual bool) {
 	for _, rev := range lib.settings.SourceReviews {
 		for _, c := range rev.Candidates {
 			// 搜图核对的候选封面是另一类缓存，仍在使用的保留。
-			if c.Preview != "" && !c.Rejected && c.Details == nil {
+			if c.Preview != "" && !c.Rejected && (c.Details == nil || c.Details.Imported && c.ID == rev.Confirmed) {
 				protected[c.Preview] = true
 			}
 			if c.ID != rev.Confirmed || c.Rejected {

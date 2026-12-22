@@ -2864,6 +2864,31 @@ try {
     expect(result, '平台切换和愿望单记录');
   });
 
+  await test('Payhip 离线导入核对店铺、提取介绍和内嵌封面，不上传网页或订单', async () => {
+    const result = await page.eval(`
+      const ref = 'https://novapies.com/b/63Hfh';
+      const saved = '<meta property="og:title" content="Winter"><meta property="og:image" content="https://images.payhip.com/cover">' +
+        '<div class="product-description">Intro<form>private</form><script>window.payhipRan=true</script></div>';
+      const file = new File([['Snapshot-Content-Location: ' + ref + '?layout=mp&marketplace=search',
+        'Content-Type: multipart/related; boundary="abc"', '', '--abc', 'Content-Type: text/html', '', saved,
+        '--abc','Content-Type: image/png','Content-Location: https://images.payhip.com/cover',
+        'Content-Transfer-Encoding: base64','','YWJj','--abc--'].join('\\r\\n')], 'winter.mhtml');
+      const parsed = await payhipSavedPage(file);
+      const card = payhipPageCard(parsed, ref);
+      let mismatch = false, blocked = false;
+      try { payhipPageCard(parsed, 'https://payhip.com/b/63Hfh'); } catch { mismatch = true; }
+      try { await payhipSavedPage(new File(['<title>Just a moment...</title>'], 'error.html')); } catch { blocked = true; }
+      const directory = await payhipSavedPage(new File(['<article><a href="' + ref + '?layout=mp&token=private">Winter</a></article>' +
+        '<a href="/b-account/order">private</a>'], 'catalog.html'));
+      const rows = payhipDirectoryCards(directory.root);
+      const data = await sourcePost('api/store-catalog?platform=payhip&import=catalog', { cards: rows });
+      return { mismatch, blocked, safe: !window.payhipRan && !JSON.stringify([card,rows]).includes('private'),
+        read:card.name === 'Winter' && card.desc === 'Intro' && card.cover === 'data:image/png;base64,YWJj',
+        catalog:data.cards.length === 1 && data.cards[0].url === ref };
+    `);
+    expect(Object.values(result).every(Boolean), JSON.stringify(result));
+  });
+
   await test('Payhip 按店铺同步、愿望单和队列恢复入口', async () => {
     const result = await page.eval(`
       const original = window.fetch;

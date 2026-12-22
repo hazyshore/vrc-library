@@ -233,7 +233,7 @@ func (lib *library) handleSourcePreview(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
 		return
 	}
-	_, ref, err := canonicalSource(b.URL)
+	platform, ref, err := canonicalSource(b.URL)
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
@@ -241,13 +241,17 @@ func (lib *library) handleSourcePreview(w http.ResponseWriter, r *http.Request) 
 	page, final, err := fetchStorePage(r.Context(), ref, 3<<20)
 	var c sourceCandidate
 	if err == nil {
-		c = parseSourceMeta(string(page), final)
+		if platform == "payhip" {
+			c = parseProduct(string(page), final)
+		} else {
+			c = parseSourceMeta(string(page), final)
+		}
 		if blockedProductName(c.Name) || c.Name == "" && c.Thumb == "" {
 			err = errors.New("未读到商品")
 		}
 	}
 	if err != nil {
-		if fresh, ok := lib.assists.request(r.Context(), currentUser(r), ref); ok {
+		if fresh, notice := lib.productFallback(r.Context(), currentUser(r), ref); notice == "" {
 			c, err = fresh, nil
 		}
 	}
@@ -288,6 +292,7 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 	shot := r.URL.Query().Get("image")
 	inline := r.URL.Query().Get("inline")
 	gallery := false
+	importedCover := false
 	var local archiveTarget
 	key, cid := "", r.URL.Query().Get("candidate")
 	if item != nil && vis.allows(lib, item) {
@@ -295,6 +300,7 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 		for _, c := range lib.settings.SourceReviews[bindKey(item)].Candidates {
 			if c.ID == r.URL.Query().Get("candidate") && vis.streamBoothVisible(lib, parseBoothRef(c.URL), c.Name+" "+c.Evidence) {
 				src, preview = c.Thumb, c.Preview
+				importedCover = c.Details != nil && c.Details.Imported && preview != "" && inline == "" && (shot == "" || shot == "0")
 				if inline != "" {
 					src, preview = "", ""
 					idx, err := strconv.Atoi(inline)
@@ -321,7 +327,7 @@ func (lib *library) handleSourceImage(w http.ResponseWriter, r *http.Request) {
 		local, _ = lib.archiveTargetLocked(item)
 	}
 	lib.mu.RUnlock()
-	if src != "" && local.serveImage(w, r, src) {
+	if !importedCover && src != "" && local.serveImage(w, r, src) {
 		return
 	}
 	if inline != "" {
@@ -425,6 +431,9 @@ var readSourceMeta = func(ctx context.Context, ref string) (sourceCandidate, str
 	page, final, err := fetchStorePage(ctx, ref, 6<<20)
 	if err != nil {
 		var status productHTTPStatus
+		if errors.As(err, &status) && (status == http.StatusAccepted || status == http.StatusForbidden) && storeProductURL("payhip", ref) != "" {
+			return sourceCandidate{}, productReadNotice(err) + "请在浏览器打开 Payhip 商品页，完成验证后重试。"
+		}
 		return sourceCandidate{gone: errors.As(err, &status) && status.gone()}, productReadNotice(err)
 	}
 	c := parseProduct(string(page), final)
@@ -475,7 +484,7 @@ func mergeProduct(old, fresh sourceCandidate) sourceCandidate {
 		}
 		details := *fresh.Details
 		if prev := old.Details; prev != nil {
-			if details.Body == nil && prev.Body != nil {
+			if details.Body == nil && prev.Body != nil && (!details.Imported || details.Desc == "" || details.Desc == prev.Desc) {
 				details.Body = prev.Body
 				details.Desc = prev.Desc
 			}
@@ -546,6 +555,22 @@ func browserProduct(ref string, card catalogCard) (sourceCandidate, error) {
 	return c, nil
 }
 
+// 预览、上传和手动刷新使用相同的补全顺序。专用浏览器也必须返回同一店铺的同一件商品。
+func (lib *library) productFallback(ctx context.Context, a *account, ref string) (sourceCandidate, string) {
+	c, notice := lib.assists.read(ctx, a, ref)
+	if notice != "" && a != nil && a.can(permBooth) && storeProductURL("payhip", ref) != "" {
+		var out catalogResult
+		lib.payhipFallback(ctx, a, ref, "", &out)
+		if len(out.Cards) == 1 {
+			if fresh, err := browserProduct(ref, out.Cards[0]); err == nil {
+				fresh.Details.ViaBrowser = false // 此标记仅用于页面上的「由扩展补全」
+				return fresh, ""
+			}
+		}
+	}
+	return c, notice
+}
+
 func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, 405, map[string]string{"error": "需要 POST"})
@@ -556,8 +581,13 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 		URL    string      `json:"url"`
 		Action string      `json:"action"`
 		Card   catalogCard `json:"card"`
+		Cover  []byte      `json:"cover"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&b) != nil {
+	limit := int64(256 << 10)
+	if r.URL.Query().Get("import") == "payhip" {
+		limit = 3 << 20
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&b) != nil {
 		writeJSON(w, 400, map[string]string{"error": "请求格式错误"})
 		return
 	}
@@ -574,7 +604,10 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 	var before *productDetails
 	var notice string
 	assisted := false
+	importing := b.Action == "import-payhip"
 	switch b.Action {
+	case "import-payhip":
+		c, err = importedPayhipProduct(ref, b.Card, b.Cover)
 	case "supplement":
 		if storeBrowseURL(platform, "", 1) == "" || extensionSettings.get().Disabled {
 			writeJSON(w, 403, map[string]string{"error": "未开放扩展补全"})
@@ -601,26 +634,12 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 			}
 			lib.mu.RUnlock()
 			if allowed {
-				fresh, status := lib.assists.read(r.Context(), currentUser(r), ref)
+				fresh, status := lib.productFallback(r.Context(), currentUser(r), ref)
 				if status == "" {
 					fresh.Evidence = c.Evidence
 					c, assisted = fresh, true
 				} else {
 					notice += status
-				}
-			}
-		}
-		if platform == "payhip" && err == nil && c.Details == nil && currentUser(r) != nil {
-			var out catalogResult
-			lib.payhipFallback(r.Context(), currentUser(r), ref, "", &out)
-			if len(out.Cards) == 1 {
-				row := out.Cards[0]
-				c.Name, c.Shop, c.Thumb = sourceGPTClip(row.Name, 450), sourceGPTClip(row.Shop, 150), productImage(row.Thumb)
-				c.Details = &productDetails{BodyVersion: 1, Fetched: time.Now().Unix(), Desc: sourceGPTClip(row.Desc, 24000), Price: sourceGPTClip(row.Price, 80)}
-				for _, image := range row.Images {
-					if url := productImage(image); url != "" && len(c.Details.Images) < 12 {
-						c.Details.Images = append(c.Details.Images, url)
-					}
 				}
 			}
 		}
@@ -662,7 +681,7 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 			}
 			return errors.New("关联已变更，请刷新")
 		}
-		if b.Action == "refresh" || b.Action == "supplement" {
+		if b.Action == "refresh" || b.Action == "supplement" || importing {
 			for i, old := range rev.Candidates {
 				if old.ID == c.ID && !old.Rejected && old.ID == rev.Confirmed && item.Booth == "" {
 					if c.gone && c.Details == nil {
@@ -682,8 +701,20 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 					if assisted && old.Details != before {
 						return errors.New("资料已更新，请重新打开详情")
 					}
-					c = mergeProduct(old, c)
-					c.Preview = ""
+					fresh := c
+					c = mergeProduct(old, fresh)
+					if importing {
+						c.Name, c.Shop = fresh.Name, firstNonEmpty(fresh.Shop, old.Shop)
+						if len(b.Cover) > 0 {
+							dir := lib.dataPath("source-previews")
+							if os.MkdirAll(dir, 0700) != nil || archiveDirOK(dir) != nil || writeBytesAtomic(filepath.Join(dir, fresh.Preview), b.Cover) != nil {
+								return errors.New("无法保存导入的封面，请检查数据目录")
+							}
+							c.Preview = fresh.Preview
+						}
+					} else {
+						c.Preview = ""
+					}
 					if old.Details != nil && c.Details != nil && c.Details.Fetched == old.Details.Fetched {
 						c.Details.Fetched++
 					}
@@ -730,7 +761,7 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
-	if b.Action == "refresh" || b.Action == "supplement" {
+	if b.Action == "refresh" || b.Action == "supplement" || importing {
 		lib.note(r, "bind", "刷新「"+title+"」的 "+platform+" 商品资料")
 	} else {
 		lib.note(r, "bind", "给「"+title+"」记录 "+platform+" 来源："+name)
@@ -745,7 +776,7 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 				lib.clearProductCacheFile(src)
 			}
 		}
-		lib.queueProduct(b.ID, force)
+		lib.queueProduct(b.ID, force || importing)
 		notice = ""
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "source": c, "notice": notice})
@@ -754,7 +785,7 @@ func (lib *library) handleSourceDirect(w http.ResponseWriter, r *http.Request) {
 func (lib *library) refreshProduct(key, ref, owner string) {
 	c, _, err := resolveProduct(context.Background(), ref, "上传时关联")
 	if err == nil && c.Details == nil && lib.accounts != nil && owner != "" {
-		if fresh, ok := lib.assists.request(context.Background(), lib.accounts.userByName(owner), ref); ok {
+		if fresh, notice := lib.productFallback(context.Background(), lib.accounts.userByName(owner), ref); notice == "" {
 			fresh.Evidence = c.Evidence
 			c = fresh
 		}

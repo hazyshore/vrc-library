@@ -128,7 +128,7 @@ const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 const CAN_TOUCH = TOUCH || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 
 function productPreviewURL(item) {
-  if (!can('booth') || !item.source?.thumb) return '';
+  if (!can('booth') || !(item.source?.thumb || item.source?.preview)) return '';
   return 'api/source-image?' + new URLSearchParams({ id: item.id, candidate: item.source.id, v: item.source.details?.fetched || item.storeCoverVersion || 0 });
 }
 

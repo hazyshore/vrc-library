@@ -14,6 +14,8 @@ import (
 	"golang.org/x/net/html"
 )
 
+const payhipCatalogURL = "https://payhip.com/marketplace/3d"
+
 func storeBrowseURL(platform, query string, page int) string {
 	params := url.Values{}
 	var raw string
@@ -39,7 +41,7 @@ func storeBrowseURL(platform, query string, page int) string {
 	case "jinxxy":
 		raw = "https://jinxxy.com/market/browse"
 	case "payhip":
-		raw = "https://payhip.com/marketplace/3d"
+		raw = payhipCatalogURL
 	default:
 		return ""
 	}
@@ -101,16 +103,41 @@ func catalogProducts(ctx context.Context, platform, query, detail string, page i
 		return out
 	}
 	if platform == "jinxxy" || platform == "payhip" {
-		out.Notice = "仅筛选当前公开目录，可粘贴商品链接查找指定商品。"
-		matches := out.Cards[:0]
-		for _, row := range out.Cards {
-			if strings.Contains(strings.ToLower(row.Name+" "+row.Shop), strings.ToLower(query)) {
-				matches = append(matches, row)
-			}
-		}
-		out.Cards = matches
+		out.filterListing(query)
 	}
 	return out
+}
+
+func (out *catalogResult) filterListing(query string) {
+	out.Status = "ok"
+	out.Notice = "仅筛选当前公开目录，可粘贴商品链接查找指定商品。"
+	query = strings.ToLower(query)
+	matches := make([]catalogCard, 0, len(out.Cards))
+	for _, row := range out.Cards {
+		if strings.Contains(strings.ToLower(row.Name+" "+row.Shop), query) {
+			matches = append(matches, row)
+		}
+	}
+	out.Cards = matches
+}
+
+// 仅接收公开目录字段。扩展返回的绑定状态、正文、购买信息等一律不采信。
+func payhipCatalogCards(rows []catalogCard) []catalogCard {
+	seen := make(map[string]bool)
+	var cards []catalogCard
+	for _, row := range rows {
+		ref := storeProductURL("payhip", row.URL)
+		name := strings.TrimSpace(row.Name)
+		if ref == "" || seen[ref] || name == "" || blockedProductName(name) {
+			continue
+		}
+		seen[ref] = true
+		cards = append(cards, catalogCard{ID: ref, URL: ref, Name: name, Shop: row.Shop, Price: row.Price, Thumb: productImage(row.Thumb)})
+		if len(cards) == 60 {
+			break
+		}
+	}
+	return cards
 }
 
 func parseStoreListing(out *catalogResult, platform, page, raw string) {
@@ -192,6 +219,24 @@ func parseStoreListing(out *catalogResult, platform, page, raw string) {
 			continue
 		}
 		row := catalogCard{URL: link}
+		if platform == "payhip" {
+			for child := range n.Descendants() {
+				switch {
+				case child.Data == "img" && row.Thumb == "":
+					row.Thumb = productURL(base, firstNonEmpty(attr(child, "data-src"), attr(child, "src")))
+					row.Name = firstNonEmpty(row.Name, attr(child, "alt"))
+				case hasStoreClass(child, "product-name") || hasStoreClass(child, "product-title"):
+					row.Name = nodeText(child)
+				case hasStoreClass(child, "store-name") || hasStoreClass(child, "seller-name"):
+					row.Shop = nodeText(child)
+				case hasStoreClass(child, "product-price") || hasStoreClass(child, "price"):
+					row.Price = nodeText(child)
+				}
+			}
+			row.Name = firstNonEmpty(row.Name, nodeText(n), attr(n, "title"))
+			add(row)
+			continue
+		}
 		for child := range n.Descendants() {
 			if child.Data != "img" {
 				continue

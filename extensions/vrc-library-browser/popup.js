@@ -4,8 +4,8 @@ const $ = id => document.getElementById(id);
 const open = url => chrome.tabs.create({ url });
 const { base } = await config();
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-const shop = storeForPage(tab?.url);
 const card = product(tab?.url, tab?.title);
+const shop = card?.platform || storeForPage(tab?.url);
 
 function configure() {
   const settings = new URL(chrome.runtime.getURL('settings.html'));

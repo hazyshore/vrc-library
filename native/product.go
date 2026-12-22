@@ -19,6 +19,7 @@ type productDetails struct {
 	BodyVersion int          `json:"bodyVersion,omitempty"`
 	Fetched     int64        `json:"fetched,omitempty"`
 	ViaBrowser  bool         `json:"viaBrowser,omitempty"`
+	Imported    bool         `json:"imported,omitempty"`
 	Desc        string       `json:"desc,omitempty"`
 	Price       string       `json:"price,omitempty"`
 	Images      []string     `json:"images,omitempty"`
@@ -142,6 +143,8 @@ func parseProduct(page, raw string) sourceCandidate {
 	d.addImage(base, c.Thumb)
 	var amount, currency string
 	host := storeHost(raw)
+	platform, _, _ := canonicalSource(raw)
+	var payhipName, payhipShop, payhipPrice string
 	var gumroadPage string
 	var description *html.Node
 	for n := range root.Descendants() {
@@ -157,8 +160,27 @@ func parseProduct(page, raw string) sourceCandidate {
 				}
 			}
 		}
-		if (host == "itch.io" && hasStoreClass(n, "formatted_description")) || (host == "payhip.com" && (hasStoreClass(n, "product-description") || hasStoreClass(n, "product-description-wrapper"))) {
+		if host == "itch.io" && hasStoreClass(n, "formatted_description") {
 			description = n
+		}
+		if platform == "payhip" {
+			switch {
+			case hasStoreClass(n, "product-description") || (description == nil && hasStoreClass(n, "product-description-wrapper")):
+				description = n
+			case payhipName == "" && (hasStoreClass(n, "product-name") || hasStoreClass(n, "product-title") || n.Data == "h1"):
+				payhipName = nodeText(n)
+			case payhipShop == "" && (hasStoreClass(n, "store-title") || hasStoreClass(n, "store-name") || hasStoreClass(n, "logo-link")):
+				payhipShop = nodeText(n)
+			case payhipPrice == "" && (hasStoreClass(n, "product-price") || hasStoreClass(n, "product-price-value")):
+				payhipPrice = nodeText(n)
+			case n.Data == "img":
+				for parent := n.Parent; parent != nil; parent = parent.Parent {
+					if hasStoreClass(parent, "product-gallery") || hasStoreClass(parent, "product-image") || hasStoreClass(parent, "product-images") || hasStoreClass(parent, "product-image-wrapper") {
+						d.addImage(base, firstNonEmpty(attr(n, "data-src"), attr(n, "src")))
+						break
+					}
+				}
+			}
 		}
 		switch n.Data {
 		case "meta":
@@ -210,6 +232,13 @@ func parseProduct(page, raw string) sourceCandidate {
 	}
 	if d.Price == "" && amount != "" {
 		d.Price = strings.TrimSpace(currency + " " + amount)
+	}
+	if platform == "payhip" {
+		c.Name = firstNonEmpty(payhipName, c.Name)
+		if c.Shop == "" || strings.EqualFold(c.Shop, "Payhip") {
+			c.Shop = payhipShop
+		}
+		d.Price = firstNonEmpty(d.Price, payhipPrice)
 	}
 	if c.Thumb == "" && len(d.Images) > 0 {
 		c.Thumb = d.Images[0]

@@ -80,6 +80,7 @@ const CATALOG_FEEDS = {
 };
 function setCatalogFeed(feed) {
   catalog.feed = feed;
+  $('payhipCatalogImport').hidden = catalog.platform !== 'payhip' || !!feed;
   for (const b of document.querySelectorAll('[data-catalog-feed]')) b.setAttribute('aria-pressed', String(b.dataset.catalogFeed === feed));
   const seg = document.querySelector('.catalog-feeds');
   seg?.classList.toggle('is-follow', feed === 'follow' || feed === 'owned');
@@ -576,7 +577,7 @@ async function selectCatalogRow(row, index) {
 }
 
 // searchCatalog：retain 为真时沿用上次的搜索词和筛选（翻页、重试），否则从表单重新读
-async function searchCatalog(page = 1, retain = false) {
+async function searchCatalog(page = 1, retain = false, savedPayhipCards = null) {
   $('catalogExternal').textContent = '原站搜索 ↗';
   if (!retain && catalog.platform === 'booth') {
     $('catalogMax').setCustomValidity('');
@@ -617,7 +618,9 @@ async function searchCatalog(page = 1, retain = false) {
   $('catalogPrev').disabled = true;
   $('catalogNext').disabled = true;
   try {
-    const d = await catalogRequest(feed ? { platform: catalog.platform, feed: catalog.feed, page, ...(refresh ? { refresh: '1' } : {}) } : { platform: catalog.platform, q: catalog.query, page, ...catalog.filters }, signal);
+    const d = savedPayhipCards
+      ? await sourcePost('api/store-catalog?platform=payhip&import=catalog', { cards: savedPayhipCards })
+      : await catalogRequest(feed ? { platform: catalog.platform, feed: catalog.feed, page, ...(refresh ? { refresh: '1' } : {}) } : { platform: catalog.platform, q: catalog.query, page, ...catalog.filters }, signal);
     if (seq !== catalog.seq || $('storeCatalogDialog').hidden) return;
     if (d.owned) { catalog.owned = d.owned; renderCatalogOwned(); }
     catalog.rows = d.cards || [];
@@ -701,6 +704,7 @@ function bindStoreCatalog() {
   $('catalogDetail').addEventListener('click', updateStoreShelf);
   bindStoreFiles();
   bindPayhipAccount();
+  bindPayhipImport();
   bindLibraryImport();
   $('catalogAdult').disabled = me.streamer;
   renderCatalogTagGroups();

@@ -2753,7 +2753,7 @@
       </form>
       <div class="catalog-main">
         <div class="catalog-toolbar"><div class="catalog-summary"><h3 id="catalogResultTitle">VRChat 商品</h3><p id="catalogCount"></p><div id="catalogActiveFilters" class="catalog-active-filters"></div></div><div class="catalog-toolbar-end"><div class="catalog-feeds" role="group" aria-label="看哪些商品"><button type="button" data-catalog-feed="" aria-pressed="true">全部商品</button><button type="button" data-catalog-feed="owned" hidden>已拥有</button><button type="button" data-catalog-feed="follow" aria-pressed="false">关注新品</button><button type="button" data-catalog-feed="wish" aria-pressed="false">愿望单<span class="catalog-feed-badge" id="catalogWishBadge" hidden></span></button></div><label id="catalogSortLabel">排序<select id="catalogSort" aria-label="商品排序"><option value="popularity">人气</option><option value="new">最新上架</option><option value="wish_lists">喜欢数</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option></select></label></div></div>
-        <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button><button class="text-btn" id="catalogWishRefresh" type="button" hidden>重新读取愿望单</button></div>
+        <div class="catalog-state"><span id="catalogBusy" hidden>读取中…</span><span id="catalogStatus" role="status"></span><button type="button" class="btn" id="payhipCatalogImport" title="在 Payhip 目录加载后按 Ctrl+S，选择保存的 HTML 或 MHTML" hidden>导入目录网页</button><input type="file" id="payhipCatalogFile" accept=".html,.htm,.mhtml,.mht" hidden><button class="btn" id="catalogRetry" type="button" hidden>重新读取</button><button class="text-btn" id="catalogWishRefresh" type="button" hidden>重新读取愿望单</button></div>
         <section id="catalogRecent" class="catalog-recent" aria-label="最近浏览" hidden><strong>最近浏览</strong><div id="catalogRecentRow" class="catalog-recent-row"></div><button class="text-btn" id="catalogRecentClear" type="button">清空</button></section>
         <div class="catalog-workspace"><div class="catalog-list"><div id="catalogResults" class="catalog-grid"></div><nav class="catalog-pagination" aria-label="商品翻页"><button class="btn" id="catalogPrev" type="button" disabled>上一页</button><span id="catalogPage">第 1 页</span><button class="btn" id="catalogNext" type="button" disabled>下一页</button></nav></div><aside id="catalogDetail" class="catalog-detail" aria-label="商品详情"></aside></div>
       </div>
@@ -2762,6 +2762,33 @@
 </div>
 <script src="js/store-browser.js"></script>
 <script src="js/store-import.js"></script>
+<dialog class="move-panel feedback-dialog" id="payhipImport" aria-labelledby="payhipImportTitle">
+  <form id="payhipImportForm">
+    <header class="settings-head"><h2 id="payhipImportTitle">导入 Payhip 商品资料</h2></header>
+    <div class="move-body">
+      <p class="set-help">在浏览器打开<a id="payhipImportLink" target="_blank" rel="noopener noreferrer">原站商品 ↗</a>，按 Ctrl+S 保存网页。建议选「网页，单个文件」以便一并读取封面。也可以直接填写下方资料。</p>
+      <div class="product-source-actions">
+        <button type="button" class="btn" id="payhipChoosePage">选择 HTML / MHTML</button>
+        <input type="file" id="payhipPageFile" accept=".html,.htm,.mhtml,.mht" hidden>
+        <button type="button" class="btn" id="payhipChooseCover">选择封面</button>
+        <input type="file" id="payhipCoverFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <img id="payhipCoverPreview" width="54" height="54" alt="封面预览" hidden>
+      </div>
+      <p id="payhipImportStatus" class="set-help" role="status">网页仅在本机解析，核对后再保存。</p>
+      <label class="category-fields">商品名称<span class="new-folder"><input id="payhipImportName" required maxlength="450"></span></label>
+      <div class="payhip-import-row">
+        <label class="category-fields">店铺<span class="new-folder"><input id="payhipImportShop" maxlength="150"></span></label>
+        <label class="category-fields">价格<span class="new-folder"><input id="payhipImportPrice" maxlength="80"></span></label>
+      </div>
+      <label class="category-fields">商品介绍<textarea id="payhipImportDesc" rows="6" maxlength="24000" placeholder="可粘贴原站的商品介绍"></textarea></label>
+    </div>
+    <footer class="move-foot">
+      <button type="button" class="btn" id="payhipImportCancel">取消</button>
+      <button type="submit" class="btn primary" id="payhipImportSave">保存资料</button>
+    </footer>
+  </form>
+</dialog>
+<script src="js/payhip-import.js"></script>
 <script src="js/payhip-owned.js"></script>
 <script src="js/itch-owned.js"></script>
 <script src="js/store-catalog.js"></script>

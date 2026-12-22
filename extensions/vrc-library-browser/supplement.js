@@ -1,7 +1,7 @@
 import { account, api, product } from './common.js';
 
 // 手动与自动补全共用公开商品字段，购买记录与页面状态留在原站。
-function readPublicProduct() {
+function readPublicProduct(platform) {
   const invalid = /^(just a moment|attention required!|verify you are human|access denied|error 403|sorry, you have been blocked|page not found|product not found|404\b)/i;
   if (invalid.test(document.title.trim())
       || document.querySelector('#cf-error-details,#challenge-running,#challenge-form,#cf-challenge-running')) return { blocked: true };
@@ -61,10 +61,10 @@ function readPublicProduct() {
     card.desc = root.textContent.trim().replace(/\n{3,}/g, '\n\n') || card.desc;
   }
   image(meta('og:image'));
-  if (location.hostname === 'payhip.com') {
-    card.name = text('h1.product-name,.product-title,h1') || card.name;
+  if (platform === 'payhip') {
+    card.name = text('.product-name,.product-title') || card.name || text('h1');
     card.price ||= text('.product-price,.product-price-value,.product-price-wrapper .price,.price');
-    card.shop ||= text('.store-title,.store-name,.store-header .logo,.logo-link');
+    card.shop ||= text('.store-title,.store-name,.store-header .logo,.logo-link') || meta('og:site_name');
   }
   if (location.hostname.endsWith('.itch.io')) card.shop ||= text('.game_info_panel_widget [href*=".itch.io"]');
   if (location.hostname === 'jinxxy.com') card.shop ||= text('.creator-name') || location.pathname.split('/')[1];
@@ -101,14 +101,15 @@ function readPublicProduct() {
       } catch {}
     }
   }
-  for (const node of document.querySelectorAll('.product-gallery img,.product-image img,.product-images img,.product-image-wrapper img,a.screenshot')) image(node.currentSrc || node.href);
+  for (const node of document.querySelectorAll('.product-gallery img,.product-image img,.product-images img,.product-image-wrapper img,a.screenshot')) image(node.dataset.src || node.currentSrc || node.src || node.href);
   for (const key of ['name', 'shop', 'price', 'desc']) card[key] = String(card[key] || '').slice(0, key === 'desc' ? 24000 : 450);
   if (invalid.test(card.name)) return { blocked: true };
-  return { url: location.origin + location.pathname, card };
+  const marker = new URLSearchParams(location.search).get('layout') === 'mp' ? '?layout=mp' : '';
+  return { url: location.origin + location.pathname + marker, card };
 }
 
 export async function readProductTab(tabId, source) {
-  const [page] = await chrome.scripting.executeScript({ target: { tabId }, func: readPublicProduct });
+  const [page] = await chrome.scripting.executeScript({ target: { tabId }, func: readPublicProduct, args: [source.platform] });
   if (page?.result?.blocked) throw new Error('商品页不存在或需要验证，请在原站核对');
   if (product(page?.result?.url)?.url !== source.url) throw new Error('商品页发生了变化，请重新打开扩展');
   const card = page.result.card;

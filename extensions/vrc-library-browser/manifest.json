@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VRC 素材库助手",
   "short_name": "VRC 素材库",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "minimum_chrome_version": "116",
   "description": "查库、导入已购和补全商品资料，可选择使用 NAS 的 Clash 节点加速 YouTube。",
   "permissions": ["activeTab", "scripting", "storage", "alarms", "offscreen", "proxy", "webRequest", "webRequestAuthProvider"],

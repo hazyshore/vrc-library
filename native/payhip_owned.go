@@ -75,21 +75,31 @@ func (lib *library) payhipFallback(ctx context.Context, a *account, detail, quer
 	}
 	body := map[string]any{"action": "catalog"}
 	if detail != "" {
-		u, _ := url.Parse(detail)
+		u, err := url.Parse(detail)
+		if err != nil || !publicAssistURL.MatchString(detail) || storeProductURL("payhip", detail) != detail {
+			return
+		}
 		code := strings.TrimPrefix(u.Path, "/b/")
 		if !payhipCode.MatchString(code) {
 			return
 		}
-		body = map[string]any{"action": "detail", "code": code}
+		body = map[string]any{"action": "detail", "code": code, "host": u.Host}
 	}
 	data, err := payhipRequest(ctx, c, a, body)
 	if err != nil {
 		return
 	}
+	if detail == "" {
+		if cards := payhipCatalogCards(data.Cards); len(cards) > 0 {
+			out.Cards = cards
+			out.filterListing(query)
+		}
+		return
+	}
 	var cards []catalogCard
 	for _, card := range data.Cards {
 		ref := storeProductURL("payhip", card.URL)
-		if ref == "" || detail != "" && ref != detail || detail == "" && !strings.Contains(strings.ToLower(card.Name+" "+card.Shop), strings.ToLower(query)) {
+		if ref != detail || blockedProductName(card.Name) || strings.TrimSpace(card.Name) == "" {
 			continue
 		}
 		cards = append(cards, catalogCard{ID: ref, URL: ref, Name: card.Name, Shop: card.Shop, Thumb: card.Thumb, Price: card.Price, Desc: card.Desc, Images: card.Images})

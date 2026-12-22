@@ -1,10 +1,11 @@
 package main
 
 // 原生商店页（store-catalog.js）：读取各商店公开的搜索页和商品资料，
-// 只把结构化的文字、链接、图片交给前端；不经过浏览器、不带 Cookie。
+// 只把结构化的文字、链接、图片交给前端。直连受限时可委托同账号的浏览器补全。
 // （RipperStore、闲鱼按用户要求在 0.94.0 完全删除。）
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -192,7 +193,8 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "需要商品来源与 BOOTH 权限"})
 		return
 	}
-	if r.Method != http.MethodGet {
+	offline := r.Method == http.MethodPost && r.URL.Query().Get("platform") == "payhip" && r.URL.Query().Get("import") == "catalog"
+	if r.Method != http.MethodGet && !offline {
 		writeJSON(w, 405, map[string]string{"error": "需要 GET"})
 		return
 	}
@@ -237,7 +239,18 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if external && (q.Get("feed") == "wish" || q.Get("feed") == "owned") {
+	if offline {
+		var body struct{ Cards []catalogCard }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body) != nil {
+			writeJSON(w, 400, map[string]string{"error": "目录数据无效或过大"})
+			return
+		}
+		out = catalogResult{Status: "ok", Page: 1, URL: payhipCatalogURL, Cards: payhipCatalogCards(body.Cards), Notice: "正在查看保存的 Payhip 目录。选择商品可尝试读取原站详情。"}
+		if len(out.Cards) == 0 {
+			writeJSON(w, 400, map[string]string{"error": "未找到 Payhip 公开商品，请在目录加载完成后再保存网页"})
+			return
+		}
+	} else if external && (q.Get("feed") == "wish" || q.Get("feed") == "owned") {
 		out = shelf.list(platform, q.Get("feed"), page)
 	} else if external {
 		detail := q.Get("url")
@@ -251,13 +264,25 @@ func (lib *library) handleStoreCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out = catalogProducts(ctx, platform, query, detail, page)
-		if detail != "" && out.Notice != "" && r.Header.Get("X-VRC-Request") == "1" {
-			if fresh, ok := lib.assists.request(r.Context(), a, detail); ok {
-				out.Cards, out.Status, out.Notice = []catalogCard{productCard(fresh)}, "ok", ""
+		if out.Notice != "" && r.Header.Get("X-VRC-Request") == "1" {
+			if detail != "" {
+				if fresh, notice := lib.assists.read(r.Context(), a, detail); notice == "" {
+					out.Cards, out.Status, out.Notice = []catalogCard{productCard(fresh)}, "ok", ""
+				} else if platform == "payhip" {
+					out.Notice += notice
+				}
+			} else if platform == "payhip" && out.Status == "unavailable" {
+				// 只将固定目录地址交给扩展，搜索词留在服务端。
+				if result, notice := lib.assists.wait(r.Context(), a, payhipCatalogURL); notice == "" {
+					out.Cards = result.cards
+					out.filterListing(query)
+				} else {
+					out.Notice += notice
+				}
 			}
 		}
 		if platform == "payhip" && out.Notice != "" && (out.Status == "unavailable" || detail != "") {
-			lib.payhipFallback(ctx, a, detail, query, &out)
+			lib.payhipFallback(r.Context(), a, detail, query, &out)
 		}
 	} else if q.Get("feed") == "follow" {
 		// 关注店铺新品：带这个账号自己的 BOOTH 登录读（store_catalog_follow.go）

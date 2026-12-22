@@ -43,7 +43,8 @@ def shop(route):
 def assist(ctx, base, settings):
     # Simulate the task queue while the packaged worker reads the open product tabs.
     urls = ['https://payhip.com/b/test', 'https://maker.gumroad.com/l/test', 'https://creator.itch.io/hair',
-            'https://jinxxy.com/Artist/Top', 'https://payhip.com/b/blocked', 'https://payhip.com/b/not-found']
+            'https://jinxxy.com/Artist/Top', 'https://payhip.com/b/blocked', 'https://payhip.com/b/not-found',
+            'https://novapies.com/b/63Hfh', 'https://payhip.com/marketplace/3d']
     tabs, results = [], []
     for url in urls:
         markup = """<meta property="og:title" content="Example"><meta property="author" content="Maker">
@@ -54,6 +55,17 @@ def assist(ctx, base, settings):
             markup = '<title>Attention Required! | Cloudflare</title>' + markup
         if url.endswith('not-found'):
             markup = '<title>Page not found</title>' + markup
+        if 'novapies.com' in url:
+            url += '?layout=mp&marketplace=search'
+            markup = """<h1 class="product-title">Winter</h1><div class="store-title">Nova</div>
+                <div class="product-price">$6</div><div class="product-description"><b>Details</b></div>
+                <div class="product-gallery"><img data-src="https://images.payhip.com/cover?private=1"></div>"""
+        if url.endswith('/marketplace/3d'):
+            markup = """<article><a href="https://novapies.com/b/63Hfh?layout=mp&marketplace=search">
+                <img data-src="https://images.payhip.com/cover?private=1"></a><h3>Winter</h3>
+                <span class="store-name">Nova</span><span class="price">$6</span></article>
+                <a href="/b/Other?private=1">Other</a><a href="/b-account/digital/Order">Private</a>
+                <a href="https://example.org/b/Other">Unrelated</a>"""
         tab = ctx.new_page()
         tab.route(url, lambda route, _request, body=markup: route.fulfill(content_type='text/html', body=body))
         tab.goto(url)
@@ -69,7 +81,7 @@ def assist(ctx, base, settings):
         if data['action'] == 'claim':
             return route.fulfill(json={'token': str(index), 'url': urls[index]})
         assert data['token'] == str(index) and data['url'] == urls[index]
-        results.append(data.get('card'))
+        results.append(data.get('card') or data.get('cards'))
         return route.fulfill(json={'ok': True})
 
     ctx.route(base + 'api/product-assist', queue)
@@ -83,7 +95,12 @@ def assist(ctx, base, settings):
     for card in results[:4]:
         assert card['name'] == 'Example' and card['shop'] == 'Maker' and '<h2>Details</h2>' in card['bodyHTML']
         assert 'some-private-value' not in str(card)
-    assert results[4:] == [None, None]
+    assert results[4:6] == [None, None]
+    assert results[6]['name'] == 'Winter' and results[6]['shop'] == 'Nova' and results[6]['price'] == '$6'
+    assert results[6]['images'] == ['https://images.payhip.com/cover'] and 'Details' in results[6]['bodyHTML']
+    assert [card['url'] for card in results[7]] == [urls[6], 'https://payhip.com/b/Other']
+    assert results[7][0]['thumb'] == results[6]['images'][0] and results[7][0]['shop'] == 'Nova'
+    assert 'private' not in str(results[7])
     for tab in tabs:
         assert not tab.is_closed()
         tab.close()
@@ -186,6 +203,7 @@ def run():
         assert 'cookies' not in manifest['permissions'] and not manifest.get('host_permissions')
         manifest['host_permissions'] = ['http://127.0.0.1/*', 'https://*.gumroad.com/*', 'https://payhip.com/*',
                                         'https://*.itch.io/*', 'https://jinxxy.com/*',
+                                        'https://novapies.com/*', 'https://www.novapies.com/*',
                                         'https://*.youtube.com/*', 'https://*.youtube-nocookie.com/*',
                                         'https://*.googlevideo.com/*', 'https://*.ytimg.com/*', 'https://*.youtu.be/*',
                                         'https://youtubei.googleapis.com/*', 'https://youtube.googleapis.com/*',

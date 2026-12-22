@@ -1018,6 +1018,14 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .product-source-actions [data-product-unlink] { margin-left:auto; color:var(--muted); }
 .product-source-message { color:var(--muted); font-size:12.5px; line-height:1.55; margin:0; }
 .product-source-message.failed { color:var(--warn); }
+#payhipImport .move-body > * { flex-shrink:0; }
+#payhipImport .category-fields { grid-template-columns:minmax(0, 1fr); }
+#payhipImport .new-folder input { width:100%; }
+#payhipImport .product-source-actions { border:0; padding:0; }
+#payhipImportLink { color:var(--accent); margin-inline:4px; }
+#payhipCoverPreview { object-fit:cover; border-radius:6px; border:1px solid var(--line); }
+.payhip-import-row { display:grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap:12px; }
+#payhipImportDesc { border:1px solid var(--line); border-radius:8px; padding:10px; background:var(--sunken); color:var(--ink); line-height:1.5; }
 #introTabs:not([hidden]) { border-radius:8px; background:var(--sunken); padding:3px; }
 .detail-panel.with-product .intro-head { flex-wrap:wrap; gap:8px; }
 .detail-panel.with-product .strip { align-items:center; }

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 from uuid import uuid4
 
 from gumroad_library import GumroadLibrary
-from payhip_library import payhip_page
+from payhip_library import CUSTOM_SHOPS, SHOP, payhip_page
 
 from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
 
@@ -62,6 +62,8 @@ def allowed_url(raw, navigation=False, test_origin=''):
         except ValueError:
             pass
         domains = TOP_HOSTS if navigation else RESOURCE_HOSTS
+        if host in CUSTOM_SHOPS:
+            return not navigation or (u.path.startswith('/b/') and bool(SHOP.fullmatch(u.path[3:].rstrip('/'))))
         return any(host == d or host.endswith('.' + d) for d in domains)
     except (ValueError, TypeError):
         return False

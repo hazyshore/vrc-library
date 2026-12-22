@@ -17,7 +17,7 @@
       <p id="status" role="status"></p>
       <hr>
       <label class="row choice"><input type="checkbox" id="auto"><span>浏览商品时自动查库<small>访问 BOOTH、Gumroad、Payhip 和 itch.io 商品页时，向已连接的素材库查询公开链接和页面标题，在工具栏图标显示结果。Jinxxy 可点图标手动查询。</small></span></label>
-      <label class="row choice"><input type="checkbox" id="assist" disabled><span>服务端读取失败时自动补全商品资料<small>适用于 Gumroad、Payhip、itch.io 和 Jinxxy。仅处理当前素材库账号的请求。优先读取已打开的商品页，也会短暂打开后台标签页，回传公开商品资料。</small></span></label>
+      <label class="row choice"><input type="checkbox" id="assist" disabled><span>服务端读取失败时自动补全商品资料<small>适用于 Gumroad、Payhip（含公开 3D 目录和 novapies.com）、itch.io 和 Jinxxy。仅处理当前素材库账号的请求。优先读取已打开的页面，也会短暂打开后台标签页，回传公开商品资料。</small></span></label>
       <small id="assistStatus" role="status" hidden></small>
       <hr>
       <label class="row choice"><input type="checkbox" id="video" disabled><span>YouTube 加速（使用 NAS 的 Clash 节点）<small>影响当前浏览器配置的所有普通标签页，包括素材库外的 YouTube 视频和相关资源。其他网站将直连，可能不再走系统代理。不会改系统或无痕窗口的代理设置。</small><small>需直连已开启内置加速的飞牛或 Docker 素材库。优先使用 HTTPS，HTTP 仅限可信局域网，短期代理凭证会明文传输。关闭开关或重启浏览器后恢复。建议使用单独的浏览器配置。</small></span></label>

@@ -17,7 +17,7 @@ import (
 )
 
 type sourceCandidate struct {
-	gone bool // 仅用于本次公开商品请求的 404/410 响应
+	gone     bool            // 仅用于本次公开商品请求的 404/410 响应
 	Linked   bool            `json:"linked,omitempty"`
 	Details  *productDetails `json:"details,omitempty"`
 	ID       string          `json:"id"`
@@ -53,6 +53,7 @@ func canonicalSource(raw string) (string, string, error) {
 	p := strings.Trim(u.Path, "/")
 	parts := strings.Split(p, "/")
 	platform := host
+	knownPayhipShop := host == "novapies.com" || host == "www.novapies.com"
 	switch {
 	case host == "booth.pm" || strings.HasSuffix(host, ".booth.pm"):
 		if len(parts) == 3 && parts[1] == "items" {
@@ -72,10 +73,15 @@ func canonicalSource(raw string) (string, string, error) {
 	case strings.HasSuffix(host, ".itch.io"):
 		platform = "itch.io"
 	case host == "payhip.com" || host == "www.payhip.com":
-		if len(parts) != 2 || parts[0] != "b" || parts[1] == "" {
+		if len(parts) != 2 || parts[0] != "b" || !payhipCode.MatchString(parts[1]) {
 			return "", "", errors.New("需要 Payhip 商品页 /b/商品标识")
 		}
 		host, platform = "payhip.com", "payhip"
+	case len(parts) == 2 && parts[0] == "b" && payhipCode.MatchString(parts[1]):
+		// 独立店铺保留原域名。其他站点也可能使用 /b/，仅凭路径不能认作 Payhip。
+		if knownPayhipShop || u.Query().Get("layout") == "mp" {
+			platform = "payhip"
+		}
 	}
 	if p == "" {
 		return "", "", errors.New("请粘贴商品页，不能只填写商店首页")
@@ -83,6 +89,10 @@ func canonicalSource(raw string) (string, string, error) {
 	u.Host = host
 	if platform == "gumroad" || platform == "jinxxy" || platform == "itch.io" || platform == "payhip" {
 		u.RawQuery = ""
+		u.ForceQuery = false
+		if platform == "payhip" && host != "payhip.com" && !knownPayhipShop {
+			u.RawQuery = "layout=mp"
+		}
 	} else {
 		query := u.Query()
 		for key := range query {
@@ -127,10 +137,55 @@ func normalizeSource(c sourceCandidate) (sourceCandidate, error) {
 	return c, nil
 }
 
+// 旧版按独立域名保存的商品也要能刷新和解除。同商品不同查询参数合并后优先保留已确认的记录。
+func (rev *sourceReview) normalizePayhipLinks() {
+	var seen map[string]int
+	confirmed := rev.Confirmed
+	rows := rev.Candidates[:0]
+	for _, c := range rev.Candidates {
+		selected := c.ID == confirmed
+		if c.Platform != "payhip" && strings.Contains(c.URL, "/b/") {
+			if fresh, err := normalizeSource(sourceCandidate{URL: c.URL}); err == nil && fresh.Platform == "payhip" {
+				if selected {
+					rev.Confirmed = fresh.ID
+				}
+				if c.Name == c.URL {
+					c.Name = fresh.URL
+				}
+				c.Platform, c.URL, c.ID = fresh.Platform, fresh.URL, fresh.ID
+			}
+		}
+		if c.Platform == "payhip" {
+			if seen == nil {
+				seen = map[string]int{}
+			}
+			if i, ok := seen[c.ID]; ok {
+				old := rows[i]
+				if !selected && (rev.Confirmed == c.ID || c.Rejected || !old.Rejected && c.Details == nil) {
+					old, c = c, old
+				}
+				if c.Details == nil && !old.Rejected {
+					c.Details = old.Details
+					c.Thumb = firstNonEmpty(c.Thumb, old.Thumb)
+					c.Name = firstNonEmpty(c.Name, old.Name)
+					c.Shop = firstNonEmpty(c.Shop, old.Shop)
+				}
+				c.Linked = c.Linked || old.Linked
+				rows[i] = c
+				continue
+			}
+			seen[c.ID] = len(rows)
+		}
+		rows = append(rows, c)
+	}
+	rev.Candidates = rows
+}
+
 // 旧版把再次粘贴的商品标为附加来源。没有独立 BOOTH 绑定时采用最后追加的
 // 有效关联，其余保留为候选，不删除已经读到的资料，也不在解除后自动恢复。
 func (s *settings) collapseProductLinks() {
 	for key, rev := range s.SourceReviews {
+		rev.normalizePayhipLinks()
 		last := ""
 		booth := s.BoothBinds[key] != "" || rev.Confirmed == ""
 		for i, c := range rev.Candidates {
@@ -529,7 +584,9 @@ func (lib *library) handleSourceReview(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.Action == "confirm" || b.Action == "unconfirm" {
 		lib.products.scheduleClean()
-		if b.Expected!="" { lib.detachProductArchive(b.ID,b.Expected) }
+		if b.Expected != "" {
+			lib.detachProductArchive(b.ID, b.Expected)
+		}
 		if b.Action == "confirm" {
 			lib.queueProduct(b.ID, false)
 		}

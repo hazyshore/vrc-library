@@ -35,7 +35,7 @@ func TestProductAssistFourStores(t *testing.T) {
 	if blocked.Code != 200 || !strings.Contains(blocked.Body.String(), "HTTP 403") || !strings.Contains(blocked.Body.String(), "未检测到此账号") {
 		t.Fatal(blocked.Body)
 	}
-	for _, ref := range []string{"https://payhip.com/b/Duonc", "https://maker.gumroad.com/l/Test", "https://maker.itch.io/game", "https://jinxxy.com/Maker/Page"} {
+	for _, ref := range []string{"https://payhip.com/b/Duonc", "https://novapies.com/b/63Hfh", "https://maker.gumroad.com/l/Test", "https://maker.itch.io/game", "https://jinxxy.com/Maker/Page"} {
 		claimed := make(chan *httptest.ResponseRecorder, 1)
 		go func() { claimed <- post("product-assist", map[string]string{"user": a.Name, "action": "claim"}) }()
 		for {
@@ -59,7 +59,7 @@ func TestProductAssistFourStores(t *testing.T) {
 		if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.URL != ref || task.Token == "" || strings.Contains(w.Body.String(), item.ID) {
 			t.Fatal(w.Body)
 		}
-		if lib.assists.finish("other", task.Token, ref, sourceCandidate{}) || lib.assists.finish(a.Name, task.Token, ref+"x", sourceCandidate{}) {
+		if lib.assists.finish("other", task.Token, ref, assistResult{}) || lib.assists.finish(a.Name, task.Token, ref+"x", assistResult{}) {
 			t.Fatal("其他账号或商品不能完成任务")
 		}
 		body := map[string]any{"user": a.Name, "action": "finish", "url": ref, "token": task.Token, "card": catalogCard{Name: "Page not found", Desc: "Not a product"}}
@@ -110,7 +110,7 @@ func TestProductAssistAccessAndCancellation(t *testing.T) {
 	defer stop()
 	token, url := q.claim(timeout, a)
 	cancel()
-	if url != ref || token == "" || <-done || q.finish(a.Name, token, ref, sourceCandidate{}) || len(q.jobs) != 0 {
+	if url != ref || token == "" || <-done || q.finish(a.Name, token, ref, assistResult{}) || len(q.jobs) != 0 {
 		t.Fatal("取消的任务不能继续回填")
 	}
 }

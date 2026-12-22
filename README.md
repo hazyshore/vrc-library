@@ -5,8 +5,9 @@
 <h1 align="center">VRC 素材库</h1>
 
 <p align="center">
-  在一台 Windows 电脑上直接扫描已有的 VRChat 素材文件夹，沿用原文件。看封面、查适配、核对 BOOTH 候选，再把选中的包导入指定的 Unity 工程。
-  <br>在 NAS 上用飞牛 fnOS 或 Docker 自托管，也可以开启 Windows 本地库共享。通过局域网地址或配置好的公网地址，用手机、电脑浏览器或 Windows 桌面版访问同一个库。
+  把散落在不同文件夹里的 VRChat 素材整理到同一个库。保留原文件，在 Windows 上看封面、查适配、核对商品来源，再把选中的包导入 Unity 工程。
+  <br><a href="#multi-store"><strong>五家商店（1.0.8 Preview 1）</strong></a> · BOOTH、Gumroad、Payhip、Jinxxy、itch.io
+  <br>在 NAS 上用飞牛 fnOS 或 Docker 自托管，也可共享 Windows 本地库。手机和电脑浏览器、Windows 桌面版及 Mac 预览版都能连接同一个库。
   <br>维护者的日常素材库含 <strong>15,408 项 VRChat 素材，共 3.2 TB</strong>。 <a href="#nas-indexing">查看 NAS 索引实测</a>
   <br><sub>项目维护者 · <a href="https://github.com/hazyshore">@hazyshore</a></sub>
 </p>
@@ -16,7 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>下载正式版</strong></a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>下载正式版 1.0.7</strong></a> ·
+  <a href="#preview-108"><strong>试用 1.0.8 Preview 1</strong></a> ·
   <a href="#release-107">查看 1.0.7 的改动</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#搭配图">搭配图</a> ·
@@ -29,6 +31,7 @@
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><img src="https://img.shields.io/github/v/release/hazyshore/vrc-library?label=Version&amp;color=b72c47" alt="当前版本" height="20"></a>&nbsp;
   <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
+  <a href="#preview-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon · Preview" height="20"></a>&nbsp;
   <a href="#fnos"><img src="docs/readme/badge-fnos-zh.png" alt="飞牛 fnOS" width="74" height="20"></a>&nbsp;
   <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
   <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord 服务器" height="20"></a>&nbsp;
@@ -41,6 +44,46 @@
   <sub>Windows 桌面版实际界面。</sub>
 </p>
 
+<a id="preview-108"></a>
+
+## 1.0.8 Preview 1 新功能与下载
+
+Mac 用户可以在本机建库，也可以连接已有服务器。上传前会按文件内容查重，已有素材可以直接补传文件。在「设置 → 储存空间」可查看素材、离线商品资料和缓存各占多少空间。
+
+在「BOOTH 已购与免费鸡蛋」打开「每日鸡蛋」，可将免费文件直接收入素材库。「照图找件」支持用 BOOTH Lens 框选衣服或发型搜索，公开包需要自行配置 API Key。
+
+| 预览版下载 | 安装与使用 |
+| --- | --- |
+| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-desktop_1.0.8-preview.1_windows-x64.zip) | 完整解压，运行 `Start-Preview.cmd`。管理 Unity 工程、导入素材包和 AI 改模请用 Windows 版。 |
+| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-macos-arm64-1.0.8-preview.1.zip) | 需要 macOS 13 或更高版本。解压后打开 `VRC 素材库.app`。应用仅作临时签名，未经 Apple 公证，系统可能拦截启动。 |
+| [fnOS x86-64 · 0.1.30](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-test_0.1.30_x86.fpk) | 已用飞牛开发者证书签名。在「应用中心 → 手动安装」安装或升级 `vrc-library-test`。支持商店加速和节点测速。 |
+
+> 预览版使用独立配置。整理和写回仍会修改所选文件，请用素材副本试用。飞牛两版默认都用 HTTP `18891` 和 HTTPS `18892`，同一台 NAS 上请先停用正式版。
+
+[预览版说明与全部下载](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8-preview.1) · [校验值](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/SHA256SUMS.txt) · [浏览器助手 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-browser_0.1.5.zip) · [独立商店浏览器](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-store-browser_1.0.8-preview.1.zip)
+
+<a id="multi-store"></a>
+
+## 在一个库里管理五家商店的素材
+
+> **五家商店需要 1.0.8 Preview 1 或开发版。** 连接服务器时，商店功能取决于服务端版本。正式版 1.0.7 的内置商店可浏览 BOOTH，其他商店可记录商品链接和名称。
+
+买衣服前想确认库里有没有这件？在侧栏打开「素材商店」，切换平台，粘贴商品链接，就能核对库内记录。已有 ZIP 想补上出处？打开素材详情，点「关联商品」粘贴链接。每件素材只绑定一个商品，换绑时保留本地文件。
+
+| 商店 | 怎么找商品 | 怎么把已购文件放进素材库 |
+| --- | --- | --- |
+| BOOTH | 按关键词、模型、分类和价格筛选 | 在「BOOTH 已购与免费鸡蛋」读取已购、礼物和免费下载记录，补下缺件或新版。 |
+| Gumroad | 搜索关键词或粘贴链接 | 用浏览器扩展读取购买库，勾选可下载的文件入库。服务端定时同步需另配独立浏览器组件。 |
+| Payhip | 筛选当前公开目录或粘贴链接 | 按店铺读取购买记录，或导入已保存的购买页。文件从原站下载后上传。 |
+| Jinxxy | 筛选当前公开目录或粘贴链接 | 手动标记已拥有或批量导入链接，文件从原站库存下载后上传。 |
+| itch.io | 搜索关键词或粘贴链接 | 用个人 API 密钥同步购买记录，检查文件更新并选择要下载的版本。 |
+
+**离线查看商品资料。** 管理员可在「设置 → 识别与分类 → 商品资料」统一管理五家商店。BOOTH 沿用 TXT 下载说明和商品图。其余四家默认把 Markdown 介绍、原图和动图保存在素材旁，视频保留链接。已有绑定可点「补齐已绑定商品」。
+
+**在浏览器里查库。** [VRC 素材库助手](extensions/vrc-library-browser/README.md) 可复用 Chrome 或 Edge 的登录状态，在商品页查库、拖入文件。服务器读不到 Gumroad、Payhip、Jinxxy 或 itch.io 的公开资料时，可按需开启扩展自动补全。各平台的同步和下载方法见[多商店使用指南](docs/multi-store.md)。
+
+**Payhip 返回 HTTP 202 或 403 时**，在能打开商品的浏览器中保存网页，回到已关联的素材详情点「导入网页」。支持 HTML 和 MHTML，也能手动填写介绍、选择封面。要浏览保存的目录，在「素材商店 → Payhip」点「导入目录网页」。
+
 <a name="能做什么"></a>
 
 <a name="从挑素材到发成片"></a>
@@ -49,7 +92,7 @@
 
 | 我想做什么 | 正式版 v1.0.7 可以怎么做 |
 | --- | --- |
-| 只有一台 Windows 电脑，能直接用吗？ | 解压桌面版，点「本地素材库」，选已有的素材文件夹。首次扫描沿用原目录和素材文件。打开素材详情，核对 BOOTH 来源后，选择要导入 Unity 的包。 |
+| 只有一台 Windows 电脑，能直接用吗？ | 解压桌面版，点「本地素材库」，选已有的素材文件夹。首次扫描沿用原目录和素材文件。打开素材详情，核对商品来源后，选择要导入 Unity 的包。 |
 | 手机上挑好的衣服，回电脑能接着用吗？ | 手机浏览器打开素材库地址，Windows 桌面版在「连接服务器」里填同一个地址。用同一账号登录，就能在手机收藏衣服，回到电脑从收藏里选包导入 Unity。访客和成员的权限可分别设置。 |
 | BOOTH 买过的素材，能直接下载到库里吗？ | 可以。在「BOOTH 已购与免费鸡蛋」连接自己的账号，读取已购、礼物和免费下载记录。已有文件可核对后绑定商品；缺的文件可单个或批量下载到指定分类。入库后，在 Windows 桌面版选中素材包，导入当前 Unity 工程。 [从 BOOTH 已购到 Unity 工程](#booth-to-unity) |
 | 两包同款衣服，哪一包该留？ | 先对照目录和文件。如果一包有 Airi 版、另一包多了 Manuka 版，就在「可补全」里预览合并方案。 |
@@ -76,7 +119,7 @@
 - **Unity 工具**。兼容的 Avatar 工程可以从桌面端一键安装「Avatar 测试与上传」。MMD 本地播放器支持倍速，加入 PhysBone 风场，并改进层级物体启停和 T-Pose 恢复。
 - **整理与设置**。设置按功能分组，首次建库可直接打开迁入入口。迁移备份可选类别，搭配图可按 BOOTH 链接恢复高清封面。
 
-[下载当前正式版](https://github.com/hazyshore/vrc-library/releases/latest) · [历史 Preview](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.7-preview.1) · [完整更新记录（中文）](CHANGELOG.md) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
+[下载当前正式版](https://github.com/hazyshore/vrc-library/releases/latest) · [1.0.8 Preview 1](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8-preview.1) · [完整更新记录（中文）](CHANGELOG.md) · [复测 BOOTH 匹配样本](docs/booth-match-samples.md)
 
 ## 侧边栏能做什么
 
@@ -90,7 +133,7 @@
 | 照图找件 | 拿一张参考图找造型时，AI 可以拆出前发、马尾、上衣等部位，分别在本地库和 BOOTH 找相似素材，选中的部件组成拼装清单。配置 BOOTH Lens 后还可框选衣服或发型找同款。 |
 | 搭配图 | 把 Avatar 成片和工程素材清单放在一起，用连线标出衣服、发饰和道具，导出带商品信息的 PNG。勾选附加底图和编辑数据后，以后还能重新排版。 |
 | BOOTH 已购与免费鸡蛋 | 读取自己买过、收到或免费下载过的商品，核对哪些文件已经在库里，绑定或排队补下缺件；也可浏览免费素材、查看档位和可下载文件。 |
-| BOOTH 商店 | 按分类、标签、价格筛选商品，看库内是否已有对应素材。连接账号后可看关注店铺的新品和愿望单降价，也能回看最近浏览的商品。打开商店需要「商品来源与 BOOTH」权限。 |
+| 素材商店（1.0.7 中为「BOOTH 商店」） | [预览版可切换五家商店](#multi-store)，核对库内已有素材。BOOTH 还支持关注新品、愿望单降价和最近浏览。打开商店需要「商品来源与 BOOTH」权限。 |
 
 <a name="sidebar-screenshots"></a>
 
@@ -209,7 +252,9 @@
 
 ## 快速开始
 
-第一次试用，可以先选一个已有的素材文件夹。扫描完成后，在顶部选你常用的适配模型，打开一件熟悉的衣服，看看它的封面、适配依据和 BOOTH 来源。
+第一次试用，可以先选一个已有的素材文件夹。扫描完成后，在顶部选你常用的适配模型，打开一件熟悉的衣服，看看它的封面、适配依据和商品来源。
+
+下方是正式版 1.0.7 的安装步骤。使用 Mac 或试用多商店功能，请看 [1.0.8 Preview 1 安装说明](#preview-108)。预览版需手动更新。
 
 Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) 获取，也可以[从源码构建](#从源码构建)。登录后应用会检查版本，也可在「设置 → 关于」手动检查。[应用版本检查](docs/app-updates.md)
 
@@ -227,7 +272,7 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 
 ## 从源码构建
 
-**自己部署，也能自己维护。** 仓库提供服务端、Windows 客户端、Unity 插件的源码和构建脚本。自有代码采用 [MIT 许可](LICENSE)，可以按自己的需要修改、构建和部署。
+**自己部署，也能自己维护。** 仓库提供服务端、Windows 和 macOS 客户端、Unity 插件的源码和构建脚本。自有代码采用 [MIT 许可](LICENSE)，可以按自己的需要修改、构建和部署。
 
 准备 Go 1.24.6、Python 3 和 Pillow。飞牛包构建默认使用 Node.js 和 Edge 或 Chrome 运行前端测试。在 PowerShell 中按实际安装位置填写 `-GoRoot`。
 
@@ -238,15 +283,17 @@ Windows 桌面版、飞牛 FPK 和 Docker 镜像可从 [GitHub Releases](https:/
 
 桌面版输出到 `build/desktop/`，飞牛包输出到 `dist/`。[完整构建说明](GUIDE.md#构建)
 
+在 Apple Silicon Mac 上安装 Go 和 Xcode 命令行工具，运行 `bash build-macos.sh`。应用和 ZIP 输出到 `build/macos/`。[macOS 构建与测试](docs/macos-desktop.md)
+
 ## 更多资料
 
-[BOOTH 商店](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
+[多商店使用指南](docs/multi-store.md) · [浏览器扩展](extensions/vrc-library-browser/README.md) · [BOOTH 筛选与已购](docs/store-browser.md) · [百度网盘导入](docs/baidu-netdisk.md) · [Live2D](docs/live2d.md) · [机器人 HTTP API](native/static/docs/bot-api.md) · [更新日志](CHANGELOG.md)
 
 ## 合作伙伴
 
 特别感谢 [@sthsmall](https://github.com/sthsmall) 开发并维护 [BOOTH Lens](https://booth.catlee.fun/)。接入其 API 后，「照图找件」可以拆解整套穿搭，也可以框选单个部位搜索同款。
 
-「每日鸡蛋」经授权接入 BOOTH Daily，可浏览免费、部分免费和热门商品，一键将免费文件收入素材库。数据来源By焦糖可可：<https://loliice.github.io/booth-daily/>
+感谢焦糖可可授权「每日鸡蛋」使用 [BOOTH Daily](https://loliice.github.io/booth-daily/) 数据，可浏览免费、部分免费和热门商品。
 
 ## QQ Group
 

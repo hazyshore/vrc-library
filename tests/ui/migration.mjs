@@ -41,7 +41,10 @@ try {
     $('migrationExport').click();
     await wait(()=>blob);
     const partial=new DataTransfer();partial.items.add(new File([blob],'boards.zip'));
-    $('migrationFile').files=partial.files; $('migrationPreview').click();
+    $('migrationFile').files=partial.files;
+    $('migrationFile').dispatchEvent(new Event('change'));
+    if ($('migrationFileName').textContent !== 'boards.zip') throw Error('missing selected ZIP name');
+    $('migrationPreview').click();
     await wait(()=>!$('migrationConfirm').hidden);
     const scope=$('migrationSummary').textContent;
     if (!scope.includes('已保存搭配') || scope.includes('来源账号') || scope.includes('本地公告')) throw Error('incorrect partial preview');
@@ -54,6 +57,8 @@ try {
     await wait(()=>blob);
     const transfer=new DataTransfer();transfer.items.add(new File([blob],'transfer.zip',{type:'application/zip'}));
     $('migrationFile').files=transfer.files;
+    $('migrationFile').dispatchEvent(new Event('change'));
+    if ($('migrationFileName').textContent !== 'transfer.zip' || !$('migrationConfirm').hidden) throw Error('ZIP selection did not invalidate the previous preview');
     $('migrationUnlock').value='wrong-password'; $('migrationPreview').click();
     await wait(()=>!$('migrationPreview').disabled);
     if(!$('migrationConfirm').hidden || !$('migrationStatus').textContent.includes('口令'))throw Error('wrong password allowed');
@@ -61,6 +66,7 @@ try {
     await wait(()=>!$('migrationConfirm').hidden);
     if(!$('migrationSummary').textContent.includes('账号 1 个'))throw Error('missing account count');
     $('migrationConfirm').click(); await wait(()=>!$('migrationCancel').hidden);
+    if ($('migrationFile').files.length || $('migrationFileName').textContent !== '未选择文件') throw Error('ZIP name not cleared after confirmation');
     if(!(await api('api/migration?action=status')).pending)throw Error('confirmation failed');
     $('migrationCancel').click(); await wait(()=>$('migrationCancel').hidden);
     if((await api('api/migration?action=status')).pending)throw Error('cancel failed');

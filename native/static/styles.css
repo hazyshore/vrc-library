@@ -121,7 +121,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .shop-editor { padding: 16px 0; }
 .shop-editor fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .shop-editor label, .shop-fulfill label { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 13px; color: var(--muted); min-width: 0; }
-.shop-editor input:not([type="checkbox"]):not([type="range"]), .shop-editor select, .shop-editor textarea, .shop-fulfill textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 9px 10px; font: inherit; }
+.shop-editor input:not([type="checkbox"], [type="range"], [type="file"]), .shop-editor select, .shop-editor textarea, .shop-fulfill textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 9px 10px; font: inherit; }
 .shop-editor textarea, .shop-fulfill textarea { resize: vertical; }
 .shop-editor small { color: var(--muted); }
 .shop-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
@@ -1349,6 +1349,34 @@ body.no-upload :is(#uploadBtn) { display: none !important; }
 .migration-options button, #migrationPassword { margin-top: 8px; }
 #migrationPassword, #migrationUnlock { box-sizing: border-box; width: min(100%, 280px); padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; }
 [data-page="backup"] details { margin-top: 12px; }
+[data-page="backup"] summary { cursor: pointer; font-weight: 600; }
+.migration-restore-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; margin-top: 10px; }
+.migration-restore-fields #migrationUnlock { width: 100%; min-width: 0; height: 38px; border-radius: 8px; }
+/* 设置里的文件选择器。迁移包保留原生输入层，文件名与按钮单独排版。 */
+.migration-file, .shop-editor input[type="file"] {
+  display: block; width: 100%; min-width: 0; height: 38px; padding: 3px 10px 3px 3px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  font: inherit; font-size: 13px; color: var(--muted); text-overflow: ellipsis; cursor: pointer;
+}
+.migration-file { position: relative; display: flex; align-items: center; }
+.migration-file input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.migration-file input::file-selector-button { cursor: inherit; }
+.migration-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#migrationFileName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#migrationFileName.selected { color: var(--ink); }
+.migration-file-button, .shop-editor input[type="file"]::file-selector-button {
+  margin: 0 10px 0 0; padding: 0 12px; height: 30px;
+  border: 0; border-radius: 5px; background: var(--accent-soft); color: var(--shop-accent);
+  font: inherit; font-weight: 600; cursor: inherit;
+}
+.migration-file-button { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.migration-file-button svg { width: 16px; height: 16px; }
+.migration-file:has(:disabled), .shop-editor input[type="file"]:disabled { cursor: default; opacity: .55; }
+@media (hover: hover) {
+  .migration-file:has(:enabled):hover, .shop-editor input[type="file"]:enabled:hover { border-color: var(--accent); }
+  .migration-file:has(:enabled):hover .migration-file-button,
+  .shop-editor input[type="file"]:enabled:hover::file-selector-button { background: var(--accent); color: var(--accent-ink); }
+}
 #migrationCount { align-self: center; }
 .booth-sub.off { opacity: .55; }
 .nobooth-dirs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13.5px; }

@@ -979,8 +979,14 @@
             </fieldset>
             <div class="set-actions start"><button type="button" id="migrationExport" class="btn primary">导出迁移备份</button><span id="migrationCount" class="set-help" aria-live="polite"></span></div>
             <details><summary>从迁移 ZIP 恢复</summary>
-              <input type="file" accept=".zip" id="migrationFile" aria-label="迁移 ZIP">
-              <input type="password" id="migrationUnlock" autocomplete="off" placeholder="含加密项目时填写迁移口令" aria-label="导入迁移口令">
+              <div class="migration-restore-fields">
+                <label class="migration-file">
+                  <span class="migration-file-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 18l3-7h16l-3 8a2 2 0 0 1-2 1H5a2 2 0 0 1-2-2Z"/></svg>选择 ZIP</span>
+                  <span id="migrationFileName">未选择文件</span>
+                  <input type="file" accept=".zip" id="migrationFile" aria-label="选择迁移 ZIP 文件">
+                </label>
+                <input type="password" id="migrationUnlock" autocomplete="off" placeholder="迁移口令（仅加密项目需要）" aria-label="导入迁移口令">
+              </div>
               <div class="set-actions start"><button type="button" id="migrationPreview" class="btn">预览恢复内容</button></div>
               <p id="migrationSummary" class="set-help" role="status"></p>
               <button type="button" id="migrationConfirm" class="btn" hidden>确认替换，重启后生效</button>

@@ -62,7 +62,15 @@ function bindMigrationBackup() {
   refreshSelection();
   let token = '', restoreAccounts = false;
   const invalidate = () => { token = ''; apply.hidden = true; summary.textContent = ''; };
-  file.onchange = invalidate;
+  function updateFileName() {
+    const name = file.files[0]?.name || '';
+    const label = $('migrationFileName');
+    label.textContent = name || '未选择文件';
+    label.classList.toggle('selected', Boolean(name));
+    file.title = name || '选择迁移 ZIP 文件';
+    invalidate();
+  }
+  file.onchange = updateFileName;
   unlock.oninput = invalidate;
   const cancel = $('migrationCancel');
   const controls = [cancel, file, unlock, apply, ...inputs.values(), toggle, password, $('migrationPreview'), exportBtn];
@@ -107,7 +115,7 @@ function bindMigrationBackup() {
   });
   apply.onclick = () => perform('正在安排恢复…', async () => {
     await api('api/migration?action=confirm&token=' + encodeURIComponent(token), {method:'POST'});
-    invalidate(); file.value = ''; cancel.hidden = false;
+    file.value = ''; updateFileName(); cancel.hidden = false;
     status.textContent = '已安排恢复。请停用再启用素材库。' + (restoreAccounts ? '使用来源备份里的管理员账号登录。' : '');
   });
 }

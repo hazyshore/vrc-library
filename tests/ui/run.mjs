@@ -1102,6 +1102,33 @@ try {
     expect(r.headHidden && r.closed && r.msg.includes('认不出'), JSON.stringify(r));
   });
 
+  await test('下拉框：BOOTH 分类、商店和设置统一箭头留白，Esc 只关闭选项菜单', async () => {
+    const r = await page.eval(`
+      const ids = ['ownedBrowseCat', 'ownedBrowseMode', 'ownedBrowseSort', 'ownedDailyDate', 'catalogCategory', 'catalogSort', 'sourceEngine', 'newAccountRole', 'pfLensPool'];
+      const inset = getComputedStyle(document.documentElement).getPropertyValue('--select-inset').trim();
+      const bad = ids.filter(id => {
+        const css = getComputedStyle($(id));
+        return css.paddingLeft !== inset || parseFloat(css.paddingRight) < parseFloat(inset) + 18 ||
+          css.backgroundImage === 'none' || !css.backgroundPositionX.includes(inset);
+      });
+      const trigger = getComputedStyle($('sortSelectBox').querySelector('.fsel-btn'));
+      const cat = $('ownedBrowseCat');
+      const old = Array.from(cat.options);
+      try {
+        $('ownedDialog').hidden = false;
+        cat.add(new Option('3Dモーション・アニメーション', 'long'));
+        cat.lastElementChild.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        const picker = !CSS.supports('appearance: base-select') || !CSS.supports('selector(select::picker(select))') ||
+          (getComputedStyle(cat).appearance === 'base-select' && getComputedStyle(cat, '::picker(select)').borderRadius === '12px');
+        return { bad, picker, kept: !$('ownedDialog').hidden, aligned: trigger.paddingRight === inset && trigger.paddingLeft === inset };
+      } finally {
+        cat.replaceChildren(...old);
+        closeOwned();
+      }
+    `);
+    expect(!r.bad.length && r.picker && r.kept && r.aligned, JSON.stringify(r));
+  });
+
   await test('BOOTH 免费商品：读到的文件按库里有 / 下载中 / 可下载显示，链接不对会提示', async () => {
     const r = await page.eval(`
       $('ownedBtn').click();
@@ -3652,6 +3679,11 @@ try {
         filter: !!$('filterSelect').offsetParent, seg: !!$('kindGroup').offsetParent, touch: TOUCH,
         drag: document.querySelector('.card').getAttribute('draggable'),
         tap: getComputedStyle(document.documentElement).webkitTapHighlightColor };`);
+    const nativePicker = await page.eval(`
+      const s = getComputedStyle($('filterSelect'));
+      return s.appearance === 'none' && s.backgroundImage !== 'none' && s.backgroundPositionX.includes(s.paddingLeft);
+    `);
+    expect(nativePicker, '触屏下拉保留系统菜单，箭头和文字边距一致');
     expect(r.touch, '页面没认成触屏');
     expect(r.h <= 110, '顶栏太高：' + r.h);
     expect(r.sw <= r.w, '页面横向溢出：' + r.sw);

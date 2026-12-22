@@ -5,7 +5,7 @@
 // 页面按 index.html 里的顺序依次加载 js/ 下的各个文件，它们共用同一个全局作用域。
 
 const SELECT_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-const SELECT_CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
+const SELECT_CARET = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4 6 8.5 10.5 4"/></svg>';
 
 function enhanceSelect(sel, { allowTouch = false } = {}) {
   if (!sel || sel.dataset.enhanced || (!allowTouch && !window.matchMedia('(hover: hover) and (pointer: fine)').matches)) return;

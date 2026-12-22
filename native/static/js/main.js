@@ -161,6 +161,8 @@ function bind() {
   bindSpotlight();
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('spotKey').textContent = '⌘K';
   document.addEventListener('keydown', (event) => {
+    // 可定制的原生下拉会把按键发给 option。Esc 只收起菜单，方向键留给选项。
+    if (event.target instanceof HTMLOptionElement) return;
     if ($('appendUploadDialog').open || $('modelCategoryDialog').open || $('shopBuyDialog').open || $('itemNameDialog').open || $('documentViewer').open || $('appUpdateDialog').open || $('startGuide').open || $('feedbackDialog').open) return;
     if (!$('uploadDialog').hidden && !$('netdiskPanel').hidden) {
       netdiskKey(event);

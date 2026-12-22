@@ -29,7 +29,11 @@ self.onmessage = async ({ data }) => {
         if (file) {
           for (let i = 0; i < size; i += 4 << 20) consume(await file.slice(i, i + (4 << 20)).arrayBuffer());
         } else await entry.writeTo(consume);
-        proofs.push({ path: m.path, size, hash: digest.hex() });
+        const hash = digest.hex();
+        if (m.expectedHash && hash !== String(m.expectedHash).toLowerCase()) {
+          throw new Error(m.path + ' 与旧库记录的校验值不符，请核对原件或重新导出。');
+        }
+        proofs.push({ path: m.path, size, hash });
       } catch (err) {
         if (!['NotFoundError','NotReadableError'].includes(err.name)) throw err;
       }

@@ -17,10 +17,10 @@ function sourceImportHashes(worker, members, backup, progress) {
 function sourceImportManifest(asset, mappings) {
   const existing = [], copies = new Map(), bases = new Map();
   let skipped = 0;
-  function add(root, rel, file, archive, parent) {
+  function add(root, rel, file, archive, parent, info) {
     const key = root + '/' + rel;
     if (copies.has(key)) return;
-    copies.set(key, { root, rel, file, archive });
+    copies.set(key, { root, rel, file, archive, info });
     const parts = parent === '.' ? [] : parent.split('/');
     const base = bases.get(root);
     if (!base) bases.set(root, parts);
@@ -38,10 +38,10 @@ function sourceImportManifest(asset, mappings) {
         const prefix = f.rel === '.' ? '' : f.rel + '/';
         for (const [p, file] of m.blobs) if (p.startsWith(prefix)) add(f.root, p, file, '', f.rel);
       } else if (m.blobs.has(f.rel)) {
-        add(f.root, f.rel, m.blobs.get(f.rel), '', f.rel.split('/').slice(0, -1).join('/') || '.');
+        add(f.root, f.rel, m.blobs.get(f.rel), '', f.rel.split('/').slice(0, -1).join('/') || '.', f);
       }
     } else if (target === '@archive') {
-      add(f.root, f.rel, null, f.archivePath, f.rel.split('/').slice(0, -1).join('/') || '.');
+      add(f.root, f.rel, null, f.archivePath, f.rel.split('/').slice(0, -1).join('/') || '.', f);
     } else {
       const parent = m.sub.value.trim().replaceAll('\\', '/').replace(/\/$/, '');
       const path = [parent, f.rel === '.' ? '' : f.rel].filter(Boolean).join('/');
@@ -50,10 +50,10 @@ function sourceImportManifest(asset, mappings) {
   }
   const files = [];
   for (const f of copies.values()) {
-    const rel = f.rel.split('/').slice(bases.get(f.root).length).join('/');
+    const rel = f.info?.outputPath || f.rel.split('/').slice(bases.get(f.root).length).join('/');
     if (rel.split('/').some(p => !p || /^[.@#]/.test(p) || /^(thumbs\.db|desktop\.ini)$/i.test(p))) { skipped++; continue; }
     const path = (bases.size > 1 ? '目录' + (f.root + 1) + '/' : '') + rel;
-    files.push({ path, file: f.file, archive: f.archive });
+    files.push({ path, file: f.file, archive: f.archive, expectedHash: f.info?.expectedHash });
   }
   return { existing, files, skipped };
 }

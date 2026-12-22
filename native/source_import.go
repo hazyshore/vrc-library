@@ -28,12 +28,16 @@ type importProof struct {
 	Size       int64
 }
 type sourceImportRequest struct {
+	Metadata                  importMetadata
+	Thumbnail                 []byte
+	Favorite                  bool
 	Title, Booth, Destination string
 	Existing                  []importLocation
 	Uploads                   []importUpload
 	Proofs                    []importProof
 }
 type sourceImportResult struct {
+	Warning string   `json:"warning,omitempty"`
 	Copied  int      `json:"copied"`
 	Reused  int      `json:"reused"`
 	Skipped int      `json:"skipped"`
@@ -436,6 +440,9 @@ func (lib *library) readImportMembers(ctx context.Context, user string, dest int
 
 func (lib *library) importSource(ctx context.Context, user string, req sourceImportRequest) (sourceImportResult, error) {
 	var result sourceImportResult
+	if err := req.Metadata.validate(); err != nil {
+		return result, err
+	}
 	roots := lib.rootPaths()
 	dest := slices.Index(roots, req.Destination)
 	if dest < 0 {
@@ -601,8 +608,16 @@ func (lib *library) importSource(ctx context.Context, user string, req sourceImp
 	if len(targets) == 0 {
 		return result, nil
 	}
-	if req.Booth != "" || len(additions) > 0 {
+	if len(req.Thumbnail) > 0 {
+		if key, coverErr := lib.saveImportCover(req.Thumbnail); coverErr == nil {
+			req.Metadata.Cover = key
+		} else {
+			result.Warning = "旧库封面保存失败。"
+		}
+	}
+	if req.Booth != "" || len(additions) > 0 || !req.Metadata.empty() {
 		err = lib.updateSources(func(_ map[string]sourceReview, s *settings) error {
+			s.addImportMetadata(targets, req.Metadata)
 			s.FolderModes = mergeImportMap(s.FolderModes, modes)
 			s.ImportFiles = mergeImportMap(s.ImportFiles, explicit)
 			bindings := map[string]string{}
@@ -651,6 +666,12 @@ func (lib *library) importSource(ctx context.Context, user string, req sourceImp
 		lib.install(&next)
 		lib.rescanSoon()
 	}
+	if req.Favorite && lib.importFavorites(user, targets) != nil {
+		result.Warning += "当前账号的收藏保存失败。"
+	}
+	if !req.Metadata.empty() {
+		lib.buildTagIndex()
+	}
 	return result, nil
 }
 
@@ -668,11 +689,12 @@ func mergeImportMap(old, added map[string]string) map[string]string {
 // authorized root. Carry location-scoped metadata with the originals.
 func (lib *library) moveImportLocationsLocked(rootDir string, records []moveItemRecord, reverse bool) error {
 	root := slices.Index(lib.rootPaths(), rootDir)
-	if root < 0 || len(lib.settings.ImportBindings)+len(lib.settings.ImportFiles)+len(lib.settings.FolderModes) == 0 {
+	if root < 0 || len(lib.settings.ImportBindings)+len(lib.settings.ImportFiles)+len(lib.settings.FolderModes)+len(lib.settings.ImportMetadata) == 0 {
 		return nil
 	}
 	next := lib.settings
 	next.ImportBindings = maps.Clone(next.ImportBindings)
+	next.ImportMetadata = maps.Clone(next.ImportMetadata)
 	next.ImportFiles = maps.Clone(next.ImportFiles)
 	next.FolderModes = maps.Clone(next.FolderModes)
 	changed := false
@@ -701,6 +723,13 @@ func (lib *library) moveImportLocationsLocked(rootDir string, records []moveItem
 				next.ImportBindings[dest] = val
 				delete(next.ImportBindings, key)
 				changed = true
+			}
+			for key, val := range next.ImportMetadata {
+				if key == from || strings.HasPrefix(key, from+"/") {
+					next.ImportMetadata[to+key[len(from):]] = val
+					delete(next.ImportMetadata, key)
+					changed = true
+				}
 			}
 			for key, val := range next.ImportFiles {
 				if key != from && !strings.HasPrefix(key, from+"/") {

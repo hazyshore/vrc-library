@@ -49,6 +49,7 @@ type library struct {
 	packagePreviewWake chan struct{}
 	packagePreviews map[string]packagePreviewRef // 受 mu 保护，磁盘缓存不进素材索引
 	downloadPriority downloadPriority
+	portableExports portableExports
 	sourceSearch sourceSearchJob
 	batch        batchFind           // 批量找 Booth 号（batchfind.go），有自己的锁
 	accounts     *accountStore       // 账号与登录（accounts.go），有自己的锁；为 nil 时不认证（只在测试里）
@@ -616,6 +617,7 @@ func (lib *library) routes() http.Handler {
 	mux.HandleFunc("/api/migration", lib.handleMigration)
 	mux.HandleFunc("/api/migration-preview/paths", lib.handleMigrationPaths)
 	mux.HandleFunc("/api/source-migration/import", lib.handleLibraryMigrationImport)
+	mux.HandleFunc("/api/source-migration/export", lib.handleSourceExport)
 	mux.HandleFunc("/api/booth-refresh", lib.handleBoothRefresh)
 	mux.HandleFunc("/api/booth-search", lib.handleBoothSearch)
 	mux.HandleFunc("/api/sources", lib.handleSources)
@@ -893,6 +895,8 @@ func (lib *library) handleRescan(w http.ResponseWriter, r *http.Request) {
 }
 
 type itemView struct {
+	ImportCover string          `json:"importCover,omitempty"`
+	Imported    *importMetadata `json:"imported,omitempty"`
 	StoreCoverOff bool `json:"storeCoverOff,omitempty"`
 	StoreCoverVersion int64 `json:"storeCoverVersion,omitempty"`
 	*Item
@@ -954,6 +958,12 @@ func (lib *library) view(item *Item) itemView {
 	view.Category, view.Model = lib.itemCategory(item)
 	view.PluginKind = pluginCategoryKind(view.Category)
 	view.CustomName = lib.settings.ItemNames[bindKey(item)]
+	if m := lib.imported(item); !m.empty() {
+		view.Shop = m.Creator
+		if item.Cover == "" {
+			view.ImportCover = m.Cover
+		}
+	}
 	if clean := cleanTitle(item.Title); clean != item.Title {
 		view.Display = clean
 	}
@@ -970,7 +980,7 @@ func (lib *library) view(item *Item) itemView {
 	view.Adult = lib.isAdultLocked(item)
 	view.AdultMark = lib.settings.AdultMarks[bindKey(item)]
 	if info := lib.boothCache[item.Booth]; item.Booth != "" && info != nil {
-		view.Shop, view.BoothName = info.Shop, info.Name
+		view.Shop, view.BoothName = firstNonEmpty(info.Shop, view.Shop), info.Name
 		view.ShopURL = info.ShopURL
 		name := strings.TrimSpace(info.Name)
 		if name == item.Title {
@@ -992,6 +1002,11 @@ func (lib *library) view(item *Item) itemView {
 // itemCategory：「单模型适配 Single/Airi/衣服 Clothes/…」→ 类型「衣服 Clothes」、模型「Airi」；
 // 直接放在模型文件夹里的是「本体」；其他素材取顶层分类（如「着色器 Shader」）。
 func (lib *library) itemCategory(item *Item) (category, model string) {
+	if underPath(item.Dir, "迁入素材") {
+		if c := lib.imported(item).Category; c != "" {
+			return c, ""
+		}
+	}
 	if folder, rest := lib.singleFolderOf(item); folder != "" {
 		model = avatarFolderName(folder)
 		if rest == "" && model != "" {
@@ -1096,6 +1111,12 @@ func (lib *library) handleItems(w http.ResponseWriter, r *http.Request) {
 			}
 			if info := lib.boothCache[item.Booth]; info != nil {
 				text += " " + info.Shop + " " + info.Name
+			}
+			if m := lib.imported(item); !m.empty() {
+				text += " " + m.Creator + " " + m.Category
+				if isAdmin(r) && (vis == nil || !vis.streamer) {
+					text += " " + m.Note
+				}
 			}
 			haystack := strings.ToLower(text) + " " + lib.itemTagText[item.ID]
 			ok := true
@@ -1341,6 +1362,18 @@ func (lib *library) handleItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	boothEnabled := lib.settings.BoothEnabled
+	if m := lib.imported(item); !m.empty() && (vis == nil || !vis.guest && !vis.streamer) {
+		if !isAdmin(r) {
+			m.Note = ""
+		}
+		view.Imported = &m
+		if info := lib.productTagInfo(item); info != nil {
+			tagCards = lib.tagCards(item, info.Tags, vis)
+			if info.Shop != "" {
+				shopViews, shopTotal = lib.shopOthers(item, info.Shop, vis)
+			}
+		}
+	}
 	dupViews := []itemView{}
 	if d := lib.dups[item.ID]; d != nil && !lib.keptDups[item.ID] {
 		for _, id := range lib.dupMembers[d.group] {

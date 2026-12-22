@@ -35,6 +35,10 @@ var thumbWidths = map[int]int{360: 82, 720: 84, 1600: 88}
 
 func (lib *library) handleThumb(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
+	if key := query.Get("importCover"); key != "" {
+		lib.serveImportCover(w, r, key)
+		return
+	}
 	if key := query.Get("preview"); key != "" {
 		lib.servePackagePreview(w, r, key)
 		return

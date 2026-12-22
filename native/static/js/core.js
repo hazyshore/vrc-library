@@ -97,6 +97,9 @@ function formatDate(seconds) {
 function thumbURL(item, name, width) {
   return `thumb?id=${encodeURIComponent(item.id)}&n=${encodeURIComponent(name)}&w=${width}`;
 }
+function importCoverURL(item) {
+  return `thumb?id=${encodeURIComponent(item.id)}&importCover=${encodeURIComponent(item.importCover)}`;
+}
 function packagePreviewLabel(item) {
   return item.archiveCover ? '压缩包展示图' : '预制件预览图';
 }

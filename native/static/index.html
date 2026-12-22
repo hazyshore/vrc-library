@@ -242,6 +242,7 @@
         <div id="introTabs" class="product-tabs" hidden></div>
         <span class="intro-source" id="introSource"></span>
       </header>
+      <details id="importedInfo" hidden><summary>旧库整理信息</summary><p class="set-help"></p></details>
       <div class="intro-body" id="introBody"></div>
     </section>
 
@@ -420,6 +421,7 @@
           <button id="settingsTab-trash" type="button" role="tab" data-owner="history" data-tab="trash" aria-selected="false" class="admin-only" hidden>回收站</button>
           <button id="settingsTab-backup" type="button" role="tab" data-owner="backups" data-tab="backup" aria-selected="false" hidden>本库备份</button>
           <button id="sourcePreviewTab" type="button" role="tab" data-owner="backups" data-tab="migration-preview" aria-selected="false" hidden>从其他素材库迁入</button>
+          <button id="sourceExportTab" type="button" role="tab" data-owner="backups" data-tab="migration-export" aria-selected="false" hidden>迁出到其他素材库</button>
           <button id="settingsTab-account" type="button" role="tab" data-owner="people" data-tab="account" aria-selected="false" hidden>账号</button>
           <button id="settingsTab-contrib" type="button" role="tab" data-owner="people" data-tab="contrib" aria-selected="false" hidden>贡献</button>
           <button id="settingsTab-pointshop" type="button" role="tab" data-owner="people" data-tab="pointshop" aria-selected="false" hidden>积分商店</button>
@@ -888,17 +890,24 @@
             <details class="source-preview-guide">
               <summary>使用方法 · 从旧软件选择哪个文件？</summary>
               <dl>
+                <dt>VRC 素材库</dt><dd>选择「迁出到其他素材库」生成的通用 ZIP，可直接核对原件和整理信息。整套应用的迁移备份请到「本库备份」恢复。</dd>
                 <dt>VRCAL</dt><dd>在「设置与备份」导出备份，选择 <code>*.vrclib.json</code>。</dd>
                 <dt>MioVRCA</dt><dd>在设置的「迁移到另一台电脑」点击「导出素材库」，选择生成的 ZIP。</dd>
                 <dt>ItemManager</dt><dd>打开 <code>Item Manager.exe</code> 所在文件夹，进入 <code>data</code>，选择 <code>items.json</code>。有些条目只登记了商品链接或文件夹。</dd>
                 <dt>AvatarVault</dt><dd>使用「导出整库」，选择生成的 ZIP，或导出文件夹里的 <code>index.json</code>。ZIP 内的原件会直接核对；选择索引时，请对应到包含 <code>orig</code> 的那一层。外部引用的文件夹需另外指定位置。</dd>
+                <dt>KonoAsset</dt><dd>选择结构化 ZIP、按名称整理的 ZIP，或 <code>metadata</code> 下的单个分类 JSON。选 JSON 时对应到含 <code>data</code> 的库目录。</dd>
+                <dt>Hoard Asset Manager</dt><dd>选择下载目录里的 <code>catalog.json</code>，再指定该目录。也可选择单件商品的 <code>asset.json</code> 和所在文件夹。</dd>
+                <dt>Avatance</dt><dd>选择数据目录（Windows 默认在 <code>%LOCALAPPDATA%\Avatance</code>）里的 <code>library.sqlite</code>，再选择本机的 <code>blobs</code> 文件夹。复制时会恢复原文件名。</dd>
+                <dt>NekoNekoAsset</dt><dd>选择完整备份 ZIP，可直接核对包内原件。也可选择元数据 JSON 或 <code>.nna/data/catalogue.sqlite3</code>，再指定存储目录。</dd>
+                <dt>LibManor</dt><dd>选择应用数据目录（Windows 正式版在 <code>%APPDATA%\app.libmanor.desktop</code>）里的 <code>library.sqlite</code>，再指定当初扫描的素材目录。候选商品需自行核对。</dd>
+                <dt>AssetsManagerForVRChat</dt><dd>选择 Unity 工程内的 <code>ProjectSettings/AssetsManagerForVRChat/library.json</code>，再指定工程根目录。选择本机工程文件夹可按 GUID 定位资源，并收集 .meta 和文本中引用的工程内依赖。授权目录只复用登记路径。</dd>
               </dl>
-              <p class="set-help">给旧目录指定现在的位置，点击「核对文件」。勾选素材后，展开选择要绑定的 BOOTH 商品，每张卡最多绑定一个。点击「核对迁入清单」，确认目标目录和数量后再入库。</p>
+              <p class="set-help">数据库仅在本机读取。请先退出旧软件，再选择 SQLite 主文件。给旧目录指定现在的位置，点击「核对文件」。勾选素材后，展开选择要绑定的 BOOTH 商品，每张卡最多绑定一个。点击「核对迁入清单」，确认目标目录和数量后再入库。</p>
             </details>
             <label class="source-backup-drop" id="sourceBackupDrop">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M13 3l5 5h-5zM18 12v8m-3-3 3 3 3-3"/></svg>
-              <span><strong id="sourceBackupLabel">选择或拖入素材库备份</strong><small>JSON 或 ZIP 文件</small></span>
-              <input type="file" id="sourcePreviewFile" aria-label="选择素材库备份" accept=".json,.zip">
+              <span><strong id="sourceBackupLabel">选择或拖入素材库备份</strong><small>JSON、ZIP 或 SQLite 文件</small></span>
+              <input type="file" id="sourcePreviewFile" aria-label="选择素材库备份" accept=".json,.zip,.nna-backup,.sqlite,.sqlite3,.db">
             </label>
             <p class="set-status" id="sourcePreviewStatus" role="status"></p>
           </div>
@@ -931,6 +940,9 @@
             <div class="source-import-actions">
               <label for="sourceImportDest">新文件复制到</label>
               <select id="sourceImportDest"></select>
+              <label><input type="checkbox" id="sourceImportMetadata" checked> 保留旧库分类、标签、作者、备注和封面</label>
+              <label><input type="checkbox" id="sourceImportFavorites" checked> 将旧库收藏加入当前账号</label>
+              <p id="sourceImportMetadataHelp" class="set-help">备注在界面中仅管理员可见，随素材库设置一起备份。保留库内已有信息，不移动原件。封面可从备份或对应的本机目录读取。</p>
               <p class="set-help">本机按内容校验，库中已有的原件直接复用。独立压缩包逐份比对，工程目录按整组文件核对，保留内部路径。已有其他 BOOTH 绑定的素材会跳过。</p>
               <button class="btn primary" type="button" id="sourceImportReview" disabled>核对迁入清单</button>
               <div id="sourceImportConfirmBox" hidden>
@@ -944,6 +956,53 @@
               </div>
               <p id="sourceImportProgress" role="status"></p>
               <ul id="sourceImportReport"></ul>
+            </div>
+          </div>
+        </section>
+        <section class="set-page" id="sourceExportPage" data-page="migration-export" role="tabpanel" aria-labelledby="sourceExportTab" hidden>
+          <div class="set-block">
+            <h3>迁出到其他素材库</h3>
+            <div class="export-target">
+              <label for="sourceExportTarget">目标软件</label>
+              <select id="sourceExportTarget" aria-describedby="sourceExportHelp" disabled><option value="portable">通用 ZIP</option></select>
+            </div>
+            <p class="set-help" id="sourceExportHelp" aria-live="polite"></p>
+            <div id="sourceExportDestinationBox" hidden>
+              <label for="sourceExportDestination">目标解压目录</label>
+              <input id="sourceExportDestination" type="text" placeholder="例如 D:\VRC迁出" autocomplete="off">
+              <p class="set-help">请填写接收电脑上的实际解压目录。这个路径只用于生成索引，不会在服务器上创建文件夹。</p>
+            </div>
+            <div class="export-filters">
+              <input id="sourceExportSearch" type="search" aria-label="搜索迁出素材" placeholder="搜索名称、目录、作者或 BOOTH 编号">
+              <select id="sourceExportFilter" aria-label="筛选迁出素材">
+                <option value="all">全部素材</option>
+                <option value="favorite">我的收藏</option>
+                <option value="booth">有 BOOTH 链接</option>
+                <option value="selected">已勾选</option>
+              </select>
+            </div>
+            <div class="set-actions start">
+              <button type="button" class="btn" id="sourceExportSelect">勾选筛选结果</button>
+              <button type="button" class="text-btn" id="sourceExportClear">清空已选</button>
+              <button type="button" class="text-btn" id="sourceExportRefresh">刷新列表</button>
+              <span class="set-status" id="sourceExportCount" aria-live="polite"></span>
+            </div>
+            <div id="sourceExportRows"></div>
+            <div class="set-actions start" id="sourceExportPages" hidden>
+              <button type="button" class="btn" id="sourceExportPrev">上一页</button>
+              <span class="set-help" id="sourceExportPageCount"></span>
+              <button type="button" class="btn" id="sourceExportNext">下一页</button>
+            </div>
+            <div class="source-import-actions">
+              <label><input id="sourceExportNotes" type="checkbox"> 包含从旧库迁入的私人备注</label>
+              <p class="set-help">迁出只读取原库，不删除或移动文件。独立素材目录会包含其中的子文件和说明文档，请核对内容后再分享。</p>
+              <button type="button" class="btn primary" id="sourceExportReview" disabled>核对迁出清单</button>
+              <p id="sourceExportStatus" class="set-status" role="status"></p>
+              <div id="sourceExportConfirm" hidden>
+                <p id="sourceExportSummary"></p>
+                <a class="btn primary" id="sourceExportDownload" download>下载通用 ZIP</a>
+                <button type="button" class="text-btn" id="sourceExportBack">返回选择</button>
+              </div>
             </div>
           </div>
         </section>
@@ -2633,6 +2692,7 @@
 <script src="js/migration.js"></script>
 <script src="js/source-import.js"></script>
 <script src="js/migration-preview.js"></script>
+<script src="js/migration-export.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/account.js"></script>
 <script src="js/upload.js"></script>

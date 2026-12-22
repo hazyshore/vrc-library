@@ -30,11 +30,11 @@ const migrationWork = ".migration-work"
 
 var migrationMu sync.Mutex
 var migrationFiles = []string{"accounts.json", "settings.json", "booth.json", "moves.json", "notices.json", "contrib.json", "part-profiles.json", "migration-dates.json"}
-var migrationDirs = []string{"boards", "shop-images", "intros"}
+var migrationDirs = []string{"boards", "shop-images", "intros", "import-covers"}
 var migrationSecrets = []string{"booth-accounts.json", "booth-account.json", "assistant.json", "booth-lens.json", "source-gpt.json", "source-vision.json"}
 var migrationBoardPath = regexp.MustCompile(`^boards/[a-f0-9]{16}/([a-f0-9]{16})/(board\.json|photo|thumb)$`)
 var numericBooth = regexp.MustCompile(`^[0-9]{1,12}$`)
-var migrationAssets = regexp.MustCompile(`^(shop-images/[a-f0-9]{64}\.(png|jpg)|intros/[0-9]{4,9}\.txt)$`)
+var migrationAssets = regexp.MustCompile(`^(shop-images/[a-f0-9]{64}\.(png|jpg)|import-covers/[a-f0-9]{64}\.jpg|intros/[0-9]{4,9}\.txt)$`)
 
 type migrationManifest struct {
 	Format      string    `json:"format"`

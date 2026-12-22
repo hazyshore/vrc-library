@@ -7,7 +7,7 @@ import (
 
 // Each top-level store belongs to exactly one selectable category.
 var migrationGroups = map[string][]string{
-	"settings":    {"settings.json"},
+	"settings":    {"settings.json", "import-covers"},
 	"records":     {"moves.json", "migration-dates.json"},
 	"booth":       {"booth.json", "intros"},
 	"accounts":    {"accounts.json"},

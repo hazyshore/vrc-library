@@ -20,10 +20,22 @@ type tagCard struct {
 
 // 标签整理和搜索使用同一份商品资料。调用方持有 lib.mu 读锁。
 func (lib *library) productTagInfo(item *Item) *boothInfo {
+	info := lib.boothCache[item.Booth]
 	if c := item.Source; item.Booth == "" && c != nil && c.Details != nil {
-		return &boothInfo{Status: "ok", Name: c.Name, Shop: c.Shop, Tags: c.Details.Tags}
+		info = &boothInfo{Status: "ok", Name: c.Name, Shop: c.Shop, Tags: c.Details.Tags}
 	}
-	return lib.boothCache[item.Booth]
+	m := lib.imported(item)
+	if len(m.Tags) == 0 && m.Creator == "" {
+		return info
+	}
+	out := boothInfo{}
+	if info != nil {
+		out = *info
+	}
+	out.Status = "ok"
+	out.Shop = firstNonEmpty(out.Shop, m.Creator)
+	out.Tags = mergeImportTags(out.Tags, m.Tags)
+	return &out
 }
 
 // buildTagIndex：标签 / 店铺 → 素材 ID（按入库顺序，新的在前）。在重新匹配之后调用。

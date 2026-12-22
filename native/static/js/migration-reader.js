@@ -145,7 +145,7 @@ function avatarVault(data, archive, prefix = '') {
   if (hasStored) roots.unshift(vaultFolder);
   const result = normalize('AvatarVault', roots, entries);
   if (archive && hasStored) {
-    result.archiveRoot = 0;
+    result.archiveRoots = [0];
     for (const a of result.assets) for (const f of a.files) {
       if (f.root === 0) {
         f.archivePath = prefix + f.rel;
@@ -156,6 +156,273 @@ function avatarVault(data, archive, prefix = '') {
   return result;
 }
 
+// Paths from relative indexes must stay inside the directory explicitly
+// mapped by the user. A malformed path must never select the whole directory.
+function relativePath(value) {
+  if (typeof value !== 'string') return '';
+  const path = value.replaceAll('\\', '/');
+  return path.split('/').every(s => s && s !== '.' && s !== '..' && !/[:\0]/.test(s)) ? path : '';
+}
+
+function metadata(a) {
+  const text = v => typeof v === 'string' ? v.trim() : '';
+  return { category: text(a.category), creator: text(a.creator), tags: [...new Set(strings(a.tags).map(text).filter(Boolean))],
+    note: text(a.note), favorite: a.favorite === true };
+}
+
+function relativeLibrary(source) {
+  const roots = [], assets = [], indexes = new Map();
+  function file(label, value, kind = 'file') {
+    const rel = relativePath(value);
+    if (!rel) return null;
+    if (!indexes.has(label)) {
+      indexes.set(label, roots.length);
+      roots.push(label);
+    }
+    return { root: indexes.get(label), path: label + '/' + rel, rel, kind };
+  }
+  function add(name, files, links, info = {}) {
+    const unique = new Map();
+    for (const f of files) if (f) unique.set(f.path, f);
+    const asset = { name: String(name || '未命名素材'), files: [...unique.values()], links: sourceLinks(links), metadata: metadata(info) };
+    assets.push(asset);
+    return asset;
+  }
+  return { file, add, result: { source, roots, assets } };
+}
+
+function unityLibrary(data) {
+  const lib = relativeLibrary('AssetsManagerForVRChat');
+  const groups = new Map(data.groups.map(g => [g.id, g]));
+  for (const a of data.entries) {
+    const p = relativePath(a.cachedPath);
+    const links = list(a.links).map(l => [l.url, '资源链接']);
+    const parents = [], seen = new Set();
+    for (let g = groups.get(a.groupId); g && !seen.has(g.id); g = groups.get(g.parentId)) {
+      seen.add(g.id); parents.push(g); links.push([g.url, '分组链接']);
+    }
+    const notes = list(a.notes).map(n => [n.title, n.text].filter(Boolean).join('\n'));
+    const file = /^(Assets|Packages)\//.test(p) ? lib.file('Unity 工程目录（含 Assets）', p, 'path') : null;
+    const asset = lib.add(a.nickname || a.cachedName || p.split('/').pop(), [file], links, {
+      category: parents.map(g => g.name).reverse().join(' / '), tags: a.tags, favorite: a.favorite,
+      note: [...notes, ...parents.map(g => g.note)].filter(Boolean).join('\n') });
+    if (/^[a-f0-9]{32}$/i.test(a.guid)) asset.guid = a.guid.toLowerCase();
+    const cover = a.coverFile || parents.find(g => g.coverFile)?.coverFile;
+    if (relativePath(cover)) asset.cover = { root: 0, rel: 'ProjectSettings/AssetsManagerForVRChat/Covers/' + cover };
+  }
+  if (lib.result.assets.some(a => a.guid) && !lib.result.roots.length) lib.result.roots.push('Unity 工程目录（含 Assets）');
+  lib.result.unity = true;
+  return lib.result;
+}
+
+function hoard(entries, single) {
+  const lib = relativeLibrary('Hoard Asset Manager');
+  for (const a of entries) {
+    const folder = relativePath(a.folder);
+    // External locations are hints only. Never auto-select a server path
+    // from another installation's catalog.
+    const label = single ? 'Hoard 商品目录（含 asset.json）' :
+      a.location || a.library ? 'Hoard · ' + (a.location || a.library) : 'Hoard 下载目录（含 catalog.json）';
+    const files = strings(a.files).map(name => {
+      if (single || a.location) return lib.file(label, name);
+      return folder && lib.file(label, folder + '/' + name);
+    });
+    const asset = lib.add(a.name, files, [[a.page, '公开页面'], [a.url, '商品链接']],
+      { creator: a.creator, tags: a.tags, category: a.group, note: [a.note, a.your_note].filter(Boolean).join('\n') });
+    if (asset.files.length) asset.cover = { root: asset.files[0].root,
+      stem: (single || a.location ? '' : folder + '/') + '_thumbnail.' };
+  }
+  return lib.result;
+}
+
+const konoIndex = /^(?:avatars|avatarWearables|worldObjects|otherAssets)\.json$/i;
+
+function konoAsset(documents, archive, prefix = '') {
+  const lib = relativeLibrary('KonoAsset'), members = new Map();
+  const label = 'KonoAsset 库目录（含 data）';
+  if (archive) {
+    for (const path of archive.keys()) {
+      if (!path.startsWith(prefix + 'data/')) continue;
+      const rel = relativePath(path.slice(prefix.length));
+      const [, id, ...rest] = rel.split('/');
+      if (!id || !rest.length) continue;
+      if (!members.has(id)) members.set(id, []);
+      members.get(id).push({ ...lib.file(label, rel), archivePath: path, inArchive: true, outputPath: rest.join('/') });
+    }
+    lib.result.archiveRoots = [0];
+  }
+  const seen = new Set();
+  for (const doc of documents) {
+    const items = Array.isArray(doc) ? doc : [2, 3].includes(doc?.version) && doc.data;
+    if (!Array.isArray(items)) throw new Error('无法识别 KonoAsset 元数据版本。');
+    for (const a of items) {
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(a?.id) ||
+          typeof a.description?.name !== 'string' || seen.has(a.id)) throw new Error('KonoAsset 条目无效或重复。');
+      seen.add(a.id);
+      const files = members.get(a.id) || [lib.file(label, 'data/' + a.id, 'dir')];
+      const d = a.description;
+      const asset = lib.add(d.name, files, [[d.boothItemId, '商品编号']], {
+        creator: d.creator, category: a.category, tags: [...strings(d.tags), ...strings(a.supportedAvatars)], note: d.memo });
+      const rel = relativePath(d.imageFilename);
+      if (rel) asset.cover = { root: 0, rel: 'images/' + rel, archivePath: prefix + 'images/' + rel };
+    }
+  }
+  return lib.result;
+}
+
+// The human-readable export has no metadata JSON. Treat BOOTH.url as
+// text only, and never stage Windows shortcuts as original assets.
+async function konoReadable(archive) {
+  const groups = new Map(), lib = relativeLibrary('KonoAsset');
+  for (const [path, entry] of archive) {
+    const match = relativePath(path).match(/^(?:Avatars\/([^/]+)|(?:AvatarWearables|WorldObjects|OtherAssets)\/([^/]+)\/([^/]+))\/(.+)$/);
+    if (!match) continue;
+    const [, avatar, category, name, rel] = match;
+    const key = path.slice(0, -rel.length);
+    if (!groups.has(key)) groups.set(key, { name: avatar || name, category: category || '虚拟形象', files: [], links: [] });
+    const group = groups.get(key);
+    if (rel === 'BOOTH.url' && entry.size <= 8192) {
+      const url = (await (await entry.read()).text()).match(/^URL=(https?:\/\/[^\r\n]+)/mi)?.[1];
+      group.links.push([url, '商品链接']);
+    } else if (!/\.(url|lnk)$/i.test(rel)) {
+      group.files.push({ ...lib.file('KonoAsset 导出目录', path), archivePath: path, inArchive: true, outputPath: rel });
+    }
+  }
+  if (!groups.size) return null;
+  for (const g of groups.values()) lib.add(g.name, g.files, g.links, g);
+  lib.result.archiveRoots = [0];
+  return lib.result;
+}
+
+function nekoAsset(entries, roots, archive, inventory) {
+  const lib = relativeLibrary('NekoNekoAsset');
+  const labels = new Map(roots.map((r, i) => [r.id, 'NekoNekoAsset ' + (i + 1) + ' · ' + (r.label || r.path || r.id)]));
+  const paths = new Map(), prefixes = new Map();
+  if (archive) {
+    for (const id of [...labels.keys(), '__media']) {
+      const hex = Array.from(new TextEncoder().encode(id), b => b.toString(16).padStart(2, '0')).join('');
+      prefixes.set(id, 'payload/' + hex + '/');
+    }
+    for (const item of inventory) {
+      const prefix = prefixes.get(item.rootId), rel = relativePath(item.relativePath);
+      if (!prefix || !rel || item.isDirectory || item.archivePath !== prefix + rel) continue;
+      paths.set(item.archivePath, item);
+    }
+  }
+  for (const p of entries) {
+    const files = [];
+    function member(label, rootId, relative, outputPath) {
+      const f = lib.file(label, relative);
+      if (!f) return;
+      if (outputPath) f.outputPath = outputPath;
+      if (archive) {
+        const item = paths.get(prefixes.get(rootId) + f.rel);
+        f.archivePath = item?.archivePath;
+        f.inArchive = !!item && archive.has(f.archivePath);
+        if (item) f.expectedHash = item.hash;
+      }
+      files.push(f);
+    }
+    for (const a of list(p.files)) {
+      const label = labels.get(a.rootId);
+      if (!label || a.rootId === '__media') continue;
+      const base = relativePath(a.extractedPath);
+      const extracted = list(a.extractedInventory).filter(e => !e.isDirectory && relativePath(e.relativePath));
+      if (a.originalAvailable !== false || !base || !extracted.length) member(label, a.rootId, a.relativePath);
+      if (base && extracted.length && (a.originalAvailable === false || !a.relativePath)) {
+        for (const e of extracted) member(label, a.rootId, base + '/' + e.relativePath, base.split('/').pop() + '/' + relativePath(e.relativePath));
+      }
+    }
+    const id = (p.provider || p.store) === 'booth' ? p.id : '';
+    const asset = lib.add(p.title, files, [[p.sourceUrl, '商品链接'], [p.sourceOriginUrl, '原始链接'], [id, '商品编号']],
+      { ...p, creator: p.shop });
+    const media = relativePath(p.thumbnailPath);
+    if (media.startsWith('media/')) asset.cover = { root: files[0]?.root, rel: '.nna/data/' + media,
+      archivePath: paths.get(prefixes.get('__media') + media)?.archivePath };
+  }
+  if (archive) lib.result.archiveRoots = lib.result.roots.map((_, i) => i);
+  return lib.result;
+}
+
+function nekoBackup(data, archive) {
+  const catalog = archive ? data.catalogue : data;
+  const r = catalog?.records;
+  if (catalog?.format !== 'NekoNekoAsset' || catalog.version !== 1 || !catalog.complete ||
+      !Array.isArray(r?.product) || !Array.isArray(r.root) || !Array.isArray(r.artifact) ||
+      (archive && (data.version !== 1 || !Array.isArray(data.inventory)))) throw new Error('无法识别 NekoNekoAsset 备份。');
+  const edits = new Map(list(r.overlay).map(a => [a.id, a]));
+  const products = new Map(r.product.map(p => {
+    const edit = edits.get(p.id);
+    return [p.id, { ...p, ...edit, title: edit?.title || p.title, sourceUrl: edit?.sourceUrl,
+      sourceOriginUrl: p.sourceUrl, files: [] }];
+  }));
+  for (const a of r.artifact) products.get(a.productId)?.files.push(a);
+  return nekoAsset(products.values(), r.root, archive, data.inventory);
+}
+
+async function databaseLibrary(file) {
+  const { readSQLite } = await import('./migration-sqlite.js');
+  const { source, entries, roots } = await readSQLite(file);
+  if (source === 'NekoNekoAsset') return nekoAsset(entries, roots);
+  if (source === 'LibManor') {
+    for (const a of entries) a.links = sourceLinks(a.links);
+    const result = normalize(source, inferRoots(entries.flatMap(a => a.paths.map(([p]) => sourcePath(p)))), entries);
+    result.assets.forEach((asset, i) => {
+      asset.metadata = metadata(entries[i]);
+      const name = sourcePath(entries[i].thumbnail).split('/').pop();
+      if (relativePath(name)) asset.cover = { folder: 'thumbs', rel: name };
+    });
+    return result;
+  }
+  // Avatance stores unlabelled blobs. Map the local blobs directory and
+  // restore the original filename only when staging a copy.
+  const lib = relativeLibrary(source);
+  lib.result.localOnly = true;
+  for (const a of entries) {
+    const names = new Set(), files = [];
+    for (const { hash, name } of a.files) {
+      if (!/^[a-f0-9]{64}$/.test(hash) || !relativePath(name) || /[\\/]/.test(name)) continue;
+      const f = lib.file('Avatance · blobs 文件夹', hash.slice(0, 2) + '/' + hash);
+      f.expectedHash = hash;
+      f.outputPath = names.has(name.toLowerCase()) ? hash + '/' + name : name;
+      names.add(name.toLowerCase());
+      files.push(f);
+    }
+    const asset = lib.add(a.name, files, a.links, a);
+    if (relativePath(a.thumbnail)) asset.cover = { folder: 'thumbnails', rel: a.thumbnail };
+  }
+  return lib.result;
+}
+
+function portableLibrary(data, archive) {
+  const invalid = () => { throw new Error('通用 ZIP 索引无效，请重新从 VRC 素材库迁出。'); };
+  if (data.version !== 1 || !Array.isArray(data.assets) || !data.assets.length) invalid();
+  const lib = relativeLibrary('VRC 素材库'), folders = new Set();
+  for (const a of data.assets) {
+    const folder = relativePath(a?.folder);
+    if (!/^assets\/[^/]+$/.test(folder) || folders.has(folder) || typeof a.name !== 'string' ||
+        !Array.isArray(a.files) || !a.files.length) invalid();
+    folders.add(folder);
+    const names = new Set(), files = [];
+    for (const item of a.files) {
+      const name = relativePath(item?.name);
+      if (!name || names.has(name) || !/^[0-9a-f]{64}$/.test(item.sha256) || !Number.isSafeInteger(item.size) || item.size < 0) invalid();
+      names.add(name);
+      const path = folder + '/files/' + name;
+      files.push({ ...lib.file('通用 ZIP 解压目录（含 assets）', path), outputPath: name, archivePath: path,
+        inArchive: archive.get(path)?.size === item.size, expectedHash: item.sha256 });
+    }
+    const asset = lib.add(a.name, files, [[a.booth, '商品链接']], a);
+    if (a.cover) {
+      const rel = relativePath(a.cover);
+      if (!rel.startsWith(folder + '/')) invalid();
+      asset.cover = { root: 0, rel, archivePath: rel };
+    }
+  }
+  lib.result.archiveRoots = [0];
+  return lib.result;
+}
+
 async function readJSON(blob) {
   if (blob.size > maxJSON) throw new Error('整理数据超过 512 MB，请分批导出后再试。');
   try { return JSON.parse(await blob.text()); }
@@ -163,8 +430,23 @@ async function readJSON(blob) {
 }
 
 async function readBackup(file) {
-  if (!file.name.toLowerCase().endsWith('.zip')) {
+  if (/\.(sqlite3?|db)$/i.test(file.name)) return databaseLibrary(file);
+  if (!/\.(zip|nna-backup)$/i.test(file.name)) {
     const data = await readJSON(file);
+    if (data?.format === 'NekoNekoAsset') return nekoBackup(data);
+    if (data?.format === 'hoard-catalog' && [2, 3, 4].includes(data.version) && Array.isArray(data.assets)) return hoard(data.assets, false);
+    if (data?.format === 'hoard-asset' && [2, 3].includes(data.version)) return hoard([data], true);
+    // Hoard 1.5 did not write format/version. Require both the original
+    // filename and the store-specific fields before accepting these files.
+    if (data && data.format == null && data.version == null) {
+      const legacy = a => a && typeof a.name === 'string' && typeof a.store === 'string' && typeof a.folder === 'string' &&
+        Array.isArray(a.files) && Array.isArray(a.tags) && Array.isArray(a.suggested_tags);
+      if (file.name === 'catalog.json' && data.generated_at && Array.isArray(data.assets) && data.assets.every(legacy)) return hoard(data.assets, false);
+      if (file.name === 'asset.json' && legacy(data)) return hoard([data], true);
+    }
+    if (data?.schemaVersion === 1 && Array.isArray(data.groups) && Array.isArray(data.entries) &&
+        data.entries.every(a => a && typeof a.cachedPath === 'string')) return unityLibrary(data);
+    if (konoIndex.test(file.name) || data?.data?.[0]?.description?.boothItemId !== undefined) return konoAsset([data]);
     if (Array.isArray(data) && (data.length || file.name.toLowerCase() === 'items.json') &&
         data.every(a => a && typeof a.id === 'string' && typeof a.title === 'string' && typeof a.localPath === 'string')) {
       return itemManager(data);
@@ -185,15 +467,31 @@ async function readBackup(file) {
       return readJSON(await e.read());
     }
     if (!zip.entries.has('manifest.json')) {
+      const metadata = [...zip.entries.keys()].filter(p => /^(?:[^/]+\/)?metadata\/[^/]+$/.test(p) && konoIndex.test(p.split('/').pop()));
+      if (metadata.length) {
+        const prefixes = new Set(metadata.map(p => p.slice(0, p.lastIndexOf('metadata/'))));
+        if (prefixes.size !== 1 || metadata.reduce((sum, p) => sum + zip.entries.get(p).size, 0) > maxJSON) {
+          throw new Error('请选择单个 KonoAsset 结构化备份，元数据不得超过 512 MB。');
+        }
+        const docs = [];
+        for (const p of metadata) docs.push(await entry(p, maxJSON));
+        return konoAsset(docs, zip.entries, [...prefixes][0]);
+      }
       const indexes = zip.entries.has('index.json') ? ['index.json'] :
         [...zip.entries.keys()].filter(p => /^[^/]+\/index\.json$/.test(p));
-      if (indexes.length !== 1) throw new Error('请选择单个 AvatarVault 整库备份或 MioVRCA 导出的 ZIP。');
+      if (!indexes.length) {
+        const readable = await konoReadable(zip.entries);
+        if (readable) return readable;
+      }
+      if (indexes.length !== 1) throw new Error('无法识别 ZIP。请按「使用方法」选择整库备份。');
       const name = indexes[0];
       return avatarVault(await entry(name, maxJSON), zip.entries, name.slice(0, -'index.json'.length));
     }
-    const m = await entry('manifest.json', 4 * 1024 * 1024);
+    const m = await entry('manifest.json', 256 * 1024 * 1024);
+    if (m?.format === 'vrc-library-portable') return portableLibrary(m, zip.entries);
+    if (m?.format === 'NekoNekoAsset.full-backup') return nekoBackup(m, zip.entries);
     if (m?.app !== 'MioVRCA' || m.kind !== 'library-export' || m.format !== 1) {
-      throw new Error('请选择 MioVRCA「导出素材库」生成的 ZIP。');
+      throw new Error('请选择 MioVRCA 素材库导出包或 NekoNekoAsset 完整备份。');
     }
     const lib = await entry('library.json', maxJSON);
     if (!Array.isArray(lib.assets) && !(lib.assets === null && m.assets === 0)) throw new Error('导出包缺少素材列表。');

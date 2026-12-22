@@ -14,6 +14,7 @@ import (
 )
 
 type settings struct {
+	ImportMetadata map[string]importMetadata `json:"importMetadata,omitempty"`
 	StoreOffline *bool `json:"storeOffline,omitempty"`
 	StoreCacheMiB int `json:"storeCacheMiB,omitempty"`
 	ImportBindings map[string]string `json:"importBindings,omitempty"` // 迁入原件的树路径 → 可选商品号，仅保存在应用数据中

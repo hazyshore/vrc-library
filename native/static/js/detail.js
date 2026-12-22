@@ -427,6 +427,10 @@ function renderDetail(item, data) {
   renderItemSuggestions(item);
   renderRename(item);
   renderFix(item, data);
+  const imported = data?.item?.imported;
+  const info = $('importedInfo');
+  info.hidden = !imported;
+  info.querySelector('p').textContent = [imported?.category, imported?.creator, imported?.tags?.join('、'), imported?.note].filter(Boolean).join('\n');
   renderIntro(item, data);
   renderStage();
   for (const [el, top] of positions) {
@@ -461,7 +465,10 @@ async function copyText(text, label, container = document.body) {
 function detailPreviews(item) {
   const images = item.images || [];
   const local = images.map(name => ({ name, thumb: thumbURL(item, name, 360), src: thumbURL(item, name, 1600) }));
-  if (!images.length && item.packagePreview) {
+  if (!images.length && item.importCover) {
+    const src = importCoverURL(item);
+    local.push({ name: '旧库封面', package: true, src, thumb: src });
+  } else if (!images.length && item.packagePreview) {
     local.push({ name: packagePreviewLabel(item), package: true, src: packagePreviewURL(item), thumb: packagePreviewURL(item, 360) });
   }
   const remote = productShots(item).map((src, i) => ({

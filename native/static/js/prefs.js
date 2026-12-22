@@ -125,6 +125,7 @@ function showSettingsTab(target) {
   if (tab === 'moves') loadMoves();
   if (tab === 'trash') loadTrash();
   if (tab === 'backup') loadBackupInfo();
+  if (tab === 'migration-export') loadSourceExport();
   if (tab === 'https') loadHTTPS();
   if (tab === 'booth') { loadNetwork(); refreshStoreArchive(); }
   else leaveBoothNetwork();

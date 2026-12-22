@@ -135,11 +135,13 @@ function productPreviewURL(item) {
 function cardHTML(item, index) {
   const exts = uniqueExts(item);
   const dirLabel = cardDirLabel(item);
-  const packagePreview = !item.cover && item.packagePreview;
+  const packagePreview = !item.cover && !item.importCover && item.packagePreview;
   const previewLabel = packagePreview ? packagePreviewLabel(item) : '';
   let cover;
   if (item.cover) {
     cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
+  } else if (item.importCover) {
+    cover = `<img src="${importCoverURL(item)}" alt="旧库封面" loading="lazy" decoding="async" onload="this.classList.add('loaded')">`;
   } else if (packagePreview) {
     cover = `<img src="${packagePreviewURL(item, window.devicePixelRatio > 1 ? 720 : 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else if (!item.storeCoverOff && productPreviewURL(item)) {

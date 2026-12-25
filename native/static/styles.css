@@ -761,9 +761,9 @@ body:not(.no-upload) .upload-btn ~ .suggest-all { margin-left: 0; }
 .upload-help code { padding: 0 4px; border-radius: 4px; background: var(--sunken); font-size: 11.5px; }
 .upload-help-warn { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--ink); }
 .upload-help-foot { color: var(--faint); }
-.upload-zone.over, .upload-dragging #tree .upload-over { border-color: var(--accent); background: var(--accent-soft); }
 .append-dialog .upload-zone { display: grid; justify-items: center; gap: 7px; flex: none; background: transparent; cursor: pointer; color: var(--ink); }
-.append-dialog .upload-zone:is(:hover, .over) { border-color: var(--accent); background: var(--accent-soft); }
+.upload-zone.over, .upload-dragging #tree .upload-over { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .append-dialog .upload-zone:hover { border-color: var(--accent); background: var(--accent-soft); } }
 .append-dialog .upload-zone svg { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .append-dialog .upload-zone b { color: var(--accent); margin-left: 4px; }
 .append-dialog .upload-zone small, #appendUploadCount { color: var(--muted); font-size: 12px; }
@@ -3076,7 +3076,9 @@ body.streamer .pts-float { display: none; }
 .catalog-store-tabs [data-store="booth"] { --store-mark:#e94253; --store-text:#e94253; }
 @media (hover: hover) { .catalog-store-tabs button:hover { color:var(--store-text); border-color:var(--line); } }
 .catalog-store-tabs button[aria-pressed="true"] { color:var(--catalog-accent); background:var(--surface); border-color:var(--line); border-bottom-color:var(--store-mark); }
-.catalog-store-tabs [data-store="jinxxy"]:is(:hover,:focus-visible)::before { filter:drop-shadow(1px 1px #51b9c9) drop-shadow(1px 1px #d342b9); }
+.catalog-store-tabs [data-store="jinxxy"] { --jinxxy-filter:drop-shadow(1px 1px #51b9c9) drop-shadow(1px 1px #d342b9); }
+.catalog-store-tabs [data-store="jinxxy"]:focus-visible::before { filter:var(--jinxxy-filter); }
+@media (hover: hover) { .catalog-store-tabs [data-store="jinxxy"]:hover::before { filter:var(--jinxxy-filter); } }
 #storeImport { margin:12px 0; font-size:13px; }
 #storeImport summary { cursor:pointer; }
 #savedLibrary { margin-top:12px; }
@@ -3108,9 +3110,11 @@ body.streamer .pts-float { display: none; }
 .catalog-brand { display:flex; align-items:center; gap:12px; min-width:0; flex:0 1 auto; }
 .catalog-heading h2 { display:flex; align-items:center; gap:10px; margin:0; font-size:15px; white-space:nowrap; }
 .catalog-wordmark { position:relative; overflow:hidden; display:inline-block; background:var(--store-color,var(--catalog-accent)); color:var(--store-on-color,#fff); font:900 italic 19px/1.25 Arial,sans-serif; padding:4px 11px; border-radius:5px; letter-spacing:-.5px; }
-.catalog-panel[data-store-name="jinxxy"] .catalog-wordmark:hover,
-.catalog-panel[data-store-name="jinxxy"]:has([data-store="jinxxy"]:is(:hover,:focus-visible)) .catalog-wordmark {
-  text-shadow:1px 1px #51b9c9,2px 2px #d342b9,3px 3px #e13d68,2px 3px 7px #e13d68;
+.catalog-panel[data-store-name="jinxxy"] { --jinxxy-shadow:1px 1px #51b9c9,2px 2px #d342b9,3px 3px #e13d68,2px 3px 7px #e13d68; }
+.catalog-panel[data-store-name="jinxxy"]:has([data-store="jinxxy"]:focus-visible) .catalog-wordmark { text-shadow:var(--jinxxy-shadow); }
+@media (hover: hover) {
+  .catalog-panel[data-store-name="jinxxy"] .catalog-wordmark:hover,
+  .catalog-panel[data-store-name="jinxxy"]:has([data-store="jinxxy"]:hover) .catalog-wordmark { text-shadow:var(--jinxxy-shadow); }
 }
 .catalog-wordmark::after { content:''; position:absolute; inset:0; background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%); transform:translateX(-120%); pointer-events:none; }
 .catalog-heading p { margin:0; max-width:260px; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

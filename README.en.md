@@ -17,9 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Download stable 1.0.7</strong></a> ·
-  <a href="#preview-108"><strong>Try 1.0.8 Preview 1</strong></a> ·
-  <a href="#release-107">What’s new in 1.0.7</a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Download stable 1.0.8</strong></a> ·
+  <a href="#release-108">What’s new in 1.0.8</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#outfit-boards">Outfit boards</a> ·
   <a href="#unity-plugin-and-ai-avatar-editing">Unity plugin and AI avatar editing</a> ·
@@ -31,7 +30,7 @@
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><img src="https://img.shields.io/github/v/release/hazyshore/vrc-library?label=Version&amp;color=b72c47" alt="Current version" height="20"></a>&nbsp;
   <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
-  <a href="#preview-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon · Preview" height="20"></a>&nbsp;
+  <a href="#release-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon" height="20"></a>&nbsp;
   <a href="#fnos"><img src="docs/readme/badge-fnos.png" alt="fnOS x86-64" width="91" height="20"></a>&nbsp;
   <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
   <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord server" height="20"></a>&nbsp;
@@ -44,29 +43,27 @@
   <sub>Windows desktop app shown in Simplified Chinese.</sub>
 </p>
 
-<a id="preview-108"></a>
+<a id="release-108"></a>
 
-## What’s new in 1.0.8 Preview 1
+## What’s new and downloads for 1.0.8
 
 Create a local library on an Apple Silicon Mac or connect to an existing server. Uploads now check file contents for duplicates, and you can add files to an existing asset. Settings → Storage shows how much space assets, offline product details and caches use.
 
 In BOOTH purchases and freebies, open Daily Picks (每日鸡蛋) to download free files directly into the library. Find parts from a reference can search a selected area of an image with BOOTH Lens. Configure your own API key to use it.
 
-| Preview download | How to get started |
+| 1.0.8 | How to get started |
 | --- | --- |
-| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-desktop_1.0.8-preview.1_windows-x64.zip) | Extract the entire ZIP and run `Start-Preview.cmd`. Use Windows for Unity project management, package imports and AI-assisted avatar editing. |
-| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-macos-arm64-1.0.8-preview.1.zip) | Requires macOS 13 or later. Unzip and open `VRC 素材库.app`. The app has an ad hoc signature and has not been notarized by Apple, so macOS may block it. |
-| [fnOS x86-64 · 0.1.30](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-test_0.1.30_x86.fpk) | Signed with an fnOS developer certificate. Install or upgrade `vrc-library-test` via App Center → Manual Install. Includes a store proxy and node latency tests. |
+| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-desktop_1.0.8_windows-x64.zip) | Extract the entire ZIP and run `vrc-library-desktop.exe`. Use Windows for Unity project management, package imports and AI-assisted avatar editing. |
+| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-macos-arm64-1.0.8.zip) | Requires macOS 13 or later. Unzip and open `VRC 素材库.app`. The app has an ad hoc signature and has not been notarized by Apple, so macOS may block it. |
+| [fnOS x86-64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library_1.0.8_x86.fpk) | Signed with an fnOS developer certificate. Install or upgrade `vrc-library` via App Center → Manual Install. |
 
-> The preview keeps separate settings. Organizing files and writing metadata still affect the selected folders, so test with copies. Both fnOS editions use HTTP `18891` and HTTPS `18892` by default. Stop the stable app before starting the preview on the same NAS.
-
-[Release notes and downloads](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8-preview.1) · [Checksums](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/SHA256SUMS.txt) · [Browser extension 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-browser_0.1.5.zip) · [Store browser service](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-store-browser_1.0.8-preview.1.zip)
+[Release notes and downloads](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8) · [Checksums](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/SHA256SUMS.txt) · [Browser extension 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-browser_0.1.5.zip) · [Store browser service](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-store-browser_1.0.8.zip)
 
 <a id="multi-store"></a>
 
 ## Manage assets from five stores
 
-> **All five stores are available in 1.0.8 Preview 1 and on `main`.** When you connect to a server, its version determines which stores you can browse. Stable 1.0.7 lets you browse BOOTH and save product links and names from other stores.
+> All five stores are available from 1.0.8. When you connect to a server, its version determines which stores you can browse.
 
 Paste a product URL into **素材商店** (Asset Store) to check for a local copy. If you already have the ZIP, open its details and choose **关联商品** (Link product). Each asset links to one product at a time. Changing the link keeps your local files.
 
@@ -90,7 +87,7 @@ The [Chrome and Edge extension](extensions/vrc-library-browser/README.md) uses y
 
 ## When is VRC Asset Library a good fit?
 
-| What I want to do | How it works in v1.0.7 |
+| What I want to do | How it works in 1.0.8 |
 | --- | --- |
 | Can I use it on one Windows PC? | Unzip the desktop app, choose **本地素材库** (Local library), and select your existing asset folder. The first scan uses the files in place. Open an asset to check its product page and choose the packages to import into Unity. |
 | Can I pick outfits on my phone and use them on my PC? | Open the library address in your phone browser and enter the same address under Connect to Server in the Windows app. Sign in with the same account to favorite outfits on your phone and import them into Unity on your PC. Guest and member permissions can be set separately. |
@@ -133,7 +130,7 @@ The seven shortcuts sit above the folder tree, in the order shown below. With pe
 | Find parts from a reference | Pick out bangs, a ponytail, or a top from a reference image. AI searches your library and BOOTH for candidates for each part. Save your picks to a parts list, or configure BOOTH Lens and crop the image to search for a specific outfit or hairstyle. |
 | Outfit boards | Place product cards beside your avatar photo and draw lines to the clothes, accessories, and props they identify. Export a PNG with product details and optionally embed the original photo and editing data for later changes. |
 | BOOTH purchases and freebies | Review purchases, gifts, and free downloads. Link files already in your library and queue missing ones. You can also browse free products and inspect the variants and files available to download. |
-| Asset Store (素材商店, BOOTH 商店 in 1.0.7) | [Switch between five stores](#multi-store) in the preview and check for local matches. BOOTH also shows new releases from followed shops, wishlist price drops and recent views. Requires the 商品来源与 BOOTH permission. |
+| Asset Store (素材商店) | [Switch between five stores](#multi-store) in the preview and check for local matches. BOOTH also shows new releases from followed shops, wishlist price drops and recent views. Requires the 商品来源与 BOOTH permission. |
 
 <a name="sidebar-screenshots"></a>
 
@@ -269,7 +266,7 @@ Connectors point to the hair accessory, umbrella, and other items in the photo
 
 For a first look, select one of your existing asset folders. Once the scan finishes, filter by an avatar you use and open a familiar outfit to inspect its cover, compatibility clues, and product source.
 
-The instructions below cover stable 1.0.7. For macOS or all five stores, see [1.0.8 Preview 1](#preview-108). Update the preview manually.
+The instructions below cover stable 1.0.8. For macOS, see the download table above.
 
 Download the Windows desktop app, fnOS FPK or Docker image from [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest), or [build from source](#build-from-source). The app checks for updates after sign-in. You can also check from Settings → About.
 

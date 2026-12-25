@@ -17,9 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Скачать стабильную версию 1.0.7</strong></a> ·
-  <a href="#preview-108"><strong>Попробовать 1.0.8 Preview 1</strong></a> ·
-  <a href="#release-107">Что нового в 1.0.7</a> ·
+  <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>Скачать стабильную версию 1.0.8</strong></a> ·
+  <a href="#release-108">Что нового в 1.0.8</a> ·
   <a href="#быстрый-старт">Быстрый старт</a> ·
   <a href="#карточка-образа">Карточка образа</a> ·
   <a href="#плагин-unity-и-редактирование-аватаров-с-ии">Плагин Unity и редактирование аватаров с ИИ</a> ·
@@ -31,7 +30,7 @@
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><img src="https://img.shields.io/github/v/release/hazyshore/vrc-library?label=Version&amp;color=b72c47" alt="Текущая версия" height="20"></a>&nbsp;
   <a href="#установка-в-windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
-  <a href="#preview-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon · Preview" height="20"></a>&nbsp;
+  <a href="#release-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon" height="20"></a>&nbsp;
   <a href="#установка-в-fnos"><img src="docs/readme/badge-fnos.png" alt="fnOS x86-64" width="91" height="20"></a>&nbsp;
   <a href="#установка-через-docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
   <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Сообщество в Discord" height="20"></a>&nbsp;
@@ -44,9 +43,9 @@
   <sub>Приложение для Windows. На снимке показан интерфейс на упрощённом китайском.</sub>
 </p>
 
-<a id="preview-108"></a>
+<a id="release-108"></a>
 
-## Что нового в 1.0.8 Preview 1
+## Новое в стабильной версии 1.0.8 и загрузки
 
 На Mac с процессором Apple Silicon можно создать локальную библиотеку или подключиться к серверу. Перед загрузкой библиотека проверяет файлы на дубликаты по содержимому. К существующему ассету можно добавить файлы. В настройках хранилища видно, сколько места занимают ассеты, сохранённые карточки товаров и кеш.
 
@@ -54,19 +53,17 @@
 
 | Скачать Preview | Установка и запуск |
 | --- | --- |
-| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-desktop_1.0.8-preview.1_windows-x64.zip) | Распакуйте ZIP целиком и запустите `Start-Preview.cmd`. Для управления проектами Unity, импорта пакетов и редактирования аватаров с ИИ используйте Windows. |
-| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-macos-arm64-1.0.8-preview.1.zip) | Требуется macOS 13 или новее. Распакуйте архив и откройте `VRC 素材库.app`. У приложения временная подпись ad hoc. Оно не прошло нотариальное заверение Apple, поэтому macOS может заблокировать запуск. |
-| [fnOS x86-64 · 0.1.30](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-test_0.1.30_x86.fpk) | Пакет подписан сертификатом разработчика fnOS. Установите или обновите `vrc-library-test` вручную в центре приложений. Можно настроить прокси для магазинов и измерить задержку узлов. |
+| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-desktop_1.0.8_windows-x64.zip) | Распакуйте ZIP целиком и запустите `vrc-library-desktop.exe`. Для управления проектами Unity, импорта пакетов и редактирования аватаров с ИИ используйте Windows. |
+| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-macos-arm64-1.0.8.zip) | Требуется macOS 13 или новее. Распакуйте архив и откройте `VRC 素材库.app`. У приложения временная подпись ad hoc. Оно не прошло нотариальное заверение Apple, поэтому macOS может заблокировать запуск. |
+| [fnOS x86-64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library_1.0.8_x86.fpk) | Пакет подписан сертификатом разработчика fnOS. Установите или обновите `vrc-library` вручную в центре приложений. |
 
-> Preview хранит настройки отдельно. Сортировка и запись метаданных затрагивают файлы в выбранных папках, поэтому тестируйте на копиях ассетов. Обе версии для fnOS по умолчанию используют порты HTTP `18891` и HTTPS `18892`. На одном NAS сначала остановите стабильную версию.
-
-[Описание выпуска и все файлы](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8-preview.1) · [Контрольные суммы](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/SHA256SUMS.txt) · [Расширение браузера 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-browser_0.1.5.zip) · [Браузер для магазинов](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-store-browser_1.0.8-preview.1.zip)
+[Описание выпуска и все файлы](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8) · [Контрольные суммы](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/SHA256SUMS.txt) · [Расширение браузера 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-browser_0.1.5.zip) · [Браузер для магазинов](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-store-browser_1.0.8.zip)
 
 <a id="multi-store"></a>
 
 ## Одна библиотека для ассетов из пяти магазинов
 
-> **Все пять магазинов доступны в 1.0.8 Preview 1 и в ветке `main`.** При подключении к серверу набор функций зависит от его версии. В стабильной версии 1.0.7 можно просматривать каталог BOOTH и сохранять ссылки и названия товаров из других магазинов.
+> Все пять магазинов доступны с версии 1.0.8. При подключении набор магазинов зависит от версии сервера.
 
 Выберите магазин в разделе «素材商店» на боковой панели и вставьте ссылку на товар, чтобы проверить, есть ли он в библиотеке. Если ZIP уже у вас, откройте карточку ассета и нажмите «关联商品». К ассету можно привязать один товар. При смене привязки локальные файлы сохраняются.
 
@@ -90,7 +87,7 @@
 
 ## Когда стоит выбрать VRC Asset Library?
 
-| Задача | Как это работает в версии 1.0.7 |
+| Задача | Как это работает в версии 1.0.8 |
 | --- | --- |
 | У меня только один ПК с Windows. С чего начать? | Распакуйте приложение и в разделе «本地素材库» (локальная библиотека) выберите существующую папку с ассетами. Первое сканирование использует файлы на месте. В карточке ассета можно сверить страницу товара и выбрать пакеты для импорта в Unity. |
 | Можно выбрать костюм на телефоне, а примерить на ПК? | Откройте адрес библиотеки в браузере телефона и введите тот же адрес в разделе «Подключиться к серверу» в приложении для Windows. Войдите под одной учётной записью, чтобы добавить костюм в избранное с телефона и импортировать его в Unity на ПК. Права гостей и участников можно настроить отдельно. |
@@ -133,7 +130,7 @@
 | 照图找件 (поиск деталей по референсу) | ИИ выделяет на снимке чёлку, хвост, верх одежды и другие детали, затем ищет похожие вещи в вашей библиотеке и на BOOTH. Из выбранных вариантов можно собрать список. Подключив BOOTH Lens, можно выделить область снимка и поискать конкретный костюм или причёску. |
 | 搭配图 (карточка образа) | Разместите карточки товаров рядом с фотографией аватара и соедините их линиями с одеждой и аксессуарами. Экспортируйте PNG с информацией о товарах. Если встроить исходное фото и данные редактора, композицию можно будет изменить. |
 | BOOTH 已购与免费鸡蛋 (покупки и бесплатные ассеты) | Сверьте покупки, подарки и бесплатные загрузки с файлами библиотеки. Привяжите имеющиеся файлы и поставьте недостающие в очередь. Для бесплатных товаров можно посмотреть варианты и список файлов. |
-| Каталог (素材商店, в версии 1.0.7 — BOOTH 商店) | В версии 1.0.8 Preview 1 можно [переключаться между пятью магазинами](#multi-store) и искать совпадения в библиотеке. В BOOTH также доступны новинки по подписке, скидки на товары из списка желаний и история просмотров. Нужно разрешение «商品来源与 BOOTH». |
+| Каталог (素材商店) | [переключаться между пятью магазинами](#multi-store) и искать совпадения в библиотеке. В BOOTH также доступны новинки по подписке, скидки на товары из списка желаний и история просмотров. Нужно разрешение «商品来源与 BOOTH». |
 
 <a name="sidebar-screenshots"></a>
 
@@ -269,7 +266,7 @@
 
 Для первого знакомства выберите одну из своих папок с ассетами. После сканирования включите фильтр по знакомому аватару и откройте карточку костюма, чтобы увидеть обложку, основания для определения совместимости и страницу товара.
 
-Ниже описана установка стабильной версии 1.0.7. Для macOS и работы с пятью магазинами см. [1.0.8 Preview 1](#preview-108). Предварительная версия обновляется вручную.
+Ниже описана установка стабильной версии 1.0.8. Ссылка на версию для macOS находится в таблице загрузок выше.
 
 Приложение для Windows, пакет FPK для fnOS и образ Docker доступны в [релизах GitHub](https://github.com/hazyshore/vrc-library/releases/latest). Библиотеку также можно [собрать из исходного кода](#сборка-из-исходного-кода). После входа приложение проверяет наличие обновлений. Для ручной проверки откройте раздел «О программе» в настройках (设置 → 关于). [Об обновлениях (на китайском)](docs/app-updates.md)
 

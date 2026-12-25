@@ -18,8 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>正式版 1.0.7 をダウンロード</strong></a> ·
-  <a href="#preview-108"><strong>1.0.8 Preview 1 を試す</strong></a> ·
-  <a href="#release-107">1.0.7 の変更点</a> ·
+  <a href="#release-108">1.0.8 の変更点</a> ·
   <a href="#クイックスタート">クイックスタート</a> ·
   <a href="#コーデ紹介画像">コーデ紹介画像</a> ·
   <a href="#unity-プラグインと-ai-改変">Unity プラグインと AI 改変</a> ·
@@ -31,7 +30,7 @@
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><img src="https://img.shields.io/github/v/release/hazyshore/vrc-library?label=Version&amp;color=b72c47" alt="現在のバージョン" height="20"></a>&nbsp;
   <a href="#windows-x64"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
-  <a href="#preview-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon · Preview" height="20"></a>&nbsp;
+  <a href="#release-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon" height="20"></a>&nbsp;
   <a href="#fnos"><img src="docs/readme/badge-fnos.png" alt="fnOS x86-64" width="91" height="20"></a>&nbsp;
   <a href="#docker"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
   <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord サーバー" height="20"></a>&nbsp;
@@ -44,29 +43,27 @@
   <sub>Windows デスクトップ版の実際の画面です。表示は簡体字中国語です。</sub>
 </p>
 
-<a id="preview-108"></a>
+<a id="release-108"></a>
 
-## 1.0.8 Preview 1 の新機能とダウンロード
+## 1.0.8 正式版の新機能とダウンロード
 
 Apple Silicon 搭載の Mac でローカルライブラリを作成したり、既存のサーバーに接続したりできます。アップロード前にファイルの内容で重複を確認でき、登録済みの素材にもファイルを追加できます。「設定 → ストレージ」では素材、オフラインの商品情報、キャッシュの使用量を確認できます。
 
 「BOOTH 已购与免费鸡蛋」の「每日鸡蛋」から無料ファイルを直接取り込めます。「照图找件」では、BOOTH Lens の API キーを設定すると、画像内の衣装や髪型を範囲指定して検索できます。
 
-| プレビュー版 | インストールと使い方 |
+| 1.0.8| インストールと使い方 |
 | --- | --- |
-| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-desktop_1.0.8-preview.1_windows-x64.zip) | ZIP をすべて展開し、`Start-Preview.cmd` を実行します。Unity プロジェクトの管理、パッケージのインポート、AI 改変には Windows 版を使ってください。 |
-| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-macos-arm64-1.0.8-preview.1.zip) | macOS 13 以降が必要です。展開後に `VRC 素材库.app` を開きます。アドホック署名のみで Apple の公証を受けていないため、起動がブロックされる場合があります。 |
-| [fnOS x86-64 · 0.1.30](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-test_0.1.30_x86.fpk) | fnOS 開発者証明書で署名済みです。アプリセンターの手動インストールから `vrc-library-test` を導入または更新できます。ストア用プロキシの設定やノードの応答時間の計測に対応しています。 |
+| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-desktop_1.0.8_windows-x64.zip) | ZIP をすべて展開し、`vrc-library-desktop.exe` を実行します。Unity プロジェクトの管理、パッケージのインポート、AI 改変には Windows 版を使ってください。 |
+| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-macos-arm64-1.0.8.zip) | macOS 13 以降が必要です。展開後に `VRC 素材库.app` を開きます。アドホック署名のみで Apple の公証を受けていないため、起動がブロックされる場合があります。 |
+| [fnOS x86-64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library_1.0.8_x86.fpk) | fnOS 開発者証明書で署名済みです。アプリセンターの手動インストールから `vrc-library` を導入または更新できます。 |
 
-> プレビュー版は設定を別に保存します。整理や書き戻しは選択したフォルダーに反映されるため、素材のコピーでお試しください。fnOS の両版は初期設定で HTTP `18891`、HTTPS `18892` を使います。同じ NAS では正式版を停止してからプレビュー版を起動してください。
-
-[リリースノートと全ファイル](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8-preview.1) · [チェックサム](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/SHA256SUMS.txt) · [ブラウザー拡張機能 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-browser_0.1.5.zip) · [専用ブラウザー](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-store-browser_1.0.8-preview.1.zip)
+[リリースノートと全ファイル](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8) · [チェックサム](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/SHA256SUMS.txt) · [ブラウザー拡張機能 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-browser_0.1.5.zip) · [専用ブラウザー](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-store-browser_1.0.8.zip)
 
 <a id="multi-store"></a>
 
 ## 5 つのストアの素材をまとめて管理
 
-> **5 つのストアに対応するのは 1.0.8 Preview 1 と開発版です。** サーバーに接続する場合は、サーバーのバージョンによって機能が決まります。正式版 1.0.7 では BOOTH の商品を閲覧でき、他のストアでは商品リンクと名前を記録できます。
+> 1.0.8 から 5 つのストアに対応します。サーバーに接続する場合、対応ストアはサーバーのバージョンによって決まります。
 
 サイドバーの「素材商店」でストアを選び、商品 URL を貼り付けると、手元に同じ素材があるか確認できます。すでに ZIP がある場合は、素材の詳細から「关联商品」で商品を紐付けます。素材ごとに紐付けられる商品は 1 件です。紐付けを変更しても手元のファイルは残ります。
 
@@ -90,7 +87,7 @@ Apple Silicon 搭載の Mac でローカルライブラリを作成したり、�
 
 ## こんな使い方に向いています
 
-| やりたいこと | 正式版 v1.0.7 での使い方 |
+| やりたいこと | 正式版 1.0.8 での使い方 |
 | --- | --- |
 | Windows PC 1 台で始めたい | デスクトップ版を展開し、「本地素材库」（ローカルライブラリ）で手持ちの素材フォルダーを選びます。初回は元のフォルダーをそのままスキャンします。素材の詳細で配布元を確認し、Unity に取り込むパッケージを選べます。 |
 | スマホで選んだ衣装を PC で使いたい | スマホのブラウザーでライブラリのアドレスを開き、Windows 版の「サーバーに接続」に同じアドレスを入力します。同じアカウントでログインすれば、スマホでお気に入りに入れた衣装を PC で Unity に取り込めます。ゲストとメンバーの権限は個別に設定できます。 |
@@ -133,7 +130,7 @@ Apple Silicon 搭載の Mac でローカルライブラリを作成したり、�
 | 照图找件（参考画像からパーツ検索） | AI が参考画像を前髪・ポニーテール・トップスなどに分け、手持ちの素材と BOOTH から部位ごとの候補を探します。選んだものはパーツリストにまとめられます。BOOTH Lens を設定すると、範囲を指定して衣装や髪型も検索できます。 |
 | 搭配图（コーデ紹介画像） | アバターの写真に商品カードを添え、衣装・髪飾り・小物を線で示して PNG に書き出せます。元の写真と編集データを埋め込めば、後から配置を変更できます。 |
 | BOOTH 已购与免费鸡蛋（購入品・無料素材） | 購入品、ギフト、無料ダウンロードの履歴を手持ちのファイルと照合し、商品への紐付けや不足ファイルのダウンロードができます。無料素材の一覧では、バリエーションと配布ファイルも確認できます。 |
-| 素材商店（1.0.7 では「BOOTH 商店」） | プレビュー版では [5 つのストア](#multi-store)を切り替えて登録済みの素材を確認できます。BOOTH ではフォロー中のショップの新着、ウィッシュリストの値下げ、閲覧履歴も確認できます。「商品来源与 BOOTH」権限が必要です。 |
+| 素材商店 | [5 つのストア](#multi-store)を切り替えて登録済みの素材を確認できます。BOOTH ではフォロー中のショップの新着、ウィッシュリストの値下げ、閲覧履歴も確認できます。「商品来源与 BOOTH」権限が必要です。 |
 
 <a name="sidebar-screenshots"></a>
 
@@ -269,7 +266,7 @@ Windows 版の「Unity 工程 → 管理」で対象プロジェクトに **VRC 
 
 最初は手持ちの素材フォルダを一つ選んでみてください。スキャン後、普段使っているアバターで絞り込み、見覚えのある衣装の表紙、対応判定の根拠、配布元を確認できます。
 
-以下は正式版 1.0.7 の手順です。Mac 版や 5 つのストアを試すには [1.0.8 Preview 1](#preview-108) をご覧ください。プレビュー版は手動で更新します。
+以下は正式版 1.0.8 の手順です。Mac 版は上のダウンロード一覧をご覧ください。
 
 Windows デスクトップ版、fnOS FPK、Docker イメージは [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest) から入手できます。[ソースからのビルド](#ソースからビルド)も可能です。ログイン後に更新を確認します。設定の「关于」からも確認できます。
 

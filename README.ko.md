@@ -18,8 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><strong>정식 버전 1.0.7 다운로드</strong></a> ·
-  <a href="#preview-108"><strong>1.0.8 Preview 1 사용해 보기</strong></a> ·
-  <a href="#release-107">1.0.7 변경 사항</a> ·
+  <a href="#release-108">1.0.8 변경 사항</a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="#코디-이미지">코디 이미지</a> ·
   <a href="#unity-플러그인과-ai-아바타-편집">Unity 플러그인과 AI 아바타 편집</a> ·
@@ -31,7 +30,7 @@
 <p align="center">
   <a href="https://github.com/hazyshore/vrc-library/releases/latest"><img src="https://img.shields.io/github/v/release/hazyshore/vrc-library?label=Version&amp;color=b72c47" alt="현재 버전" height="20"></a>&nbsp;
   <a href="#windows-x64에서-설치"><img src="docs/readme/badge-windows.png" alt="Windows x64" width="94" height="20"></a>&nbsp;
-  <a href="#preview-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon · Preview" height="20"></a>&nbsp;
+  <a href="#release-108"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333?logo=apple&amp;logoColor=white" alt="macOS · Apple Silicon" height="20"></a>&nbsp;
   <a href="#fnos에서-설치"><img src="docs/readme/badge-fnos.png" alt="fnOS x86-64" width="91" height="20"></a>&nbsp;
   <a href="#docker로-설치"><img src="docs/readme/badge-docker.png" alt="Docker Linux x64" width="117" height="20"></a>&nbsp;
   <a href="https://discord.gg/YyeZAypWxG"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&amp;logoColor=white" alt="Discord 커뮤니티" height="20"></a>&nbsp;
@@ -44,29 +43,27 @@
   <sub>Windows 앱의 실제 화면입니다. 표시 언어는 중국어 간체입니다.</sub>
 </p>
 
-<a id="preview-108"></a>
+<a id="release-108"></a>
 
-## 1.0.8 Preview 1의 새 기능과 다운로드
+## 정식 버전 1.0.8의 변경 사항과 다운로드
 
 Apple Silicon Mac에서 로컬 라이브러리를 만들거나 기존 서버에 연결할 수 있습니다. 업로드 전에 파일 내용으로 중복을 확인하고 기존 에셋에 파일을 추가할 수 있습니다. 설정 → 저장 공간에서 에셋, 오프라인 상품 정보, 캐시의 용량을 확인하세요.
 
 ‘BOOTH 已购与免费鸡蛋’의 ‘每日鸡蛋’에서 무료 파일을 라이브러리에 바로 받을 수 있습니다. ‘照图找件’에서 BOOTH Lens API 키를 설정하면 이미지에서 의상이나 헤어를 지정해 검색할 수 있습니다.
 
-| 미리보기 버전 다운로드 | 설치 및 사용 방법 |
+| 1.0.8| 설치 및 사용 방법 |
 | --- | --- |
-| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-desktop_1.0.8-preview.1_windows-x64.zip) | ZIP 전체를 압축 해제하고 `Start-Preview.cmd`를 실행하세요. Unity 프로젝트 관리, 패키지 가져오기, AI 아바타 편집에는 Windows 앱을 사용하세요. |
-| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-macos-arm64-1.0.8-preview.1.zip) | macOS 13 이상이 필요합니다. 압축을 푼 뒤 `VRC 素材库.app`을 여세요. 임시 서명만 적용되었으며 Apple 공증을 받지 않아 실행이 차단될 수 있습니다. |
-| [fnOS x86-64 · 0.1.30](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-test_0.1.30_x86.fpk) | fnOS 개발자 인증서로 서명했습니다. 앱 센터의 수동 설치 메뉴에서 `vrc-library-test`를 설치하거나 업데이트하세요. 스토어 프록시 설정과 노드 지연 시간 측정을 지원합니다. |
+| [Windows x64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-desktop_1.0.8_windows-x64.zip) | ZIP 전체를 압축 해제하고 `vrc-library-desktop.exe`를 실행하세요. Unity 프로젝트 관리, 패키지 가져오기, AI 아바타 편집에는 Windows 앱을 사용하세요. |
+| [macOS · Apple Silicon](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-macos-arm64-1.0.8.zip) | macOS 13 이상이 필요합니다. 압축을 푼 뒤 `VRC 素材库.app`을 여세요. 임시 서명만 적용되었으며 Apple 공증을 받지 않아 실행이 차단될 수 있습니다. |
+| [fnOS x86-64](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library_1.0.8_x86.fpk) | fnOS 개발자 인증서로 서명했습니다. 앱 센터의 수동 설치 메뉴에서 `vrc-library`를 설치하거나 업데이트하세요. |
 
-> 미리보기 버전은 설정을 별도로 저장합니다. 파일 정리나 메타데이터 저장은 선택한 폴더에 적용되므로 에셋 사본으로 테스트하세요. fnOS 두 버전 모두 기본 포트로 HTTP `18891`과 HTTPS `18892`를 사용합니다. 같은 NAS에서는 정식 버전을 먼저 중지하세요.
-
-[릴리스 노트와 전체 다운로드](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8-preview.1) · [체크섬](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/SHA256SUMS.txt) · [브라우저 확장 프로그램 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-library-browser_0.1.5.zip) · [전용 브라우저 구성 요소](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8-preview.1/vrc-store-browser_1.0.8-preview.1.zip)
+[릴리스 노트와 전체 다운로드](https://github.com/hazyshore/vrc-library/releases/tag/v1.0.8) · [체크섬](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/SHA256SUMS.txt) · [브라우저 확장 프로그램 0.1.5](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-library-browser_0.1.5.zip) · [전용 브라우저 구성 요소](https://github.com/hazyshore/vrc-library/releases/download/v1.0.8/vrc-store-browser_1.0.8.zip)
 
 <a id="multi-store"></a>
 
 ## 다섯 스토어의 에셋을 한곳에서 관리하기
 
-> **1.0.8 Preview 1과 개발 버전에서 다섯 스토어를 지원합니다.** 서버에 연결하면 서버 버전에 따라 사용할 수 있는 기능이 달라집니다. 정식 버전 1.0.7은 BOOTH 상품 조회와 다른 스토어의 상품 링크 및 이름 저장을 지원합니다.
+> 1.0.8부터 다섯 스토어를 지원합니다. 서버에 연결하면 서버 버전에 따라 사용할 수 있는 스토어가 달라집니다.
 
 사이드바의 ‘素材商店’에서 스토어를 선택하고 상품 링크를 붙여 넣으면 라이브러리에 같은 에셋이 있는지 확인할 수 있습니다. 이미 ZIP 파일이 있다면 에셋 상세 화면에서 ‘关联商品’을 눌러 연결하세요. 에셋 하나에는 상품 하나만 연결할 수 있으며 연결을 변경해도 로컬 파일은 유지됩니다.
 
@@ -90,7 +87,7 @@ Apple Silicon Mac에서 로컬 라이브러리를 만들거나 기존 서버에 
 
 ## 어떤 경우에 쓰기 좋을까요?
 
-| 하고 싶은 일 | 정식 버전 v1.0.7에서 하는 방법 |
+| 하고 싶은 일 | 정식 버전 1.0.8에서 하는 방법 |
 | --- | --- |
 | Windows PC 한 대로 시작하고 싶어요 | 데스크톱 앱의 압축을 풀고 ‘本地素材库’(로컬 라이브러리)에서 기존 에셋 폴더를 선택하세요. 처음에는 원래 위치의 파일을 그대로 스캔합니다. 에셋 상세 화면에서 상품 출처를 확인하고 Unity로 가져올 패키지를 선택할 수 있습니다. |
 | 휴대폰에서 고른 의상을 PC에서 쓰고 싶어요 | 휴대폰 브라우저에서 라이브러리 주소를 열고, Windows 앱의 ‘서버에 연결’에 같은 주소를 입력하세요. 같은 계정으로 로그인하면 휴대폰에서 즐겨찾기에 담은 의상을 PC에서 Unity로 가져올 수 있습니다. 게스트와 멤버의 권한은 따로 설정할 수 있습니다. |
@@ -133,7 +130,7 @@ Apple Silicon Mac에서 로컬 라이브러리를 만들거나 기존 서버에 
 | 照图找件 (참고 이미지로 파츠 찾기) | AI가 참고 이미지에서 앞머리, 포니테일, 상의 등을 나누고 내 라이브러리와 BOOTH에서 부위별 후보를 찾습니다. 고른 항목을 조합 목록에 담거나, BOOTH Lens를 설정해 이미지의 일부를 지정하고 의상·헤어를 검색할 수 있습니다. |
 | 搭配图 (코디 이미지) | 아바타 사진에 상품 카드를 놓고 의상·액세서리·소품을 선으로 표시해 PNG로 내보냅니다. 원본 사진과 편집 데이터를 포함하면 나중에 배치를 다시 바꿀 수 있습니다. |
 | BOOTH 已购与免费鸡蛋 (구매·무료 에셋) | 구매·선물·무료 다운로드 내역을 보유 파일과 대조해 연결하고 빠진 파일을 다운로드 대기열에 넣습니다. 무료 에셋을 둘러보며 옵션별 배포 파일도 확인할 수 있습니다. |
-| 素材商店 (1.0.7에서는 BOOTH 商店) | 미리보기 버전에서는 [다섯 스토어](#multi-store)를 전환하며 라이브러리에 같은 상품이 있는지 확인합니다. BOOTH에서는 팔로우한 상점의 신상품, 위시리스트 가격 인하, 최근 본 상품도 확인할 수 있습니다. ‘商品来源与 BOOTH’ 권한이 필요합니다. |
+| 素材商店 | [다섯 스토어](#multi-store)를 전환하며 라이브러리에 같은 상품이 있는지 확인합니다. BOOTH에서는 팔로우한 상점의 신상품, 위시리스트 가격 인하, 최근 본 상품도 확인할 수 있습니다. ‘商品来源与 BOOTH’ 권한이 필요합니다. |
 
 <a name="sidebar-screenshots"></a>
 
@@ -269,7 +266,7 @@ Windows 앱의 ‘Unity 工程 → 管理’에서 대상 프로젝트에 **VRC 
 
 처음에는 기존 에셋 폴더 하나를 선택해 보세요. 스캔이 끝나면 평소 쓰는 아바타로 필터링하고 익숙한 의상 카드를 열어 표지, 호환 판정 근거, 상품 출처를 확인할 수 있습니다.
 
-아래는 정식 버전 1.0.7 설치 방법입니다. Mac 앱이나 다섯 스토어를 사용하려면 [1.0.8 Preview 1](#preview-108)을 참고하세요. 미리보기 버전은 수동으로 업데이트하세요.
+아래는 정식 버전 1.0.8 설치 방법입니다. Mac 앱은 위 다운로드 표를 참고하세요.
 
 Windows 앱, fnOS용 FPK, Docker 이미지는 [GitHub Releases](https://github.com/hazyshore/vrc-library/releases/latest)에서 받을 수 있습니다. 직접 [소스에서 빌드](#소스에서-빌드)할 수도 있습니다. 로그인하면 업데이트를 확인하며, 설정의 정보 화면(设置 → 关于)에서 직접 확인할 수도 있습니다. [업데이트 안내(중국어)](docs/app-updates.md)
 

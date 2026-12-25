@@ -1,5 +1,15 @@
 # 更新记录
 
+## 1.0.8 · 2026-12-25
+
+- 推出 Apple Silicon macOS 桌面版，支持 macOS 13 或更新版本，可在本机建库或连接已有素材库。
+- 跨库迁入增加 KonoAsset、Hoard Asset Manager、Avatance、NekoNekoAsset、LibManor 和 AssetsManagerForVRChat，合计支持十个来源。迁出可选九款素材库专用包或通用 ZIP。
+- 素材商店统一管理 BOOTH、Gumroad、Payhip、Jinxxy 和 itch.io 的商品资料，支持按平台核对购买记录、补全资料和离线查看。
+- BOOTH 每日鸡蛋支持免费文件一键入库，照图找件可用 BOOTH Lens 搜索选中的衣装和发型。
+- 飞牛和 Docker 支持配置 Clash 订阅和节点测速，为素材商店请求加速。
+- 上传前按文件内容查重，已有素材可在独立窗口补传文件。储存空间页面单独统计离线商品资料和缓存。
+- 修复 Windows 连接服务器时的登录提示和取消选择上传文件后退出的问题。改进首次启动和 Unity 导入任务的状态保留。
+
 ## 1.0.7 · 2026-12-11
 
 - Windows 本地素材库可添加多个硬盘或文件夹，跨目录浏览和搜索，并支持 HTTP 共享与本地管理员找回。

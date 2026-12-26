@@ -38,5 +38,24 @@
         ]
       }
     ]
+  },
+  {
+    "stepTitle": "网络监听",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_listen_ipv6",
+        "label": "IPv6 监听",
+        "initValue": "off",
+        "options": [
+          { "label": "关闭（仅 IPv4）", "value": "off" },
+          { "label": "开启（IPv4 和 IPv6）", "value": "on" }
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。保存后，运行中的应用会自动重启。"
+      }
+    ]
   }
 ]

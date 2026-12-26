@@ -172,6 +172,16 @@ func (n *treeNode) takeCover(item *Item) {
 	n.CoverID, n.Cover, n.coverAt = item.ID, item.Cover, item.Added
 }
 
+// 飞牛向导通过环境变量传递开关。旧安装没有该字段，只有明确开启才允许双栈。
+// 即使地址写成 0.0.0.0，Go 的 tcp 也可能绑定 IPv6 通配地址，必须指定 tcp4。
+func listenWeb(address string) (net.Listener, error) {
+	isFnOS := deployment == "fnos" || deployment == fnosTestDeployment || (deployment == "" && os.Getenv("TRIM_PKGVAR") != "")
+	if isFnOS && os.Getenv("wizard_listen_ipv6") != "on" {
+		return net.Listen("tcp4", address)
+	}
+	return net.Listen("tcp", address)
+}
+
 func main() {
 	listen := flag.String("listen", ":18891", "监听地址")
 	desktopLocal := flag.Bool("desktop-local", false, "桌面本地库模式，允许管理员单独启用 HTTP 共享端口")
@@ -217,7 +227,7 @@ func main() {
 	}
 	var desktopInput *bufio.Reader
 	var desktopRequest desktopStart
-	var desktopListener net.Listener
+	var httpListener net.Listener
 	if *desktopStdio {
 		if !*desktopLocal || *rootsFlag == "" {
 			log.Fatal("桌面启动器需要指定本地素材目录")
@@ -228,12 +238,12 @@ func main() {
 		if err != nil {
 			log.Fatalf("无法读取桌面启动设置：%v", err)
 		}
-		desktopListener, err = listenDesktopLoopback(*listen)
+		httpListener, err = listenDesktopLoopback(*listen)
 		if err != nil {
 			log.Fatalf("无法监听本地素材库：%v", err)
 		}
-		defer desktopListener.Close()
-		*listen = desktopListener.Addr().String()
+		defer httpListener.Close()
+		*listen = httpListener.Addr().String()
 	}
 	if *dataDir == "" {
 		*dataDir = firstNonEmpty(os.Getenv("TRIM_PKGVAR"), "var")
@@ -326,6 +336,13 @@ func main() {
 	}
 	go lib.rescan()
 
+	if httpListener == nil {
+		var err error
+		httpListener, err = listenWeb(*listen)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
 	handler := lib.routes()
 	server := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	lib.https.start(handler) // 设置里打开了外网访问时，另开 HTTPS 端口
@@ -347,9 +364,8 @@ func main() {
 		defer cancel()
 		_ = server.Shutdown(ctx)
 	}()
-	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, *listen, strings.Join(lib.rootPaths(), "；"))
-	var err error
-	if desktopListener != nil {
+	log.Printf("VRC 素材库 %s 监听 %s，资源库：%s", version, httpListener.Addr(), strings.Join(lib.rootPaths(), "；"))
+	if desktopInput != nil {
 		if err := sendDesktopStartup(os.Stdout, desktopStartup{URL: "http://" + *listen + "/"}); err != nil {
 			log.Print(err)
 			return
@@ -362,10 +378,8 @@ func main() {
 			case <-shutdownDone:
 			}
 		}()
-		err = server.Serve(desktopListener)
-	} else {
-		err = server.ListenAndServe()
 	}
+	err := server.Serve(httpListener)
 	if err == http.ErrServerClosed {
 		<-shutdownDone
 	} else if err != nil {

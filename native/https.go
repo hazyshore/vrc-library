@@ -125,7 +125,7 @@ func (m *httpsManager) restartLocked() {
 		log.Print(m.err)
 		return
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", m.conf.Port))
+	ln, err := listenWeb(fmt.Sprintf(":%d", m.conf.Port))
 	if err != nil {
 		m.err = fmt.Sprintf("端口 %d 打不开（可能被占用）：%v", m.conf.Port, err)
 		log.Print(m.err)
@@ -153,7 +153,7 @@ func (m *httpsManager) restartLocked() {
 			m.mu.Unlock()
 		}
 	}()
-	log.Printf("HTTPS 监听 :%d（代理协议：%v）", m.conf.Port, m.conf.ProxyProtocol)
+	log.Printf("HTTPS 监听 %s（代理协议：%v）", ln.Addr(), m.conf.ProxyProtocol)
 }
 
 // discardWriter：TLS 握手失败（浏览器还没信任证书、扫描器乱连）很常见，不写进日志。

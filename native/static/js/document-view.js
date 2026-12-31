@@ -41,12 +41,12 @@ function renderDocumentText(session) {
   const text = new TextDecoder(encoding).decode(bytes);
   $('documentText').textContent = text;
   $('documentText').hidden = !text;
-  $('documentStatus').textContent = text ? '' : '这个 TXT 文件没有内容';
+  $('documentStatus').textContent = text ? '' : uiText('这个 TXT 文件没有内容');
 }
 
 async function loadDocumentText(session, url) {
   const response = await fetch(url, { signal: session.request.signal, cache: 'no-store' });
-  if (!response.ok) throw Object.assign(new Error('TXT 读取失败'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(uiText('TXT 读取失败')), { status: response.status });
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (documentSession === session) {
     session.bytes = bytes;
@@ -92,7 +92,7 @@ async function renderDocumentPage(session) {
     canvas.style.width = viewport.width + 'px';
     canvas.style.height = viewport.height + 'px';
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'PDF 第 ' + session.page + ' 页');
+    canvas.setAttribute('aria-label', uiText('PDF 第 ') + session.page + uiText(' 页'));
     const task = page.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
     session.render = task;
     await task.promise;
@@ -104,7 +104,7 @@ async function renderDocumentPage(session) {
   } catch (error) {
     if (current() && error.name !== 'RenderingCancelledException') {
       holder.hidden = true;
-      $('documentStatus').textContent = '这一页无法显示，可以切换其他页或下载原文件。';
+      $('documentStatus').textContent = uiText('这一页无法显示，可以切换其他页或下载原文件。');
     }
   } finally {
     if (current()) session.render = null;
@@ -135,7 +135,7 @@ async function loadDocumentPdf(session, url) {
   task.onPassword = (provide, reason) => {
     if (documentSession !== session) return;
     session.password = provide;
-    $('documentStatus').textContent = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? '密码不正确，请重新输入。' : '此 PDF 需要密码。';
+    $('documentStatus').textContent = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? uiText('密码不正确，请重新输入。') : uiText('此 PDF 需要密码。');
     $('documentPassword').hidden = false;
     $('documentPasswordInput').focus();
   };
@@ -162,7 +162,7 @@ async function openDocumentViewer(item, name) {
   $('documentText').hidden = true;
   $('documentPdfPage').hidden = true;
   $('documentPassword').hidden = true;
-  $('documentStatus').textContent = '正在读取文档…';
+  $('documentStatus').textContent = uiText('正在读取文档…');
   $('documentViewer').showModal();
   $('documentBody').scrollTo(0, 0);
   try {
@@ -172,10 +172,10 @@ async function openDocumentViewer(item, name) {
     if (documentSession !== session) return;
     $('documentPassword').hidden = true;
     $('documentStatus').textContent = {
-      403: '当前账号没有查看此文件的权限。',
-      404: '找不到此文档，可能已被移动。',
-      413: 'TXT 超过 4 MB，可以下载原文件查看。',
-    }[error.status] || '无法打开此文档，可以下载原文件查看。';
+      403: uiText('当前账号没有查看此文件的权限。'),
+      404: uiText('找不到此文档，可能已被移动。'),
+      413: uiText('TXT 超过 4 MB，可以下载原文件查看。'),
+    }[error.status] || uiText('无法打开此文档，可以下载原文件查看。');
   }
 }
 
@@ -219,7 +219,7 @@ function bindDocumentViewer() {
     documentSession.password = null;
     input.value = '';
     $('documentPassword').hidden = true;
-    $('documentStatus').textContent = '正在打开 PDF…';
+    $('documentStatus').textContent = uiText('正在打开 PDF…');
   });
   new ResizeObserver(() => {
     const session = documentSession;

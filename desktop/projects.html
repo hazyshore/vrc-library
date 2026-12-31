@@ -419,6 +419,9 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>
+window.vrcDesktopLocale?.render();
+const deskText = window.vrcDesktopLocale?.text || ((s, ...v) => Array.isArray(s) ? String.raw({ raw: s }, ...v) : s);
+const deskMarkup = window.vrcDesktopLocale?.markup || deskText;
 { // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
   let timer;
   const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
@@ -441,13 +444,13 @@ const KIND = { avatars: 'Avatar', worlds: 'World' };
 const post = async (path, body) => {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body || {}) });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '出错了');
+  if (!response.ok) throw new Error(deskText(data.error) || deskText('出错了'));
   return data;
 };
 const get = async (path) => {
   const response = await fetch(path, { cache: 'no-store' }); // 现读，不用缓存
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '读取失败');
+  if (!response.ok) throw new Error(deskText(data.error) || deskText('读取失败'));
   return data;
 };
 
@@ -471,14 +474,14 @@ const launching = {}; // 正在启动 Unity 的工程（等 Unity 真正打开�
 function pkgChip(p) {
   const shown = p.installed || p.locked || '?';
   const mismatch = p.installed && p.locked && p.installed !== p.locked;
-  const title = mismatch ? `锁定 ${p.locked}，实际装的是 ${p.installed}` : p.name;
+  const title = mismatch ? deskText`锁定 ${p.locked}，实际装的是 ${p.installed}` : p.name;
   return `<span class="pkg${KNOWN[p.name] ? ' key' : ''}${mismatch ? ' mismatch' : ''}" title="${esc(title)}"><b>${esc(KNOWN[p.name] || p.name)}</b><span>${esc(shown)}${mismatch ? ' ⚠' : ''}</span></span>`;
 }
 
 function render() {
-  $('count').textContent = projects.length ? `${projects.length} 个` : '';
+  $('count').textContent = projects.length ? deskText`${projects.length} 个` : '';
   if (!projects.length) {
-    $('list').innerHTML = '<div class="empty">ALCOM / VCC 里还没有工程。先在 ALCOM 里新建或添加一个 Unity 工程，再回来刷新。</div>';
+    $('list').innerHTML = deskMarkup('<div class="empty">ALCOM / VCC 里还没有工程。先在 ALCOM 里新建或添加一个 Unity 工程，再回来刷新。</div>');
     return;
   }
   const still = listShown; // 第一次显示才播入场动画；之后重画（每 3 秒看 Unity 开没开）不再播，免得卡片一直闪
@@ -491,20 +494,20 @@ function render() {
     return `<div class="proj${p.exists ? '' : ' gone'}${p.path === freshPath ? ' fresh' : ''}${still && p.path !== freshPath ? ' still' : ''}${isCur ? ' cur' : ''}" style="--n:${n}" data-proj="${n}">
       <div class="head">
         <span class="name">${esc(p.name)}</span>
-        ${isCur ? `<span class="tag cur" title="${esc(modCurrent.avatar ? '素体：' + modCurrent.avatar : '素材库里「导入到当前工程」导入到这里')}">当前改模</span>` : ''}
+        ${isCur ? deskMarkup`<span class="tag cur" title="${esc(modCurrent.avatar ? deskText('素体：') + modCurrent.avatar : deskText('素材库里「导入到当前工程」导入到这里'))}">当前改模</span>` : ''}
         ${p.kind ? `<span class="tag">${KIND[p.kind]}</span>` : ''}
         ${p.unity ? `<span class="tag plain">Unity ${esc(p.unity)}</span>` : ''}
-        ${p.unityUpgrade && !p.open ? `<button class="tag warn" type="button" data-unity-up="${n}" title="这台电脑没有装 Unity ${esc(p.unity)}">版本低 · 升级到 ${esc(p.unityUpgrade)}</button>` : ''}
-        ${p.packages ? `<span class="tag plain">${p.packages.length} 个包</span>` : ''}
+        ${p.unityUpgrade && !p.open ? deskMarkup`<button class="tag warn" type="button" data-unity-up="${n}" title="这台电脑没有装 Unity ${esc(p.unity)}">版本低 · 升级到 ${esc(p.unityUpgrade)}</button>` : ''}
+        ${p.packages ? deskMarkup`<span class="tag plain">${p.packages.length} 个包</span>` : ''}
         <span class="sp"></span>
-        ${p.exists && !p.error ? (p.open ? '<span class="tag ok">Unity 已打开</span>'
-          : `<button class="btn sm${launching[p.path] ? ' launching' : ''}" type="button" data-open="${n}"${launching[p.path] ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>${launching[p.path] ? '正在启动…' : '在 Unity 中打开'}</button>`) : ''}
-        ${p.exists && !p.error && !isCur ? `<button class="btn sm" type="button" data-cur="${n}" title="素材库里「导入到当前工程」导入到这个工程">设为当前改模</button>` : ''}
-        ${p.exists && !p.error ? `<button class="btn sm" type="button" data-manage="${n}">管理</button>`
-          : `<button class="btn sm danger" type="button" data-forget="${n}" title="只从 ALCOM / VCC 的工程清单里拿掉，不删任何文件">从列表移除</button>`}</div>
+        ${p.exists && !p.error ? (p.open ? deskMarkup('<span class="tag ok">Unity 已打开</span>')
+          : `<button class="btn sm${launching[p.path] ? ' launching' : ''}" type="button" data-open="${n}"${launching[p.path] ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>${launching[p.path] ? deskText('正在启动…') : deskText('在 Unity 中打开')}</button>`) : ''}
+        ${p.exists && !p.error && !isCur ? deskMarkup`<button class="btn sm" type="button" data-cur="${n}" title="素材库里「导入到当前工程」导入到这个工程">设为当前改模</button>` : ''}
+        ${p.exists && !p.error ? deskMarkup`<button class="btn sm" type="button" data-manage="${n}">管理</button>`
+          : deskMarkup`<button class="btn sm danger" type="button" data-forget="${n}" title="只从 ALCOM / VCC 的工程清单里拿掉，不删任何文件">从列表移除</button>`}</div>
       <div class="path">${esc(p.path)}${p.exists ? ` · ${whenLabel(p)}` : ''}</div>
       ${p.error ? `<div class="err">${esc(p.error)}</div>` : ''}
-      ${pkgs.length ? `<div class="pkgs">${key.map(pkgChip).join('')}${rest.length ? `<button class="more" type="button" data-more="${n}">其他 ${rest.length} 个…</button><span hidden data-rest="${n}">${rest.map(pkgChip).join('')}</span>` : ''}</div>` : ''}
+      ${pkgs.length ? `<div class="pkgs">${key.map(pkgChip).join('')}${rest.length ? deskMarkup`<button class="more" type="button" data-more="${n}">其他 ${rest.length} 个…</button><span hidden data-rest="${n}">${rest.map(pkgChip).join('')}</span>` : ''}</div>` : ''}
     </div>`;
   }).join('');
 }
@@ -517,16 +520,16 @@ function sortProjects() {
 
 // whenLabel：「最近打开 3 小时前」，鼠标放上去看具体时间
 function whenLabel(p) {
-  if (p.open) return '<span class="when now">正在用</span>';
-  if (!p.lastOpened) return '<span class="when">还没在 Unity 里打开过</span>';
+  if (p.open) return deskMarkup('<span class="when now">正在用</span>');
+  if (!p.lastOpened) return deskMarkup('<span class="when">还没在 Unity 里打开过</span>');
   const d = new Date(p.lastOpened), mins = Math.floor((Date.now() - p.lastOpened) / 60000);
   const pad = (x) => String(x).padStart(2, '0');
   const full = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Math.floor((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
-  const rel = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : days === 0 ? `今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`
-    : days === 1 ? `昨天 ${pad(d.getHours())}:${pad(d.getMinutes())}` : days < 7 ? `${days} 天前` : d.getFullYear() === today.getFullYear() ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : full.slice(0, 10);
-  return `<span class="when" title="最近打开：${full}">最近打开 ${rel}</span>`;
+  const rel = mins < 1 ? deskText('刚刚') : mins < 60 ? deskText`${mins} 分钟前` : days === 0 ? deskText`今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : days === 1 ? deskText`昨天 ${pad(d.getHours())}:${pad(d.getMinutes())}` : days < 7 ? deskText`${days} 天前` : d.getFullYear() === today.getFullYear() ? deskText`${d.getMonth() + 1} 月 ${d.getDate()} 日` : full.slice(0, 10);
+  return deskMarkup`<span class="when" title="最近打开：${full}">最近打开 ${rel}</span>`;
 }
 
 
@@ -580,9 +583,9 @@ async function loadPackageCatalog() {
 
 function packageIdentity(id, name, detail, subtitle = id) {
   const active = packageFavorites.has(id);
-  return `<div class="pkg-identity">
+  return deskMarkup`<div class="pkg-identity">
     <button class="btn pkg-favorite" type="button" data-favorite="${esc(id)}" data-keep
-      aria-pressed="${active}" aria-label="收藏 ${esc(name)}" title="${active ? '取消收藏' : '收藏并置顶'}">
+      aria-pressed="${active}" aria-label="收藏 ${esc(name)}" title="${active ? deskText('取消收藏') : deskText('收藏并置顶')}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>
     </button><div class="t"><b title="${esc(name)}">${esc(name)}</b><small><code>${esc(subtitle)}</code>${detail ? ' · ' + esc(detail) : ''}</small></div>
   </div>`;
@@ -600,8 +603,8 @@ function packageDetails(pkg, fallback = {}) {
   const summary = pkg.summary || fallback.summary;
   const description = summary || pkg.description || fallback.description;
   const link = pkg.documentationUrl || fallback.documentationUrl || '';
-  return `<div class="pkg-details"><span class="pkg-summary${summary ? '' : ' original'}"${!summary && description ? ` title="${esc(description)}"` : ''}>${esc(description || '暂无用途说明')}</span>
-    ${/^https?:\/\//i.test(link) ? `<a class="pkg-doc" href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(pkg.displayName || pkg.name || '')} 原始说明">原始说明 ↗</a>` : ''}</div>`;
+  return `<div class="pkg-details"><span class="pkg-summary${summary ? '' : ' original'}"${!summary && description ? ` title="${esc(description)}"` : ''}>${esc(description || deskText('暂无用途说明'))}</span>
+    ${/^https?:\/\//i.test(link) ? deskMarkup`<a class="pkg-doc" href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(pkg.displayName || pkg.name || '')} 原始说明">原始说明 ↗</a>` : ''}</div>`;
 }
 
 document.addEventListener('click', (event) => {
@@ -627,16 +630,16 @@ async function loadLibraryPlugins() {
 
 function renderLibraryPlugins() {
   const kind = mgr.project?.kind;
-  const group = { avatars: '模型插件', worlds: '世界插件' }[kind];
-  $('dLibraryHeading').textContent = group ? '素材库 · ' + group : '素材库插件';
+  const group = { avatars: deskText('模型插件'), worlds: deskText('世界插件') }[kind];
+  $('dLibraryHeading').textContent = group ? deskText('素材库 · ') + group : deskText('素材库插件');
   const panel = $('dLibraryPlugins');
   const query = $('dLibraryQuery').value.trim().toLowerCase();
   const entries = (libraryCatalog?.items || []).filter((p) => (!group || p.kind === kind)
     && (p.title + ' ' + p.dir).toLowerCase().includes(query));
   if (!entries.length) {
-    const message = !libraryCatalog ? '正在读取素材库…' : libraryCatalog.message || (query ? '没有匹配的插件。' : '素材库里没有可见的' + (group || '模型或世界插件') + '。');
+    const message = !libraryCatalog ? deskText('正在读取素材库…') : libraryCatalog.message || (query ? deskText('没有匹配的插件。') : deskText('素材库里没有可见的') + (group || deskText('模型或世界插件')) + '。');
     const open = libraryCatalog?.message && libraryCatalog.server
-      ? ` <a class="pkg-doc" href="${esc(libraryCatalog.server)}#vrc-desktop">打开素材库</a>` : '';
+      ? deskMarkup` <a class="pkg-doc" href="${esc(libraryCatalog.server)}#vrc-desktop">打开素材库</a>` : '';
     panel.innerHTML = `<div class="hint">${esc(message)}${open}</div>`;
     return;
   }
@@ -645,7 +648,7 @@ function renderLibraryPlugins() {
   panel.innerHTML = entries.map((p) => {
     const link = new URL(libraryCatalog.server);
     link.hash = 'vrc-desktop&' + new URLSearchParams({ importItem: p.id, project: mgr.path });
-    const action = p.canImport ? `<a class="btn sm" href="${esc(link.href)}">导入 Unity</a>` : '<span class="hint">不可导入</span>';
+    const action = p.canImport ? deskMarkup`<a class="btn sm" href="${esc(link.href)}">导入 Unity</a>` : deskMarkup('<span class="hint">不可导入</span>');
     return `<div class="row pkg-row">${packageIdentity(favoriteID(p), p.title, '', p.dir)}<div class="a">${action}</div></div>`;
   }).join('');
 }
@@ -668,7 +671,7 @@ async function openManager(p) {
   document.body.classList.add('locked');
   $('mgr').className = 'open';
   if (!mgr.available) {
-    loadPackageCatalog().catch((e) => toast('读不了仓库缓存：' + e.message, '', true));
+    loadPackageCatalog().catch((e) => toast(deskText('读不了仓库缓存：') + e.message, '', true));
   }
   $('dPre').checked = mgr.pre;
   $('dMig').innerHTML = '';
@@ -695,18 +698,18 @@ function renderPlugin() {
   const old = i.installed && i.installed !== i.latest;
   const avatar = i.avatarBuilder;
   const avatarState = avatar
-    ? [avatar.installed ? '已装 ' + avatar.installed : '还没装',
-      avatar.reason || (avatar.canUpdate ? '一键安装或更新到 ' + avatar.latest : '')].filter(Boolean).join(' · ')
+    ? [avatar.installed ? deskText('已装 ') + avatar.installed : deskText('还没装'),
+      avatar.reason || (avatar.canUpdate ? deskText('一键安装或更新到 ') + avatar.latest : '')].filter(Boolean).join(' · ')
     : '';
-  const state = i.error ? `<span class="err">${esc(i.error)}</span>` : i.installed ? `已装 <code>${esc(i.installed)}</code>${old ? `，桌面版带的是 <code>${esc(i.latest)}</code>` : ''}` : '还没装';
+  const state = i.error ? `<span class="err">${esc(i.error)}</span>` : i.installed ? deskMarkup`已装 <code>${esc(i.installed)}</code>${old ? deskMarkup`，桌面版带的是 <code>${esc(i.latest)}</code>` : ''}` : deskText('还没装');
   const needInstall = !i.installed || old || avatar?.canUpdate;
-  const install = needInstall ? `<button class="btn sm primary" type="button" data-plugin="install">${!i.installed || avatar?.canUpdate && !avatar.installed && !old ? '一键安装' : '更新'}</button>` : '';
+  const install = needInstall ? `<button class="btn sm primary" type="button" data-plugin="install">${!i.installed || avatar?.canUpdate && !avatar.installed && !old ? deskText('一键安装') : deskText('更新')}</button>` : '';
   const remove = i.installed || avatar?.installed
-    ? `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? '确认卸载这组插件？' : '卸载'}</button>` : '';
-  const act = plugin.busy ? '<button class="btn sm" type="button" disabled>处理中…</button>' : install + remove;
-  $('dPlugin').innerHTML = `<div class="row pkg-row"><div class="t"><b>VRC 素材库工具</b>
-    <small>${state}${i.unityOpen && !i.error ? ' · Unity 开着时装完会自动加载' : ''}</small>
-    ${avatarState ? `<small>Avatar 测试与上传 · ${esc(avatarState)}</small>` : ''}</div>
+    ? `<button class="btn sm ${plugin.confirm ? 'confirm' : 'danger'}" type="button" data-plugin="remove">${plugin.confirm ? deskText('确认卸载这组插件？') : deskText('卸载')}</button>` : '';
+  const act = plugin.busy ? deskMarkup('<button class="btn sm" type="button" disabled>处理中…</button>') : install + remove;
+  $('dPlugin').innerHTML = deskMarkup`<div class="row pkg-row"><div class="t"><b>VRC 素材库工具</b>
+    <small>${state}${i.unityOpen && !i.error ? deskText(' · Unity 开着时装完会自动加载') : ''}</small>
+    ${avatarState ? deskMarkup`<small>Avatar 测试与上传 · ${esc(avatarState)}</small>` : ''}</div>
     <div class="a">${act}</div>${i.summary ? packageDetails(i) : ''}</div>`;
 }
 $('dPlugin').addEventListener('click', async (event) => {
@@ -726,22 +729,22 @@ $('dPlugin').addEventListener('click', async (event) => {
   try {
     const info = await post('/api/plugin/' + op, { path });
     if (path === mgr.path) plugin.info = info;
-    toast(op === 'remove' ? '插件已卸载' : info.avatarBuilder?.installed && !info.avatarBuilder.reason
-      ? '插件已就绪：Unity → VRC 素材库 → Avatar 测试与上传' : 'VRC 素材库工具已就绪');
-  } catch (error) { toast(op === 'install' ? '装插件失败' : '卸载失败', error.message, true); }
+    toast(op === 'remove' ? deskText('插件已卸载') : info.avatarBuilder?.installed && !info.avatarBuilder.reason
+      ? deskText('插件已就绪：Unity → VRC 素材库 → Avatar 测试与上传') : deskText('VRC 素材库工具已就绪'));
+  } catch (error) { toast(op === 'install' ? deskText('装插件失败') : deskText('卸载失败'), error.message, true); }
   plugin.busy = false;
   renderPlugin();
 });
 
 // 导入过的素材（素材库里「导入到工程」时记的，imports.json）
-const HOW = { launch: '打开工程时导入', dialog: '在开着的 Unity 里导入' };
+const HOW = { launch: deskText('打开工程时导入'), dialog: deskText('在开着的 Unity 里导入') };
 async function refreshImports() {
   const path = mgr.path;
   let list = [];
   try { list = (await get('/api/mod/history?path=' + encodeURIComponent(path))).imports || []; } catch { /* 读不到就不显示 */ }
   if (path !== mgr.path) return;
   $('dImpHead').hidden = !list.length;
-  $('dImpCount').textContent = list.length ? `${list.length} 个` : '';
+  $('dImpCount').textContent = list.length ? deskText`${list.length} 个` : '';
   $('dImports').innerHTML = list.map((r, n) => `<div class="row" style="--n:${n}"><div class="t"><b>${esc(r.title || r.file)}</b>
     <small><code>${esc((r.entry || r.file).split('/').pop())}</code> · ${esc(new Date(r.time * 1000).toLocaleString())} · ${esc(HOW[r.how] || '')}</small></div><div class="a"></div></div>`).join('');
 }
@@ -786,9 +789,9 @@ function renderManager(flash) {
     favoritesFirst(a, b) || Number(Boolean(KNOWN[b.name])) - Number(Boolean(KNOWN[a.name])) || displayName(a.name).localeCompare(displayName(b.name)));
   $('dCount').textContent = pkgs.length ? `· ${pkgs.length}` : '';
   $('dUpAll').hidden = !mgr.outdated.length;
-  $('dUpAll').textContent = `全部升级（${mgr.outdated.length}）`;
+  $('dUpAll').textContent = deskText`全部升级（${mgr.outdated.length}）`;
   // 缺了的依赖（被单独删掉过）：排在最前，点「补装」装回来
-  const missing = Object.entries(mgr.missing).map(([name, by]) => `<div class="row fail" data-row="${esc(name)}">
+  const missing = Object.entries(mgr.missing).map(([name, by]) => deskMarkup`<div class="row fail" data-row="${esc(name)}">
       <div class="t"><b>缺少 ${esc(displayName(name))}</b><small>${esc(by.map(displayName).join('、'))} 需要它，不补装工程会报错 · <code>${esc(name)}</code></small></div>
       <div class="a"><button class="btn sm primary" type="button" data-op="install" data-name="${esc(name)}">补装</button></div>
     </div>`).join('');
@@ -797,15 +800,15 @@ function renderManager(flash) {
       const confirming = mgr.confirm === x.name;
       const deps = mgr.requiredBy[x.name] || []; // 被依赖的也能卸（包坏了时要用），但要说清楚谁会受影响
       const name = displayName(x.name);
-      return `<div class="row pkg-row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
+      return deskMarkup`<div class="row pkg-row${flash === x.name ? ' done' : ''}" data-row="${esc(x.name)}" style="--n:${n}">
         ${packageIdentity(x.name, name)}
         <div class="a"><button class="ver-btn" type="button" data-ver-pick="${esc(x.name)}" data-cur="${esc(x.installed || x.locked || '')}" title="选择别的版本（升级或降级）">${esc(x.installed || x.locked || '?')}</button>
-          ${newer[x.name] ? `<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
+          ${newer[x.name] ? deskMarkup`<span class="new">→ ${esc(newer[x.name])}</span><button class="btn sm primary" type="button" data-op="upgrade" data-name="${esc(x.name)}">升级</button>` : ''}
           <button class="btn sm" type="button" data-op="reinstall" data-name="${esc(x.name)}" title="重新下载并安装这个版本，包出问题时用。对包里文件的改动会丢失">重装</button>
-          <button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}"${deps.length ? ` title="${esc('被 ' + deps.map(displayName).join('、') + ' 依赖，卸载后它们会出错，之后可以补装')}"` : ''}>${confirming ? (deps.length ? '仍要卸载？' : '确认卸载？') : '卸载'}</button></div>
+          <button class="btn sm ${confirming ? 'confirm' : 'danger'}" type="button" data-op="remove" data-name="${esc(x.name)}"${deps.length ? ` title="${esc(deskText('被 ') + deps.map(displayName).join('、') + deskText(' 依赖，卸载后它们会出错，之后可以补装'))}"` : ''}>${confirming ? (deps.length ? deskText('仍要卸载？') : deskText('确认卸载？')) : deskText('卸载')}</button></div>
         ${packageDetails({ ...x, displayName: name }, availableInfo(x.name))}
       </div>`;
-    }).join('') || '<div class="hint">还没有装任何 VPM 包。</div>');
+    }).join('') || deskMarkup('<div class="hint">还没有装任何 VPM 包。</div>'));
   renderResults(flash);
   markQueue();
 }
@@ -826,7 +829,7 @@ function syncButtons() {
 
 function renderResults(flash) {
   const recommended = mgr.recommendedOnly;
-  $('dPackageHeading').textContent = recommended ? '常用插件推荐' : '添加软件包';
+  $('dPackageHeading').textContent = recommended ? deskText('常用插件推荐') : deskText('添加软件包');
   $('dAllPackages').hidden = !recommended;
   $('dManageRepos').hidden = true;
   if (!mgr.available) { $('dResults').innerHTML = '<div class="skel row"></div><div class="skel row"></div>'; return; }
@@ -840,27 +843,27 @@ function renderResults(flash) {
   const hits = list.filter((p) => !q || [p.name, p.displayName, p.summary, p.description].some((text) => text?.toLowerCase().includes(q))).sort(favoritesFirst);
   $('dManageRepos').hidden = !recommended || !hits.some((p) => !installed.has(p.name) && !p.version);
   if (!hits.length) {
-    const message = recommended ? (q ? '没有匹配的推荐插件。' : '暂时读不到插件推荐。')
-      : !mgr.available.length ? '没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。'
-        : '没有找到。可能不在你添加的仓库里，或者已经装了。';
+    const message = recommended ? (q ? deskText('没有匹配的推荐插件。') : deskText('暂时读不到插件推荐。'))
+      : !mgr.available.length ? deskText('没有读到仓库缓存。点「刷新仓库」下载包列表，或先在 ALCOM 里添加仓库。')
+        : deskText('没有找到。可能不在你添加的仓库里，或者已经装了。');
     $('dResults').innerHTML = `<div class="hint">${message}</div>`;
     return;
   }
   $('dResults').innerHTML = hits.slice(0, 60).map((p, n) => {
-    const action = installed.has(p.name) ? '<span class="hint">已安装</span>'
-      : !p.version ? '<span class="hint">仓库暂无可用版本</span>'
-        : `<button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button>
+    const action = installed.has(p.name) ? deskMarkup('<span class="hint">已安装</span>')
+      : !p.version ? deskMarkup('<span class="hint">仓库暂无可用版本</span>')
+        : deskMarkup`<button class="ver-btn" type="button" data-ver-pick="${esc(p.name)}" data-new="1" title="选择要装的版本">${esc(p.version)}</button>
           <button class="btn sm" type="button" data-op="install" data-name="${esc(p.name)}">添加</button>`;
     return `<div class="row pkg-row${flash === p.name ? ' done' : ''}" data-row="${esc(p.name)}" style="--n:${Math.min(n, 8)}">
       ${packageIdentity(p.name, p.displayName || p.name, p.repo)}
       <div class="a">${action}</div>${packageDetails(p)}
     </div>`;
-  }).join('') + (hits.length > 60 ? `<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '');
+  }).join('') + (hits.length > 60 ? deskMarkup`<div class="hint">还有 ${hits.length - 60} 个，换个更具体的搜索词。</div>` : '');
 }
 
 /* ---------- 备份 ---------- */
 const fmtSize = (n) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(2) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-const fmtTime = (s) => new Date(s * 1000).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const fmtTime = (s) => new Date(s * 1000).toLocaleString(document.documentElement.lang, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 async function refreshBackups() {
   if (!mgr.path) return;
@@ -872,8 +875,8 @@ async function refreshBackups() {
     const was = bk.job && bk.job.running;
     Object.assign(bk, { path, job: d.job || null, list: d.backups || [], dir: d.dir });
     if (was && bk.job && !bk.job.running) {
-      if (bk.job.error) toast('备份没完成', bk.job.error, true);
-      else { bk.fresh = bk.job.file; toast('备份好了：' + bk.job.file); }
+      if (bk.job.error) toast(deskText('备份没完成'), bk.job.error, true);
+      else { bk.fresh = bk.job.file; toast(deskText('备份好了：') + bk.job.file); }
     }
     renderBackups();
     syncButtons();
@@ -885,36 +888,36 @@ function renderBackups() {
   const j = bk.job;
   if (j && j.running) {
     const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
-    const label = '正在备份… ' + (j.total ? `${j.done} / ${j.total} 个文件` : '正在清点文件');
+    const label = deskText('正在备份… ') + (j.total ? deskText`${j.done} / ${j.total} 个文件` : deskText('正在清点文件'));
     // 进度条原地更新（重建元素会让宽度动画和入场动画重播）
     if (!$('bkRun')) {
-      $('dBk').innerHTML = `<div class="bk" id="bkRun"><div class="bk-top"><b id="bkLabel"></b><button class="btn sm" type="button" data-bk="cancel">取消</button></div>
+      $('dBk').innerHTML = deskMarkup`<div class="bk" id="bkRun"><div class="bk-top"><b id="bkLabel"></b><button class="btn sm" type="button" data-bk="cancel">取消</button></div>
         <div class="bk-track"><i id="bkBar"></i></div><div class="bk-cur" id="bkCur"></div></div>`;
     }
     $('bkLabel').textContent = label;
     $('bkBar').style.width = pct + '%';
     $('bkCur').textContent = j.current || '';
   } else if (j && j.error && Date.now() / 1000 - j.finished < 60) {
-    $('dBk').innerHTML = `<div class="bk bad">备份没完成：${esc(j.error)}</div>`;
+    $('dBk').innerHTML = deskMarkup`<div class="bk bad">备份没完成：${esc(j.error)}</div>`;
   } else {
     $('dBk').innerHTML = '';
   }
   $('dBkCount').textContent = bk.list.length ? `· ${bk.list.length}` : '';
-  $('dBkDir').textContent = bk.dir ? `放在 ${bk.dir}（和 ALCOM 共用）` : '';
+  $('dBkDir').textContent = bk.dir ? deskText`放在 ${bk.dir}（和 ALCOM 共用）` : '';
   const key = JSON.stringify(bk.list) + bk.fresh;
   if (key === bk.listKey) return; // 列表没变就不重画
   bk.listKey = key;
-  $('dBkList').innerHTML = bk.list.map((b, n) => `<div class="row${bk.fresh === b.name ? ' done' : ''}" style="--n:${n}">
+  $('dBkList').innerHTML = bk.list.map((b, n) => deskMarkup`<div class="row${bk.fresh === b.name ? ' done' : ''}" style="--n:${n}">
       <div class="t"><b>${esc(fmtTime(b.modified))}</b><small><code>${esc(b.name)}</code> · ${fmtSize(b.size)}</small></div>
       <div class="a"><button class="btn sm" type="button" data-bk="reveal" data-file="${esc(b.name)}">在文件夹中显示</button></div>
-    </div>`).join('') || '<div class="hint">还没有备份。</div>';
+    </div>`).join('') || deskMarkup('<div class="hint">还没有备份。</div>');
 }
 
 async function startBackup() {
   if (bk.job && bk.job.running) return;
   try {
     const r = await post('/api/backup', { path: mgr.path });
-    if (r.unityOpen) toast('Unity 正开着这个工程：没保存的改动不会进备份');
+    if (r.unityOpen) toast(deskText('Unity 正开着这个工程：没保存的改动不会进备份'));
     bk.job = { running: true, total: 0, done: 0 };
     renderBackups();
     syncButtons();
@@ -926,7 +929,7 @@ async function startBackup() {
 // （vrc-get 同一时间只能改一个工程）。排队中的再点一下就取消。整个队列做完才重新读一次工程。
 const queue = { jobs: [], running: false, state: {}, done: 0, total: 0 };
 const qKey = (path, name) => path + '\n' + name;
-const RUN_TEXT = { install: '安装中…', remove: '卸载中…', upgrade: '升级中…', downgrade: '降级中…', reinstall: '重装中…' };
+const RUN_TEXT = { install: deskText('安装中…'), remove: deskText('卸载中…'), upgrade: deskText('升级中…'), downgrade: deskText('降级中…'), reinstall: deskText('重装中…') };
 
 function enqueue(op, name, version) {
   const key = qKey(mgr.path, name);
@@ -979,9 +982,9 @@ async function drainQueue() {
   const left = failed.filter((f) => !rescued.includes(f));
   queue.done = queue.total = 0;
   renderManager();
-  const note = [rescued.length ? `${rescued.map((f) => displayName(f.name)).join('、')} 已经是最新版本` : '', cached ? `有 ${cached} 个连不上仓库，用的是本机缓存的包列表` : ''].filter(Boolean).join('；');
-  if (left.length) toast(`完成 ${ok + rescued.length} 个，${left.length} 个没成功`, left.map((f) => f.text).join('\n'), true);
-  else toast(`完成 ${ok + rescued.length} 个`, note);
+  const note = [rescued.length ? deskText`${rescued.map((f) => displayName(f.name)).join('、')} 已经是最新版本` : '', cached ? deskText`有 ${cached} 个连不上仓库，用的是本机缓存的包列表` : ''].filter(Boolean).join('；');
+  if (left.length) toast(deskText`完成 ${ok + rescued.length} 个，${left.length} 个没成功`, left.map((f) => f.text).join('\n'), true);
+  else toast(deskText`完成 ${ok + rescued.length} 个`, note);
 }
 
 // 把队列状态画到对应的行和按钮上（重画面板后也要再调一次）
@@ -989,13 +992,13 @@ async function drainQueue() {
 function opWhy(error) {
   if (!/client error \(Connect\)|error sending request|fetching remote repo/i.test(error)) return error.split('\n').slice(0, 3).join(' ');
   const hosts = [...new Set([...error.matchAll(/https?:\/\/([^/'"\s)?]+)/g)].map((m) => m[1]))];
-  return `连不上 VPM 仓库${hosts.length ? `（${hosts.slice(0, 3).join('、')}）` : ''}。这是网络问题，不是这个包的问题。可以检查网络或代理，或在「仓库」里添加 Hazyshore 镜像。`;
+  return deskText`连不上 VPM 仓库${hosts.length ? `（${hosts.slice(0, 3).join('、')}）` : ''}。这是网络问题，不是这个包的问题。可以检查网络或代理，或在「仓库」里添加 Hazyshore 镜像。`;
 }
 
 function markQueue() {
   const bar = $('dQueue');
   bar.hidden = !queue.running && !queue.jobs.length;
-  if (!bar.hidden) bar.innerHTML = `<i></i>正在处理 ${Math.min(queue.done + 1, queue.total)} / ${queue.total}${queue.jobs.length ? `，还有 ${queue.jobs.length} 个排队` : ''}`;
+  if (!bar.hidden) bar.innerHTML = deskMarkup`<i></i>正在处理 ${Math.min(queue.done + 1, queue.total)} / ${queue.total}${queue.jobs.length ? deskText`，还有 ${queue.jobs.length} 个排队` : ''}`;
   for (const [key, st] of Object.entries(queue.state)) {
     const [path, name] = key.split('\n');
     if (path !== mgr.path) continue;
@@ -1009,15 +1012,15 @@ function markQueue() {
       info?.querySelector('.why')?.remove();
       if (st.s === 'fail' && info) {
         const why = document.createElement('small');
-        why.className = 'why'; why.textContent = '没成功：' + opWhy(st.error); why.title = st.error;
+        why.className = 'why'; why.textContent = deskText('没成功：') + opWhy(st.error); why.title = st.error;
         info.appendChild(why);
       }
       const b = row.querySelector(`[data-op="${st.op}"]`) || row.querySelector('[data-op]');
       if (!b) return;
       b.dataset.label = b.dataset.label || b.textContent;
       b.classList.toggle('queued', st.s === 'wait');
-      b.textContent = st.s === 'wait' ? '排队中' : st.s === 'run' ? RUN_TEXT[st.op] || '处理中…' : st.s === 'done' ? '✓' : b.dataset.label;
-      b.title = st.s === 'wait' ? '再点一下取消排队' : '';
+      b.textContent = st.s === 'wait' ? deskText('排队中') : st.s === 'run' ? RUN_TEXT[st.op] || deskText('处理中…') : st.s === 'done' ? '✓' : b.dataset.label;
+      b.title = st.s === 'wait' ? deskText('再点一下取消排队') : '';
       b.disabled = st.s === 'run' || st.s === 'done';
     });
   }
@@ -1031,7 +1034,7 @@ async function runOp(op, name, version) {
     mgr.confirm = name;
     renderManager();
     const deps = mgr.requiredBy[name] || [];
-    if (deps.length) toast(`${deps.map(displayName).join('、')} 依赖这个包`, '卸载后它们会出错。包出问题时建议先试「重装」', true);
+    if (deps.length) toast(deskText`${deps.map(displayName).join('、')} 依赖这个包`, deskText('卸载后它们会出错。包出问题时建议先试「重装」'), true);
     setTimeout(() => { if (mgr.confirm === name) { mgr.confirm = ''; renderManager(); } }, 6000);
     return;
   }
@@ -1057,7 +1060,7 @@ async function openVersions(btn) {
   if (!pop.hidden && pop.dataset.for === btn.dataset.verPick) { pop.hidden = true; return; }
   const name = btn.dataset.verPick, cur = btn.dataset.cur || '', isNew = Boolean(btn.dataset.new);
   pop.dataset.for = name;
-  pop.innerHTML = '<div class="hint">读取版本…</div>';
+  pop.innerHTML = deskMarkup('<div class="hint">读取版本…</div>');
   const r = btn.getBoundingClientRect();
   pop.style.top = Math.min(r.bottom + 6, innerHeight - 320) + 'px';
   pop.style.right = Math.max(8, innerWidth - r.right) + 'px';
@@ -1066,9 +1069,9 @@ async function openVersions(btn) {
     let list = (await get('/api/packages/versions?name=' + encodeURIComponent(name))).versions || [];
     if (!mgr.pre) list = list.filter((v) => !v.includes('-') || v === cur);
     pop.innerHTML = list.map((v) => {
-      const tag = v === cur ? '<small class="beta">当前</small>' : isNew ? '' : newer(v, cur) ? '<small class="up">升级</small>' : '<small class="down">降级</small>';
-      return `<button type="button" class="${v === cur ? 'cur' : ''}" data-ver="${esc(v)}">${esc(v)}${v.includes('-') ? '<small class="beta">预览</small>' : ''}${tag}</button>`;
-    }).join('') || '<div class="hint">仓库缓存里没有这个包的版本。</div>';
+      const tag = v === cur ? deskMarkup('<small class="beta">当前</small>') : isNew ? '' : newer(v, cur) ? deskMarkup('<small class="up">升级</small>') : deskMarkup('<small class="down">降级</small>');
+      return `<button type="button" class="${v === cur ? 'cur' : ''}" data-ver="${esc(v)}">${esc(v)}${v.includes('-') ? deskMarkup('<small class="beta">预览</small>') : ''}${tag}</button>`;
+    }).join('') || deskMarkup('<div class="hint">仓库缓存里没有这个包的版本。</div>');
   } catch (error) { pop.innerHTML = `<div class="hint">${esc(error.message)}</div>`; }
 }
 
@@ -1093,16 +1096,16 @@ $('dPre').addEventListener('change', () => {
   try { localStorage.setItem('vrclib.desktop.prerelease', mgr.pre ? '1' : '0'); } catch { /* 忽略 */ }
   mgr.available = null;
   renderManager();
-  loadPackageCatalog().catch((e) => toast('读不了仓库缓存：' + e.message, '', true));
+  loadPackageCatalog().catch((e) => toast(deskText('读不了仓库缓存：') + e.message, '', true));
   refreshProject(false);
 });
 
 /* ---------- 迁移：旧式工程 → VPM、Unity 2019 → 2022（先自动备份，后台跑，显示日志） ---------- */
 const mig = { path: '', data: null, armed: false, timer: 0 };
 const MIG_INFO = {
-  vpm: { title: '这是旧式工程', desc: '用 unitypackage 装的 VRChat SDK。迁移到 VPM 后才能在这里管理软件包。', btn: '迁移到 VPM' },
-  unity2022: { title: '这是 Unity 2019 的工程', desc: 'VRChat 现在要求 Unity 2022。迁移会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。', btn: '迁移到 Unity 2022' },
-  unityVersion: { title: '工程的 Unity 版本低', desc: '', btn: '升级 Unity 版本' },
+  vpm: { title: deskText('这是旧式工程'), desc: deskText('用 unitypackage 装的 VRChat SDK。迁移到 VPM 后才能在这里管理软件包。'), btn: deskText('迁移到 VPM') },
+  unity2022: { title: deskText('这是 Unity 2019 的工程'), desc: deskText('VRChat 现在要求 Unity 2022。迁移会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。'), btn: deskText('迁移到 Unity 2022') },
+  unityVersion: { title: deskText('工程的 Unity 版本低'), desc: '', btn: deskText('升级 Unity 版本') },
 };
 
 async function refreshMigration() {
@@ -1118,8 +1121,8 @@ async function refreshMigration() {
     if (job && job.running) {
       mig.timer = setTimeout(refreshMigration, 1000);
     } else if (was && job) {
-      if (job.error) toast('迁移没成功', job.error, true);
-      else { toast('迁移完成'); refreshProject(false); load(); }
+      if (job.error) toast(deskText('迁移没成功'), job.error, true);
+      else { toast(deskText('迁移完成')); refreshProject(false); load(); }
     }
   } catch { /* 读不到迁移状态时不显示这一块 */ }
 }
@@ -1143,9 +1146,9 @@ function renderMigration() {
     }
     box.className = `mig mig-job${job.error ? ' bad' : st === 'done' ? ' ok' : ''}`;
     const put = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };
-    put(box.querySelector('b'), esc(job.running ? '正在' + MIG_INFO[job.kind].btn : job.error ? '迁移没成功' : '迁移完成'));
-    put(box.querySelector('.steps'), pill('backup', '① 备份') + pill('migrate', '② 迁移'));
-    put(box.querySelector('.notes'), (job.error ? `<p>${esc(job.error)}</p>` : '') + (job.backup ? `<p>备份：${esc(job.backup)}</p>` : ''));
+    put(box.querySelector('b'), esc(job.running ? deskText('正在') + MIG_INFO[job.kind].btn : job.error ? deskText('迁移没成功') : deskText('迁移完成')));
+    put(box.querySelector('.steps'), pill('backup', deskText('① 备份')) + pill('migrate', deskText('② 迁移')));
+    put(box.querySelector('.notes'), (job.error ? `<p>${esc(job.error)}</p>` : '') + (job.backup ? deskMarkup`<p>备份：${esc(job.backup)}</p>` : ''));
     const log = $('migLog'), text = (job.log || []).join('\n');
     if (log.textContent !== text) {
       const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -1156,12 +1159,12 @@ function renderMigration() {
   }
   if (!d.needs) { $('dMig').innerHTML = ''; return; }
   const info = d.needs === 'unityVersion'
-    ? { ...MIG_INFO.unityVersion, desc: `工程用的是 Unity ${esc(d.unity)}，这台电脑没有装。可以升级到已安装的 ${esc(d.unityVersion)}，会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。升级后不能再用旧版本打开。`, btn: `升级到 ${esc(d.unityVersion)}` }
+    ? { ...MIG_INFO.unityVersion, desc: deskText`工程用的是 Unity ${esc(d.unity)}，这台电脑没有装。可以升级到已安装的 ${esc(d.unityVersion)}，会在后台打开 Unity 处理，要几分钟，期间不要打开这个工程。升级后不能再用旧版本打开。`, btn: deskText`升级到 ${esc(d.unityVersion)}` }
     : MIG_INFO[d.needs];
   const noUnity = d.needs === 'unity2022' && !d.unity2022;
-  $('dMig').innerHTML = `<div class="mig"><b>${info.title}</b><p>${info.desc}${noUnity ? '<br>这台电脑上还没有 Unity 2022.3，先在 Unity Hub 里装 2022.3.22f1。' : ''}</p>
-    ${mig.armed ? `<p>会先自动备份整个工程，再原地${d.needs === 'unityVersion' ? '升级' : '迁移'}。确定吗？</p>` : ''}
-    <button class="btn sm ${mig.armed ? 'confirm' : 'primary'}" type="button" id="migGo" data-keep${noUnity ? ' disabled' : ''}>${mig.armed ? '确认' : info.btn}</button></div>`;
+  $('dMig').innerHTML = `<div class="mig"><b>${info.title}</b><p>${info.desc}${noUnity ? deskMarkup('<br>这台电脑上还没有 Unity 2022.3，先在 Unity Hub 里装 2022.3.22f1。') : ''}</p>
+    ${mig.armed ? deskMarkup`<p>会先自动备份整个工程，再原地${d.needs === 'unityVersion' ? deskText('升级') : deskText('迁移')}。确定吗？</p>` : ''}
+    <button class="btn sm ${mig.armed ? 'confirm' : 'primary'}" type="button" id="migGo" data-keep${noUnity ? ' disabled' : ''}>${mig.armed ? deskText('确认') : info.btn}</button></div>`;
 }
 
 $('dMig').addEventListener('click', async (event) => {
@@ -1187,7 +1190,7 @@ function closeRepos() {
   if (rp.busy) return;
   $('repoDlg').classList.remove('open');
   if ($('mgr').classList.contains('open')) {
-    if (!mgr.available) loadPackageCatalog().catch((e) => toast('读不了仓库缓存：' + e.message, '', true));
+    if (!mgr.available) loadPackageCatalog().catch((e) => toast(deskText('读不了仓库缓存：') + e.message, '', true));
   } else if (!$('newDlg').classList.contains('open')) document.body.classList.remove('locked');
 }
 async function loadRepos() {
@@ -1216,38 +1219,38 @@ async function loadMirrorCatalog() {
 }
 function mirrorPackagePreview(packages) {
   if (!packages?.length) return '';
-  return `<details class="mir-packages"><summary>查看软件包（${packages.length}）</summary>
+  return deskMarkup`<details class="mir-packages"><summary>查看软件包（${packages.length}）</summary>
     <div class="mir-package-list">${packages.map((pkg) => {
       const name = esc(pkg.displayName || pkg.name);
       return `<div class="mir-package"><b title="${name}">${name}</b>${packageDetails(pkg)}</div>`;
     }).join('')}</div></details>`;
 }
 function mirrorHTML() {
-  if (rp.catalog === null) return '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>正在读镜像目录…</span></div></div>';
-  if (!rp.catalog.length) return rp.catalogErr ? `<div class="mir"><div class="hint">读不到镜像目录：${esc(rp.catalogErr)}</div></div>` : '<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>都已经加上了</span></div></div>';
+  if (rp.catalog === null) return deskMarkup('<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>正在读镜像目录…</span></div></div>');
+  if (!rp.catalog.length) return rp.catalogErr ? deskMarkup`<div class="mir"><div class="hint">读不到镜像目录：${esc(rp.catalogErr)}</div></div>` : deskMarkup('<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>都已经加上了</span></div></div>');
   const fresh = rp.catalog.filter((m) => !m.haveUpstream).length;
-  return `<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>还没加 ${rp.catalog.length} 个 · 国内直连，包也从镜像下载</span>
-      ${fresh ? `<button class="btn sm" type="button" id="mirAll"${rp.busy ? ' disabled' : ''} title="已经加了原站的那几个不重复加">全部添加（${fresh} 个）</button>` : ''}</div>
-    <div class="mir-list">${rp.catalog.map((m) => `<div class="mir-row">
-      <div><b>${esc(m.displayName || m.name)}</b><small>${esc(m.provider || '')}${m.packages ? ` · ${m.packages} 个包` : ''}${m.haveUpstream ? ' · <i>已经加了原站，再加镜像会有两份同样的包</i>' : ''}</small>
+  return deskMarkup`<div class="mir"><div class="mir-head"><b>Hazyshore 镜像里的仓库</b><span>还没加 ${rp.catalog.length} 个 · 国内直连，包也从镜像下载</span>
+      ${fresh ? deskMarkup`<button class="btn sm" type="button" id="mirAll"${rp.busy ? ' disabled' : ''} title="已经加了原站的那几个不重复加">全部添加（${fresh} 个）</button>` : ''}</div>
+    <div class="mir-list">${rp.catalog.map((m) => deskMarkup`<div class="mir-row">
+      <div><b>${esc(m.displayName || m.name)}</b><small>${esc(m.provider || '')}${m.packages ? deskText` · ${m.packages} 个包` : ''}${m.haveUpstream ? deskMarkup(' · <i>已经加了原站，再加镜像会有两份同样的包</i>') : ''}</small>
         ${m.summary ? `<div class="mir-summary">${esc(m.summary)}</div>` : ''}</div>
       <button class="btn sm" type="button" data-mir-add="${esc(m.mirror)}"${rp.busy ? ' disabled' : ''}>添加</button>
       ${mirrorPackagePreview(m.packageNotes)}
     </div>`).join('')}</div></div>`;
 }
 function renderRepos() {
-  $('repoCard').innerHTML = `<h2>VPM 仓库<button class="x" type="button" data-repo-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+  $('repoCard').innerHTML = deskMarkup`<h2>VPM 仓库<button class="x" type="button" data-repo-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
     <div class="hint">和 ALCOM / VCC 共用。VRChat 官方和精选仓库是内置的，不在这里列出。</div>
     <div style="margin-top:10px">${rp.list.map((r, n) => `<div class="row" style="--n:${n}">
-      <div class="t"><b>${esc(r.name || r.id)}</b><small><code>${esc(r.url)}</code>${r.packages ? ` · ${r.packages} 个包` : ' · 还没下载包列表'}</small></div>
-      <div class="a"><button class="btn sm ${rp.armed === r.id ? 'confirm' : 'danger'}" type="button" data-repo-del="${esc(r.id)}"${rp.busy ? ' disabled' : ''}>${rp.armed === r.id ? '确认删除？' : '删除'}</button></div>
-    </div>`).join('') || '<div class="hint">还没有添加任何仓库。</div>'}</div>
+      <div class="t"><b>${esc(r.name || r.id)}</b><small><code>${esc(r.url)}</code>${r.packages ? deskText` · ${r.packages} 个包` : deskText(' · 还没下载包列表')}</small></div>
+      <div class="a"><button class="btn sm ${rp.armed === r.id ? 'confirm' : 'danger'}" type="button" data-repo-del="${esc(r.id)}"${rp.busy ? ' disabled' : ''}>${rp.armed === r.id ? deskText('确认删除？') : deskText('删除')}</button></div>
+    </div>`).join('') || deskMarkup('<div class="hint">还没有添加任何仓库。</div>')}</div>
     ${mirrorHTML()}
     <label class="l" for="repoUrl">添加仓库</label>
     <div class="repo-add"><input class="f" id="repoUrl" placeholder="https://vpm.example.com/vpm.json" spellcheck="false"${rp.busy ? ' disabled' : ''}>
-      <button class="btn primary" type="button" id="repoAdd"${rp.busy ? ' disabled' : ''}>${rp.busy ? '处理中…' : '添加'}</button></div>
-    ${rp.showHeader ? `<div class="repo-head"><input class="f" id="repoHk" placeholder="请求头名称，如 Authorization" spellcheck="false"><input class="f" id="repoHv" placeholder="值" spellcheck="false"></div>`
-      : '<button class="more-link" type="button" id="repoHdr">仓库需要鉴权？添加请求头</button>'}
+      <button class="btn primary" type="button" id="repoAdd"${rp.busy ? ' disabled' : ''}>${rp.busy ? deskText('处理中…') : deskText('添加')}</button></div>
+    ${rp.showHeader ? deskMarkup`<div class="repo-head"><input class="f" id="repoHk" placeholder="请求头名称，如 Authorization" spellcheck="false"><input class="f" id="repoHv" placeholder="值" spellcheck="false"></div>`
+      : deskMarkup('<button class="more-link" type="button" id="repoHdr">仓库需要鉴权？添加请求头</button>')}
     <div class="fieldErr" id="repoErr"></div>`;
 }
 $('repoBtn').addEventListener('click', openRepos);
@@ -1260,7 +1263,7 @@ $('repoDlg').addEventListener('click', async (event) => {
     const id = del.dataset.repoDel;
     if (rp.armed !== id) { rp.armed = id; renderRepos(); setTimeout(() => { if (rp.armed === id) { rp.armed = ''; renderRepos(); } }, 3000); return; }
     rp.armed = ''; rp.busy = true; renderRepos();
-    try { await post('/api/repos/remove', { id }); toast('仓库已删除'); mgr.available = null; } catch (error) { toast('删除失败', error.message, true); }
+    try { await post('/api/repos/remove', { id }); toast(deskText('仓库已删除')); mgr.available = null; } catch (error) { toast(deskText('删除失败'), error.message, true); }
     rp.busy = false; await loadRepos();
     return;
   }
@@ -1272,10 +1275,10 @@ $('repoDlg').addEventListener('click', async (event) => {
     let added = 0;
     const failed = [];
     for (const [i, url] of urls.entries()) {
-      if (urls.length > 1) toast(`正在添加镜像仓库 ${i + 1}/${urls.length}…`);
+      if (urls.length > 1) toast(deskText`正在添加镜像仓库 ${i + 1}/${urls.length}…`);
       try { await post('/api/repos/add', { url, headers: {} }); added++; } catch { failed.push(url); }
     }
-    toast(added ? `已添加 ${added} 个镜像仓库，包列表也下载好了` : '没加上', failed.length ? `${failed.length} 个没加上，检查网络后可以再点一次` : '', failed.length > 0);
+    toast(added ? deskText`已添加 ${added} 个镜像仓库，包列表也下载好了` : deskText('没加上'), failed.length ? deskText`${failed.length} 个没加上，检查网络后可以再点一次` : '', failed.length > 0);
     mgr.available = null;
     rp.busy = false; rp.catalog = null;
     await loadReposAfterAdd(urls.filter((u) => !failed.includes(u)));
@@ -1285,7 +1288,7 @@ $('repoDlg').addEventListener('click', async (event) => {
     rp.busy = true; renderRepos();
     try {
       const r = await post('/api/repos/mirrors');
-      toast(`已添加 ${r.added} 个镜像仓库`, r.failed.length ? `${r.failed.length} 个没加上，可以再点一次` : '', r.failed.length > 0);
+      toast(deskText`已添加 ${r.added} 个镜像仓库`, r.failed.length ? deskText`${r.failed.length} 个没加上，可以再点一次` : '', r.failed.length > 0);
       mgr.available = null;
       rp.busy = false; await loadRepos();
     } catch (error) {
@@ -1297,11 +1300,11 @@ $('repoDlg').addEventListener('click', async (event) => {
   if (event.target.closest('#repoAdd')) {
     const url = $('repoUrl').value.trim();
     const headers = rp.showHeader && $('repoHk').value.trim() ? { [$('repoHk').value.trim()]: $('repoHv').value } : {};
-    if (!url) { $('repoErr').textContent = '请填仓库的网址'; return; }
+    if (!url) { $('repoErr').textContent = deskText('请填仓库的网址'); return; }
     rp.busy = true; renderRepos();
     try {
       await post('/api/repos/add', { url, headers });
-      toast('仓库已添加，包列表也下载好了');
+      toast(deskText('仓库已添加，包列表也下载好了'));
       mgr.available = null;
       rp.showHeader = false;
       rp.busy = false; await loadReposAfterAdd([url]);
@@ -1316,9 +1319,9 @@ $('repoDlg').addEventListener('keydown', (event) => { if (event.key === 'Enter' 
 
 /* ---------- 新建工程 ---------- */
 const KIND_INFO = {
-  avatars: { label: 'Avatar', desc: '做模型、穿衣服', icon: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21c.6-4.4 3.3-7 7-7s6.4 2.6 7 7"/>' },
-  worlds: { label: 'World', desc: '做地图、房间', icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>' },
-  blank: { label: '空白', desc: '不带 VRChat SDK', icon: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 9v6M9 12h6"/>' },
+  avatars: { label: 'Avatar', desc: deskText('做模型、穿衣服'), icon: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21c.6-4.4 3.3-7 7-7s6.4 2.6 7 7"/>' },
+  worlds: { label: 'World', desc: deskText('做地图、房间'), icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>' },
+  blank: { label: deskText('空白'), desc: deskText('不带 VRChat SDK'), icon: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 9v6M9 12h6"/>' },
 };
 const nw = { opts: null, kind: 'avatars', unity: '', name: 'New Project', location: '', busy: false };
 const joinPath = (dir, name) => dir + (dir && !/[\\/]$/.test(dir) ? '\\' : '') + name;
@@ -1337,18 +1340,18 @@ function renderNew() {
   // 默认选 Unity Hub 里已经装了的、最新的那个
   if (!vers.includes(nw.unity)) nw.unity = vers.find((v) => o.installed.includes(v)) || vers[0] || '';
   const installed = o.installed.includes(nw.unity);
-  $('newCard').innerHTML = `<h2 id="newTitle">新建工程<button class="x" type="button" data-new-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+  $('newCard').innerHTML = deskMarkup`<h2 id="newTitle">新建工程<button class="x" type="button" data-new-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
     <div class="kinds">${Object.entries(KIND_INFO).map(([k, v]) => `<button class="kind" type="button" data-kind="${k}" aria-pressed="${k === nw.kind}"><svg viewBox="0 0 24 24" aria-hidden="true">${v.icon}</svg><b>${v.label}</b><small>${v.desc}</small></button>`).join('')}</div>
     <label class="l">Unity 版本</label>
-    <div class="chips">${vers.map((v) => `<button class="chip" type="button" data-unity="${esc(v)}" aria-pressed="${v === nw.unity}" title="${o.installed.includes(v) ? 'Unity Hub 里已经装了' : 'Unity Hub 里还没装'}"><i class="${o.installed.includes(v) ? 'on' : ''}"></i>${esc(v)}</button>`).join('')}</div>
+    <div class="chips">${vers.map((v) => `<button class="chip" type="button" data-unity="${esc(v)}" aria-pressed="${v === nw.unity}" title="${o.installed.includes(v) ? deskText('Unity Hub 里已经装了') : deskText('Unity Hub 里还没装')}"><i class="${o.installed.includes(v) ? 'on' : ''}"></i>${esc(v)}</button>`).join('')}</div>
     <label class="l" for="nwName">工程名</label>
     <input class="f" id="nwName" value="${esc(nw.name)}" maxlength="80" spellcheck="false">
     <label class="l" for="nwLoc">放在</label>
     <div class="loc"><input class="f" id="nwLoc" value="${esc(nw.location)}" spellcheck="false"><button class="btn sm" type="button" id="nwPick">选择…</button></div>
     <div class="preview" id="nwPreview"></div>
     <div class="fieldErr" id="nwErr"></div>
-    ${!installed && nw.unity ? `<div class="note">Unity Hub 里还没装 ${esc(nw.unity)}：工程照样能建，打开前要先在 Unity Hub 里装这个版本。</div>` : ''}
-    ${o.alcomRunning ? '<div class="note">ALCOM 正开着：建好后要重开 ALCOM，新工程才会出现在它的列表里。</div>' : ''}
+    ${!installed && nw.unity ? deskMarkup`<div class="note">Unity Hub 里还没装 ${esc(nw.unity)}：工程照样能建，打开前要先在 Unity Hub 里装这个版本。</div>` : ''}
+    ${o.alcomRunning ? deskMarkup('<div class="note">ALCOM 正开着：建好后要重开 ALCOM，新工程才会出现在它的列表里。</div>') : ''}
     <div class="dlg-foot"><button class="btn" type="button" data-new-close>取消</button><button class="btn primary" type="button" id="nwGo">创建</button></div>`;
   checkName();
 }
@@ -1358,13 +1361,13 @@ function checkName() {
   const name = nw.name.trim();
   let err = '';
   let blocking = true;
-  if (!name) err = '请填写工程名';
-  else if (/[\\/:*?"<>|]/.test(name)) err = '工程名不能有 \\ / : * ? " < > |';
-  else if (/[. ]$/.test(name)) err = '工程名不能以点或空格结尾';
-  else if (projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) { err = '已经有同名的工程了（放在别的位置也可以，但容易认错）'; blocking = false; }
+  if (!name) err = deskText('请填写工程名');
+  else if (/[\\/:*?"<>|]/.test(name)) err = deskText('工程名不能有 \\ / : * ? " < > |');
+  else if (/[. ]$/.test(name)) err = deskText('工程名不能以点或空格结尾');
+  else if (projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) { err = deskText('已经有同名的工程了（放在别的位置也可以，但容易认错）'); blocking = false; }
   $('nwErr').textContent = err;
   $('nwName').classList.toggle('bad', Boolean(err) && blocking);
-  $('nwPreview').textContent = '将建在：' + joinPath(nw.location, name);
+  $('nwPreview').textContent = deskText('将建在：') + joinPath(nw.location, name);
   return !err || !blocking;
 }
 
@@ -1389,13 +1392,13 @@ async function createProject() {
   if (nw.busy || !checkName()) { $('nwName').focus(); return; }
   nw.busy = true;
   const name = nw.name.trim();
-  $('newCard').innerHTML = `<div class="state"><div class="ring"></div><b>正在创建「${esc(name)}」</b>
-    <p>${nw.kind === 'blank' ? '复制工程文件…' : '复制模板、登记到工程清单，再下载安装 VRChat SDK，可能要一两分钟'}</p><div class="bar2"><i></i></div></div>`;
+  $('newCard').innerHTML = deskMarkup`<div class="state"><div class="ring"></div><b>正在创建「${esc(name)}」</b>
+    <p>${nw.kind === 'blank' ? deskText('复制工程文件…') : deskText('复制模板、登记到工程清单，再下载安装 VRChat SDK，可能要一两分钟')}</p><div class="bar2"><i></i></div></div>`;
   try {
     const r = await post('/api/create', { kind: nw.kind, unity: nw.unity, name, location: nw.location });
     nw.busy = false;
     freshPath = r.path;
-    $('newCard').innerHTML = `<div class="state"><div class="okmark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    $('newCard').innerHTML = deskMarkup`<div class="state"><div class="okmark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
       <b>「${esc(name)}」建好了</b><p>${esc(r.path)}</p>
       ${r.warning ? `<div class="note">${esc(r.warning)}</div>` : ''}
       <div class="dlg-foot"><button class="btn" type="button" data-new-close>完成</button><button class="btn primary" type="button" id="nwManage">管理软件包</button></div></div>`;
@@ -1413,12 +1416,12 @@ $('newBtn').addEventListener('click', openNew);
 /* ---------- 在 Unity 中打开、添加现有工程、从列表移除 ---------- */
 async function openInUnity(p) {
   if (launching[p.path]) return;
-  if (p.unityUpgrade) { openManager(p); toast(`这台电脑没有 Unity ${p.unity}，在管理面板里升级到 ${p.unityUpgrade}`); return; } // 升级走迁移流程，和 ALCOM 一样
+  if (p.unityUpgrade) { openManager(p); toast(deskText`这台电脑没有 Unity ${p.unity}，在管理面板里升级到 ${p.unityUpgrade}`); return; } // 升级走迁移流程，和 ALCOM 一样
   try {
     const r = await post('/api/project/open', { path: p.path });
     launching[p.path] = Date.now();
     render();
-    toast(`正在启动 Unity ${r.unity}…`);
+    toast(deskText`正在启动 Unity ${r.unity}…`);
     watchLaunch();
   } catch (error) { toast(error.message, '', true); load(); }
 }
@@ -1442,7 +1445,7 @@ async function addExisting() {
     const r = await post('/api/project/add', { path: picked.path });
     freshPath = r.path;
     await load();
-    toast(r.vpm ? '已添加到列表' : '已添加。这是旧式工程（没有 VPM 清单），装包前要先在 ALCOM 里迁移');
+    toast(r.vpm ? deskText('已添加到列表') : deskText('已添加。这是旧式工程（没有 VPM 清单），装包前要先在 ALCOM 里迁移'));
   } catch (error) { toast(error.message, '', true); }
 }
 
@@ -1451,9 +1454,9 @@ async function removeFromList() {
   // 点两下：第一下变成「确认移除？」，3 秒内再点才移除
   if (!removeArmed) {
     removeArmed = true;
-    $('dRemove').textContent = '确认移除？（不删文件）';
+    $('dRemove').textContent = deskText('确认移除？（不删文件）');
     $('dRemove').classList.add('confirm');
-    setTimeout(() => { removeArmed = false; $('dRemove').textContent = '从列表移除'; $('dRemove').classList.remove('confirm'); }, 3000);
+    setTimeout(() => { removeArmed = false; $('dRemove').textContent = deskText('从列表移除'); $('dRemove').classList.remove('confirm'); }, 3000);
     return;
   }
   removeArmed = false;
@@ -1462,7 +1465,7 @@ async function removeFromList() {
     const name = mgr.project && mgr.project.name;
     mgr.busy = false;
     closeManager();
-    toast(`已从列表移除「${name}」，工程文件夹还在原处`);
+    toast(deskText`已从列表移除「${name}」，工程文件夹还在原处`);
   } catch (error) { toast(error.message, '', true); }
 }
 
@@ -1472,13 +1475,13 @@ $('dRemove').addEventListener('click', removeFromList);
 async function forgetProject(btn, p) {
   if (!btn.dataset.armed) {
     btn.dataset.armed = '1';
-    btn.textContent = '确认移除？（不删文件）';
-    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '从列表移除'; } }, 3000);
+    btn.textContent = deskText('确认移除？（不删文件）');
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = deskText('从列表移除'); } }, 3000);
     return;
   }
   try {
     await post('/api/project/remove', { path: p.path });
-    toast(`已从列表移除「${p.name}」`);
+    toast(deskText`已从列表移除「${p.name}」`);
     load();
   } catch (error) { toast(error.message, '', true); }
 }
@@ -1526,7 +1529,7 @@ $('list').addEventListener('click', (event) => {
   const cur = event.target.closest('[data-cur]');
   if (cur) {
     const p = projects[Number(cur.dataset.cur)];
-    post('/api/mod/current', { path: p.path }).then((r) => { modCurrent = r.current; render(); toast(`已把「${p.name}」设为当前改模工程`); }).catch((e) => toast(e.message, '', true));
+    post('/api/mod/current', { path: p.path }).then((r) => { modCurrent = r.current; render(); toast(deskText`已把「${p.name}」设为当前改模工程`); }).catch((e) => toast(e.message, '', true));
     return;
   }
   const more = event.target.closest('[data-more]');
@@ -1568,7 +1571,7 @@ $('dCheck').addEventListener('click', async () => {
   mgr.busy = true; renderManager(); $('dCheck').classList.add('spinning');
   const ok = await refreshProject(true);
   mgr.busy = false; renderManager(); $('dCheck').classList.remove('spinning');
-  if (ok) toast(mgr.outdated.length ? `有 ${mgr.outdated.length} 个包可以升级` : '都是最新的');
+  if (ok) toast(mgr.outdated.length ? deskText`有 ${mgr.outdated.length} 个包可以升级` : deskText('都是最新的'));
 });
 $('dRepos').addEventListener('click', async () => {
   if (mgr.busy) return;
@@ -1576,8 +1579,8 @@ $('dRepos').addEventListener('click', async () => {
   try {
     await post('/api/repos/update');
     await loadPackageCatalog();
-    toast('仓库已刷新');
-  } catch (error) { toast('刷新仓库失败', error.message, true); }
+    toast(deskText('仓库已刷新'));
+  } catch (error) { toast(deskText('刷新仓库失败'), error.message, true); }
   mgr.busy = false; renderManager();
 });
 $('dQuery').addEventListener('input', () => { renderResults(); markQueue(); }); // 搜索后排队中的包照样标出来
@@ -1600,7 +1603,7 @@ $('dClose').addEventListener('click', closeManager);
    扫描由 Unity 里的插件做，结果写到工程的 Library/VrcLibrary/cleanup.json，这里读来看、筛选、勾选。
    回收：把选中的资源编号发给插件，插件在 Unity 里弹确认框，用户在 Unity 里点确定才删（用户定的：桌面版里看和选，Unity 里确认），
    然后照旧重新扫描、整批备份、核对引用边界。保护目录、恢复回收记录在 Unity 的「工程瘦身」窗口里。 */
-const SLIM_KINDS = ['贴图', '材质', '模型 / 网格', '预制体', '动画', 'VRChat 菜单 / 参数', '音频', '视频', '其它内容资源'];
+const SLIM_KINDS = [deskText('贴图'), deskText('材质'), deskText('模型 / 网格'), deskText('预制体'), deskText('动画'), deskText('VRChat 菜单 / 参数'), deskText('音频'), deskText('视频'), deskText('其它内容资源')];
 const SLIM_PAGE = 120;
 const slim = { path: '', name: '', id: '', data: null, rows: [], sel: new Set(), show: 'cand', kind: '', q: '', page: 0, timer: 0, waiting: '', phase: '', meta: null,
   view: 'grid', tile: 168, thumbTimer: 0, thumbObserver: null, thumbKey: '', thumbPost: Promise.resolve(), zoom: -1, zoomList: [], folder: '', tree: null, open: new Set(), treeOnly: true };
@@ -1662,7 +1665,7 @@ function openSlim() {
   stopSlimThumbs();
   Object.assign(slim, { path: mgr.path, name: (mgr.project && mgr.project.name) || mgr.path.split(/[\\/]/).pop(), id: '', data: null, rows: [], sel: new Set(), page: 0, waiting: '', meta: null });
   $('slimName').textContent = slim.name;
-  $('slimKind').innerHTML = '<option value="">全部类型</option>' + SLIM_KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
+  $('slimKind').innerHTML = deskMarkup('<option value="">全部类型</option>') + SLIM_KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
   $('slimQuery').value = '';
   $('slimDlg').classList.add('open');
   renderSlim();
@@ -1692,10 +1695,10 @@ async function slimPoll(withRows) {
     slim.waiting = '';
     if (s.state === 'done' && !withRows) { slimPoll(true); return; }
     if (s.state === 'recycled') {
-      toast(`已回收 ${s.done} 项` + (s.skipped ? `，${s.skipped} 项因引用或文件变化保留` : ''), (s.errors || []).slice(0, 8).join('\n'), Boolean(s.errors && s.errors.length));
+      toast(deskText`已回收 ${s.done} 项` + (s.skipped ? deskText`，${s.skipped} 项因引用或文件变化保留` : ''), (s.errors || []).slice(0, 8).join('\n'), Boolean(s.errors && s.errors.length));
       slim.data = null; slim.rows = []; slim.sel = new Set();
-    } else if (s.state === 'canceled') toast('在 Unity 里取消了，没有回收');
-    else if (s.state === 'error') toast(s.error || '出错了', '', true);
+    } else if (s.state === 'canceled') toast(deskText('在 Unity 里取消了，没有回收'));
+    else if (s.state === 'error') toast(s.error || deskText('出错了'), '', true);
   }
   renderSlim();
   if (slim.waiting || busy) slim.timer = setTimeout(() => slimPoll(false), 1000);
@@ -1745,7 +1748,7 @@ function slimRenderTree() {
       const sel = k.cand.reduce((n, i) => n + (slim.sel.has(i) ? 1 : 0), 0);
       const hasKids = [...k.kids.values()].some((c) => !slim.treeOnly || c.cand.length);
       const open = slim.open.has(k.path);
-      out.push(`<div class="s-node${k.cand.length ? '' : ' none'}${slim.folder === k.path ? ' cur' : ''}" style="padding-left:${depth * 14 + 4}px" title="${esc(k.path)}&#10;可回收 ${k.cand.length} 项（${slimSize(k.bytes)}），内容资源共 ${k.total} 项${sel ? `&#10;已选 ${sel} 项` : ''}&#10;勾选：选上里面所有可回收的；点名字：只看这个文件夹">
+      out.push(deskMarkup`<div class="s-node${k.cand.length ? '' : ' none'}${slim.folder === k.path ? ' cur' : ''}" style="padding-left:${depth * 14 + 4}px" title="${esc(k.path)}&#10;可回收 ${k.cand.length} 项（${slimSize(k.bytes)}），内容资源共 ${k.total} 项${sel ? deskText`&#10;已选 ${sel} 项` : ''}&#10;勾选：选上里面所有可回收的；点名字：只看这个文件夹">
         <button class="car" type="button" data-open="${esc(k.path)}"${hasKids ? '' : ' style="visibility:hidden"'}>${open ? '▾' : '▸'}</button>
         <input type="checkbox" data-pick="${esc(k.path)}"${k.cand.length && sel === k.cand.length ? ' checked' : ''}${k.cand.length ? '' : ' disabled'} data-mixed="${sel > 0 && sel < k.cand.length ? 1 : 0}">
         <span class="nm" data-folder="${esc(k.path)}">${esc(k.name)}</span><span class="st">${k.cand.length ? `${k.cand.length} · ${slimSize(k.bytes)}` : '—'}</span></div>`);
@@ -1754,7 +1757,7 @@ function slimRenderTree() {
   };
   walk(slim.tree, 0);
   const top = $('slimTree').scrollTop;
-  $('slimTree').innerHTML = out.join('') || '<p class="hint" style="padding:12px">没有文件夹</p>';
+  $('slimTree').innerHTML = out.join('') || deskMarkup('<p class="hint" style="padding:12px">没有文件夹</p>');
   $('slimTree').querySelectorAll('input[data-mixed="1"]').forEach((b) => { b.indeterminate = true; });
   $('slimTree').scrollTop = top;
 }
@@ -1791,17 +1794,17 @@ function renderSlim() {
   const ready = m.unityOpen && m.plugin && !newerVer(m.minPlugin, m.plugin);
   const busy = slimBusy(m);
   $('slimScan').disabled = !ready || busy;
-  $('slimScan').textContent = slim.rows.length ? '重新扫描' : '扫描场景并反选';
+  $('slimScan').textContent = slim.rows.length ? deskText('重新扫描') : deskText('扫描场景并反选');
   $('slimUnity').disabled = !m.unityOpen;
-  $('slimStatus').textContent = m.state === 'scanning' ? 'Unity 正在扫描（已切到 Unity，那边有进度条；工程大时要一两分钟）…'
-    : m.state === 'confirming' ? '请切到 Unity，在弹出的确认框里点「重新检查并回收」…'
-    : m.state === 'recycling' ? 'Unity 正在备份并回收…' : '';
+  $('slimStatus').textContent = m.state === 'scanning' ? deskText('Unity 正在扫描（已切到 Unity，那边有进度条；工程大时要一两分钟）…')
+    : m.state === 'confirming' ? deskText('请切到 Unity，在弹出的确认框里点「重新检查并回收」…')
+    : m.state === 'recycling' ? deskText('Unity 正在备份并回收…') : '';
   let note = '';
-  if (m.unityOpen === false) note = '<p class="s-note warn">工程瘦身由 Unity 里的插件来扫描和回收：请先在「Unity 工程」页用 Unity 打开这个工程。</p>';
-  else if (m.plugin !== undefined && (!m.plugin || newerVer(m.minPlugin, m.plugin))) note = `<p class="s-note warn">要 Unity 插件 ${esc(m.minPlugin)} 以上（现在${m.plugin ? '是 ' + esc(m.plugin) : '没装'}），在「管理」的「Unity 插件」里${m.plugin ? '更新' : '安装'}。</p>`;
+  if (m.unityOpen === false) note = deskMarkup('<p class="s-note warn">工程瘦身由 Unity 里的插件来扫描和回收：请先在「Unity 工程」页用 Unity 打开这个工程。</p>');
+  else if (m.plugin !== undefined && (!m.plugin || newerVer(m.minPlugin, m.plugin))) note = deskMarkup`<p class="s-note warn">要 Unity 插件 ${esc(m.minPlugin)} 以上（现在${m.plugin ? deskText('是 ') + esc(m.plugin) : deskText('没装')}），在「管理」的「Unity 插件」里${m.plugin ? deskText('更新') : deskText('安装')}。</p>`;
   else if (m.state === 'error' && !slim.waiting) note = `<p class="s-note bad">${esc(m.error)}</p>`;
-  else if (!slim.rows.length && m.state === 'recycled') note = `<p class="s-note">刚回收了 ${m.done} 项${m.skipped ? `，${m.skipped} 项因为引用或文件变化保留` : ''}，备份在工程外，可以在 Unity 的「工程瘦身」窗口（上面「保护目录 / 恢复」）里整组恢复。点「扫描场景并反选」看最新的情况。</p>`;
-  else if (!slim.rows.length && !busy) note = '<p class="s-note">先在 Unity 里保存场景，再点「扫描场景并反选」：从所有场景、隐藏的模型、天空盒和光照、保护目录、脚本与配置出发追踪引用，追踪不到的贴图、材质、模型、预制体、动画等列为候选。删除前会在 Unity 里确认，先备份到工程外，可以恢复。</p>';
+  else if (!slim.rows.length && m.state === 'recycled') note = deskMarkup`<p class="s-note">刚回收了 ${m.done} 项${m.skipped ? deskText`，${m.skipped} 项因为引用或文件变化保留` : ''}，备份在工程外，可以在 Unity 的「工程瘦身」窗口（上面「保护目录 / 恢复」）里整组恢复。点「扫描场景并反选」看最新的情况。</p>`;
+  else if (!slim.rows.length && !busy) note = deskMarkup('<p class="s-note">先在 Unity 里保存场景，再点「扫描场景并反选」：从所有场景、隐藏的模型、天空盒和光照、保护目录、脚本与配置出发追踪引用，追踪不到的贴图、材质、模型、预制体、动画等列为候选。删除前会在 Unity 里确认，先备份到工程外，可以恢复。</p>');
   $('slimNote').innerHTML = note;
   const has = slim.rows.length > 0;
   $('slimFilter').hidden = !has;
@@ -1809,13 +1812,13 @@ function renderSlim() {
   $('slimTreeBox').hidden = !has;
   $('slimFolder').hidden = !has || !slim.folder;
   if (!has) { stopSlimThumbs(); $('slimSum').innerHTML = ''; $('slimList').innerHTML = ''; return; }
-  $('slimFolderName').textContent = '只看文件夹：' + slim.folder;
+  $('slimFolderName').textContent = deskText('只看文件夹：') + slim.folder;
   slimRenderTree();
 
   const cands = slim.rows.filter((r) => r.candidate);
   const sum = (list) => list.reduce((s, r) => s + r.bytes, 0);
   const sceneN = slim.rows.filter((r) => r.sceneUsed).length;
-  $('slimSum').innerHTML = `<div><small>可回收候选</small><b>${cands.length}</b> <span class="hint">${slimSize(sum(cands))}</span></div>
+  $('slimSum').innerHTML = deskMarkup`<div><small>可回收候选</small><b>${cands.length}</b> <span class="hint">${slimSize(sum(cands))}</span></div>
     <div><small>关联组</small><b>${m.groupCount || 0}</b></div>
     <div><small>场景在用</small><b>${sceneN}</b></div>
     <div><small>其它保留</small><b>${slim.rows.length - cands.length - sceneN}</b></div>
@@ -1832,34 +1835,34 @@ function renderSlim() {
   const rowsHTML = pageIdx.map((i) => {
     const r = slim.rows[i];
     const slash = r.path.lastIndexOf('/');
-    const tip = `${r.path}\n${r.kind} · ${slimSize(r.bytes)}${r.groupSize > 1 ? ` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}\n${r.reason}`;
+    const tip = `${r.path}\n${r.kind} · ${slimSize(r.bytes)}${r.groupSize > 1 ? deskText` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}\n${r.reason}`;
     const cls = `${r.candidate ? '' : ' kept'}${held.has(i) ? ' held' : ''}${slim.sel.has(i) ? ' on' : ''}`;
     const box = r.candidate ? `<input type="checkbox" data-i="${i}"${slim.sel.has(i) ? ' checked' : ''}>` : '';
     if (slim.view === 'grid') {
-      return `<div class="s-card${cls}" data-card="${i}" title="${esc(tip)}">${box}
+      return deskMarkup`<div class="s-card${cls}" data-card="${i}" title="${esc(tip)}">${box}
         <div class="pic" data-zoom="${i}"><span class="ph">生成预览…</span>${img(r)}</div>
-        ${r.candidate && r.groupSize > 1 ? `<span class="grp">组 ${r.group} · ${r.groupSize}</span>` : ''}
-        <b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.kind)} · ${slimSize(r.bytes)}${held.has(i) ? ' · 会保留' : ''}</small></div>`;
+        ${r.candidate && r.groupSize > 1 ? deskMarkup`<span class="grp">组 ${r.group} · ${r.groupSize}</span>` : ''}
+        <b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.kind)} · ${slimSize(r.bytes)}${held.has(i) ? deskText(' · 会保留') : ''}</small></div>`;
     }
     const meta = [`<span class="tag plain">${esc(r.kind)}</span>`, slimSize(r.bytes)];
-    if (r.candidate && r.groupSize > 1) meta.push(`组 ${r.group}（${r.groupSize} 项）`);
+    if (r.candidate && r.groupSize > 1) meta.push(deskText`组 ${r.group}（${r.groupSize} 项）`);
     return `<label class="s-row has-th${cls}" title="${esc(tip)}">
       ${box || '<span></span>'}<span class="pic" data-zoom="${i}" style="position:relative;cursor:zoom-in">${img(r).replace('<img ', '<img class="th" ')}</span>
-      <span class="t"><b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.path.slice(0, slash))}${r.candidate ? (held.has(i) ? ' · 没选的候选还引用它，这次会保留' : '') : ' · ' + esc(r.reason)}</small></span>
+      <span class="t"><b>${esc(r.path.slice(slash + 1))}</b><small>${esc(r.path.slice(0, slash))}${r.candidate ? (held.has(i) ? deskText(' · 没选的候选还引用它，这次会保留') : '') : ' · ' + esc(r.reason)}</small></span>
       <span class="m">${meta.join(' · ')}</span></label>`;
   }).join('');
-  const pagerHTML = pages > 1 ? `<div class="s-pages"><button class="btn sm" type="button" data-page="-1"${slim.page ? '' : ' disabled'}>上一页</button>${slim.page + 1} / ${pages}（${vis.length} 项）<button class="btn sm" type="button" data-page="1"${slim.page + 1 < pages ? '' : ' disabled'}>下一页</button></div>` : '';
+  const pagerHTML = pages > 1 ? deskMarkup`<div class="s-pages"><button class="btn sm" type="button" data-page="-1"${slim.page ? '' : ' disabled'}>上一页</button>${slim.page + 1} / ${pages}（${vis.length} 项）<button class="btn sm" type="button" data-page="1"${slim.page + 1 < pages ? '' : ' disabled'}>下一页</button></div>` : '';
   $('slimList').style.setProperty('--tile', slim.tile + 'px');
-  $('slimList').innerHTML = (rowsHTML ? (slim.view === 'grid' ? `<div class="s-grid">${rowsHTML}</div>` : rowsHTML) : '<p class="hint" style="padding:20px;text-align:center">没有符合筛选的资源</p>') + pagerHTML;
-  $('slimView').textContent = slim.view === 'grid' ? '列表' : '大图';
+  $('slimList').innerHTML = (rowsHTML ? (slim.view === 'grid' ? `<div class="s-grid">${rowsHTML}</div>` : rowsHTML) : deskMarkup('<p class="hint" style="padding:20px;text-align:center">没有符合筛选的资源</p>')) + pagerHTML;
+  $('slimView').textContent = slim.view === 'grid' ? deskText('列表') : deskText('大图');
   $('slimSizeBox').hidden = slim.view !== 'grid';
   $('slimSize').value = slim.tile;
   slimThumbs();
   const selRows = [...slim.sel].map((i) => slim.rows[i]);
   const safeBytes = safe.reduce((s, i) => s + slim.rows[i].bytes, 0);
   $('slimSel').innerHTML = slim.sel.size
-    ? `已选 ${slim.sel.size} 项 · ${slimSize(sum(selRows))}<small>按引用边界可回收 ${safe.length} 项 · ${slimSize(safeBytes)}${held.size ? `；${held.size} 项被没选的候选引用，会保留（可以点「补全关联组」）` : ''}。点回收后要在 Unity 里确认。</small>`
-    : '<small>勾选要回收的候选；同一关联组的资源互相引用，最好一起选。</small>';
+    ? deskMarkup`已选 ${slim.sel.size} 项 · ${slimSize(sum(selRows))}<small>按引用边界可回收 ${safe.length} 项 · ${slimSize(safeBytes)}${held.size ? deskText`；${held.size} 项被没选的候选引用，会保留（可以点「补全关联组」）` : ''}。点回收后要在 Unity 里确认。</small>`
+    : deskMarkup('<small>勾选要回收的候选；同一关联组的资源互相引用，最好一起选。</small>');
   $('slimRecycle').disabled = !safe.length || busy || !ready;
 }
 // 版本比较：a 比 b 新
@@ -1873,7 +1876,7 @@ $('dSlim').addEventListener('click', openSlim);
 $('slimClose').addEventListener('click', closeSlim);
 $('slimScan').addEventListener('click', slimScan);
 $('slimUnity').addEventListener('click', async () => {
-  try { await post('/api/modinfo/texture-cleanup', { path: slim.path }); toast('已在 Unity 里打开「工程瘦身」窗口'); } catch (error) { toast(error.message, '', true); }
+  try { await post('/api/modinfo/texture-cleanup', { path: slim.path }); toast(deskText('已在 Unity 里打开「工程瘦身」窗口')); } catch (error) { toast(error.message, '', true); }
 });
 $('slimShow').addEventListener('click', (event) => {
   const b = event.target.closest('[data-show]');
@@ -1940,10 +1943,10 @@ function slimZoom(i) {
   const thumb = slimThumb(r);
   $('zoomPic').innerHTML = `<img alt="" data-guid="${esc(r.guid)}" data-src="${esc(thumb)}" src="${esc(slimOriginal(r))}" onerror="slimMiss(this)" onload="slimHit(this)">`;
   const safe = slimSafe();
-  $('zoomSide').innerHTML = `<b>${esc(r.path.split('/').pop())}</b><code>${esc(r.path)}</code>
-    <div><span class="tag plain">${esc(r.kind)}</span> ${slimSize(r.bytes)}${r.groupSize > 1 ? ` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}</div>
-    <div class="hint">${esc(r.reason)}${safe.held.has(i) ? '<br>没选的候选还引用它，这次会保留。' : ''}</div>
-    ${r.candidate ? `<button class="btn ${slim.sel.has(i) ? '' : 'primary'}" type="button" id="zoomPick">${slim.sel.has(i) ? '取消勾选' : '勾选（空格）'}</button>` : '<div class="hint">这项会保留，不能勾选。</div>'}
+  $('zoomSide').innerHTML = deskMarkup`<b>${esc(r.path.split('/').pop())}</b><code>${esc(r.path)}</code>
+    <div><span class="tag plain">${esc(r.kind)}</span> ${slimSize(r.bytes)}${r.groupSize > 1 ? deskText` · 关联组 ${r.group}（${r.groupSize} 项）` : ''}</div>
+    <div class="hint">${esc(r.reason)}${safe.held.has(i) ? deskMarkup('<br>没选的候选还引用它，这次会保留。') : ''}</div>
+    ${r.candidate ? `<button class="btn ${slim.sel.has(i) ? '' : 'primary'}" type="button" id="zoomPick">${slim.sel.has(i) ? deskText('取消勾选') : deskText('勾选（空格）')}</button>` : deskMarkup('<div class="hint">这项会保留，不能勾选。</div>')}
     <div class="z-nav"><button class="btn sm" type="button" id="zoomPrev"${at > 0 ? '' : ' disabled'}>← 上一张</button><button class="btn sm" type="button" id="zoomNext"${at >= 0 && at + 1 < slim.zoomList.length ? '' : ' disabled'}>下一张 →</button><span class="sp"></span><button class="btn sm" type="button" id="zoomClose">关闭（Esc）</button></div>`;
   $('slimZoom').hidden = false;
 }

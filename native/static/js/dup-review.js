@@ -7,9 +7,9 @@ const dupReview = {
   memberLimits: new Map(), fileLimits: new Map(), searchTimer: 0,
 };
 const DUP_REVIEW_KIND = {
-  file: '组内有部分文件同名同大小',
-  booth: '同一 BOOTH 商品',
-  unzip: '压缩包与疑似解压文件夹',
+  file: uiText('组内有部分文件同名同大小'),
+  booth: uiText('同一 BOOTH 商品'),
+  unzip: uiText('压缩包与疑似解压文件夹'),
 };
 
 function dupReviewLocation(member) {
@@ -47,7 +47,7 @@ function openDupReview() {
   dupReview.scope = state.dir;
   $('dupReviewScope').checked = Boolean(state.dir);
   $('dupReviewScopeLabel').hidden = !state.dir;
-  $('dupReviewScopeLabel').querySelector('span').textContent = '仅看「' + pathLabel(state.dir) + '」涉及的组（同组其他位置也会列出）';
+  $('dupReviewScopeLabel').querySelector('span').textContent = uiText('仅看「') + pathLabel(state.dir) + uiText('」涉及的组（同组其他位置也会列出）');
   $('dupReviewBody').dataset.mobileView = 'list';
   $('dupReviewDialog').hidden = false;
   if (dupReview.groups.length) renderDupReview();
@@ -84,7 +84,7 @@ async function loadDupReview() {
     if (request !== dupReview.request) return;
     dupReview.groups = data.groups;
     dupReview.allowDelete = data.allowDelete;
-    if (!data.allowDelete) dupReviewStatus('删除功能尚未开启，请在设置 → 记录与恢复 → 回收站中开启「允许删除」。');
+    if (!data.allowDelete) dupReviewStatus(uiText('删除功能尚未开启，请在设置 → 记录与恢复 → 回收站中开启「允许删除」。'));
     dupReview.files.clear();
     const current = new Map();
     for (const group of data.groups) {
@@ -98,7 +98,7 @@ async function loadDupReview() {
       if (member && member.group === choice.group) dupReview.selected.set(id, member);
       else { dupReview.selected.delete(id); changed++; }
     }
-    if (changed) dupReviewStatus(changed + ' 个已选素材或分组已变化，已取消勾选，请重新核对。');
+    if (changed) dupReviewStatus(changed + uiText(' 个已选素材或分组已变化，已取消勾选，请重新核对。'));
     saveDupReview();
     renderDupReview();
   } catch (error) {
@@ -165,7 +165,7 @@ function dupReviewVisibleMembers(group) {
 }
 
 const DUP_REVIEW_SHORT_KIND = {
-  file: '部分文件同名同大小', booth: '同一 BOOTH 商品', unzip: '疑似解压副本',
+  file: uiText('部分文件同名同大小'), booth: uiText('同一 BOOTH 商品'), unzip: uiText('疑似解压副本'),
 };
 
 function dupReviewShortPath(member) {
@@ -176,7 +176,7 @@ function dupReviewShortPath(member) {
 
 function dupReviewThumb(member, size, showEmpty = false) {
   return `<span class="dup-review-thumb" aria-hidden="true">
-    ${showEmpty ? '<span>无预览图</span>' : ''}
+    ${showEmpty ? uiMarkup('<span>无预览图</span>') : ''}
     ${member.cover ? `<img src="${thumbURL(member, member.cover, size)}" alt="" loading="lazy" onerror="this.hidden=true">` : ''}
   </span>`;
 }
@@ -191,7 +191,7 @@ function renderDupReview() {
   const shown = groups.slice(dupReview.page * dupReview.pageSize, (dupReview.page + 1) * dupReview.pageSize);
   if (!shown.some(g => g.key === dupReview.activeKey)) dupReview.activeKey = shown[0]?.key || '';
   if (!dupReview.activeKey) $('dupReviewBody').dataset.mobileView = 'list';
-  $('dupReviewCount').textContent = groups.length + ' 组';
+  $('dupReviewCount').textContent = groups.length + uiText(' 组');
   $('dupReviewPage').textContent = '/ ' + pages;
   $('dupReviewPageInput').value = dupReview.page + 1;
   $('dupReviewPageInput').max = pages;
@@ -199,13 +199,13 @@ function renderDupReview() {
   $('dupReviewNext').disabled = dupReview.page + 1 >= pages;
   $('dupReviewQueue').innerHTML = shown.map(group => {
     const member = group.members[0], booth = group.members.find(m => m.booth)?.booth;
-    const meta = [booth && 'BOOTH #' + booth, group.members.length + ' 份', DUP_REVIEW_SHORT_KIND[group.kind] || group.kind].filter(Boolean).join(' · ');
+    const meta = [booth && 'BOOTH #' + booth, group.members.length + uiText(' 份'), DUP_REVIEW_SHORT_KIND[group.kind] || group.kind].filter(Boolean).join(' · ');
     return `<li><button type="button" class="dup-review-queue-row" data-review-pick="${esc(group.key)}" aria-controls="dupReviewGroups">
       ${dupReviewThumb(member, 80)}
       <span class="dup-review-queue-text"><strong title="${esc(member.title)}">${esc(member.title)}</strong><small title="${esc(meta)}">${esc(meta)}</small></span>
       <small class="dup-review-queue-mark" data-review-mark hidden></small>
     </button></li>`;
-  }).join('') || `<li class="move-empty">${dupReview.loading ? '正在加载重复组…' : '当前范围没有这类重复组。'}</li>`;
+  }).join('') || `<li class="move-empty">${dupReview.loading ? uiText('正在加载重复组…') : uiText('当前范围没有这类重复组。')}</li>`;
   renderDupReviewDetail();
 }
 
@@ -220,7 +220,7 @@ function renderDupReviewDetail() {
   if (!sameGroup) panel.parentElement.scrollTop = 0;
   const group = dupReview.groups.find(g => g.key === dupReview.activeKey);
   if (!group) {
-    panel.innerHTML = '<p class="move-empty">选择一组查看副本和文件差异。</p>';
+    panel.innerHTML = uiMarkup('<p class="move-empty">选择一组查看副本和文件差异。</p>');
     updateDupReviewChecks();
     return;
   }
@@ -228,34 +228,34 @@ function renderDupReviewDetail() {
   const editable = !group.kept && !dupReview.skipped.has(group.key);
   const differentPaths = new Set(group.members.map(m => m.path)).size > 1;
   const differentNames = new Set(group.members.map(m => m.firstFile?.toLocaleLowerCase()).filter(Boolean)).size > 1;
-  const differences = [differentPaths && '存放分类不同', differentNames && '首个文件名不同'].filter(Boolean).join(' · ');
-  panel.innerHTML = `<section class="dup-review-group" data-review-group="${esc(group.key)}">
+  const differences = [differentPaths && uiText('存放分类不同'), differentNames && uiText('首个文件名不同')].filter(Boolean).join(' · ');
+  panel.innerHTML = uiMarkup`<section class="dup-review-group" data-review-group="${esc(group.key)}">
     <div class="dup-review-head">
       <h3>${esc(group.members[0].title)}<small>${group.members.length} 份 · ${esc(DUP_REVIEW_KIND[group.kind] || group.kind)}</small></h3>
       <div class="dup-review-actions">
         ${group.kept
-          ? '<button class="text-btn" type="button" data-review-action="unkeep">重新核对</button>'
-          : '<button class="text-btn" type="button" data-review-action="keep">整组保留</button>'}
-        <button class="text-btn" type="button" data-review-action="${dupReview.skipped.has(group.key) ? 'unskip' : 'skip'}">${dupReview.skipped.has(group.key) ? '回到待核对' : '跳过本轮'}</button>
+          ? uiMarkup('<button class="text-btn" type="button" data-review-action="unkeep">重新核对</button>')
+          : uiMarkup('<button class="text-btn" type="button" data-review-action="keep">整组保留</button>')}
+        <button class="text-btn" type="button" data-review-action="${dupReview.skipped.has(group.key) ? 'unskip' : 'skip'}">${dupReview.skipped.has(group.key) ? uiText('回到待核对') : uiText('跳过本轮')}</button>
       </div>
     </div>
     ${differences ? `<div class="dup-review-differences">${esc(differences)}</div>` : ''}
-    <div class="dup-review-copies">${shown.map(m => `<article class="dup-review-copy${dupReview.selected.has(m.id) ? ' selected' : ''}">
-      <label class="dup-review-check"><input type="checkbox" aria-label="${esc(m.title + ' · ' + dupReviewLocation(m) + ' 待删除')}" data-review-select="${esc(m.id)}"${m.locked || !editable ? ' disabled' : ''}>待删除</label>
+    <div class="dup-review-copies">${shown.map(m => uiMarkup`<article class="dup-review-copy${dupReview.selected.has(m.id) ? ' selected' : ''}">
+      <label class="dup-review-check"><input type="checkbox" aria-label="${esc(m.title + ' · ' + dupReviewLocation(m) + uiText(' 待删除'))}" data-review-select="${esc(m.id)}"${m.locked || !editable ? ' disabled' : ''}>待删除</label>
       ${dupReviewThumb(m, 120, true)}
       <div class="dup-review-info">
         <h4 title="${esc(m.title)}">${esc(m.title)}</h4>
-        <div class="dup-review-meta">${m.booth ? `BOOTH #${esc(m.booth)} · ` : ''}${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个文件${m.added ? ' · ' + esc(formatDate(m.added)) + ' 入库' : ''}</div>
+        <div class="dup-review-meta">${m.booth ? `BOOTH #${esc(m.booth)} · ` : ''}${esc(formatBytes(m.size) || '0 B')} · ${m.count} 个文件${m.added ? ' · ' + esc(formatDate(m.added)) + uiText(' 入库') : ''}</div>
         ${m.firstFile && (differentNames || m.title !== m.firstFile) ? `<div class="dup-review-filename" title="${esc(m.firstFile)}">${esc(m.firstFile)}</div>` : ''}
         <details class="dup-review-path" data-review-path="${esc(m.id)}"${openPaths.has(m.id) ? ' open' : ''}><summary title="${esc(dupReviewLocation(m))}">${esc(dupReviewShortPath(m))}</summary><p>${esc(dupReviewLocation(m))}</p></details>
         ${m.locked ? `<p class="set-help">${esc(m.locked)}</p>` : ''}
       </div>
       <div class="dup-review-actions dup-review-copy-actions">
-        ${editable && !m.locked ? `<button class="text-btn" type="button" data-review-retain="${esc(m.id)}" title="保留这份，勾选其余可删除副本">保留这份，勾选其余</button>` : ''}
+        ${editable && !m.locked ? uiMarkup`<button class="text-btn" type="button" data-review-retain="${esc(m.id)}" title="保留这份，勾选其余可删除副本">保留这份，勾选其余</button>` : ''}
         <button class="text-btn" type="button" data-review-open="${esc(m.id)}">查看详情</button>
       </div>
     </article>`).join('')}</div>
-    ${group.members.length > shown.length ? `<div class="dup-review-more"><span>已显示 ${shown.length} / ${group.members.length} 份</span><button class="text-btn" type="button" data-review-more>再显示 6 份</button></div>` : ''}
+    ${group.members.length > shown.length ? uiMarkup`<div class="dup-review-more"><span>已显示 ${shown.length} / ${group.members.length} 份</span><button class="text-btn" type="button" data-review-more>再显示 6 份</button></div>` : ''}
     <p class="dup-review-warning" data-review-warning hidden>这一组已全部选入待删除，请确认是否需要保留一份。</p>
     <details class="dup-review-files" data-review-files>
       <summary>文件清单与差异</summary>
@@ -278,13 +278,13 @@ function updateDupReviewQueue() {
     button.tabIndex = active ? 0 : -1;
     const mark = button.querySelector('[data-review-mark]');
     mark.hidden = !count;
-    mark.textContent = count ? '待删 ' + count : '';
+    mark.textContent = count ? uiText('待删 ') + count : '';
   }
 }
 
 function dupReviewFileRows(files) {
   return files.map(file => {
-    const note = file.different ? '同名文件大小不同' : file.unique ? '仅此份有该文件名和大小' : file.partial ? '部分副本缺少此文件' : '';
+    const note = file.different ? uiText('同名文件大小不同') : file.unique ? uiText('仅此份有该文件名和大小') : file.partial ? uiText('部分副本缺少此文件') : '';
     return `<li><span>${esc(file.name)}</span><small>${esc(formatBytes(file.size) || '0 B')}</small>${note ? `<em>${note}</em>` : ''}</li>`;
   }).join('');
 }
@@ -306,9 +306,9 @@ function updateDupReviewChecks() {
 function renderDupReviewFooter() {
   const selected = [...dupReview.selected.values()];
   const size = selected.reduce((sum, m) => sum + (m.size || 0), 0);
-  $('dupReviewSelection').textContent = '已选 ' + selected.length + ' 项 · 素材约 ' + (formatBytes(size) || '0 B');
+  $('dupReviewSelection').textContent = uiText('已选 ') + selected.length + uiText(' 项 · 素材约 ') + (formatBytes(size) || '0 B');
   $('dupReviewDelete').disabled = !selected.length || !dupReview.allowDelete || dupReview.busy || dupReview.loading || Boolean(lastState?.scanning);
-  $('dupReviewDelete').title = dupReview.allowDelete ? '' : '请在设置 → 记录与恢复 → 回收站开启允许删除';
+  $('dupReviewDelete').title = dupReview.allowDelete ? '' : uiText('请在设置 → 记录与恢复 → 回收站开启允许删除');
   $('dupReviewUndo').hidden = !dupReview.undo.length;
   $('dupReviewUndo').disabled = dupReview.busy;
   $('dupReviewRefresh').disabled = dupReview.busy || dupReview.loading;
@@ -326,7 +326,7 @@ async function loadDupReviewFiles(section) {
   dupReview.fileRequests.get(key)?.abort();
   const request = new AbortController();
   dupReview.fileRequests.set(key, request);
-  box.textContent = '正在读取文件清单…';
+  box.textContent = uiText('正在读取文件清单…');
   try {
     let data = dupReview.files.get(key);
     if (!data) {
@@ -358,16 +358,16 @@ function renderDupReviewInventory(section, group, data) {
   diff.disabled = !data.complete;
   diff.checked = data.complete && dupReview.onlyDifferences;
   const byID = new Map(data.members.map(row => [row.id, row]));
-  box.innerHTML = `<p class="set-help">${data.complete ? '按相对文件名和大小对照，差异优先。预览图和下载说明随副本一起移入回收站。' : '部分文件无法读取，暂时无法判断差异。'}</p>
+  box.innerHTML = `<p class="set-help">${data.complete ? uiText('按相对文件名和大小对照，差异优先。预览图和下载说明随副本一起移入回收站。') : uiText('部分文件无法读取，暂时无法判断差异。')}</p>
     <div class="dup-review-file-columns">${dupReviewVisibleMembers(group).map(member => {
       const row = byID.get(member.id);
       if (!row) return '';
       const files = dupReviewFileList(row.files, data.complete);
       const limit = dupReview.fileLimits.get(group.key + '/' + row.id) || 100;
-      const empty = diff.checked ? '未发现文件名或大小差异' : '没有可列出的素材文件';
+      const empty = diff.checked ? uiText('未发现文件名或大小差异') : uiText('没有可列出的素材文件');
       return `<div><h4 title="${esc(dupReviewLocation(member))}">${esc(dupReviewShortPath(member))}</h4>${row.error ? `<p class="move-error">${esc(row.error)}</p>` : ''}
         <ul>${dupReviewFileRows(files.slice(0, limit)) || `<li>${empty}</li>`}</ul>
-        ${files.length > limit ? `<button class="text-btn" type="button" data-review-file-more="${esc(row.id)}">再显示 100 个文件（已显示 ${limit} / ${files.length}）</button>` : ''}</div>`;
+        ${files.length > limit ? uiMarkup`<button class="text-btn" type="button" data-review-file-more="${esc(row.id)}">再显示 100 个文件（已显示 ${limit} / ${files.length}）</button>` : ''}</div>`;
     }).join('')}</div>`;
 }
 
@@ -390,7 +390,7 @@ async function dupReviewAction(action, key) {
     group.kept = action === 'keep';
     dupReview.skipped.delete(key);
     for (const m of group.members) dupReview.selected.delete(m.id);
-    dupReviewStatus(group.kept ? '已保留这组副本，可在「已标记保留」中重新核对。' : '这组副本已回到待核对。');
+    dupReviewStatus(group.kept ? uiText('已保留这组副本，可在「已标记保留」中重新核对。') : uiText('这组副本已回到待核对。'));
     saveDupReview();
     refreshState();
     softReload();
@@ -406,8 +406,8 @@ async function deleteDupReviewSelection() {
   beginDupReviewWrite();
   try {
     const ok = await confirmDelete({
-      title: '移入回收站 ' + selected.length + ' 个副本',
-      intro: '连同预览图和说明移入回收站，可按批次恢复。' + (allGroups ? '其中 ' + allGroups + ' 组的所有副本都被选中了。' : ''),
+      title: uiText('移入回收站 ') + selected.length + uiText(' 个副本'),
+      intro: uiText('连同预览图和说明移入回收站，可按批次恢复。') + (allGroups ? uiText('其中 ') + allGroups + uiText(' 组的所有副本都被选中了。') : ''),
       lines: selected.map(m => ({ name: dupReviewLocation(m) + ' / ' + m.title, size: m.size })),
       total: selected.reduce((sum, m) => sum + m.size, 0),
     });
@@ -421,9 +421,9 @@ async function deleteDupReviewSelection() {
     for (const id of handled) dupReview.selected.delete(id);
     if (data.batches.length) dupReview.undo = data.batches;
     dupReview.groups = dupReview.groups.map(g => ({ ...g, members: g.members.filter(m => !handled.has(m.id)) })).filter(g => g.members.length >= 2);
-    const message = '已完整移入回收站 ' + data.removed.length + ' 项' +
-      (data.partial.length ? '，另有 ' + data.partial.length + ' 项仅部分处理' : '') +
-      (data.error ? '。' + data.error : '。可点击「恢复上次删除」整批恢复。');
+    const message = uiText('已完整移入回收站 ') + data.removed.length + uiText(' 项') +
+      (data.partial.length ? uiText('，另有 ') + data.partial.length + uiText(' 项仅部分处理') : '') +
+      (data.error ? '。' + data.error : uiText('。可点击「恢复上次删除」整批恢复。'));
     dupReviewStatus(message);
     toast(message);
     saveDupReview();
@@ -432,7 +432,7 @@ async function deleteDupReviewSelection() {
       setTimeout(refreshState, 400);
     }
   } catch (error) {
-    dupReviewStatus(error.message + '。请刷新后核对；已完成的删除记录可在回收站查看。');
+    dupReviewStatus(error.message + uiText('。请刷新后核对；已完成的删除记录可在回收站查看。'));
   } finally {
     finishDupReviewWrite();
     renderDupReview();
@@ -446,7 +446,7 @@ async function undoDupReview() {
     const data = await api('api/dup-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore', batches: dupReview.undo }) });
     dupReview.undo = dupReview.undo.filter(id => !data.restored.includes(id));
     saveDupReview();
-    dupReviewStatus(data.errors.length ? data.errors.join('。') : '已恢复上次删除，正在重新扫描。');
+    dupReviewStatus(data.errors.length ? data.errors.join('。') : uiText('已恢复上次删除，正在重新扫描。'));
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
   } catch (error) { dupReviewStatus(error.message); }
@@ -508,7 +508,7 @@ function bindDupReview() {
       moreFiles.previousElementSibling.insertAdjacentHTML('beforeend', dupReviewFileRows(files.slice(start, end)));
       dupReview.fileLimits.set(key, end);
       if (end === files.length) moreFiles.remove();
-      else moreFiles.textContent = '再显示 100 个文件（已显示 ' + end + ' / ' + files.length + '）';
+      else moreFiles.textContent = uiText('再显示 100 个文件（已显示 ') + end + ' / ' + files.length + '）';
       return;
     }
     const action = event.target.closest('[data-review-action]');

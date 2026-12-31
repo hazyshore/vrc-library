@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-user-cookie="{{userCookieName}}">
+<html lang="zh-CN" data-fnos="{{fnosLanguage}}" data-theme="light" data-user-cookie="{{userCookieName}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -458,6 +458,16 @@
           </div>
           <div class="set-block">
             <h3>外观</h3>
+            <div class="set-line">
+              <label for="languageSelect">界面语言</label>
+              <select id="languageSelect" aria-label="界面语言">
+                <option value="">跟随系统</option>
+                <option value="zh-CN" lang="zh-CN">简体中文</option>
+                <option value="en-US" lang="en-US">English</option>
+                <option value="ja-JP" lang="ja-JP">日本語</option>
+              </select>
+            </div>
+            <p class="set-help">语言选择会同步到当前账号和桌面客户端，切换后会重新载入页面。</p>
             <div class="set-line">
               <div><span>Live2D 看板娘</span><p class="set-help">选择 VTube Studio 模型的 ZIP 或已解压的文件夹。模型保存在当前设备的浏览器里。</p></div>
               <label class="switch" for="companionToggle"><input id="companionToggle" type="checkbox" disabled><span class="track" aria-hidden="true"></span><span class="knob" aria-hidden="true"></span><span class="sr-only">显示 Live2D 看板娘</span></label>
@@ -2066,7 +2076,12 @@
   </header>
   <ol class="guide-steps" id="guideSteps" aria-label="引导步骤"></ol>
   <div class="guide-body" id="guideBody">
-    <section data-guide="display">
+    <section data-guide="language">
+      <h3 tabindex="-1" id="guideLanguageTitle">选择界面语言</h3>
+      <p class="guide-help">语言选择会跟随账号，之后可以在「设置 → 常规」更改。</p>
+      <div class="guide-languages" id="guideLanguages" role="group" aria-labelledby="guideLanguageTitle"></div>
+    </section>
+    <section data-guide="display" hidden>
       <h3 tabindex="-1">素材卡片怎么显示</h3>
       <p class="guide-help">这些显示偏好跟着你的账号走。</p>
       <div class="guide-display">
@@ -2133,9 +2148,13 @@
         </fieldset>
         <div id="guideCategoryPreview" hidden>
           <div class="guide-category-preview-head">
-            <p class="guide-help">勾选要创建的空文件夹。展开分类可选择更细的目录。</p>
+            <p class="guide-help">新文件夹按当前语言命名，已有分类沿用原名。展开分类可选择子目录。</p>
             <p class="guide-help" id="guideCategorySelection" role="status"></p>
           </div>
+          <details class="guide-folder-preview" id="guideFolderPreview">
+            <summary>预览实际文件夹路径</summary>
+            <ul id="guideFolderPaths"></ul>
+          </details>
           <div class="guide-category-tree" id="guideCategoryTree"></div>
         </div>
       </div>
@@ -2662,58 +2681,6 @@
   </article>
 </div>
 
-<script src="js/support.js"></script>
-<script src="js/core.js"></script>
-<script src="js/list.js"></script>
-<script src="js/product-body.js"></script>
-<script src="js/product-detail.js"></script>
-<script src="js/detail.js"></script>
-<script src="js/document-view.js"></script>
-<script src="js/status.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/category-picker.js"></script>
-<script src="js/move.js"></script>
-<script src="js/merge.js"></script>
-<script src="js/trash.js"></script>
-<script src="js/dup-review.js"></script>
-<script src="js/booth.js"></script>
-<script src="js/sources.js"></script>
-<script src="js/source-auto.js"></script>
-<script src="js/toolbar.js"></script>
-<script src="js/select.js"></script>
-<script src="js/organize.js"></script>
-<script src="js/drag.js"></script>
-<script src="js/menu.js"></script>
-<script src="js/radial.js"></script>
-<script src="js/prefs.js"></script>
-<script src="js/about.js"></script>
-<script src="js/storage.js"></script>
-<script src="js/plan.js"></script>
-<script src="js/migration.js"></script>
-<script src="js/source-import.js"></script>
-<script src="js/migration-preview.js"></script>
-<script src="js/migration-export.js"></script>
-<script src="js/backup.js"></script>
-<script src="js/account.js"></script>
-<script src="js/upload.js"></script>
-<script src="js/netdisk.js"></script>
-<script src="js/tags.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/contrib.js"></script>
-<script src="js/point-shop.js"></script>
-<script src="js/title-style.js"></script>
-<script src="js/https.js"></script>
-<script src="js/extension.js"></script>
-<script src="js/bot.js"></script>
-<script src="js/owned.js"></script>
-<script src="js/guest.js"></script>
-<script src="js/spell.js"></script>
-<script src="js/qr.js"></script>
-<script src="js/board.js"></script>
-<script src="js/board-png.js"></script>
-<script src="js/partfind.js"></script>
-<script src="js/booth-lens.js"></script>
-<script src="js/notice.js"></script>
   <div class="detail store-browser" id="storeBrowserDialog" role="dialog" aria-modal="true" aria-label="商店浏览器" hidden>
     <section class="store-panel">
       <header class="store-heading"><div><h2>商店浏览器</h2><p id="shopMaterial">完整原站浏览</p></div><button class="btn primary" id="gumroadFinish" type="button" hidden>登录完成并同步</button><button class="btn" id="shopClose" type="button">关闭</button></header>
@@ -2826,8 +2793,6 @@
     </div>
   </section>
 </div>
-<script src="js/store-browser.js"></script>
-<script src="js/store-import.js"></script>
 <dialog class="move-panel feedback-dialog" id="payhipImport" aria-labelledby="payhipImportTitle">
   <form id="payhipImportForm">
     <header class="settings-head"><h2 id="payhipImportTitle">导入 Payhip 商品资料</h2></header>
@@ -2854,6 +2819,62 @@
     </footer>
   </form>
 </dialog>
+<script src="js/locales.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/support.js"></script>
+<script src="js/core.js"></script>
+<script src="js/list.js"></script>
+<script src="js/product-body.js"></script>
+<script src="js/product-detail.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/document-view.js"></script>
+<script src="js/status.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/category-picker.js"></script>
+<script src="js/move.js"></script>
+<script src="js/merge.js"></script>
+<script src="js/trash.js"></script>
+<script src="js/dup-review.js"></script>
+<script src="js/booth.js"></script>
+<script src="js/sources.js"></script>
+<script src="js/source-auto.js"></script>
+<script src="js/toolbar.js"></script>
+<script src="js/select.js"></script>
+<script src="js/organize.js"></script>
+<script src="js/drag.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/radial.js"></script>
+<script src="js/prefs.js"></script>
+<script src="js/about.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/migration.js"></script>
+<script src="js/source-import.js"></script>
+<script src="js/migration-preview.js"></script>
+<script src="js/migration-export.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/account.js"></script>
+<script src="js/upload.js"></script>
+<script src="js/netdisk.js"></script>
+<script src="js/tags.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/contrib.js"></script>
+<script src="js/point-shop.js"></script>
+<script src="js/title-style.js"></script>
+<script src="js/https.js"></script>
+<script src="js/extension.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/owned.js"></script>
+<script src="js/guest.js"></script>
+<script src="js/spell.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/board.js"></script>
+<script src="js/board-png.js"></script>
+<script src="js/partfind.js"></script>
+<script src="js/booth-lens.js"></script>
+<script src="js/notice.js"></script>
+<script src="js/store-browser.js"></script>
+<script src="js/store-import.js"></script>
 <script src="js/payhip-import.js"></script>
 <script src="js/payhip-owned.js"></script>
 <script src="js/itch-owned.js"></script>

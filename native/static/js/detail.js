@@ -34,7 +34,7 @@ async function openDetail(item, attempt) {
     $('detailPending').hidden = !me.streamer;
     $('detail').setAttribute('aria-labelledby', me.streamer ? 'detailPendingTitle' : 'detailTitle');
     if (me.streamer) {
-      $('detailPendingTitle').textContent = '正在读取素材…';
+      $('detailPendingTitle').textContent = uiText('正在读取素材…');
       $('detailPreviewImg').hidden = true;
       $('detailPreviewImg').removeAttribute('src');
       void loadStreamPreview(item.id, request);
@@ -76,7 +76,7 @@ async function openDetail(item, attempt) {
     if (gotCover || permissionChanged || packagePreviewChanged || purchaseChanged || suggestionsChanged || nameChanged) refreshCard(item);
     if (gotCover) {
       state.imageIndex = 0;
-      toast('已从 BOOTH 补上预览图，存进了素材文件夹');
+      toast(uiText('已从 BOOTH 补上预览图，存进了素材文件夹'));
     }
     const focusedPreview = $('detailPending').contains(document.activeElement);
     $('detailPending').hidden = true;
@@ -110,7 +110,7 @@ async function refreshOpenDetail() {
     if (state.detail !== current || request !== detailRequest) return;
     if (error.status !== 404 && error.status !== 403) throw error;
     closeDetail();
-    toast('这件素材已移走或已不可见');
+    toast(uiText('这件素材已移走或已不可见'));
     return;
   }
   if (state.detail !== current || request !== detailRequest) return;
@@ -128,7 +128,7 @@ async function refreshOpenDetail() {
   renderDetail(item, data);
 }
 
-const INTRO_SOURCE = { note: '来自下载说明', 'note-booth': '来自下载说明（BOOTH 补充）', page: '来自保存的 BOOTH 网页', booth: 'BOOTH 补充（暂存在应用里，尚未写进下载说明）' };
+const INTRO_SOURCE = { note: uiText('来自下载说明'), 'note-booth': uiText('来自下载说明（BOOTH 补充）'), page: uiText('来自保存的 BOOTH 网页'), booth: uiText('BOOTH 补充（暂存在应用里，尚未写进下载说明）') };
 
 // 介绍原文按空行分段；单独一行的「【标题】」作为小标题；网址转成链接（只认 http / https）。
 function linkify(text) {
@@ -157,7 +157,7 @@ function renderIntro(item, data) {
   source.textContent = '';
   if (!data) {
     clearProductBody(body);
-    body.innerHTML = '<p class="intro-loading">正在读取商品介绍…</p>';
+    body.innerHTML = uiMarkup('<p class="intro-loading">正在读取商品介绍…</p>');
     return;
   }
   const intros = productIntros(data);
@@ -165,7 +165,7 @@ function renderIntro(item, data) {
   if (detailProduct.active && !intros.length) {
     const c = detailProduct.active;
     source.textContent = sourcePlatform(c.platform);
-    body.innerHTML = `<div class="intro-empty">${c.details?.fetched ? '原站没有提供可读取的文字介绍。' : '尚未取得商品介绍，可刷新资料或用浏览器扩展补全。'}<br><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">查看原站商品 ↗</a></div>`;
+    body.innerHTML = uiMarkup`<div class="intro-empty">${c.details?.fetched ? uiText('原站没有提供可读取的文字介绍。') : uiText('尚未取得商品介绍，可刷新资料或用浏览器扩展补全。')}<br><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">查看原站商品 ↗</a></div>`;
     return;
   }
   if (intros.length) {
@@ -183,27 +183,27 @@ function renderIntro(item, data) {
   }
   if (!item.booth) {
     if (item.source) {
-      body.innerHTML = `<div class="intro-empty">已确认 ${esc(sourcePlatform(item.source.platform))} 来源：${esc(item.source.name || item.source.url)}。<br><a class="btn" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">打开商品页查看介绍 ↗</a></div>`;
+      body.innerHTML = uiMarkup`<div class="intro-empty">已确认 ${esc(sourcePlatform(item.source.platform))} 来源：${esc(item.source.name || item.source.url)}。<br><a class="btn" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">打开商品页查看介绍 ↗</a></div>`;
       return;
     }
     if (item.noSource) {
-      body.innerHTML = `<div class="intro-empty">已标记为无公开来源（${esc(NO_SOURCE_LABEL[item.noSource] || item.noSource)}），不会出现在「没有商品来源」、批量找 Booth 号和自动搜图里。<br>
+      body.innerHTML = uiMarkup`<div class="intro-empty">已标记为无公开来源（${esc(NO_SOURCE_LABEL[item.noSource] || item.noSource)}），不会出现在「没有商品来源」、批量找 Booth 号和自动搜图里。<br>
         <button class="btn" type="button" data-nosource-clear>撤销标记</button></div>`;
       return;
     }
-    body.innerHTML = `<div class="intro-empty">关联商品后可查看商店提供的介绍。<br>
+    body.innerHTML = uiMarkup`<div class="intro-empty">关联商品后可查看商店提供的介绍。<br>
       <button class="btn" type="button" data-booth-find>${ICON.search}关联商品</button></div>`;
   } else if (!data.boothEnabled) {
-    body.innerHTML = `<div class="intro-empty">这个素材的下载说明里还没有商品介绍。打开「自动补充商品资料」后，应用会按 Booth #${esc(item.booth)} 自动补上，以后打开就能看到。<br>
+    body.innerHTML = uiMarkup`<div class="intro-empty">这个素材的下载说明里还没有商品介绍。打开「自动补充商品资料」后，应用会按 Booth #${esc(item.booth)} 自动补上，以后打开就能看到。<br>
       <button class="btn" type="button" data-open-settings>打开适配识别设置</button></div>`;
   } else if (data.booth && data.booth.status === 'gone') {
-    body.innerHTML = '<p class="intro-empty">BOOTH 上这个商品已经下架或删除，读不到商品介绍。</p>';
+    body.innerHTML = uiMarkup('<p class="intro-empty">BOOTH 上这个商品已经下架或删除，读不到商品介绍。</p>');
   } else {
-    body.innerHTML = '<p class="intro-empty">暂时没能从 BOOTH 读到商品介绍（可能被暂停或网络不通），后台会稍后重试。</p>';
+    body.innerHTML = uiMarkup('<p class="intro-empty">暂时没能从 BOOTH 读到商品介绍（可能被暂停或网络不通），后台会稍后重试。</p>');
   }
 }
 
-const KIND_LABEL = { folder: '素材文件夹', pair: '同名配对', image: '仅图片', extracted: '解压文件夹', pack: '图片素材包' };
+const KIND_LABEL = { folder: uiText('素材文件夹'), pair: uiText('同名配对'), image: uiText('仅图片'), extracted: uiText('解压文件夹'), pack: uiText('图片素材包') };
 
 // 详情里的手动纠正：解压文件夹 / 图片包可以拆开；其他素材可以把所在文件夹整体当作一个素材。
 function renderFix(item, data) {
@@ -212,32 +212,32 @@ function renderFix(item, data) {
   const last = (p) => (p || '').split('/').pop();
   const rows = [];
   if (modes.base) {
-    rows.push(`<button class="text-btn" type="button" data-folder-mode="" data-folder-path="${esc(modes.basePath)}">恢复自动判断「${esc(last(item.base))}」</button>`);
+    rows.push(uiMarkup`<button class="text-btn" type="button" data-folder-mode="" data-folder-path="${esc(modes.basePath)}">恢复自动判断「${esc(last(item.base))}」</button>`);
     if (modes.notes) {
       const restore = modes.notes === 'restore';
-      rows.push(`<button class="text-btn" type="button" data-folder-mode="item" data-folder-path="${esc(modes.basePath)}" data-folder-notes="${esc(modes.notes)}">${restore ? '还原各版本下载说明' : '合并下载说明'}</button>`);
-      rows.push(restore ? '<small>原件保存在 @下载说明备份.zip。恢复自动判断时也会还原说明。</small>' : '<small>先备份原件，再把各版本的下载说明合并为一份「下载说明.txt」。</small>');
+      rows.push(`<button class="text-btn" type="button" data-folder-mode="item" data-folder-path="${esc(modes.basePath)}" data-folder-notes="${esc(modes.notes)}">${restore ? uiText('还原各版本下载说明') : uiText('合并下载说明')}</button>`);
+      rows.push(restore ? uiMarkup('<small>原件保存在 @下载说明备份.zip。恢复自动判断时也会还原说明。</small>') : uiMarkup('<small>先备份原件，再把各版本的下载说明合并为一份「下载说明.txt」。</small>'));
     }
   } else if (item.kind === 'extracted' || item.kind === 'pack' || item.kind === 'folder') {
-    rows.push(`<button class="text-btn" type="button" data-folder-mode="category" data-folder-path="${esc(modes.basePath)}">将「${esc(last(item.base))}」识别为分类文件夹</button>`);
+    rows.push(uiMarkup`<button class="text-btn" type="button" data-folder-mode="category" data-folder-path="${esc(modes.basePath)}">将「${esc(last(item.base))}」识别为分类文件夹</button>`);
   }
   const canGroup = item.dir && (item.kind === 'pair' || item.kind === 'image');
   if (canGroup) {
     rows.push(modes.dir
-      ? `<button class="text-btn" type="button" data-folder-mode="" data-folder-path="${esc(modes.dirPath)}">恢复自动判断「${esc(last(item.dir))}」</button>`
-      : `<button class="text-btn" type="button" data-folder-mode="item" data-folder-path="${esc(modes.dirPath)}">将文件夹「${esc(last(item.dir))}」识别为单个素材</button>`);
+      ? uiMarkup`<button class="text-btn" type="button" data-folder-mode="" data-folder-path="${esc(modes.dirPath)}">恢复自动判断「${esc(last(item.dir))}」</button>`
+      : uiMarkup`<button class="text-btn" type="button" data-folder-mode="item" data-folder-path="${esc(modes.dirPath)}">将文件夹「${esc(last(item.dir))}」识别为单个素材</button>`);
   }
   const folderRows = rows.length;
-  if (item.booth) rows.push(`<button class="text-btn" type="button" data-booth-find>${item.bound ? `Booth #${esc(item.booth)} 是手动绑定的，不对？重新绑定` : 'Booth 号不对？重新绑定'}</button>`);
+  if (item.booth) rows.push(`<button class="text-btn" type="button" data-booth-find>${item.bound ? uiText`Booth #${esc(item.booth)} 是手动绑定的，不对？重新绑定` : uiText('Booth 号不对？重新绑定')}</button>`);
   // 「识别不对？」只给管理员看：拆开 / 整体当作一个素材会改全局的识别规则（后端也只认管理员）
   $('fixBlock').hidden = !data || rows.length === 0 || !isAdminUser();
-  box.innerHTML = rows.join('') + (folderRows ? `<small>修改后会重新扫描资源库，记录在应用设置里。${canGroup && !modes.dir ? '设为单个素材时会先备份再合并下载说明。' : ''}</small>` : '');
+  box.innerHTML = rows.join('') + (folderRows ? uiMarkup`<small>修改后会重新扫描资源库，记录在应用设置里。${canGroup && !modes.dir ? uiText('设为单个素材时会先备份再合并下载说明。') : ''}</small>` : '');
 }
 
 async function setFolderMode(folderPath, mode, notes = '') {
   try {
     const result = await api('api/folder-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: folderPath, mode, notes }) });
-    toast(result.message || (mode === 'item' ? '已设为整体一个素材，正在重新扫描' : mode === 'category' ? '已设为分类文件夹，正在重新扫描' : '已恢复自动判断，正在重新扫描'));
+    toast(result.message || (mode === 'item' ? uiText('已设为整体一个素材，正在重新扫描') : mode === 'category' ? uiText('已设为分类文件夹，正在重新扫描') : uiText('已恢复自动判断，正在重新扫描')));
     closeDetail();
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
@@ -282,7 +282,7 @@ function bindItemName() {
     if (save.disabled) return;
     const name = restoring ? '' : input.value.trim();
     if (!restoring && !name) {
-      status.textContent = '请输入素材名称。';
+      status.textContent = uiText('请输入素材名称。');
       input.focus();
       return;
     }
@@ -301,7 +301,7 @@ function bindItemName() {
         renderDetailTitle(state.detail);
       }
       dialog.close();
-      toast(restoring ? '已恢复自动名称' : '素材名称已保存');
+      toast(restoring ? uiText('已恢复自动名称') : uiText('素材名称已保存'));
       refreshState();
     } catch (error) {
       status.textContent = error.message;
@@ -326,7 +326,7 @@ function renderDetail(item, data) {
   const booth = !detailProduct.active && data?.booth;
   const title = renderDetailTitle(item);
   $('detail').classList.toggle('unlocked', Boolean(item.unlocked)); // 念咒语解锁了：下载按钮照常显示
-  $('detailPath').textContent = data ? data.nasPath : '读取中…';
+  $('detailPath').textContent = data ? data.nasPath : uiText('读取中…');
 
   const shop = [];
   $('shopLine').hidden = Boolean(detailProduct.active);
@@ -341,50 +341,50 @@ function renderDetail(item, data) {
   const price = $('priceRow');
   if (booth && booth.status === 'gone') {
     price.hidden = false;
-    price.innerHTML = '<span class="gone">BOOTH 商品已下架</span>';
+    price.innerHTML = uiMarkup('<span class="gone">BOOTH 商品已下架</span>');
   } else if (booth && booth.price) {
     price.hidden = false;
-    price.innerHTML = `${esc(booth.price)}<small>BOOTH 售价${booth.adult ? ' · R18' : ''}</small>`;
+    price.innerHTML = uiMarkup`${esc(booth.price)}<small>BOOTH 售价${booth.adult ? ' · R18' : ''}</small>`;
   } else {
     price.hidden = true;
   }
 
   const chips = [];
-  if (item.source?.platform === 'booth') chips.push(`<span class="chip accent">${esc(sourcePlatform(item.source.platform))} · 来源已核对</span>`);
-  if (item.noSource) chips.push(`<span class="chip">无公开来源 · ${esc(NO_SOURCE_LABEL[item.noSource] || item.noSource)}<button class="chip-btn" type="button" data-nosource-clear title="撤销后重新算作「没有商品来源」">撤销</button></span>`);
-  if (item.booth) chips.push(`<span class="chip accent">Booth #${esc(item.booth)}<button class="chip-btn" type="button" data-booth-find title="绑错了？换成正确的商品号：旧的商品图和下载说明里的旧资料会删掉，按新的重新补">更换</button></span>`);
+  if (item.source?.platform === 'booth') chips.push(uiMarkup`<span class="chip accent">${esc(sourcePlatform(item.source.platform))} · 来源已核对</span>`);
+  if (item.noSource) chips.push(uiMarkup`<span class="chip">无公开来源 · ${esc(NO_SOURCE_LABEL[item.noSource] || item.noSource)}<button class="chip-btn" type="button" data-nosource-clear title="撤销后重新算作「没有商品来源」">撤销</button></span>`);
+  if (item.booth) chips.push(uiMarkup`<span class="chip accent">Booth #${esc(item.booth)}<button class="chip-btn" type="button" data-booth-find title="绑错了？换成正确的商品号：旧的商品图和下载说明里的旧资料会删掉，按新的重新补">更换</button></span>`);
   const declared = avatarSupport(item.title);
-  if (declared) chips.push(`<span class="chip">标题：${declared} 个模型适配</span>`);
+  if (declared) chips.push(uiMarkup`<span class="chip">标题：${declared} 个模型适配</span>`);
   chips.push(`<span class="chip">${KIND_LABEL[item.kind] || item.kind}</span>`);
-  if (item.added || item.mtime) chips.push(`<span class="chip">入库 ${formatDate(item.added || item.mtime)}</span>`);
-  if (booth && booth.published) chips.push(`<span class="chip">发售 ${esc(booth.published.slice(0, 10))}</span>`);
+  if (item.added || item.mtime) chips.push(uiMarkup`<span class="chip">入库 ${formatDate(item.added || item.mtime)}</span>`);
+  if (booth && booth.published) chips.push(uiMarkup`<span class="chip">发售 ${esc(booth.published.slice(0, 10))}</span>`);
   $('detailChips').innerHTML = chips.join('');
 
   const actions = [];
-  if (!item.booth && !item.source) actions.push(`<button class="btn" type="button" data-source-find>以图搜源</button>`); // 已绑定商店的不用再找
-  if (item.booth && !detailProduct.active) actions.push(`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
+  if (!item.booth && !item.source) actions.push(uiMarkup`<button class="btn" type="button" data-source-find>以图搜源</button>`); // 已绑定商店的不用再找
+  if (item.booth && !detailProduct.active) actions.push(uiMarkup`<a class="btn primary" href="${boothURL(item.booth)}" target="_blank" rel="noopener">${ICON.open}在 BOOTH 打开</a>`);
   // 没绑 BOOTH 号的素材已有「关联商品」，不再放这个重复的入口；绑了的用它在商店里直接看那件商品
   if (item.booth && !detailProduct.active && can('booth') && !isGuestUser()) {
-    actions.push('<button class="btn" type="button" data-shop-search="booth">在 BOOTH 查找</button>');
+    actions.push(uiMarkup('<button class="btn" type="button" data-shop-search="booth">在 BOOTH 查找</button>'));
   }
   actions.push(favDetailButton(item));
-  if (!(item.parts && item.parts.length)) actions.push(`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
-  if (!item.booth && !item.noSource) actions.push(`<button class="btn" type="button" data-booth-find title="粘贴商品链接，或按标题搜索 BOOTH">${ICON.search}关联商品</button>`);
-  if (item.booth && !detailProduct.active) actions.push(`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
-  if (canUploadVersion(item)) actions.push(`<button class="btn" type="button" data-upload-version aria-haspopup="menu">${REFRESH_ICON}上传新版本</button>`);
-  if (deleteOn() && !(item.parts && item.parts.length)) actions.push(`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 记录与恢复 → 回收站 里恢复">${ICON.trash}删除</button>`);
+  if (!(item.parts && item.parts.length)) actions.push(uiMarkup`<button class="btn" type="button" data-move-one>${MOVE_ICON}移动到…</button>`);
+  if (!item.booth && !item.noSource) actions.push(uiMarkup`<button class="btn" type="button" data-booth-find title="粘贴商品链接，或按标题搜索 BOOTH">${ICON.search}关联商品</button>`);
+  if (item.booth && !detailProduct.active) actions.push(uiMarkup`<button class="btn" type="button" id="boothRefresh" title="立即重新获取这个商品的 BOOTH 资料与介绍、写回下载说明、补预览图，并下载全部商品图">${REFRESH_ICON}从 BOOTH 重新获取</button>`);
+  if (canUploadVersion(item)) actions.push(uiMarkup`<button class="btn" type="button" data-upload-version aria-haspopup="menu">${REFRESH_ICON}上传新版本</button>`);
+  if (deleteOn() && !(item.parts && item.parts.length)) actions.push(uiMarkup`<button class="btn danger" type="button" data-delete-one title="移进回收站（Delete 键），可以在 设置 → 记录与恢复 → 回收站 里恢复">${ICON.trash}删除</button>`);
   if (typeof deskModActions === 'function') actions.push(deskModActions(item)); // 桌面版：用它开始改模、导入到当前工程（desktop.js）
-  if (can('download') && !isGuestUser() && item.files && item.files.length) actions.push(`<button class="btn" type="button" data-spell-make title="生成一句咒语发给访客，访客念对后就能下载这个素材">✨ 魔法咒语</button>`);
+  if (can('download') && !isGuestUser() && item.files && item.files.length) actions.push(uiMarkup`<button class="btn" type="button" data-spell-make title="生成一句咒语发给访客，访客念对后就能下载这个素材">✨ 魔法咒语</button>`);
   $('detailActions').innerHTML = actions.join('');
 
   const options = (booth && booth.options) || [];
   $('optionsBlock').hidden = options.length < 2;
-  $('optionList').innerHTML = options.slice(0, 14).map((o) => `<li><span class="opt-name">${esc(o.name || '（未命名）')}</span><span class="opt-price">${o.price ? '¥ ' + o.price.toLocaleString() : '免费'}</span></li>`).join('')
-    + (options.length > 14 ? `<li class="more">还有 ${options.length - 14} 个选项，见 BOOTH 页面</li>` : '');
+  $('optionList').innerHTML = options.slice(0, 14).map((o) => `<li><span class="opt-name">${esc(o.name || uiText('（未命名）'))}</span><span class="opt-price">${o.price ? '¥ ' + o.price.toLocaleString(uiLanguage) : uiText('免费')}</span></li>`).join('')
+    + (options.length > 14 ? uiMarkup`<li class="more">还有 ${options.length - 14} 个选项，见 BOOTH 页面</li>` : '');
 
   const passwords = (data && data.passwords) || [];
   $('passwordBlock').hidden = !passwords.length;
-  $('passwordList').innerHTML = passwords.map((p) => `<li><code>${esc(p)}</code><button class="text-btn" type="button" data-copy="${esc(p)}">复制</button></li>`).join('');
+  $('passwordList').innerHTML = passwords.map((p) => uiMarkup`<li><code>${esc(p)}</code><button class="text-btn" type="button" data-copy="${esc(p)}">复制</button></li>`).join('');
 
   const extracted = item.kind === 'extracted' || item.kind === 'pack';
   // 旧索引和混合工程仍可能标为解压文件夹，实际存在的安装包和压缩包照常下载。
@@ -395,27 +395,27 @@ function renderDetail(item, data) {
       <span class="file-name">${esc(f.n)}</span>
       <span class="file-size">${formatSize(f.s)}</span>
     </li>`
-    : `<li class="file">
+    : uiMarkup`<li class="file">
       <span class="ext ${esc(f.e.toLowerCase())}">${esc(f.e)}</span>
       <span class="file-name">${esc(f.n)}</span>
       <span class="file-size">${formatSize(f.s)}</span>
-      ${canReplace(item) && !isProductImage(f) && item.files.length >= 2 ? `<button class="file-swap" type="button" data-replace-file="${esc(f.n)}" title="上传新版本替换这个文件（旧文件进回收站）" aria-label="上传新版本替换 ${esc(f.n)}">${REFRESH_ICON}</button>` : ''}
-      ${!extracted && deleteOn() && item.files.length >= 2 ? `<button class="file-del" type="button" data-del-file="${esc(f.n)}" title="只删除这个文件（移进回收站）" aria-label="删除 ${esc(f.n)}">${ICON.trash}</button>` : ''}
+      ${canReplace(item) && !isProductImage(f) && item.files.length >= 2 ? uiMarkup`<button class="file-swap" type="button" data-replace-file="${esc(f.n)}" title="上传新版本替换这个文件（旧文件进回收站）" aria-label="上传新版本替换 ${esc(f.n)}">${REFRESH_ICON}</button>` : ''}
+      ${!extracted && deleteOn() && item.files.length >= 2 ? uiMarkup`<button class="file-del" type="button" data-del-file="${esc(f.n)}" title="只删除这个文件（移进回收站）" aria-label="删除 ${esc(f.n)}">${ICON.trash}</button>` : ''}
       <a href="${rawURL(item, f.n, true)}" download title="下载 ${esc(f.n)}" aria-label="下载 ${esc(f.n)}">${ICON.download}</a>
     </li>`);
-  const notes = [...new Set([...(item.notes || []), ...(item.documents || [])])].map((n) => `<li class="file">
+  const notes = [...new Set([...(item.notes || []), ...(item.documents || [])])].map((n) => uiMarkup`<li class="file">
       <span class="ext">${esc(n.split('.').pop())}</span>
       <span class="file-name">${esc(n)}</span>
       <span class="file-size">说明</span>
       ${documentKind(n)
-        ? (canDownload(item) ? `<button class="btn file-preview" type="button" data-document="${esc(n)}" title="查看 ${esc(n)}" aria-label="查看 ${esc(n)}">查看</button>` : '')
-        : `<a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>`}
+        ? (canDownload(item) ? uiMarkup`<button class="btn file-preview" type="button" data-document="${esc(n)}" title="查看 ${esc(n)}" aria-label="查看 ${esc(n)}">查看</button>` : '')
+        : uiMarkup`<a href="${rawURL(item, n)}" target="_blank" rel="noopener" title="打开 ${esc(n)}" aria-label="打开 ${esc(n)}">${ICON.open}</a>`}
     </li>`);
   setTimeout(renderQuotaNote);
   $('filesTitle').textContent = extracted && !(item.files || []).some(downloadable)
-    ? `${KIND_LABEL[item.kind]} · ${item.count || 0} 个文件 · ${formatSize(item.size)}（不提供下载，可复制 NAS 位置到文件管理打开）`
-    : item.files && item.files.length ? `文件 · ${item.files.length} 个 · ${formatSize(item.size)}` : '文件';
-  $('detailFiles').innerHTML = files.concat(notes).join('') || '<li class="file-size">只有图片，没有压缩包</li>';
+    ? uiText`${KIND_LABEL[item.kind]} · ${item.count || 0} 个文件 · ${formatSize(item.size)}（不提供下载，可复制 NAS 位置到文件管理打开）`
+    : item.files && item.files.length ? uiText`文件 · ${item.files.length} 个 · ${formatSize(item.size)}` : uiText('文件');
+  $('detailFiles').innerHTML = files.concat(notes).join('') || uiMarkup('<li class="file-size">只有图片，没有压缩包</li>');
 
   $('tagBlock').hidden = true; // 标签改在左侧商品介绍下方显示
   renderRelated(item, data);
@@ -457,7 +457,7 @@ async function copyText(text, label, container = document.body) {
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     area.remove();
   }
-  toast(ok ? `已复制${label}` : `浏览器不允许直接复制，请手动选中${label}`);
+  toast(ok ? uiText`已复制${label}` : uiText`浏览器不允许直接复制，请手动选中${label}`);
   if (ok) copiedFx();
   return ok;
 }
@@ -467,12 +467,12 @@ function detailPreviews(item) {
   const local = images.map(name => ({ name, thumb: thumbURL(item, name, 360), src: thumbURL(item, name, 1600) }));
   if (!images.length && item.importCover) {
     const src = importCoverURL(item);
-    local.push({ name: '旧库封面', package: true, src, thumb: src });
+    local.push({ name: uiText('旧库封面'), package: true, src, thumb: src });
   } else if (!images.length && item.packagePreview) {
     local.push({ name: packagePreviewLabel(item), package: true, src: packagePreviewURL(item), thumb: packagePreviewURL(item, 360) });
   }
   const remote = productShots(item).map((src, i) => ({
-    name: sourcePlatform(detailProduct.active.platform) + ' 商品图 ' + (i + 1), thumb: src, src, remote: true, index: i,
+    name: sourcePlatform(detailProduct.active.platform) + uiText(' 商品图 ') + (i + 1), thumb: src, src, remote: true, index: i,
   }));
   return local.concat(remote);
 }
@@ -486,7 +486,7 @@ function renderStage() {
   const many = images.length > 1;
   img.classList.toggle('package-preview-image', Boolean(shot?.package) && !item.archiveCover);
   $('prevImg').hidden = $('nextImg').hidden = !many;
-  const where = images[images.length - 1]?.remote ? (shot.remote ? sourcePlatform(detailProduct.active.platform) : '本地') + ' · ' : '';
+  const where = images[images.length - 1]?.remote ? (shot.remote ? sourcePlatform(detailProduct.active.platform) : uiText('本地')) + ' · ' : '';
   $('stageIndex').textContent = many ? `${where}${state.imageIndex + 1} / ${images.length}` : shot?.package ? shot.name : '';
   const strip = $('strip');
   if (!shot) {
@@ -495,7 +495,7 @@ function renderStage() {
     img.onerror = null;
     img.hidden = true;
     $('stageEmpty').hidden = false;
-    $('stageEmpty').innerHTML = `<span>${esc((uniqueExts(item)[0] || '').toUpperCase() || '无图')}<small>${item.booth ? (lastState?.analysis?.booth?.enabled ? '正在从 BOOTH 补预览图…' : '打开「自动补充商品资料」后可补预览图') : '没有预览图'}</small></span>`;
+    $('stageEmpty').innerHTML = `<span>${esc((uniqueExts(item)[0] || '').toUpperCase() || uiText('无图'))}<small>${item.booth ? (lastState?.analysis?.booth?.enabled ? uiText('正在从 BOOTH 补预览图…') : uiText('打开「自动补充商品资料」后可补预览图')) : uiText('没有预览图')}</small></span>`;
     strip.replaceChildren();
     strip.dataset.key = '';
     return;
@@ -509,7 +509,7 @@ function renderStage() {
     if (!shot.remote && !shot.package) { img.src = rawURL(item, shot.name); return; }
     img.hidden = true;
     $('stageEmpty').hidden = false;
-    $('stageEmpty').innerHTML = '<span><small>预览图暂时无法读取</small></span>';
+    $('stageEmpty').innerHTML = uiMarkup('<span><small>预览图暂时无法读取</small></span>');
   };
   if (img.getAttribute('src') !== shot.src) img.src = shot.src;
   $('stageBg').style.backgroundImage = `url("${shot.thumb}")`;
@@ -519,7 +519,7 @@ function renderStage() {
     strip.dataset.key = stripKey;
     strip.innerHTML = many ? images.map((image, i) => {
       const divider = i && image.remote && !images[i - 1].remote ? '<span class="strip-source" aria-hidden="true"></span>' : '';
-      return `${divider}<button type="button" data-image="${i}" aria-current="false" aria-label="第 ${i + 1} 张" title="${esc(image.name)}"><img ${image.remote ? `data-remote="${image.index}"` : ''} src="${esc(image.thumb)}" alt="" loading="lazy"></button>`;
+      return uiMarkup`${divider}<button type="button" data-image="${i}" aria-current="false" aria-label="第 ${i + 1} 张" title="${esc(image.name)}"><img ${image.remote ? `data-remote="${image.index}"` : ''} src="${esc(image.thumb)}" alt="" loading="lazy"></button>`;
     }).join('') : '';
   }
   strip.querySelectorAll('img[data-remote]').forEach(thumb => {
@@ -662,7 +662,7 @@ function closeDetail() {
 
 async function copyPath() {
   const box = $('detailPath');
-  if (await copyText(box.textContent, ' NAS 路径')) return;
+  if (await copyText(box.textContent, uiText(' NAS 路径'))) return;
   const range = document.createRange();
   range.selectNodeContents(box);
   const selection = getSelection();

@@ -40,12 +40,12 @@ function renderContrib() {
   if (!d) return;
   const L = d.labels || {};
   const m = d.me;
-  $('contribMe').innerHTML = `
-    <div class="contrib-stat big"><b>${m.balance.toLocaleString()}</b><span>可用积分</span></div>
-    <div class="contrib-stat"><b>${m.earned.toLocaleString()}</b><span>累计积分</span></div>
-    <div class="contrib-stat"><b>${(m.today || 0).toLocaleString()}</b><span>今天</span></div>
-    <div class="contrib-stat"><b>${m.month.toLocaleString()}</b><span>本月</span></div>
-    <div class="contrib-stat"><b>${d.rank ? '第 ' + d.rank : '—'}</b><span>排名</span></div>`;
+  $('contribMe').innerHTML = uiMarkup`
+    <div class="contrib-stat big"><b>${m.balance.toLocaleString(uiLanguage)}</b><span>可用积分</span></div>
+    <div class="contrib-stat"><b>${m.earned.toLocaleString(uiLanguage)}</b><span>累计积分</span></div>
+    <div class="contrib-stat"><b>${(m.today || 0).toLocaleString(uiLanguage)}</b><span>今天</span></div>
+    <div class="contrib-stat"><b>${m.month.toLocaleString(uiLanguage)}</b><span>本月</span></div>
+    <div class="contrib-stat"><b>${d.rank ? uiText('第 ') + d.rank : '—'}</b><span>排名</span></div>`;
 
   // 账号维持：成员每天扣分，提醒还能用几天
   const u = d.upkeep || {};
@@ -54,7 +54,7 @@ function renderContrib() {
   if (member && u.daily) {
     const days = Math.floor(m.balance / u.daily);
     $('contribUpkeepNote').classList.toggle('warn', days <= 3);
-    $('contribUpkeepNote').textContent = `成员账号每天扣 ${u.daily} 积分维持，可用积分扣到 0 账号会停用（收到赠送或管理员加分后，积分大于 0 自动恢复）。按现在的积分还能用 ${days} 天，上传、整理、绑定来源都能挣积分。`;
+    $('contribUpkeepNote').textContent = uiText`成员账号每天扣 ${u.daily} 积分维持，可用积分扣到 0 账号会停用（收到赠送或管理员加分后，积分大于 0 自动恢复）。按现在的积分还能用 ${days} 天，上传、整理、绑定来源都能挣积分。`;
   }
   if (isAdminUser()) {
     for (const [id, v] of [['upkeepDaily', u.daily], ['upkeepWelcome', u.welcome], ['upkeepExpire', u.expire]]) {
@@ -66,7 +66,7 @@ function renderContrib() {
   const q = d.quota || {};
   $('contribRedeem').hidden = !q.limit;
   if (q.limit) {
-    $('contribRedeemHelp').textContent = `每 1 GB 需 ${d.rate} 积分，当日有效（0 点作废）。今天额度 ${formatSize(q.limit)}${q.bonus ? `（其中兑换 ${formatSize(q.bonus)}）` : ''}，已用 ${q.used ? formatSize(q.used) : '0'}。`;
+    $('contribRedeemHelp').textContent = uiText`每 1 GB 需 ${d.rate} 积分，当日有效（0 点作废）。今天额度 ${formatSize(q.limit)}${q.bonus ? uiText`（其中兑换 ${formatSize(q.bonus)}）` : ''}，已用 ${q.used ? formatSize(q.used) : '0'}。`;
     for (const opt of $('contribGB').options) opt.disabled = Number(opt.value) * d.rate > m.balance;
     $('contribRedeemBtn').disabled = d.rate > m.balance;
   }
@@ -74,14 +74,14 @@ function renderContrib() {
   const giftUser = $('contribGiftUser');
   const selectedRecipient = giftUser.value;
   const recipients = d.recipients || [];
-  giftUser.innerHTML = `<option value="">${recipients.length ? '选择成员' : '暂无其他成员'}</option>` + recipients.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  giftUser.innerHTML = `<option value="">${recipients.length ? uiText('选择成员') : uiText('暂无其他成员')}</option>` + recipients.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
   giftUser.value = selectedRecipient;
   if (!contribView.giftRestored) {
     const pending = contribView.giftPending;
     if (pending && pending.from === me.name) {
       giftUser.value = pending.user;
       $('contribGiftPoints').value = pending.points;
-      $('contribGiftStatus').textContent = '上次赠送尚未确认，可点击赠送重试。';
+      $('contribGiftStatus').textContent = uiText('上次赠送尚未确认，可点击赠送重试。');
     }
     contribView.giftRestored = true;
   }
@@ -89,33 +89,33 @@ function renderContrib() {
   renderContribTrend();
 
   const showBalance = isAdminUser(); // 可用积分（累计得分扣掉每日维持和兑换之后）只有管理员看得到
-  $('contribBoard').innerHTML = `<thead><tr><th>#</th><th>账号</th><th>今天</th><th>本月</th><th>累计</th>${showBalance ? '<th title="现在实际能用的积分：累计得分扣掉每日维持和兑换，加上赠送">可用积分</th>' : ''}${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}</tr></thead>
-    <tbody>${d.board.map((r, i) => `<tr class="${r.user.toLowerCase() === me.name.toLowerCase() ? 'me' : ''} pick${r.user === contribView.trend ? ' on' : ''}" data-user="${esc(r.user)}" title="看 ${esc(r.user)} 的贡献趋势${isAdminUser() ? '和记录' : ''}（再点一次回到所有账号合计）">
-      <td class="rank r${i + 1}">${i + 1}</td><td>${esc(r.user)}${shopTitleHTML(r.title, r.titleStyle)}</td><td>${(r.today || 0).toLocaleString()}</td><td>${r.month.toLocaleString()}</td><td><b>${r.earned.toLocaleString()}</b></td>${showBalance ? `<td>${r.balance.toLocaleString()}</td>` : ''}
-      ${CONTRIB_KINDS.map((k) => `<td>${(r.kinds[k] || 0).toLocaleString()}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('contribBoard').innerHTML = uiMarkup`<thead><tr><th>#</th><th>账号</th><th>今天</th><th>本月</th><th>累计</th>${showBalance ? uiMarkup('<th title="现在实际能用的积分：累计得分扣掉每日维持和兑换，加上赠送">可用积分</th>') : ''}${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}</tr></thead>
+    <tbody>${d.board.map((r, i) => uiMarkup`<tr class="${r.user.toLowerCase() === me.name.toLowerCase() ? 'me' : ''} pick${r.user === contribView.trend ? ' on' : ''}" data-user="${esc(r.user)}" title="看 ${esc(r.user)} 的贡献趋势${isAdminUser() ? uiText('和记录') : ''}（再点一次回到所有账号合计）">
+      <td class="rank r${i + 1}">${i + 1}</td><td>${esc(r.user)}${shopTitleHTML(r.title, r.titleStyle)}</td><td>${(r.today || 0).toLocaleString(uiLanguage)}</td><td>${r.month.toLocaleString(uiLanguage)}</td><td><b>${r.earned.toLocaleString(uiLanguage)}</b></td>${showBalance ? `<td>${r.balance.toLocaleString(uiLanguage)}</td>` : ''}
+      ${CONTRIB_KINDS.map((k) => `<td>${(r.kinds[k] || 0).toLocaleString(uiLanguage)}</td>`).join('')}</tr>`).join('')}</tbody>`;
 
   // 得分规则：管理员每项都能改（0 = 不计分），成员只看
   const admin = isAdminUser();
   $('contribRules').innerHTML = d.rules.map((r) => `<li class="${r.points ? '' : 'off'}">${admin
-    ? `<input class="contrib-pts" type="number" min="0" max="1000" step="1" value="${r.points}" data-rule="${esc(r.id)}" aria-label="${esc(r.text)} 的分数" title="默认 ${r.default} 分；0 = 不计分">`
-    : `<span class="pts">${r.points ? '+' + r.points : '不计分'}</span>`}<span class="kind">${esc(L[r.kind] || r.kind)}</span><span>${esc(r.text)}${admin && r.points !== r.default ? `<small class="contrib-default">（默认 ${r.default}）</small>` : ''}</span></li>`).join('');
+    ? uiMarkup`<input class="contrib-pts" type="number" min="0" max="1000" step="1" value="${r.points}" data-rule="${esc(r.id)}" aria-label="${esc(r.text)} 的分数" title="默认 ${r.default} 分；0 = 不计分">`
+    : `<span class="pts">${r.points ? '+' + r.points : uiText('不计分')}</span>`}<span class="kind">${esc(L[r.kind] || r.kind)}</span><span>${esc(r.text)}${admin && r.points !== r.default ? uiMarkup`<small class="contrib-default">（默认 ${r.default}）</small>` : ''}</span></li>`).join('');
   $('contribRulesActions').hidden = !admin;
 
   $('contribRecent').innerHTML = d.recent.map((e) => {
     const t = new Date(e.time * 1000);
     const showUser = isAdminUser() && !$('contribWho').value;
-    return `<li class="${e.revoked ? 'revoked' : ''}"><time datetime="${t.toISOString()}" title="${esc(t.toLocaleString())}">${esc(activityTime(t))}</time>
+    return `<li class="${e.revoked ? 'revoked' : ''}"><time datetime="${t.toISOString()}" title="${esc(t.toLocaleString(uiLanguage))}">${esc(activityTime(t))}</time>
       <span class="kind ${e.points < 0 ? 'neg' : ''}">${e.points > 0 ? '+' : ''}${e.points}</span>
-      <span class="text">${showUser ? `<span class="user">${esc(e.user)}</span>` : ''}${esc(e.text)}${e.revoked ? '（已撤销，不算分）' : ''}</span></li>`;
-  }).join('') || '<li><span class="empty">还没有记录。整理、上传、绑定来源都会得分。</span></li>';
+      <span class="text">${showUser ? `<span class="user">${esc(e.user)}</span>` : ''}${esc(e.text)}${e.revoked ? uiText('（已撤销，不算分）') : ''}</span></li>`;
+  }).join('') || uiMarkup('<li><span class="empty">还没有记录。整理、上传、绑定来源都会得分。</span></li>');
 
   // 趋势图旁边的账号选择：所有人都有；管理员的「记录」和它是同一个范围
   const names = d.board.map((r) => r.user);
-  $('contribTrendWho').innerHTML = `<option value="">所有账号合计</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}${n.toLowerCase() === me.name.toLowerCase() ? '（我）' : ''}</option>`).join('')}`;
+  $('contribTrendWho').innerHTML = uiMarkup`<option value="">所有账号合计</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}${n.toLowerCase() === me.name.toLowerCase() ? uiText('（我）') : ''}</option>`).join('')}`;
   $('contribTrendWho').value = contribView.trend || '';
   if (isAdminUser()) {
     const keep = $('contribWho').value;
-    $('contribWho').innerHTML = `<option value="">所有账号</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
+    $('contribWho').innerHTML = uiMarkup`<option value="">所有账号</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
     $('contribWho').value = keep;
     const keepAdj = $('contribAdjustUser').value;
     $('contribAdjustUser').innerHTML = names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
@@ -143,7 +143,7 @@ function bindContrib() {
     const points = Number($('contribGiftPoints').value);
     const status = $('contribGiftStatus');
     if (!user || !Number.isSafeInteger(points) || points <= 0) {
-      status.textContent = '请选择成员并填写正整数积分。';
+      status.textContent = uiText('请选择成员并填写正整数积分。');
       return;
     }
     let pending = contribView.giftPending;
@@ -155,16 +155,16 @@ function bindContrib() {
     }
     contribView.gifting = true;
     $('contribGiftBtn').disabled = true;
-    status.textContent = '正在赠送…';
+    status.textContent = uiText('正在赠送…');
     try {
       await contribPost({ action: 'gift', user, points, giftId: pending.giftId });
       contribView.giftPending = null;
       store.set('contribGiftPending', null, true);
       $('contribGiftPoints').value = '';
-      status.textContent = `已赠送 ${points.toLocaleString()} 积分给 ${user}。`;
+      status.textContent = uiText`已赠送 ${points.toLocaleString(uiLanguage)} 积分给 ${user}。`;
       toast(status.textContent);
     } catch (error) {
-      status.textContent = `${error.message}。可重试本次赠送，不会重复扣分。`;
+      status.textContent = uiText`${error.message}。可重试本次赠送，不会重复扣分。`;
     } finally {
       contribView.gifting = false;
       $('contribGiftBtn').disabled = !(contribView.data?.recipients || []).length;
@@ -175,7 +175,7 @@ function bindContrib() {
     try {
       await contribPost({ action: 'redeem', gb });
       me.quota = contribView.data.quota || me.quota;
-      toast(`已兑换今天额外 ${gb} GB 下载额度`);
+      toast(uiText`已兑换今天额外 ${gb} GB 下载额度`);
     } catch (error) { toast(error.message); }
   });
   $('contribWho').addEventListener('change', () => pickContribTrend($('contribWho').value));
@@ -200,7 +200,7 @@ function bindContrib() {
     for (const input of document.querySelectorAll('#contribRules [data-rule]')) rules[input.dataset.rule] = Number(input.value);
     try {
       await contribPost({ action: 'points', rules });
-      toast('得分规则已保存，之后的操作按新分数算（已经得的分不变）');
+      toast(uiText('得分规则已保存，之后的操作按新分数算（已经得的分不变）'));
     } catch (error) { toast(error.message); }
   });
   $('contribRulesReset').addEventListener('click', async () => {
@@ -208,19 +208,19 @@ function bindContrib() {
     for (const r of contribView.data.rules) rules[r.id] = r.default;
     try {
       await contribPost({ action: 'points', rules });
-      toast('已恢复默认分数');
+      toast(uiText('已恢复默认分数'));
     } catch (error) { toast(error.message); }
   });
   $('upkeepSave').addEventListener('click', async () => {
     try {
       await contribPost({ action: 'upkeep', daily: Number($('upkeepDaily').value), welcome: Number($('upkeepWelcome').value), expire: Number($('upkeepExpire').value) });
-      toast('账号维持规则已保存');
+      toast(uiText('账号维持规则已保存'));
     } catch (error) { toast(error.message); }
   });
   $('contribRateSave').addEventListener('click', async () => {
     try {
       await contribPost({ action: 'rate', rate: Number($('contribRate').value) });
-      toast('兑换比例已保存');
+      toast(uiText('兑换比例已保存'));
     } catch (error) { toast(error.message); }
   });
   $('contribAdjust').addEventListener('submit', async (event) => {
@@ -229,7 +229,7 @@ function bindContrib() {
       await contribPost({ action: 'adjust', user: $('contribAdjustUser').value, points: Number($('contribAdjustPoints').value), reason: $('contribAdjustReason').value });
       $('contribAdjustPoints').value = '';
       $('contribAdjustReason').value = '';
-      toast('已调整');
+      toast(uiText('已调整'));
     } catch (error) { toast(error.message); }
   });
 }
@@ -240,7 +240,8 @@ function bindContrib() {
 // 看自己（管理员看谁都行）时按可用积分，兑换、每日扣分也算进当天的增减；看别人和合计时只算得分（别人的可用积分不公开）。
 // 悬停（或手指按住）看那天增减了多少、比前一天多多少，和每一类的明细。
 
-const WEEKDAY = '日一二三四五六';
+const WEEKDAY = uiLanguage === 'en-US' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  : uiLanguage === 'ja-JP' ? '日月火水木金土' : '日一二三四五六';
 const CHART = { H: 220, top: 32, price: 156, left: 44, right: 14 };
 
 // 纵轴刻度的间隔：1、2、2.5、5 × 10ⁿ，大约分成 4 格
@@ -254,15 +255,15 @@ function niceStep(span) {
 function dayLabel(day, withWeekday) {
   const [y, m, d] = day.split('-').map(Number);
   const w = new Date(y, m - 1, d).getDay();
-  return `${m}/${d}${withWeekday ? `（周${WEEKDAY[w]}）` : ''}`;
+  return `${m}/${d}${withWeekday ? uiText`（周${WEEKDAY[w]}）` : ''}`;
 }
 
 function klineName() {
-  return contribView.data && contribView.data.kline === 'balance' ? '可用积分' : '累计得分';
+  return contribView.data && contribView.data.kline === 'balance' ? uiText('可用积分') : uiText('累计得分');
 }
 
 function signed(v) {
-  return `${v > 0 ? '+' : ''}${v.toLocaleString()}`;
+  return `${v > 0 ? '+' : ''}${v.toLocaleString(uiLanguage)}`;
 }
 
 // 每天的蜡烛：开 = 前一天的增减，收 = 当天的增减，高 / 低 = 当天中途到过的最多 / 最少
@@ -276,7 +277,7 @@ function renderContribTrend() {
   if (!d) return;
   $('contribMetric').value = d.kline === 'balance' ? 'balance' : 'earned';
   $('contribMetric').querySelector('[value="balance"]').disabled = !isAdminUser() && (isGuestUser() || !contribView.trend || contribView.trend.toLowerCase() !== me.name.toLowerCase());
-  $('contribTrendTitle').textContent = d.kline === 'balance' ? '可用积分趋势' : '贡献趋势';
+  $('contribTrendTitle').textContent = d.kline === 'balance' ? uiText('可用积分趋势') : uiText('贡献趋势');
   const days = (d && d.daily) || [];
   const L = (d && d.labels) || {};
   const total = days.reduce((s, x) => s + x.points, 0);
@@ -285,11 +286,11 @@ function renderContribTrend() {
   const name = klineName();
   const last = days[days.length - 1];
   $('contribTrendSum').innerHTML = days.length
-    ? `今天 <b>${signed(dayCandle(last).c)}</b>，昨天 ${signed(dayCandle(last).o)} · 近 ${days.length} 天共得 <b>${total.toLocaleString()}</b> 分 · 有得分的 ${active} 天${best ? ` · 最多 ${best.points.toLocaleString()}（${dayLabel(best.day)}）` : ''} · ${name}现在 ${last.close.toLocaleString()}`
+    ? uiMarkup`今天 <b>${signed(dayCandle(last).c)}</b>，昨天 ${signed(dayCandle(last).o)} · 近 ${days.length} 天共得 <b>${total.toLocaleString(uiLanguage)}</b> 分 · 有得分的 ${active} 天${best ? uiText` · 最多 ${best.points.toLocaleString(uiLanguage)}（${dayLabel(best.day)}）` : ''} · ${name}现在 ${last.close.toLocaleString(uiLanguage)}`
     : '';
   // 数据表（倒序：最近的在上）
-  $('contribDaily').innerHTML = `<thead><tr><th>日期</th><th>${name}</th><th>当天增减</th><th>得分</th>${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}<th>调整</th></tr></thead>
-    <tbody>${days.slice().reverse().map((x) => `<tr><td>${esc(dayLabel(x.day, true))}</td><td>${x.close.toLocaleString()}</td><td class="${x.close > x.open ? 'up' : x.close < x.open ? 'down' : ''}">${signed(x.close - x.open)}</td><td><b>${x.points.toLocaleString()}</b></td>${CONTRIB_KINDS.map((k) => `<td>${((x.kinds || {})[k] || 0).toLocaleString()}</td>`).join('')}<td>${((x.kinds || {}).adjust || 0).toLocaleString()}</td></tr>`).join('')}</tbody>`;
+  $('contribDaily').innerHTML = uiMarkup`<thead><tr><th>日期</th><th>${name}</th><th>当天增减</th><th>得分</th>${CONTRIB_KINDS.map((k) => `<th>${esc(L[k] || k)}</th>`).join('')}<th>调整</th></tr></thead>
+    <tbody>${days.slice().reverse().map((x) => `<tr><td>${esc(dayLabel(x.day, true))}</td><td>${x.close.toLocaleString(uiLanguage)}</td><td class="${x.close > x.open ? 'up' : x.close < x.open ? 'down' : ''}">${signed(x.close - x.open)}</td><td><b>${x.points.toLocaleString(uiLanguage)}</b></td>${CONTRIB_KINDS.map((k) => `<td>${((x.kinds || {})[k] || 0).toLocaleString(uiLanguage)}</td>`).join('')}<td>${((x.kinds || {}).adjust || 0).toLocaleString(uiLanguage)}</td></tr>`).join('')}</tbody>`;
   drawContribChart();
 }
 
@@ -301,7 +302,7 @@ function drawContribChart() {
   if (!W || !days.length) { box.innerHTML = ''; return; }
   if (!days.some((x) => x.points !== 0 || x.high !== x.low)) {
     const now = days[days.length - 1].close;
-    box.innerHTML = `<p class="contrib-chart-empty">${now ? `这段时间${klineName()}一直是 ${now.toLocaleString()}，没有变化。` : '这段时间还没有得分。'}整理、上传、绑定来源都会得分。</p>`;
+    box.innerHTML = uiMarkup`<p class="contrib-chart-empty">${now ? uiText`这段时间${klineName()}一直是 ${now.toLocaleString(uiLanguage)}，没有变化。` : uiText('这段时间还没有得分。')}整理、上传、绑定来源都会得分。</p>`;
     return;
   }
   const { H, top, price, left, right } = CHART;
@@ -317,7 +318,7 @@ function drawContribChart() {
   const ticks = [];
   for (let v = yMin; v <= yMax + step / 2; v += step) ticks.push(v);
   const every = n > 45 ? 14 : 7; // x 轴每隔几天标一次日期，最后一天写「今天」
-  const xLabels = days.map((dd, i) => ({ i, text: i === n - 1 ? '今天' : dayLabel(dd.day) }))
+  const xLabels = days.map((dd, i) => ({ i, text: i === n - 1 ? uiText('今天') : dayLabel(dd.day) }))
     .filter((l) => l.i === n - 1 || (n - 1 - l.i) % every === 0 && n - 1 - l.i >= every * 0.6);
   const trend = (x) => (x.c > x.o ? 'up' : x.c < x.o ? 'down' : 'flat');
   // 影线分上下两段画，空心的方框里不会透出线来；空心框按半像素对齐，描边才清楚
@@ -335,8 +336,8 @@ function drawContribChart() {
   cs.forEach((x, i) => { if (x.h >= cs[peak].h) peak = i; });
   const peakX = cx(peak), peakY = y(cs[peak].h);
   const anchor = peakX < left + 30 ? 'start' : peakX > W - right - 30 ? 'end' : 'middle';
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="近 ${n} 天${klineName()}每天增减的 K 线，今天 ${cs[n - 1].c}，最多一天 ${cs[peak].c}">
-    <g class="grid">${ticks.map((v) => `<line class="${v === 0 ? 'zero' : ''}" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString()}</text>`).join('')}</g>
+  box.innerHTML = uiMarkup`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="近 ${n} 天${klineName()}每天增减的 K 线，今天 ${cs[n - 1].c}，最多一天 ${cs[peak].c}">
+    <g class="grid">${ticks.map((v) => `<line class="${v === 0 ? 'zero' : ''}" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString(uiLanguage)}</text>`).join('')}</g>
     <g class="xaxis">${xLabels.map((l) => `<text x="${cx(l.i)}" y="${H - 8}" text-anchor="${l.i === n - 1 ? 'end' : 'middle'}">${esc(l.text)}</text>`).join('')}</g>
     <g class="candles">${candles}</g>
     ${ma.length > 1 ? `<polyline class="ma" points="${ma.join(' ')}"/>` : ''}
@@ -372,10 +373,10 @@ function bindContribChart() {
     const parts = Object.entries(day.kinds || {}).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
       .map(([k, v]) => `<li><span>${esc(L[k] || k)}</span><b>${signed(v)}</b></li>`).join('');
     const tip = box.querySelector('.contrib-tip');
-    tip.innerHTML = `<div class="tip-day">${esc(dayLabel(day.day, true))}${i === days.length - 1 ? ' · 今天' : ''}</div>
-      <div class="tip-total">${signed(k.c)} 分 <span class="${more > 0 ? 'up' : more < 0 ? 'down' : ''}">比前一天${more > 0 ? '多' : more < 0 ? '少' : '一样'}${more ? ' ' + Math.abs(more).toLocaleString() : ''}</span></div>
-      <dl class="tip-ohlc"><dt>前一天</dt><dd>${signed(k.o)}</dd><dt>当天</dt><dd>${signed(k.c)}</dd>${k.h !== Math.max(k.o, k.c) || k.l !== Math.min(k.o, k.c) ? `<dt>中途最多</dt><dd>${signed(day.high - day.open)}</dd><dt>中途最少</dt><dd>${signed(day.low - day.open)}</dd>` : ''}<dt>${esc(klineName())}</dt><dd>${day.close.toLocaleString()}</dd></dl>
-      ${parts ? `<ul>${parts}</ul>` : '<div class="tip-none">这天没有变动</div>'}`;
+    tip.innerHTML = uiMarkup`<div class="tip-day">${esc(dayLabel(day.day, true))}${i === days.length - 1 ? uiText(' · 今天') : ''}</div>
+      <div class="tip-total">${signed(k.c)} 分 <span class="${more > 0 ? 'up' : more < 0 ? 'down' : ''}">比前一天${more > 0 ? uiText('多') : more < 0 ? uiText('少') : uiText('一样')}${more ? ' ' + Math.abs(more).toLocaleString(uiLanguage) : ''}</span></div>
+      <dl class="tip-ohlc"><dt>前一天</dt><dd>${signed(k.o)}</dd><dt>当天</dt><dd>${signed(k.c)}</dd>${k.h !== Math.max(k.o, k.c) || k.l !== Math.min(k.o, k.c) ? uiMarkup`<dt>中途最多</dt><dd>${signed(day.high - day.open)}</dd><dt>中途最少</dt><dd>${signed(day.low - day.open)}</dd>` : ''}<dt>${esc(klineName())}</dt><dd>${day.close.toLocaleString(uiLanguage)}</dd></dl>
+      ${parts ? `<ul>${parts}</ul>` : uiMarkup('<div class="tip-none">这天没有变动</div>')}`;
     tip.hidden = false;
     // 提示框放在竖条旁边（右边放不下就放左边），上下以收盘点为中心
     const tw = tip.offsetWidth, th = tip.offsetHeight;

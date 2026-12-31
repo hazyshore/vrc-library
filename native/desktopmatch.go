@@ -255,7 +255,7 @@ type desktopPluginItem struct {
 }
 
 func pluginCategoryKind(category string) string {
-	n := strings.ToLower(strings.Join(strings.Fields(category), ""))
+	n := strings.ToLower(strings.Join(strings.Fields(identifyCategory(category).key), ""))
 	switch {
 	case strings.Contains(n, "模型插件"), strings.Contains(n, "avatarplugin"):
 		return "avatars"

@@ -506,6 +506,7 @@ func requiredRole(method, path string) string {
 		}
 		return roleAdmin
 	case "/healthz", "/login", "/login/style.css", "/login/scene.js", "/login/form.js", "/login/scene.webp",
+		"/login/locales.js", "/js/i18n.js", "/js/vendor/trim-web-app.js",
 		"/icon.svg", "/api/login", "/api/logout", "/api/me",
 		"/docs/qq-robot.md", "/docs/robot-integrations.md", "/docs/bot-api.md", "/docs/usage-notice.md":
 		return "public"

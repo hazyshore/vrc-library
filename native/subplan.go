@@ -52,11 +52,33 @@ func defaultSubRows() []subRow {
 // subKey：比较用的写法（折叠大小写与全半角，空白合成一个）。
 func subKey(name string) string { return strings.Join(strings.Fields(foldText(name)), " ") }
 
+func localizedSubRows(lang string) []subRow {
+	rows := defaultSubRows()
+	for i := range rows {
+		row := &rows[i]
+		key := row.Name
+		row.Name = categoryName(key, lang)
+		if names, ok := categoryNames[key]; ok {
+			seen := map[string]bool{subKey(row.Name): true}
+			for _, a := range row.Aliases {
+				seen[subKey(a)] = true
+			}
+			for _, alias := range []string{key, names[0], names[1]} {
+				if !seen[subKey(alias)] {
+					row.Aliases = append(row.Aliases, alias)
+					seen[subKey(alias)] = true
+				}
+			}
+		}
+	}
+	return rows
+}
+
 func (lib *library) currentSubPlan() subPlan {
 	if lib.settings.SubPlan != nil {
 		return *lib.settings.SubPlan
 	}
-	return subPlan{Rows: defaultSubRows()}
+	return subPlan{Rows: localizedSubRows(identifyCategory(lib.singleDir).lang)}
 }
 
 type subAction struct {
@@ -195,7 +217,11 @@ func (lib *library) handleSubPlan(w http.ResponseWriter, r *http.Request) {
 	lib.mu.RUnlock()
 	switch {
 	case r.Method == http.MethodGet:
-		writeJSON(w, 200, map[string]any{"plan": plan, "saved": saved, "defaults": defaultSubRows(), "single": singleDir, "singleRoot": singleRoot})
+		// 新建分类的预设跟随当前界面，已有的自定义方案不翻译。
+		if lang := r.URL.Query().Get("language"); !saved && lang != "" {
+			plan.Rows = localizedSubRows(lang)
+		}
+		writeJSON(w, 200, map[string]any{"plan": plan, "saved": saved, "defaults": localizedSubRows(identifyCategory(singleDir).lang), "single": singleDir, "singleRoot": singleRoot})
 	case r.Method == http.MethodPost && r.URL.Query().Get("apply") == "":
 		var body subPlan
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {

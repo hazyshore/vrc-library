@@ -24,20 +24,20 @@ function radialItems(item) {
   const guest = isGuestUser();
   const boothOk = can('booth') && !guest;
   const rows = [
-    { label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) },
-    { label: '魔法咒语', icon: 'spell', why: guest || !can('download') ? '要有「下载原文件」权限' : !files.length ? '这个素材没有文件' : '', run: () => makeSpell(item) },
-    { label: files.length > 1 ? '下载…' : '下载', icon: 'download', why: !canDownload(item) ? '没有下载权限' : !files.length ? '这个素材没有文件' : '', run: () => radialDownload(item) },
-    { label: '关联商品', icon: 'search', why: boothOk ? '' : '需要商品来源权限', run: async () => {
+    { label: item.fav ? uiText('取消收藏') : uiText('收藏'), icon: 'star', run: () => setFavorite(item, !item.fav) },
+    { label: uiText('魔法咒语'), icon: 'spell', why: guest || !can('download') ? uiText('要有「下载原文件」权限') : !files.length ? uiText('这个素材没有文件') : '', run: () => makeSpell(item) },
+    { label: files.length > 1 ? uiText('下载…') : uiText('下载'), icon: 'download', why: !canDownload(item) ? uiText('没有下载权限') : !files.length ? uiText('这个素材没有文件') : '', run: () => radialDownload(item) },
+    { label: uiText('关联商品'), icon: 'search', why: boothOk ? '' : uiText('需要商品来源权限'), run: async () => {
       await openDetail(item);
       if (state.detail === item) openBoothFind();
     } },
     item.noSource
-      ? { label: '撤销无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : '', run: () => setNoSource([item.id], '') }
-      : { label: '标记无公开来源', icon: 'nosource', why: !boothOk ? '要有「BOOTH」权限' : item.booth || item.source ? '已经有来源了' : '', run: () => noSourceMenu([item.id], radial.x, radial.y) },
+      ? { label: uiText('撤销无公开来源'), icon: 'nosource', why: !boothOk ? uiText('要有「BOOTH」权限') : '', run: () => setNoSource([item.id], '') }
+      : { label: uiText('标记无公开来源'), icon: 'nosource', why: !boothOk ? uiText('要有「BOOTH」权限') : item.booth || item.source ? uiText('已经有来源了') : '', run: () => noSourceMenu([item.id], radial.x, radial.y) },
   ];
   // 桌面版：多一格导入到当前改模工程（desktop.js）
   if (typeof inDesktop !== 'undefined' && inDesktop && typeof deskOpenFlow === 'function') {
-    rows.push({ label: desk.current ? '导入到当前工程' : '导入到工程', icon: 'unity', why: guest || !canDownload(item) ? '没有下载权限' : !files.length ? '这个素材没有文件' : '', run: () => deskOpenFlow('import', item) });
+    rows.push({ label: desk.current ? uiText('导入到当前工程') : uiText('导入到工程'), icon: 'unity', why: guest || !canDownload(item) ? uiText('没有下载权限') : !files.length ? uiText('这个素材没有文件') : '', run: () => deskOpenFlow('import', item) });
   }
   return rows;
 }
@@ -131,7 +131,7 @@ function radialHot(i) {
     radial.ring.classList.remove('show');
     radial.hubIco.setAttribute('d', '');
     radial.hubT.textContent = radial.item.cover ? '' : shownTitle(radial.item).slice(0, 8);
-    radial.hubS.textContent = radial.item.cover ? '' : '松开取消';
+    radial.hubS.textContent = radial.item.cover ? '' : uiText('松开取消');
     return;
   }
   // 换格：中心圆弹一下，换成这一格的图标；灰掉的格子抖一下
@@ -150,7 +150,7 @@ function radialHot(i) {
   radial.ring.classList.add('show');
   const row = radial.rows[i];
   radial.hubT.textContent = row.label;
-  radial.hubS.textContent = row.why || '松开执行';
+  radial.hubS.textContent = row.why || uiText('松开执行');
 }
 
 function radialTrack(x, y) {
@@ -196,7 +196,7 @@ function radialStamp(ids) {
     if (box.bottom < 0 || box.top > innerHeight) continue;
     const stamp = document.createElement('div');
     stamp.className = 'rw-fx rw-fx-stamp';
-    stamp.textContent = '已标记';
+    stamp.textContent = uiText('已标记');
     stamp.style.left = box.left + box.width / 2 + 'px'; stamp.style.top = box.top + box.width * 0.45 + 'px';
     document.body.appendChild(stamp);
     stamp.animate([{ transform: 'translate(-50%,-50%) rotate(-12deg) scale(1.8)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-12deg) scale(1)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-50%) rotate(-12deg) scale(1)', opacity: 1, offset: 0.75 }, { transform: 'translate(-50%,-50%) rotate(-12deg) scale(1)', opacity: 0 }], { duration: 1100, easing: 'ease-out' })

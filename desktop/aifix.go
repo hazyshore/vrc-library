@@ -157,7 +157,7 @@ func (a *desktopApp) handleAIAPI(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet && r.URL.Path == "/ai" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(aiPage)
+		a.writePage(w, aiPage)
 		return true
 	}
 	if !strings.HasPrefix(r.URL.Path, "/api/ai/") {

@@ -381,7 +381,7 @@ func fixedCategory(n *dirNode) bool {
 
 var (
 	resourceTypesMu sync.RWMutex
-	resourceTypes   = subPlanNames(subPlan{Rows: defaultSubRows()})
+	resourceTypes   = subPlanNames(subPlan{Rows: localizedSubRows("zh-CN")})
 )
 
 func subPlanNames(plan subPlan) map[string]bool {
@@ -1247,7 +1247,8 @@ func looksLikeCategoryName(name string) bool {
 
 // isSingleDirName：「单模型适配 Single」这类按模型分的顶层文件夹，它的下一级是模型文件夹。
 func isSingleDirName(name string) bool {
-	return strings.Contains(name, "单模型") || strings.HasSuffix(strings.ToLower(name), " single")
+	return strings.Contains(name, "单模型") || strings.HasSuffix(strings.ToLower(name), " single") ||
+		identifyCategory(name).key == "单模型适配 Single"
 }
 
 // lonePairInCategory：叶子文件夹里只有一组同名配对、没有别的压缩包、也没有下载说明，而且配对名与文件夹名无关时，

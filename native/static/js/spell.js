@@ -56,7 +56,7 @@ function shakeInput() {
 function spellBadge(item) {
   if (!item.unlocked) return '';
   const days = Math.max(1, Math.ceil(((item.unlockEnd || 0) * 1000 - Date.now()) / 86400000));
-  return `<span class="spell-chip" title="咒语解锁 · 还剩 ${days} 天可以下载">✨</span>`;
+  return uiMarkup`<span class="spell-chip" title="咒语解锁 · 还剩 ${days} 天可以下载">✨</span>`;
 }
 
 function openSpellDialog(mode) {
@@ -65,7 +65,7 @@ function openSpellDialog(mode) {
   $('spellDone').hidden = true;
   $('spellCopy').hidden = mode !== 'make';
   $('spellCast').hidden = mode !== 'cast';
-  $('spellTitle').textContent = mode === 'make' ? '✨ 魔法咒语' : '✨ 念咒语';
+  $('spellTitle').textContent = mode === 'make' ? uiText('✨ 魔法咒语') : uiText('✨ 念咒语');
   $('spellDialog').hidden = false;
   if (mode === 'cast') { $('spellInput').value = ''; setTimeout(() => $('spellInput').focus(), 30); }
 }
@@ -79,8 +79,8 @@ let spellText = '';
 async function makeSpell(item) {
   try {
     const data = await api('api/spell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) });
-    spellText = `✨ VRC 素材库魔法咒语：${data.spell} ✨`;
-    $('spellMakeFor').textContent = `「${shownTitle(item)}」的咒语，${new Date(data.expires * 1000).toLocaleDateString()} 前有效：`;
+    spellText = uiText`✨ VRC 素材库魔法咒语：${data.spell} ✨`;
+    $('spellMakeFor').textContent = uiText`「${shownTitle(item)}」的咒语，${new Date(data.expires * 1000).toLocaleDateString(uiLanguage)} 前有效：`;
     // 四个词依次浮现
     $('spellWords').innerHTML = data.spell.split('·').map((w, i) => `${i ? '<span class="sep">·</span>' : ''}<span class="sw" style="--i:${i}">${esc(w)}</span>`).join('');
     openSpellDialog('make');
@@ -89,7 +89,7 @@ async function makeSpell(item) {
 
 async function castSpell() {
   const text = $('spellInput').value.trim();
-  if (!text) { toast('先把咒语粘贴进来'); return; }
+  if (!text) { toast(uiText('先把咒语粘贴进来')); return; }
   const btn = $('spellCast');
   btn.disabled = true;
   try {
@@ -104,12 +104,12 @@ async function castSpell() {
     img.hidden = !(detail && detail.cover);
     if (detail && detail.cover) img.src = thumbURL(detail, detail.cover, 360);
     $('spellDone').hidden = false;
-    $('spellTitle').textContent = '✨ 咒语生效';
+    $('spellTitle').textContent = uiText('✨ 咒语生效');
     requestAnimationFrame(() => burstFrom($('spellDone').querySelector('.spell-ring'), 22, 1.3));
     softReload();
     await new Promise((r) => setTimeout(r, reduceMotion() ? 300 : 1100));
     closeSpellDialog();
-    toast(data.already ? `咒语念对了：「${data.title}」（你本来就能下载）` : `咒语生效！「${data.title}」7 天内可以下载`);
+    toast(data.already ? uiText`咒语念对了：「${data.title}」（你本来就能下载）` : uiText`咒语生效！「${data.title}」7 天内可以下载`);
     if (detail) {
       openDetail(detail);
       // 下载按钮发一次光：告诉访客就是这里能下载
@@ -135,7 +135,7 @@ function bindSpell() {
   $('spellCast').addEventListener('click', castSpell);
   $('spellCastForm').addEventListener('submit', (event) => { event.preventDefault(); castSpell(); });
   $('spellInput').addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); castSpell(); } });
-  $('spellCopy').addEventListener('click', () => { copyText(spellText, '咒语'); burstFrom($('spellCopy'), 12, 0.8); });
+  $('spellCopy').addEventListener('click', () => { copyText(spellText, uiText('咒语')); burstFrom($('spellCopy'), 12, 0.8); });
   $('spellInput').addEventListener('animationend', () => $('spellInput').classList.remove('shake'));
   $('spellDialog').addEventListener('click', (event) => { if (event.target.closest('[data-close-spell]')) closeSpellDialog(); });
   $('detailActions').addEventListener('click', (event) => {

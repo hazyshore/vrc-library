@@ -25,7 +25,7 @@ function companionVtsKey(key) {
 function companionVtsKeyLabel(key) {
   const code = companionVtsKey(key);
   if (code.startsWith('Digit')) return code.slice(5);
-  if (code.startsWith('Numpad')) return '小键盘 ' + code.slice(6);
+  if (code.startsWith('Numpad')) return uiText('小键盘 ') + code.slice(6);
   return key;
 }
 
@@ -91,7 +91,7 @@ function bindCompanionHotkeys(box, { getRuntime, ready, reduced, clearManual, re
         break;
       case 'TriggerAnimation':
       case 'ChangeIdleAnimation':
-        if (reduced.matches) { toast('系统已开启减少动态效果'); return; }
+        if (reduced.matches) { toast(uiText('系统已开启减少动态效果')); return; }
         if (binding.action === 'TriggerAnimation') runtime.triggerMotion(binding.file, binding.freeze);
         else runtime.changeIdle(binding.file);
         redraw();
@@ -107,8 +107,8 @@ function bindCompanionHotkeys(box, { getRuntime, ready, reduced, clearManual, re
     box.open = false;
     box.hidden = !model || model.hotkeys?.length === 0;
     if (!model) return;
-    hint.textContent = model.hotkeys === undefined ? '重新导入原始模型 ZIP，即可读取 VTS 热键。'
-      : '在素材库窗口内按组合键，或直接点按钮。';
+    hint.textContent = model.hotkeys === undefined ? uiText('重新导入原始模型 ZIP，即可读取 VTS 热键。')
+      : uiText('在素材库窗口内按组合键，或直接点按钮。');
     for (const binding of model.hotkeys || []) {
       const codes = [...new Set(binding.keys.map(companionVtsKey))];
       const button = document.createElement('button');

@@ -4,7 +4,7 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "在本页「授权目录」添加要浏览的素材目录。建议选「读写」：BOOTH 补充的资料会写进各素材的下载说明，应用数据丢失也能读回；选「只读」也能浏览。修改后请停用再启用应用。"
+        "helpText": "在本页「授权目录」添加要浏览的素材目录。建议选「读写」：BOOTH 补充的资料会写进各素材的下载说明，应用数据丢失也能读回；选「只读」也能浏览。修改后请停用再启用应用。\nAuthorize a library folder here, then restart the app. Read/write access lets you save BOOTH details.\n素材フォルダーを許可し、再起動してください。読み書きを許可すると BOOTH 情報を保存できます。"
       }
     ]
   },
@@ -13,12 +13,12 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "素材库的管理员账号。第一次使用时必须填；之后在这里换一个新密码，会把这个管理员的密码重置成它（忘了密码时用），保存后应用会自动重启。已经有管理员时留空表示不改。"
+        "helpText": "素材库的管理员账号。第一次使用时必须填；之后在这里换一个新密码，会把这个管理员的密码重置成它（忘了密码时用），保存后应用会自动重启。已经有管理员时留空表示不改。\nEnter an admin username and new password to reset it. Leave blank to keep the current account.\n管理者名と新しいパスワードで再設定します。変更しない場合は空欄にしてください。"
       },
       {
         "type": "text",
         "field": "wizard_admin_user",
-        "label": "管理员用户名",
+        "label": "管理员用户名 / Username / ユーザー名",
         "rules": [
           {
             "max": 32,
@@ -29,7 +29,7 @@
       {
         "type": "password",
         "field": "wizard_admin_password",
-        "label": "管理员密码",
+        "label": "管理员密码 / Password / パスワード",
         "rules": [
           {
             "min": 6,
@@ -48,13 +48,13 @@
         "label": "IPv6 监听",
         "initValue": "off",
         "options": [
-          { "label": "关闭（仅 IPv4）", "value": "off" },
-          { "label": "开启（IPv4 和 IPv6）", "value": "on" }
+          { "label": "关闭 / Off / オフ（IPv4）", "value": "off" },
+          { "label": "开启 / On / オン（IPv4 + IPv6）", "value": "on" }
         ]
       },
       {
         "type": "tips",
-        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。保存后，运行中的应用会自动重启。"
+        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。保存后，运行中的应用会自动重启。\nIPv6 may expose HTTP and HTTPS to the Internet. Restrict access with a firewall first.\nIPv6 で外部公開される場合があります。先にファイアウォールでアクセスを制限してください。"
       }
     ]
   }

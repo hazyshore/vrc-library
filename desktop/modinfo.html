@@ -143,6 +143,9 @@
 </div>
 <div class="toast" id="toast"></div>
 <script>
+window.vrcDesktopLocale?.render();
+const deskText = window.vrcDesktopLocale?.text || ((s, ...v) => Array.isArray(s) ? String.raw({ raw: s }, ...v) : s);
+const deskMarkup = window.vrcDesktopLocale?.markup || deskText;
 { // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
   let timer;
   const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
@@ -164,13 +167,13 @@ try { st.page = new URLSearchParams(location.search).get('page') || localStorage
 async function get(path) {
   const res = await fetch(path, { cache: 'no-store' });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  if (!res.ok) throw new Error(deskText(data.error) || deskText('出错了（') + res.status + '）');
   return data;
 }
 async function post(path, body) {
   const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || '出错了（' + res.status + '）');
+  if (!res.ok) throw new Error(deskText(data.error) || deskText('出错了（') + res.status + '）');
   return data;
 }
 function toast(text) {
@@ -179,7 +182,7 @@ function toast(text) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => $('toast').classList.remove('show'), 2600);
 }
-const ago = (s) => { const d = Math.max(0, Math.round(Date.now() / 1000 - s)); return d < 60 ? `${d} 秒前` : d < 3600 ? `${Math.round(d / 60)} 分钟前` : new Date(s * 1000).toLocaleString(); };
+const ago = (s) => { const d = Math.max(0, Math.round(Date.now() / 1000 - s)); return d < 60 ? deskText`${d} 秒前` : d < 3600 ? deskText`${Math.round(d / 60)} 分钟前` : new Date(s * 1000).toLocaleString(); };
 const num = (n) => Number(n || 0).toLocaleString();
 
 async function loadProjects() {
@@ -187,7 +190,7 @@ async function loadProjects() {
   const s = await get('/api/mod/state').catch(() => ({}));
   const cur = s.current && s.current.path;
   st.path = st.path || cur || (list[0] && list[0].Path) || '';
-  $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}${p.Path === cur ? '（当前改模）' : ''}</option>`).join('');
+  $('proj').innerHTML = list.map((p) => `<option value="${esc(p.Path)}"${p.Path === st.path ? ' selected' : ''}>${esc(p.Name)}${p.Path === cur ? deskText('（当前改模）') : ''}</option>`).join('');
   $('proj').hidden = !list.length;
 }
 
@@ -206,7 +209,7 @@ async function poll() {
       st.data = d; st.key = d.key || '';
       if (st.page === 'info') render(); // 在看素材清单时不重画
     }
-  } catch (e) { if (st.page === 'info') $('main').innerHTML = `<div class="empty"><b>读不了</b><p>${esc(e.message)}</p></div>`; }
+  } catch (e) { if (st.page === 'info') $('main').innerHTML = deskMarkup`<div class="empty"><b>读不了</b><p>${esc(e.message)}</p></div>`; }
   st.timer = setTimeout(poll, 2000);
 }
 
@@ -217,7 +220,7 @@ function renderLive() {
   const d = st.data;
   const r = shown(d);
   $('live').classList.toggle('on', Boolean(d && d.unityOpen));
-  $('when').textContent = !d ? '' : r ? `${r.scene ? 'Unity 场景「' + r.scene + '」' : '未保存的场景'} · ${ago(r.time)}更新${d.unityOpen ? ' · 自动跟着改动刷新' : ' · Unity 没开'}` : d.unityOpen ? 'Unity 开着' : 'Unity 没开';
+  $('when').textContent = !d ? '' : r ? deskText`${r.scene ? deskText('Unity 场景「') + r.scene + '」' : deskText('未保存的场景')} · ${ago(r.time)}更新${d.unityOpen ? deskText(' · 自动跟着改动刷新') : deskText(' · Unity 没开')}` : d.unityOpen ? deskText('Unity 开着') : deskText('Unity 没开');
 }
 
 function render() {
@@ -226,16 +229,16 @@ function render() {
   if (st.page === 'assets') { $('avatar').hidden = true; renderAssets(); return; }
   const d = st.data;
   const main = $('main');
-  if (!st.path) { main.innerHTML = '<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'; return; }
-  if (!d) { main.innerHTML = '<div class="empty"><p>读取中…</p></div>'; return; }
+  if (!st.path) { main.innerHTML = deskMarkup('<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'); return; }
+  if (!d) { main.innerHTML = deskMarkup('<div class="empty"><p>读取中…</p></div>'); return; }
   if (!d.plugin) {
-    main.innerHTML = `<div class="empty"><b>这个工程还没装「VRC 素材库工具」插件</b><p>改模信息由 Unity 里的插件算好写出来。装上后在 Unity 里打开这个工程就会自动出现。</p><button class="btn primary" type="button" id="install">安装插件</button></div>`;
-    $('install').onclick = async () => { try { await post('/api/plugin/install', { path: st.path }); toast('插件装好了'); st.data = null; poll(); } catch (e) { toast(e.message); } };
+    main.innerHTML = deskMarkup`<div class="empty"><b>这个工程还没装「VRC 素材库工具」插件</b><p>改模信息由 Unity 里的插件算好写出来。装上后在 Unity 里打开这个工程就会自动出现。</p><button class="btn primary" type="button" id="install">安装插件</button></div>`;
+    $('install').onclick = async () => { try { await post('/api/plugin/install', { path: st.path }); toast(deskText('插件装好了')); st.data = null; poll(); } catch (e) { toast(e.message); } };
     return;
   }
   if (!d.report && !d.play) {
-    main.innerHTML = `<div class="empty"><b>还没有信息</b><p>${d.unityOpen ? '保持模型信息页打开，等 Unity 插件加载并完成统计，或用菜单「VRC 素材库 → 更新改模信息」。' : '在 Unity 里打开这个工程，再查看模型信息。'}${d.plugin !== d.latest ? `<br>插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}，可以在「Unity 工程」页的「管理」里更新。` : ''}</p>${d.unityOpen ? '' : '<button class="btn primary" type="button" id="openUnity">在 Unity 中打开</button>'}</div>`;
-    if ($('openUnity')) $('openUnity').onclick = async () => { try { await post('/api/project/open', { path: st.path }); toast('正在启动 Unity…'); } catch (e) { toast(e.message); } };
+    main.innerHTML = deskMarkup`<div class="empty"><b>还没有信息</b><p>${d.unityOpen ? deskText('保持模型信息页打开，等 Unity 插件加载并完成统计，或用菜单「VRC 素材库 → 更新改模信息」。') : deskText('在 Unity 里打开这个工程，再查看模型信息。')}${d.plugin !== d.latest ? deskMarkup`<br>插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}，可以在「Unity 工程」页的「管理」里更新。` : ''}</p>${d.unityOpen ? '' : deskMarkup('<button class="btn primary" type="button" id="openUnity">在 Unity 中打开</button>')}</div>`;
+    if ($('openUnity')) $('openUnity').onclick = async () => { try { await post('/api/project/open', { path: st.path }); toast(deskText('正在启动 Unity…')); } catch (e) { toast(e.message); } };
     return;
   }
   const rep = shown(d);
@@ -243,10 +246,10 @@ function render() {
   const scenes = pluginBar(d) + viewBar(d) + sceneBar(d);
   $('avatar').hidden = avs.length < 2;
   $('avatar').innerHTML = avs.map((a, i) => `<option value="${i}"${i === st.avatar ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
-  if (!avs.length) { main.innerHTML = scenes + `<div class="empty"><b>Unity 现在打开的场景里没有模型</b><p>${(rep.scenes || []).some((x) => !x.loaded) ? '在上面点「在 Unity 里打开」换到有模型的场景，' : '在 Unity 里打开有模型的场景，'}或把模型拖进当前场景。</p></div>`; bindScenes(); bindView(); bindPlugin(); return; }
+  if (!avs.length) { main.innerHTML = scenes + deskMarkup`<div class="empty"><b>Unity 现在打开的场景里没有模型</b><p>${(rep.scenes || []).some((x) => !x.loaded) ? deskText('在上面点「在 Unity 里打开」换到有模型的场景，') : deskText('在 Unity 里打开有模型的场景，')}或把模型拖进当前场景。</p></div>`; bindScenes(); bindView(); bindPlugin(); return; }
   const a = avs[Math.min(st.avatar, avs.length - 1)];
-  const tabs = [['overview', '概览'], ['textures', '贴图', a.textures.length], ['params', '参数', a.parameters.length], ['physbones', '动骨', a.physbones.length], ['meshes', '网格与材质', a.meshes.length]];
-  main.innerHTML = scenes + (a.noDescriptor ? '<p class="note">这个模型还没挂 VRC Avatar Descriptor：参数、菜单、视点读不到，其余照常统计。</p>' : '') + `<div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}${n != null ? `<span>${n}</span>` : ''}</button>`).join('')}</div><div id="tabBody"></div>`;
+  const tabs = [['overview', deskText('概览')], ['textures', deskText('贴图'), a.textures.length], ['params', deskText('参数'), a.parameters.length], ['physbones', deskText('动骨'), a.physbones.length], ['meshes', deskText('网格与材质'), a.meshes.length]];
+  main.innerHTML = scenes + (a.noDescriptor ? deskMarkup('<p class="note">这个模型还没挂 VRC Avatar Descriptor：参数、菜单、视点读不到，其余照常统计。</p>') : '') + `<div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}${n != null ? `<span>${n}</span>` : ''}</button>`).join('')}</div><div id="tabBody"></div>`;
   main.querySelector('.tabs').onclick = (e) => {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
@@ -263,28 +266,28 @@ function render() {
 // 工程里的插件比桌面版带的旧：提示更新（旧插件不会自己说；比如 0.2.x 没有「运行后」那份）
 function pluginBar(d) {
   if (!d.plugin || !d.latest || d.plugin === d.latest) return '';
-  return `<p class="note upd">这个工程的插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}（请更新以使用本版工具功能）。<button type="button" id="updPlugin">更新插件</button></p>`;
+  return deskMarkup`<p class="note upd">这个工程的插件是 ${esc(d.plugin)}，桌面版带的是 ${esc(d.latest)}（请更新以使用本版工具功能）。<button type="button" id="updPlugin">更新插件</button></p>`;
 }
 function bindPlugin() {
   const b = $('updPlugin');
   if (!b) return;
   b.onclick = async () => {
     b.disabled = true;
-    b.textContent = '更新中…';
+    b.textContent = deskText('更新中…');
     try {
       await post('/api/plugin/install', { path: st.path });
-      toast(st.data && st.data.unityOpen ? '插件更新好了：Unity 会自动重新加载' : '插件更新好了');
+      toast(st.data && st.data.unityOpen ? deskText('插件更新好了：Unity 会自动重新加载') : deskText('插件更新好了'));
       st.data = null;
       poll();
-    } catch (e) { toast(e.message); b.disabled = false; b.textContent = '更新插件'; }
+    } catch (e) { toast(e.message); b.disabled = false; b.textContent = deskText('更新插件'); }
   };
 }
 
 // 两份之间切换：「场景里（合并前）」「运行后（合并、优化后）」
 function viewBar(d) {
-  if (!d.play) return '<div class="views"><span class="muted">按一下 Unity 的运行，Modular Avatar / AAO 合并、优化完 3 秒后会记一份「运行后」，接近上传后的样子。</span></div>';
-  const b = (k, label, r) => `<button type="button" data-view="${k}" aria-selected="${st.view === k}">${label}<small>${r ? ago(r.time) : '还没有'}</small></button>`;
-  return `<div class="views"><div class="seg">${b('scene', '场景里（合并前）', d.report)}${b('play', '运行后（合并、优化后）', d.play)}</div>${st.view === 'play' ? '<span class="muted">这是上次运行时的样子，场景改了要再运行一次才会更新。</span>' : ''}</div>`;
+  if (!d.play) return deskMarkup('<div class="views"><span class="muted">按一下 Unity 的运行，Modular Avatar / AAO 合并、优化完 3 秒后会记一份「运行后」，接近上传后的样子。</span></div>');
+  const b = (k, label, r) => `<button type="button" data-view="${k}" aria-selected="${st.view === k}">${label}<small>${r ? ago(r.time) : deskText('还没有')}</small></button>`;
+  return `<div class="views"><div class="seg">${b('scene', deskText('场景里（合并前）'), d.report)}${b('play', deskText('运行后（合并、优化后）'), d.play)}</div>${st.view === 'play' ? deskMarkup('<span class="muted">这是上次运行时的样子，场景改了要再运行一次才会更新。</span>') : ''}</div>`;
 }
 function bindView() {
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { st.view = b.dataset.view; render(); }));
@@ -294,15 +297,15 @@ function bindView() {
 function sceneBar(d) {
   const list = (d.report && d.report.scenes) || [];
   if (!list.length) return '';
-  return `<div class="scenes"><span class="muted">场景</span>${list.map((x) => `<span class="scene${x.loaded ? ' on' : ''}" title="${esc(x.path)}">${esc(x.path.split('/').pop().replace(/\.unity$/, ''))}${x.loaded ? '<small>已打开</small>'
-    : d.unityOpen ? `<button type="button" data-scene="${esc(x.path)}">在 Unity 里打开</button>` : ''}</span>`).join('')}</div>`;
+  return deskMarkup`<div class="scenes"><span class="muted">场景</span>${list.map((x) => `<span class="scene${x.loaded ? ' on' : ''}" title="${esc(x.path)}">${esc(x.path.split('/').pop().replace(/\.unity$/, ''))}${x.loaded ? deskMarkup('<small>已打开</small>')
+    : d.unityOpen ? deskMarkup`<button type="button" data-scene="${esc(x.path)}">在 Unity 里打开</button>` : ''}</span>`).join('')}</div>`;
 }
 function bindScenes() {
   document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
-    b.textContent = '切换中…';
-    try { await post('/api/modinfo/open-scene', { path: st.path, scene: b.dataset.scene }); toast('已请 Unity 打开这个场景：当前场景有没保存的改动时，Unity 会先问你要不要保存'); }
-    catch (e) { toast(e.message); b.disabled = false; b.textContent = '在 Unity 里打开'; }
+    b.textContent = deskText('切换中…');
+    try { await post('/api/modinfo/open-scene', { path: st.path, scene: b.dataset.scene }); toast(deskText('已请 Unity 打开这个场景：当前场景有没保存的改动时，Unity 会先问你要不要保存')); }
+    catch (e) { toast(e.message); b.disabled = false; b.textContent = deskText('在 Unity 里打开'); }
   }));
 }
 
@@ -313,26 +316,26 @@ function overview(a) {
   const totalMB = a.textures.reduce((s, t) => s + t.mb, 0);
   const pct = Math.min(100, a.syncedBits / 256 * 100);
   const card = (n, label, value, rank, extra = '') => `<div class="card" style="--n:${n}"><small>${label}</small><b>${value}</b>${rank ? `<em style="color:${rankColor(rank)}">${esc(rank)}</em>` : ''}${extra}</div>`;
-  const tris = stat(a, '三角面'), tex = stat(a, '贴图显存'), mats = stat(a, '材质槽'), bones = stat(a, '骨骼'), pb = stat(a, 'PhysBone 组件'), pbt = stat(a, 'PhysBone 影响的骨骼'), box = stat(a, '包围盒');
+  const tris = stat(a, deskText('三角面')), tex = stat(a, deskText('贴图显存')), mats = stat(a, deskText('材质槽')), bones = stat(a, deskText('骨骼')), pb = stat(a, deskText('PhysBone 组件')), pbt = stat(a, deskText('PhysBone 影响的骨骼')), box = stat(a, deskText('包围盒'));
   const bad = a.stats.filter((s) => RANKS.indexOf(s.rank) >= 2).sort((x, y) => RANKS.indexOf(y.rank) - RANKS.indexOf(x.rank));
   const play = st.view === 'play' && st.data && st.data.play;
-  return `${a.maComponents ? `<p class="note">${play ? `运行后还剩 ${a.maComponents} 个 Modular Avatar 组件：NDMF 的「运行时应用」（Tools → NDM Framework → Apply on Play）可能关着，这份就不是合并后的数值。` : `这个 Avatar 上有 ${a.maComponents} 个 Modular Avatar 组件：衣服、参数会在上传时才合并进来，这里是合并前的数值。按一下运行就能看合并、优化后的「运行后」那份。`}</p>` : play ? '<p class="note">运行后（Modular Avatar、AAO 等已经合并、优化）的数值，接近上传后的样子；最终以 SDK 上传面板为准。</p>' : ''}
+  return deskMarkup`${a.maComponents ? `<p class="note">${play ? deskText`运行后还剩 ${a.maComponents} 个 Modular Avatar 组件：NDMF 的「运行时应用」（Tools → NDM Framework → Apply on Play）可能关着，这份就不是合并后的数值。` : deskText`这个 Avatar 上有 ${a.maComponents} 个 Modular Avatar 组件：衣服、参数会在上传时才合并进来，这里是合并前的数值。按一下运行就能看合并、优化后的「运行后」那份。`}</p>` : play ? deskMarkup('<p class="note">运行后（Modular Avatar、AAO 等已经合并、优化）的数值，接近上传后的样子；最终以 SDK 上传面板为准。</p>') : ''}
   <div class="hero">
     <div class="rank" style="background:${rankColor(a.rank)}"><div><small>性能等级（PC）</small><b>${esc(a.rank)}</b><small>${esc(a.name)}</small></div></div>
     <div class="cards">
-      ${card(0, '身高', a.sizeY.toFixed(2) + ' m', '', `<small class="mono">${a.sizeX.toFixed(2)} × ${a.sizeY.toFixed(2)} × ${a.sizeZ.toFixed(2)}</small>`)}
-      ${card(1, '三角面', esc(tris.display), tris.rank)}
-      ${card(2, '贴图显存', totalMB.toFixed(1) + ' MB', tex.rank, `<small>${a.textures.length} 张贴图</small>`)}
-      ${card(3, '材质槽', esc(mats.display), mats.rank, `<small>${a.materials.length} 个材质</small>`)}
-      ${card(4, '骨骼', esc(bones.display), bones.rank)}
-      ${card(5, 'PhysBone', esc(pb.display), pb.rank, `<small>影响 ${esc(pbt.display)} 根骨骼</small>`)}
-      ${card(6, '同步参数', `${a.syncedBits} / 256`, '', `<div class="meter"><i style="width:${pct}%;background:${pct > 90 ? 'var(--r4)' : pct > 70 ? 'var(--r3)' : 'var(--accent)'}"></i></div>`)}
-      ${card(7, '视点高度', a.hasView ? a.viewY.toFixed(3) + ' m' : '-', '', a.hasView && a.sizeY ? `<small>身高的 ${Math.round(a.viewY / a.sizeY * 100)}%</small>` : '')}
+      ${card(0, deskText('身高'), a.sizeY.toFixed(2) + ' m', '', `<small class="mono">${a.sizeX.toFixed(2)} × ${a.sizeY.toFixed(2)} × ${a.sizeZ.toFixed(2)}</small>`)}
+      ${card(1, deskText('三角面'), esc(tris.display), tris.rank)}
+      ${card(2, deskText('贴图显存'), totalMB.toFixed(1) + ' MB', tex.rank, deskMarkup`<small>${a.textures.length} 张贴图</small>`)}
+      ${card(3, deskText('材质槽'), esc(mats.display), mats.rank, deskMarkup`<small>${a.materials.length} 个材质</small>`)}
+      ${card(4, deskText('骨骼'), esc(bones.display), bones.rank)}
+      ${card(5, 'PhysBone', esc(pb.display), pb.rank, deskMarkup`<small>影响 ${esc(pbt.display)} 根骨骼</small>`)}
+      ${card(6, deskText('同步参数'), `${a.syncedBits} / 256`, '', `<div class="meter"><i style="width:${pct}%;background:${pct > 90 ? 'var(--r4)' : pct > 70 ? 'var(--r3)' : 'var(--accent)'}"></i></div>`)}
+      ${card(7, deskText('视点高度'), a.hasView ? a.viewY.toFixed(3) + ' m' : '-', '', a.hasView && a.sizeY ? deskMarkup`<small>身高的 ${Math.round(a.viewY / a.sizeY * 100)}%</small>` : '')}
     </div>
   </div>
-  ${bad.length ? `<div class="panel" style="margin-bottom:12px"><h3>要注意的 ${bad.length} 项</h3><table>${bad.map((s, i) => `<tr style="--n:${i}"><td>${badge(s.rank)}</td><td>${esc(s.label)}<small>${esc(s.tip)}</small></td><td class="num">${esc(s.display)}<small>${esc(s.next)}</small></td></tr>`).join('')}</table></div>` : ''}
+  ${bad.length ? deskMarkup`<div class="panel" style="margin-bottom:12px"><h3>要注意的 ${bad.length} 项</h3><table>${bad.map((s, i) => `<tr style="--n:${i}"><td>${badge(s.rank)}</td><td>${esc(s.label)}<small>${esc(s.tip)}</small></td><td class="num">${esc(s.display)}<small>${esc(s.next)}</small></td></tr>`).join('')}</table></div>` : ''}
   ${allCounts(a)}
-  <div class="panel"><h3>性能等级（逐项）<span class="muted">${a.fromSdk ? ' · 数值来自 VRChat SDK 的性能统计（和上传面板、AAO 一致）' : ' · 插件自己算的（没找到 VRChat SDK）'}</span></h3><table><tr><th>项目</th><th class="num">数值</th><th>等级</th><th>下一档</th></tr>${a.stats.map((s, i) => `<tr style="--n:${i}"><td>${esc(s.label)}</td><td class="num">${esc(s.display)}</td><td>${badge(s.rank)}</td><td class="tip">${esc(s.next)}</td></tr>`).join('')}</table></div>`;
+  <div class="panel"><h3>性能等级（逐项）<span class="muted">${a.fromSdk ? deskText(' · 数值来自 VRChat SDK 的性能统计（和上传面板、AAO 一致）') : deskText(' · 插件自己算的（没找到 VRChat SDK）')}</span></h3><table><tr><th>项目</th><th class="num">数值</th><th>等级</th><th>下一档</th></tr>${a.stats.map((s, i) => `<tr style="--n:${i}"><td>${esc(s.label)}</td><td class="num">${esc(s.display)}</td><td>${badge(s.rank)}</td><td class="tip">${esc(s.next)}</td></tr>`).join('')}</table></div>`;
 }
 
 // 运行后视图里：在场景（合并前）那份里找同一个 Avatar（运行时名字可能多了「(Clone)」），按项目名对上
@@ -346,11 +349,11 @@ const fmtCount = (c) => (c.text != null && c.text !== '' ? esc(c.text) : (c.unit
 
 function allCounts(a) {
   const counts = a.counts || [];
-  if (!counts.length) return '<p class="note">「全部数据」要插件 0.4.0：在「管理」面板（或页面顶部的提示）里更新插件。</p>';
+  if (!counts.length) return deskMarkup('<p class="note">「全部数据」要插件 0.4.0：在「管理」面板（或页面顶部的提示）里更新插件。</p>');
   const twin = sceneTwin(a);
   const before = twin && (twin.counts || []).length ? Object.fromEntries(twin.counts.map((c) => [c.label, c])) : null;
   // 场景那份是旧插件写的（没有全部数据）：退出运行模式后插件会重写，那时才有对比
-  const stale = twin && !(twin.counts || []).length ? '<p class="note">「场景里（合并前）」那份是旧版插件写的，没有全部数据，所以这里没有「合并前 → 运行后」对比。退出 Unity 的运行模式后插件会自动重写它，再回来就有了。</p>' : '';
+  const stale = twin && !(twin.counts || []).length ? deskMarkup('<p class="note">「场景里（合并前）」那份是旧版插件写的，没有全部数据，所以这里没有「合并前 → 运行后」对比。退出 Unity 的运行模式后插件会自动重写它，再回来就有了。</p>') : '';
   const groups = [];
   for (const c of counts) {
     let g = groups.find((x) => x.name === c.group);
@@ -364,14 +367,14 @@ function allCounts(a) {
     const cls = d < 0 ? 'down' : d > 0 ? 'up' : '';
     return `<td class="num"><span class="was">${fmtCount(b)} →</span> ${fmtCount(c)}${d ? `<small class="${cls}">${d > 0 ? '+' : ''}${c.unit === 'MiB' ? d.toFixed(2) : num(d)}</small>` : ''}</td>`;
   };
-  return stale + `<div class="panel" style="margin-bottom:12px"><h3>全部数据${before ? '（合并前 → 运行后）' : ''}</h3>
+  return stale + deskMarkup`<div class="panel" style="margin-bottom:12px"><h3>全部数据${before ? deskText('（合并前 → 运行后）') : ''}</h3>
     <div class="groups">${groups.map((g) => `<div class="group"><b>${esc(g.name)}</b><table>${g.rows.map((c) => `<tr><td>${esc(c.label)}</td>${cell(c)}</tr>`).join('')}</table></div>`).join('')}</div></div>`;
 }
 
 function textures(a) {
   const total = a.textures.reduce((s, t) => s + t.mb, 0);
-  if (!a.textures.length) return '<div class="empty"><p>没有贴图。</p></div>';
-  return `<div class="panel"><table><tr><th>贴图</th><th class="num">尺寸</th><th>格式</th><th class="num">显存</th><th>用在</th></tr>
+  if (!a.textures.length) return deskMarkup('<div class="empty"><p>没有贴图。</p></div>');
+  return deskMarkup`<div class="panel"><table><tr><th>贴图</th><th class="num">尺寸</th><th>格式</th><th class="num">显存</th><th>用在</th></tr>
     ${a.textures.map((t, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(t.name)}<small>${esc(t.path)}</small></td>
       <td class="num ${Math.max(t.width, t.height) >= 4096 ? 'big' : ''}">${t.width} × ${t.height}</td><td><code>${esc(t.format)}</code></td>
       <td class="num ${t.mb >= 10 ? 'big' : ''}">${t.mb.toFixed(2)} MB</td><td><small>${esc(t.usedBy.join('、'))}</small></td></tr>`).join('')}</table>
@@ -381,39 +384,39 @@ function textures(a) {
 function params(a) {
   const pct = Math.min(100, a.syncedBits / 256 * 100);
   const rows = a.parameters.map((p, i) => `<tr style="--n:${Math.min(i, 30)}"><td><code>${esc(p.name)}</code></td><td>${esc(p.type)}</td>
-    <td class="${p.synced ? 'yes' : 'no'}">${p.synced ? '同步' : '本地'}</td><td class="${p.saved ? 'yes' : 'no'}">${p.saved ? '保存' : '-'}</td>
+    <td class="${p.synced ? 'yes' : 'no'}">${p.synced ? deskText('同步') : deskText('本地')}</td><td class="${p.saved ? 'yes' : 'no'}">${p.saved ? deskText('保存') : '-'}</td>
     <td class="num">${p.type === 'Bool' ? (p.def ? 'true' : 'false') : p.def}</td><td class="num">${p.synced ? (p.type === 'Bool' ? 1 : 8) : 0}</td></tr>`).join('');
-  return `<div class="cards" style="margin-bottom:12px">
+  return deskMarkup`<div class="cards" style="margin-bottom:12px">
       <div class="card"><small>同步参数</small><b>${a.syncedBits} / 256</b><div class="meter"><i style="width:${pct}%;background:${pct > 90 ? 'var(--r4)' : pct > 70 ? 'var(--r3)' : 'var(--accent)'}"></i></div><small>还剩 ${Math.max(0, 256 - a.syncedBits)} bit</small></div>
       <div class="card"><small>参数个数</small><b>${a.parameters.length}</b><small>${a.parameters.filter((p) => p.synced).length} 个同步</small></div>
       <div class="card"><small>菜单控件</small><b>${a.menuControls}</b><small>含子菜单</small></div>
     </div>
-    ${a.maComponents ? '<p class="note">Modular Avatar 的参数（MA Parameters）在上传时才合并进来，不在这张表里。</p>' : ''}
+    ${a.maComponents ? deskMarkup('<p class="note">Modular Avatar 的参数（MA Parameters）在上传时才合并进来，不在这张表里。</p>') : ''}
     <div class="cols">
-      <div class="panel"><h3>Expression Parameters<span class="muted"> · ${esc(a.paramsAsset || '没有设置')}</span></h3>
-        ${a.parameters.length ? `<table><tr><th>名字</th><th>类型</th><th>同步</th><th>保存</th><th class="num">默认</th><th class="num">bit</th></tr>${rows}</table>` : '<div class="sub">没有参数。</div>'}</div>
+      <div class="panel"><h3>Expression Parameters<span class="muted"> · ${esc(a.paramsAsset || deskText('没有设置'))}</span></h3>
+        ${a.parameters.length ? deskMarkup`<table><tr><th>名字</th><th>类型</th><th>同步</th><th>保存</th><th class="num">默认</th><th class="num">bit</th></tr>${rows}</table>` : deskMarkup('<div class="sub">没有参数。</div>')}</div>
       <div class="panel"><h3>动画层</h3>
         <table><tr><th>层</th><th>控制器</th><th class="num">层数</th><th class="num">参数</th></tr>
-        ${a.layers.length ? '' : '<tr><td colspan="4" class="no">没有自定义动画层（都用 VRChat 默认的）</td></tr>'}
-        ${a.layers.map((l, i) => `<tr style="--n:${i}"><td>${esc(l.type)}</td><td>${l.controller ? esc(l.controller) : '<span class="no">默认</span>'}</td><td class="num">${l.controller ? l.layers : '-'}</td><td class="num">${l.controller ? l.parameters : '-'}</td></tr>`).join('')}</table>
-        <div class="sub">菜单：${esc(a.menuAsset || '没有设置')}</div></div>
+        ${a.layers.length ? '' : deskMarkup('<tr><td colspan="4" class="no">没有自定义动画层（都用 VRChat 默认的）</td></tr>')}
+        ${a.layers.map((l, i) => `<tr style="--n:${i}"><td>${esc(l.type)}</td><td>${l.controller ? esc(l.controller) : deskMarkup('<span class="no">默认</span>')}</td><td class="num">${l.controller ? l.layers : '-'}</td><td class="num">${l.controller ? l.parameters : '-'}</td></tr>`).join('')}</table>
+        <div class="sub">菜单：${esc(a.menuAsset || deskText('没有设置'))}</div></div>
     </div>`;
 }
 
 function physbones(a) {
-  if (!a.physbones.length) return '<div class="empty"><p>没有 PhysBone。</p></div>';
+  if (!a.physbones.length) return deskMarkup('<div class="empty"><p>没有 PhysBone。</p></div>');
   const total = a.physbones.reduce((s, p) => s + p.transforms, 0);
-  return `<div class="cols">
+  return deskMarkup`<div class="cols">
     <div class="panel"><h3>PhysBone · ${a.physbones.length} 个，影响 ${total} 根骨骼</h3><table><tr><th>位置</th><th class="num">骨骼</th><th class="num">碰撞体</th></tr>
-      ${a.physbones.map((p, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(p.path)}${p.root && p.root !== p.path ? `<small>根：${esc(p.root)}</small>` : ''}</td><td class="num ${p.transforms >= 32 ? 'big' : ''}">${p.transforms}</td><td class="num">${p.colliders}</td></tr>`).join('')}</table></div>
-    <div class="panel"><h3>碰撞体 · ${a.colliders.length} 个</h3>${a.colliders.length ? `<table>${a.colliders.map((c, i) => `<tr style="--n:${i}"><td>${esc(c)}</td></tr>`).join('')}</table>` : '<div class="sub">没有。</div>'}</div>
+      ${a.physbones.map((p, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(p.path)}${p.root && p.root !== p.path ? deskMarkup`<small>根：${esc(p.root)}</small>` : ''}</td><td class="num ${p.transforms >= 32 ? 'big' : ''}">${p.transforms}</td><td class="num">${p.colliders}</td></tr>`).join('')}</table></div>
+    <div class="panel"><h3>碰撞体 · ${a.colliders.length} 个</h3>${a.colliders.length ? `<table>${a.colliders.map((c, i) => `<tr style="--n:${i}"><td>${esc(c)}</td></tr>`).join('')}</table>` : deskMarkup('<div class="sub">没有。</div>')}</div>
   </div>`;
 }
 
 function meshes(a) {
-  return `<div class="cols">
+  return deskMarkup`<div class="cols">
     <div class="panel"><h3>网格 · ${a.meshes.length} 个</h3><table><tr><th>位置</th><th class="num">三角面</th><th class="num">顶点</th><th class="num">BlendShape</th><th class="num">材质槽</th></tr>
-      ${a.meshes.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.path)}<small>${m.skinned ? '蒙皮网格' : '普通网格'}${m.active ? '' : ' · 隐藏中'}</small></td><td class="num">${num(m.tris)}</td><td class="num">${m.verts != null ? num(m.verts) : '-'}</td><td class="num">${m.blendShapes != null ? num(m.blendShapes) : '-'}</td><td class="num">${m.slots}</td></tr>`).join('')}</table></div>
+      ${a.meshes.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.path)}<small>${m.skinned ? deskText('蒙皮网格') : deskText('普通网格')}${m.active ? '' : deskText(' · 隐藏中')}</small></td><td class="num">${num(m.tris)}</td><td class="num">${m.verts != null ? num(m.verts) : '-'}</td><td class="num">${m.blendShapes != null ? num(m.blendShapes) : '-'}</td><td class="num">${m.slots}</td></tr>`).join('')}</table></div>
     <div class="panel"><h3>材质 · ${a.materials.length} 个</h3><table><tr><th>材质</th><th>着色器</th><th class="num">用处</th></tr>
       ${a.materials.map((m, i) => `<tr style="--n:${Math.min(i, 30)}"><td>${esc(m.name)}<small>${esc(m.path)}</small></td><td><code>${esc(m.shader)}</code></td><td class="num">${m.users}</td></tr>`).join('')}</table></div>
   </div>`;
@@ -458,43 +461,43 @@ function renderAssets(animate = true) {
   syncPages();
   const main = $('main');
   const d = as.data;
-  if (!st.path) { main.innerHTML = '<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'; return; }
-  if (!d) { main.innerHTML = '<div class="empty"><p>正在读工程里的文件…</p></div>'; return; }
-  if (d.error) { main.innerHTML = `<div class="empty"><b>读不了</b><p>${esc(d.error)}</p><button class="btn" type="button" id="aRetry">再试一次</button></div>`; $('aRetry').onclick = () => { as.data = null; loadAssets(); }; return; }
+  if (!st.path) { main.innerHTML = deskMarkup('<div class="empty"><b>还没有 Unity 工程</b><p>先在素材库里点「用它开始改模」，或在「Unity 工程」页新建 / 添加一个。</p></div>'); return; }
+  if (!d) { main.innerHTML = deskMarkup('<div class="empty"><p>正在读工程里的文件…</p></div>'); return; }
+  if (d.error) { main.innerHTML = deskMarkup`<div class="empty"><b>读不了</b><p>${esc(d.error)}</p><button class="btn" type="button" id="aRetry">再试一次</button></div>`; $('aRetry').onclick = () => { as.data = null; loadAssets(); }; return; }
   if (d.needToken) {
-    const library = d.server ? `当前素材库（${esc(d.server)}）` : '素材库';
-    main.innerHTML = `<div class="empty"><b>${d.expired ? '素材库的凭证失效了' : '要先在桌面版里打开一次素材库'}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开${library}并登录成员或管理员账号，素材库会自动交给桌面版一张只能查素材的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? '凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。' : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
+    const library = d.server ? deskText`当前素材库（${esc(d.server)}）` : deskText('素材库');
+    main.innerHTML = deskMarkup`<div class="empty"><b>${d.expired ? deskText('素材库的凭证失效了') : deskText('要先在桌面版里打开一次素材库')}</b><p>素材清单要拿工程里的文件去素材库比对。在桌面版里打开${library}并登录成员或管理员账号，素材库会自动交给桌面版一张只能查素材的凭证（30 天有效，素材库「设置 → 账号」里能撤销）。${d.expired ? deskText('凭证过期、被撤销或改了密码时会失效，打开一次素材库就会换新的。') : ''}</p><a class="btn primary" href="/">打开素材库</a></div>`;
     return;
   }
-  if (d.oldServer) { main.innerHTML = `<div class="empty"><b>素材库版本太旧</b><p>素材清单要素材库 0.122.0 以上（${esc(d.server)}）。升级素材库后再打开。</p></div>`; return; }
+  if (d.oldServer) { main.innerHTML = deskMarkup`<div class="empty"><b>素材库版本太旧</b><p>素材清单要素材库 0.122.0 以上（${esc(d.server)}）。升级素材库后再打开。</p></div>`; return; }
   const items = d.items || [];
   const found = items.filter((m) => m.hits > 0).length;
   const onlyHist = items.length - found;
-  let note = d.missingMatchLinks ? `当前服务器未提供逐文件匹配信息，仅显示导入记录` : `扫描了工程里的 ${num(d.files)} 个资源文件，按文件标识和路径认出 ${found} 个素材`;
-  if (onlyHist) note += `；另有 ${onlyHist} 个只有导入记录`;
-  note += d.building ? `。素材库正在建对照表（${num(d.done)} / ${num(d.total)} 个包），建好后会更全。` : '。';
+  let note = d.missingMatchLinks ? deskText`当前服务器未提供逐文件匹配信息，仅显示导入记录` : deskText`扫描了工程里的 ${num(d.files)} 个资源文件，按文件标识和路径认出 ${found} 个素材`;
+  if (onlyHist) note += deskText`；另有 ${onlyHist} 个只有导入记录`;
+  note += d.building ? deskText`。素材库正在建对照表（${num(d.done)} / ${num(d.total)} 个包），建好后会更全。` : '。';
   const rows = items.map((m, i) => {
     const chips = [];
-    if (m.hits > 0) chips.push(`<span class="chip${m.hits < 2 ? ' weak' : ''}" title="${m.full ? '' : '对照表只读了包的一部分（抽样），'}工程里有 ${m.hits} 个文件来自这个素材">工程里 ${m.hits} 个文件${m.hits < 2 ? '（疑似）' : ''}</span>`);
-    if (m.imported) chips.push('<span class="chip">导入记录</span>');
-    if (m.price && isFree(m)) chips.push('<span class="chip free">免费鸡蛋</span>');
-    const meta = [m.shop ? esc(m.shop) : '', m.price && !isFree(m) ? esc(m.price) : '', m.booth ? '' : '没有 BOOTH 链接'].filter(Boolean).join(' · ');
-    return `<label class="acard" style="--n:${animate ? Math.min(i, 30) : 0}${animate ? '' : ';animation:none'}">
+    if (m.hits > 0) chips.push(deskMarkup`<span class="chip${m.hits < 2 ? ' weak' : ''}" title="${m.full ? '' : deskText('对照表只读了包的一部分（抽样），')}工程里有 ${m.hits} 个文件来自这个素材">工程里 ${m.hits} 个文件${m.hits < 2 ? deskText('（疑似）') : ''}</span>`);
+    if (m.imported) chips.push(deskMarkup('<span class="chip">导入记录</span>'));
+    if (m.price && isFree(m)) chips.push(deskMarkup('<span class="chip free">免费鸡蛋</span>'));
+    const meta = [m.shop ? esc(m.shop) : '', m.price && !isFree(m) ? esc(m.price) : '', m.booth ? '' : deskText('没有 BOOTH 链接')].filter(Boolean).join(' · ');
+    return deskMarkup`<label class="acard" style="--n:${animate ? Math.min(i, 30) : 0}${animate ? '' : ';animation:none'}">
       <span class="acover">${m.cover ? `<img src="/api/modinfo/assets/thumb?id=${encodeURIComponent(m.id)}&n=${encodeURIComponent(m.cover)}" alt="" loading="lazy" onerror="this.outerHTML='&lt;span class=&quot;noimg&quot;&gt;&lt;/span&gt;'">` : '<span class="noimg"></span>'}<input type="checkbox" data-aid="${esc(m.id)}" aria-label="选中 ${esc(titleOf(m))}"${as.on.has(m.id) ? ' checked' : ''}></span>
       <a class="atitle" href="${esc(d.server + '?item=' + encodeURIComponent(m.id) + '#vrc-desktop')}" title="在素材库里打开：${esc(titleOf(m))}">${esc(titleOf(m))}</a>
       <span class="ameta" title="${meta}">${meta || '&nbsp;'}</span>
       <span class="achips">${chips.join('')}</span></label>`;
   }).join('');
-  main.innerHTML = `<p class="note">${esc(note)} 点卡片选中，选好后发送到搭配图；署名和 CSV 选了就只含选中的，一个没选时含全部。</p>
+  main.innerHTML = deskMarkup`<p class="note">${esc(note)} 点卡片选中，选好后发送到搭配图；署名和 CSV 选了就只含选中的，一个没选时含全部。</p>
     <div class="tools"><button class="btn primary" type="button" id="aBoard">发送到搭配图</button><button class="btn" type="button" id="aAll">全选</button><button class="btn" type="button" id="aCopy">复制署名</button><button class="btn" type="button" id="aTxt">存成署名文本</button><button class="btn" type="button" id="aCsv">存成 CSV</button><span class="sp"></span><span class="muted">素材库：${esc(d.server)}</span></div>
-    ${items.length ? `<div class="agrid">${rows}</div>` : '<div class="empty"><b>还没认出素材库里的素材</b><p>按文件标识和路径还无法确认素材来源。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>'}`;
+    ${items.length ? `<div class="agrid">${rows}</div>` : deskMarkup('<div class="empty"><b>还没认出素材库里的素材</b><p>按文件标识和路径还无法确认素材来源。用桌面版「导入到当前工程」导入的会记下来，也会列在这里。</p></div>')}`;
   const sync = () => {
     const on = picked().length;
     for (const id of ['aCopy', 'aTxt', 'aCsv']) $(id).disabled = chosen().length === 0;
     $('aBoard').disabled = on === 0;
-    $('aBoard').textContent = on ? `发送到搭配图（${on}）` : '发送到搭配图';
+    $('aBoard').textContent = on ? deskText`发送到搭配图（${on}）` : deskText('发送到搭配图');
     $('aAll').disabled = !items.length;
-    $('aAll').textContent = on && on === items.length ? '全不选' : '全选';
+    $('aAll').textContent = on && on === items.length ? deskText('全不选') : deskText('全选');
   };
   sync();
   main.querySelector('.agrid')?.addEventListener('change', (e) => {
@@ -514,14 +517,14 @@ function renderAssets(animate = true) {
   $('aCsv').onclick = () => saveAs('csv');
 }
 
-const projName = () => ($('proj').selectedOptions[0] ? $('proj').selectedOptions[0].textContent.replace(/（当前改模）$/, '') : '工程');
+const projName = () => ($('proj').selectedOptions[0] ? $('proj').selectedOptions[0].textContent.replace(/（当前改模）$/, '') : deskText('工程'));
 
 // 署名文本：
 //   【使用素材】工程名
 //   ・BOOTH 商品名｜店铺
 //   https://booth.pm/ja/items/123
 function creditsText() {
-  const lines = [`【使用素材】${projName()}`];
+  const lines = [deskText`【使用素材】${projName()}`];
   for (const m of chosen()) {
     lines.push(`・${m.boothName || titleOf(m)}${m.shop ? '｜' + m.shop : ''}`);
     if (m.booth) lines.push(boothLink(m));
@@ -533,11 +536,11 @@ function csvText() {
   const cell = (v) => (/[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const when = {};
   for (const r of as.data.imports || []) if (!when[r.item] || r.time > when[r.item]) when[r.item] = r.time;
-  const rows = [['素材名', 'BOOTH 商品名', '店铺', 'BOOTH 链接', '价格', '免费鸡蛋', '工程里对上的文件数', '导入记录', '最近导入时间']];
+  const rows = [[deskText('素材名'), deskText('BOOTH 商品名'), deskText('店铺'), deskText('BOOTH 链接'), deskText('价格'), deskText('免费鸡蛋'), deskText('工程里对上的文件数'), deskText('导入记录'), deskText('最近导入时间')]];
   for (const m of chosen()) {
     const t = when[m.id];
-    rows.push([titleOf(m), m.boothName || '', m.shop || '', boothLink(m), m.price || '', m.price ? (isFree(m) ? '是' : '否') : '',
-      m.hits || 0, m.imported ? '有' : '', t ? new Date(t * 1000).toLocaleString('zh-CN', { hour12: false }) : '']);
+    rows.push([titleOf(m), m.boothName || '', m.shop || '', boothLink(m), m.price || '', m.price ? (isFree(m) ? deskText('是') : deskText('否')) : '',
+      m.hits || 0, m.imported ? deskText('有') : '', t ? new Date(t * 1000).toLocaleString(document.documentElement.lang, { hour12: false }) : '']);
   }
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
@@ -553,13 +556,13 @@ async function copy(text) {
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     area.remove();
   }
-  toast(ok ? '已复制署名' : '复制不了，请改用「存成署名文本」');
+  toast(ok ? deskText('已复制署名') : deskText('复制不了，请改用「存成署名文本」'));
 }
 
 async function saveAs(ext) {
   try {
-    const r = await post('/api/modinfo/assets/save', { name: `${projName()} 素材清单.${ext}`, text: ext === 'csv' ? csvText() : creditsText(), path: st.path });
-    if (r.saved) toast('已保存到 ' + r.saved);
+    const r = await post('/api/modinfo/assets/save', { name: deskText`${projName()} 素材清单.${ext}`, text: ext === 'csv' ? csvText() : creditsText(), path: st.path });
+    if (r.saved) toast(deskText('已保存到 ') + r.saved);
   } catch (e) { toast(e.message); }
 }
 
@@ -575,7 +578,7 @@ $('proj').onchange = () => { st.path = $('proj').value; st.data = null; st.avata
 $('avatar').onchange = () => { st.avatar = Number($('avatar').value); render(); };
 $('back').addEventListener('click', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
 setInterval(renderLive, 15000); // 「几秒前更新」跟着走
-loadProjects().then(() => { poll(); loadAssets(); }).catch((e) => { $('main').innerHTML = `<div class="empty"><b>读不了工程清单</b><p>${esc(e.message)}</p></div>`; });
+loadProjects().then(() => { poll(); loadAssets(); }).catch((e) => { $('main').innerHTML = deskMarkup`<div class="empty"><b>读不了工程清单</b><p>${esc(e.message)}</p></div>`; });
 </script>
 <script src="/clipboard-prompt.js"></script>
 </body>

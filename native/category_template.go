@@ -13,59 +13,96 @@ import (
 
 type categoryTemplateGroup struct {
 	Name     string    `json:"name"`
+	Single   bool      `json:"single,omitempty"`
 	Children []planRow `json:"children,omitempty"`
 }
 
-func categoryTemplate() []categoryTemplateGroup {
+func categoryTemplate(lang string) []categoryTemplateGroup {
 	names := []string{
 		"单模型适配 Single", "多模型适配衣服 FullSet", "发型(多模型适配) Hair", "饰品 Accessories",
 		"姿势 Pose", "着色器 Shader", "模型插件 AvatarPlugins", "Blender",
 		"地图 Maps", "地图插件 MapPlugins", "VRCA", "VRCW", "未整理",
 	}
 	groups := make([]categoryTemplateGroup, 0, len(names))
-	for _, name := range names {
-		groups = append(groups, categoryTemplateGroup{Name: name, Children: planDefaults(name)})
+	for _, key := range names {
+		name := categoryName(key, lang)
+		groups = append(groups, categoryTemplateGroup{Name: name, Single: isSingleDirName(name), Children: planDefaults(name)})
 	}
 	return groups
 }
 
 type categoryTemplateRoot struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Dirs int    `json:"dirs"`
+	ID     int               `json:"id"`
+	Name   string            `json:"name"`
+	Kind   string            `json:"kind"`
+	Dirs   int               `json:"dirs"`
+	Reused map[string]string `json:"reused,omitempty"`
 }
 
-func readCategoryTemplateRoot(id int, dir string) categoryTemplateRoot {
+func readCategoryTemplateRoot(id int, dir string, groups []categoryTemplateGroup) categoryTemplateRoot {
 	root := categoryTemplateRoot{ID: id, Name: filepath.Base(dir), Kind: "unavailable"}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return root
 	}
 	root.Kind = "empty"
+	dirs := make(map[string]bool)
 	for _, entry := range entries {
 		if skipName(entry.Name()) {
 			continue
 		}
 		if entry.IsDir() {
 			root.Dirs++
+			dirs[entry.Name()] = true
 		}
 		if root.Kind == "empty" {
 			root.Kind = "flat"
 		}
 	}
-	if root.Dirs > 0 {
-		root.Kind = "classified"
+	if root.Dirs == 0 {
+		return root
+	}
+	root.Kind = "classified"
+	root.Reused = make(map[string]string)
+	for _, group := range groups {
+		parent := existingCategory(group.Name, dirs)
+		if !dirs[parent] {
+			continue
+		}
+		if parent != group.Name {
+			root.Reused[group.Name] = parent
+		}
+		if len(group.Children) == 0 {
+			continue
+		}
+		// 只检查模板中的四种父目录，不递归扫描素材。
+		entries, err := os.ReadDir(filepath.Join(dir, parent))
+		if err != nil {
+			continue
+		}
+		children := make(map[string]bool)
+		for _, entry := range entries {
+			if entry.IsDir() {
+				children[entry.Name()] = true
+			}
+		}
+		for _, row := range group.Children {
+			if actual := existingCategory(row.Name, children); actual != row.Name {
+				root.Reused[group.Name+"/"+row.Name] = actual
+			}
+		}
 	}
 	return root
 }
 
-func categoryTemplateSelection(selected []string) ([]string, error) {
+func categoryTemplateSelection(selected []string, groups []categoryTemplateGroup, reused map[string]string) ([]string, error) {
 	allowed := map[string]bool{}
-	for _, group := range categoryTemplate() {
-		allowed[group.Name] = true
+	for _, group := range groups {
+		parent := firstNonEmpty(reused[group.Name], group.Name)
+		allowed[parent] = true
 		for _, row := range group.Children {
-			allowed[group.Name+"/"+row.Name] = true
+			child := firstNonEmpty(reused[group.Name+"/"+row.Name], row.Name)
+			allowed[parent+"/"+child] = true
 		}
 	}
 	if len(selected) > len(allowed) {
@@ -137,28 +174,26 @@ func (lib *library) handleCategoryTemplate(w http.ResponseWriter, r *http.Reques
 	}
 	switch r.Method {
 	case http.MethodGet:
+		lang := r.URL.Query().Get("language")
+		groups := categoryTemplate(lang)
 		roots := make([]categoryTemplateRoot, 0, len(lib.rootPaths()))
 		for i, dir := range lib.rootPaths() {
-			roots = append(roots, readCategoryTemplateRoot(i, dir))
+			roots = append(roots, readCategoryTemplateRoot(i, dir, groups))
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"roots": roots, "groups": categoryTemplate(), "modelFolders": defaultSubRows()})
+		writeJSON(w, http.StatusOK, map[string]any{"roots": roots, "groups": groups, "modelFolders": localizedSubRows(lang)})
 	case http.MethodPost:
 		var body struct {
-			Root   *int     `json:"root"`
-			Paths  []string `json:"paths"`
-			Finish bool     `json:"finish"`
+			Root     *int     `json:"root"`
+			Paths    []string `json:"paths"`
+			Language string   `json:"language"`
+			Finish   bool     `json:"finish"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "分类选项格式错误"})
 			return
 		}
-		dirs, err := categoryTemplateSelection(body.Paths)
-		if err != nil || len(dirs) > 0 && (body.Root == nil || *body.Root < 0 || *body.Root >= len(lib.rootPaths())) {
-			msg := "请选择有效的授权目录"
-			if err != nil {
-				msg = err.Error()
-			}
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+		if len(body.Paths) > 0 && (body.Root == nil || *body.Root < 0 || *body.Root >= len(lib.rootPaths())) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请选择有效的授权目录"})
 			return
 		}
 		fileOpsMu.Lock()
@@ -167,7 +202,15 @@ func (lib *library) handleCategoryTemplate(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		created := []string{}
-		if len(dirs) > 0 {
+		if len(body.Paths) > 0 {
+			// 在写锁内按当前磁盘状态重算白名单。预览后目录发生变化时不擅自改写目标。
+			groups := categoryTemplate(body.Language)
+			root := readCategoryTemplateRoot(*body.Root, lib.rootPaths()[*body.Root], groups)
+			dirs, err := categoryTemplateSelection(body.Paths, groups, root.Reused)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
 			created, err = lib.createCategoryTemplate(*body.Root, dirs)
 			if err != nil {
 				msg := err.Error()
@@ -179,6 +222,7 @@ func (lib *library) handleCategoryTemplate(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		if body.Finish {
+			var err error
 			lib.mu.Lock()
 			next := lib.settings
 			if next.CategorySetupPending {

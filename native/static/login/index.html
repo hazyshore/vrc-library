@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html data-user-cookie="{{userCookieName}}" lang="zh-CN" data-fnos="{{fnosLanguage}}" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,6 +15,8 @@
       window.loginOpeningFallback = setTimeout(() => root.classList.remove('opening'), 1600);
     }
   </script>
+  <script defer src="login/locales.js"></script>
+  <script defer src="js/i18n.js"></script>
   <script defer src="login/scene.js"></script>
   <script defer src="login/form.js"></script>
 </head>
@@ -26,6 +28,12 @@
     </div>
     <div class="tools">
       <a class="desk-switch" id="deskSwitch" href="http://wails.localhost/?switch=1" title="回到桌面版的起始页，换一个素材库（Ctrl+L）" hidden>切换素材库</a>
+      <select id="languageSelect" aria-label="界面语言">
+        <option value="">跟随系统</option>
+        <option value="zh-CN" lang="zh-CN">简体中文</option>
+        <option value="en-US" lang="en-US">English</option>
+        <option value="ja-JP" lang="ja-JP">日本語</option>
+      </select>
       <button class="sound" id="soundBtn" type="button" aria-pressed="false" title="登录过场音效（只在这台设备上记住）" hidden>音效 关</button>
     </div>
     <section class="login" aria-labelledby="title">

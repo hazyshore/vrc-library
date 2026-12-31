@@ -58,6 +58,7 @@ const homeURL = "http://wails.localhost/"
 
 // config：桌面版的设置（数据目录下的 desktop.json）。
 type config struct {
+	Language languagePreference `json:"language"`
 	Mode         string `json:"mode"`                  // server | local；空：还没选过
 	Server       string `json:"server"`                // 连接的素材库地址
 	Root         string `json:"root"`                  // 本地素材库的文件夹
@@ -126,7 +127,7 @@ func main() {
 	}
 
 	err := wails.Run(&options.App{
-		Title:            "VRC 素材库",
+		Title:            app.text("VRC 素材库"),
 		Width:            1440,
 		Height:           900,
 		MinWidth:         960,
@@ -264,6 +265,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "请求缺少 X-VRC-Desktop 头"})
 		return
 	}
+	if r.URL.Path == "/api/language" {
+		a.handleLanguage(w,r)
+		return
+	}
 	if a.handleInbox(w, r) {
 		return
 	}
@@ -291,11 +296,11 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/connection":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write(connectionPage)
+			a.writePage(w, connectionPage)
 		case "/shortcuts":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write(shortcutsPage)
+			a.writePage(w, shortcutsPage)
 		case "/api/connection":
 			writeJSON(w, 200, a.currentConnectionIssue(r.URL.Query().Get("open") == "board"))
 		case "/api/app-update":
@@ -304,10 +309,10 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			if r.URL.Path == "/projects" {
-				_, _ = w.Write(projectsPage)
+				a.writePage(w, projectsPage)
 			} else {
 				w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
-				_, _ = w.Write(homePage)
+				a.writePage(w, homePage)
 			}
 		case "/api/projects":
 			projects, err := listProjects(r.Context())
@@ -386,7 +391,7 @@ func (a *desktopApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 		writeJSON(w, 200, map[string]any{"servers": servers})
 	case "/local/pick":
-		dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "选择素材所在的文件夹"})
+		dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: a.text("选择素材所在的文件夹")})
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
@@ -454,6 +459,7 @@ var corsPaths = map[string]bool{
 	"/api/inbox-count": true, "/api/inbox-transfer": true,
 	"/local/pick-additional": true,
 	"/api/start-guide":       true,
+	"/api/language": true,
 	wheelShortcutPath:        true,
 	"/api/netdisk-clipboard": true,
 	"/api/create/options":    true, "/api/create/pick-folder": true, "/api/create": true,

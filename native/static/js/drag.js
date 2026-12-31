@@ -59,7 +59,7 @@ function bindDragMove() {
     event.dataTransfer.setData('text/plain', item.title);
     const ghost = $('dragGhost');
     const cover = card.querySelector('.cover img');
-    ghost.innerHTML = `${cover ? `<img src="${esc(cover.src)}" alt="">` : ''}<span>${drag.ids.length > 1 ? `移动 ${drag.ids.length} 个素材` : esc(item.title)}</span>`;
+    ghost.innerHTML = `${cover ? `<img src="${esc(cover.src)}" alt="">` : ''}<span>${drag.ids.length > 1 ? uiText`移动 ${drag.ids.length} 个素材` : esc(item.title)}</span>`;
     ghost.hidden = false;
     event.dataTransfer.setDragImage(ghost, 24, 24);
     requestAnimationFrame(() => { ghost.hidden = true; });
@@ -157,7 +157,7 @@ function bindTouchDrag() {
     press.lifted = true;
     drag.ids = selection.on && selection.ids.has(item.id) ? [...selection.ids] : [item.id];
     const cover = card.querySelector('.cover img');
-    ghost.innerHTML = `${cover ? `<img src="${esc(cover.src)}" alt="">` : ''}<span>${drag.ids.length > 1 ? `移动 ${drag.ids.length} 个素材` : esc(item.title)}</span>`;
+    ghost.innerHTML = `${cover ? `<img src="${esc(cover.src)}" alt="">` : ''}<span>${drag.ids.length > 1 ? uiText`移动 ${drag.ids.length} 个素材` : esc(item.title)}</span>`;
     ghost.classList.add('touch-ghost');
     ghost.hidden = false;
     document.querySelectorAll('.card[data-index]').forEach((c) => {
@@ -281,7 +281,7 @@ function bindTouchDrag() {
 async function undoMove(id) {
   try {
     await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    toast('已撤销，素材搬回原位置，正在重新扫描');
+    toast(uiText('已撤销，素材搬回原位置，正在重新扫描'));
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
     if (!$('settings').hidden) loadMoves();
@@ -305,7 +305,7 @@ function moveDirOf(p) {
 }
 
 function movePretty(dir) {
-  return dir ? dir.split('/').join(' / ') : '资源库';
+  return dir ? dir.split('/').join(' / ') : uiText('资源库');
 }
 
 async function loadMoves() {
@@ -315,22 +315,22 @@ async function loadMoves() {
   list.innerHTML = batches.length
     ? batches.map((b) => {
       const names = b.items.map((i) => i.title);
-      const target = b.target.split('/').pop() || '资源库';
+      const target = b.target.split('/').pop() || uiText('资源库');
       // 从哪儿搬到哪儿：原来所在的文件夹（几个不同的就写「N 个文件夹」），展开能看到每个文件
       const entries = b.items.flatMap((i) => i.entries || []);
       const froms = [...new Set(entries.map((e) => moveDirOf(e.from)))];
-      const from = froms.length === 1 ? movePretty(froms[0]) : `${froms.length} 个文件夹`;
+      const from = froms.length === 1 ? movePretty(froms[0]) : uiText`${froms.length} 个文件夹`;
       const where = b.kind === 'rename'
-        ? ` · <b>统一文件名</b>（在 ${esc(from)}）`
-        : ` · 从 ${esc(from)} → <b>${esc(movePretty(b.target))}</b>`;
+        ? uiMarkup` · <b>统一文件名</b>（在 ${esc(from)}）`
+        : uiMarkup` · 从 ${esc(from)} → <b>${esc(movePretty(b.target))}</b>`;
       const files = entries.slice(0, 40).map((e) => `<li><span>${esc(e.from.split('/').pop())}</span>${moveDirOf(e.from) === moveDirOf(e.to) ? ` → ${esc(e.to.split('/').pop())}` : ''}<small>${esc(movePretty(moveDirOf(e.from)))} → ${esc(movePretty(moveDirOf(e.to)))}</small></li>`).join('');
-      return `<li>
-        <span class="path" title="${esc(names.join('、'))}">${new Date(b.time).toLocaleString()}${isAdminUser() ? ` · ${b.user ? esc(b.user) : '系统'}` : ''} · ${b.items.length} 个${where}<small>${esc(names.slice(0, 3).join('、'))}${names.length > 3 ? ' 等' : ''}${b.partial ? ' · 中途停止：' + esc(b.partial) : ''}</small></span>
-        <span class="num">${b.undone ? '已撤销' : `<button class="text-btn" type="button" data-undo="${esc(b.id)}">撤销</button>`}</span>
-        ${entries.length ? `<details class="move-files"><summary>搬动的文件（${entries.length}）</summary><ul>${files}${entries.length > 40 ? `<li><small>还有 ${entries.length - 40} 个…</small></li>` : ''}</ul></details>` : ''}
+      return uiMarkup`<li>
+        <span class="path" title="${esc(names.join('、'))}">${new Date(b.time).toLocaleString(uiLanguage)}${isAdminUser() ? ` · ${b.user ? esc(b.user) : uiText('系统')}` : ''} · ${b.items.length} 个${where}<small>${esc(names.slice(0, 3).join('、'))}${names.length > 3 ? uiText(' 等') : ''}${b.partial ? uiText(' · 中途停止：') + esc(b.partial) : ''}</small></span>
+        <span class="num">${b.undone ? uiText('已撤销') : uiMarkup`<button class="text-btn" type="button" data-undo="${esc(b.id)}">撤销</button>`}</span>
+        ${entries.length ? uiMarkup`<details class="move-files"><summary>搬动的文件（${entries.length}）</summary><ul>${files}${entries.length > 40 ? uiMarkup`<li><small>还有 ${entries.length - 40} 个…</small></li>` : ''}</ul></details>` : ''}
       </li>`;
     }).join('')
-    : '<li><span class="path">还没有移动过素材</span></li>';
+    : uiMarkup('<li><span class="path">还没有移动过素材</span></li>');
 }
 
 function bindMover() {

@@ -70,6 +70,9 @@ button:disabled { opacity: .55; cursor: default; }
 </section>
 <p id="message" role="status"></p>
 <script>
+window.vrcDesktopLocale?.render();
+const deskText = window.vrcDesktopLocale?.text || ((s, ...v) => Array.isArray(s) ? String.raw({ raw: s }, ...v) : s);
+const deskMarkup = window.vrcDesktopLocale?.markup || deskText;
 const el = id => document.getElementById(id);
 const theme = new URLSearchParams(location.search).get('theme');
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -90,7 +93,7 @@ async function api(body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await response.json();
-  if (!response.ok) throw Error(data.error || '读取失败');
+  if (!response.ok) throw Error(deskText(data.error) || deskText('读取失败'));
   return data;
 }
 function node(tag, className, text) {
@@ -127,7 +130,7 @@ const typeIcons = {
 function fileTag(item) {
   const project = projectTags.get(item.Reason);
   const kind = project || (item.Members?.length ? 'bundle' : item.Likely ? 'asset' : 'review');
-  const label = project ? item.Reason : {bundle:'商品目录', asset:'素材包', review:'待确认'}[kind];
+  const label = project ? deskText(item.Reason) : {bundle:deskText('商品目录'), asset:deskText('素材包'), review:deskText('待确认')}[kind];
   const tag = node('span', 'type-tag ' + kind, label);
   const ns = 'http://www.w3.org/2000/svg';
   const icon = document.createElementNS(ns, 'svg');
@@ -158,7 +161,7 @@ async function act(body) {
       else parent.postMessage({type:'inbox-import', token:new URLSearchParams(target.hash.slice(1)).get('inbox')}, target.origin);
       return;
     }
-    el('message').textContent = body.action === 'history' ? '正在检查已有下载…' : '';
+    el('message').textContent = body.action === 'history' ? deskText('正在检查已有下载…') : '';
   } catch (error) {
     el('message').textContent = error.message;
   } finally {
@@ -177,16 +180,16 @@ async function refresh() {
     const likely = data.items.filter(item => item.Likely);
     const review = data.items.filter(item => !item.Likely);
     el('empty').hidden = likely.length > 0;
-    el('empty').textContent = review.length ? '暂无已识别的 VRChat 素材' : '暂无待入库文件';
-    el('filesHeading').textContent = likely.length ? '待入库文件 · ' + likely.length : '待入库文件';
+    el('empty').textContent = review.length ? deskText('暂无已识别的 VRChat 素材') : deskText('暂无待入库文件');
+    el('filesHeading').textContent = likely.length ? deskText('待入库文件 · ') + likely.length : deskText('待入库文件');
     el('review').hidden = !review.length;
-    el('reviewHeading').textContent = '待确认 · ' + review.length;
+    el('reviewHeading').textContent = deskText('待确认 · ') + review.length;
     function fileRow(item) {
       const detail = node('div', 'description');
       const heading = node('div', 'file-heading');
       heading.append(node('strong', 'name', item.Name), fileTag(item));
       detail.append(heading);
-      if (item.Reason && !projectTags.has(item.Reason)) detail.append(node('p', '', item.Reason));
+      if (item.Reason && !projectTags.has(item.Reason)) detail.append(node('p', '', deskText(item.Reason)));
       const metadata = node('div', 'file-meta');
       const directory = node('span', 'path', item.Path.slice(0, -item.Name.length) || item.Path);
       directory.title = item.Path;
@@ -194,25 +197,25 @@ async function refresh() {
       detail.append(metadata);
       if (item.Members?.length) {
         const members = node('details', 'review');
-        members.append(node('summary', '', '查看目录内的 ' + item.Members.length + ' 个文件'));
+        members.append(node('summary', '', deskText('查看目录内的 ') + item.Members.length + deskText(' 个文件')));
         const list = node('ul', '');
         for (const name of item.Members) list.append(node('li', 'path', name));
         members.append(list);
         detail.append(members);
       }
-      const choose = action('选择分类入库', true, {action:'import', id:item.ID});
+      const choose = action(deskText('选择分类入库'), true, {action:'import', id:item.ID});
       choose.disabled = !data.library;
-      return row(detail, [choose, action('忽略', false, {action:'ignore', id:item.ID})]);
+      return row(detail, [choose, action(deskText('忽略'), false, {action:'ignore', id:item.ID})]);
     }
     el('items').replaceChildren(...likely.map(fileRow));
     el('reviewItems').replaceChildren(...review.map(fileRow));
     el('folders').replaceChildren(...data.folders.map(path => {
       const label = node('span', 'description path', path);
       label.title = path;
-      return row(label, [action('更改', false, {action:'pick', path}), action('移除', false, {action:'remove', path})]);
+      return row(label, [action(deskText('更改'), false, {action:'pick', path}), action(deskText('移除'), false, {action:'remove', path})]);
     }));
-    el('discovery').textContent = data.discovering ? '正在后台查找百度网盘下载目录…' : '';
-    if (data.error) el('message').textContent = data.error;
+    el('discovery').textContent = data.discovering ? deskText('正在后台查找百度网盘下载目录…') : '';
+    if (data.error) el('message').textContent = deskText(data.error);
   } catch (error) {
     el('message').textContent = error.message;
   } finally {

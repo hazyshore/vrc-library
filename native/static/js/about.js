@@ -2,50 +2,50 @@
 
 const about = { desktopVersion: undefined, support: null, pending: null, releaseLoaded: false };
 const appUpdate = { checking: null, pending: [], timer: null };
-const updateChannelLabels = { desktop: 'Windows 桌面版', fnos: '飞牛服务端', docker: 'Docker 服务端', windowsServer: 'Windows 服务端' };
+const updateChannelLabels = { desktop: uiText('Windows 桌面版'), fnos: uiText('飞牛服务端'), docker: uiText('Docker 服务端'), windowsServer: uiText('Windows 服务端') };
 const feedbackIssueURL = 'https://github.com/hazyshore/vrc-library/issues/new';
 const feedbackTypes = {
-  bug: { tag: 'Bug', heading: '问题描述', help: '从哪个页面开始，点了什么？你预期会发生什么，实际又看到了什么？' },
-  idea: { tag: '建议', heading: '改进建议', help: '你希望哪里改一下？这样改能帮你解决什么问题？' },
+  bug: { tag: 'Bug', heading: uiText('问题描述'), help: uiText('从哪个页面开始，点了什么？你预期会发生什么，实际又看到了什么？') },
+  idea: { tag: uiText('建议'), heading: uiText('改进建议'), help: uiText('你希望哪里改一下？这样改能帮你解决什么问题？') },
 };
 
 function aboutDate(value) {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(uiLanguage);
 }
 
 function aboutDuration(seconds) {
   if (!Number.isFinite(seconds)) return '—';
-  return `${Math.round(seconds * 10) / 10} 秒`;
+  return uiText`${Math.round(seconds * 10) / 10} 秒`;
 }
 
 function renderAboutInfo() {
   if (!settingsData) return;
   const s = lastState || {};
-  const versions = [['服务端版本', settingsData.version || '—']];
-  if (inDesktop) versions.push(['桌面客户端版本', about.desktopVersion ?? '正在读取…']);
-  if (isAdminUser() && about.support) versions.push(['服务端环境', about.support.environment]);
+  const versions = [[uiText('服务端版本'), settingsData.version || '—']];
+  if (inDesktop) versions.push([uiText('桌面客户端版本'), about.desktopVersion ?? uiText('正在读取…')]);
+  if (isAdminUser() && about.support) versions.push([uiText('服务端环境'), about.support.environment]);
   $('aboutVersions').innerHTML = versions.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('');
 
   const rows = [
-    ['素材', s.ready ? `${(s.count || 0).toLocaleString()} 项` : '扫描中'],
-    ['素材总大小', s.ready ? formatBytes(s.totalSize) || '0 B' : '扫描中'],
-    ['最近扫描', aboutDate(s.lastScan?.at || s.scanTime)],
+    [uiText('素材'), s.ready ? uiText`${(s.count || 0).toLocaleString(uiLanguage)} 项` : uiText('扫描中')],
+    [uiText('素材总大小'), s.ready ? formatBytes(s.totalSize) || '0 B' : uiText('扫描中')],
+    [uiText('最近扫描'), aboutDate(s.lastScan?.at || s.scanTime)],
   ];
   const seconds = s.lastScan?.took ?? s.took;
-  if (Number.isFinite(seconds)) rows.push(['扫描耗时', aboutDuration(seconds)]);
-  if (s.lastScan) rows.push(['本次新增', `${s.lastScan.added.toLocaleString()} 项`]);
+  if (Number.isFinite(seconds)) rows.push([uiText('扫描耗时'), aboutDuration(seconds)]);
+  if (s.lastScan) rows.push([uiText('本次新增'), uiText`${s.lastScan.added.toLocaleString(uiLanguage)} 项`]);
   if (isAdminUser()) {
     const support = about.support;
     const backup = support ? (support.backupAt ? aboutDate(support.backupAt) : support.backupStatus) : '—';
     rows.push(
-      ['最近应用数据备份', backup],
-      ['模型名单', `${settingsData.avatarCount || 0} 个（取自「${settingsData.singleDir || '单模型适配 Single'}」）`],
-      ['授权目录', (settingsData.roots || []).join('\n') || '未授权'],
-      ['应用数据目录', settingsData.dataDir || '—'],
+      [uiText('最近应用数据备份'), backup],
+      [uiText('模型名单'), uiText`${settingsData.avatarCount || 0} 个（取自「${settingsData.singleDir || '单模型适配 Single'}」）`],
+      [uiText('授权目录'), (settingsData.roots || []).join('\n') || uiText('未授权')],
+      [uiText('应用数据目录'), settingsData.dataDir || '—'],
     );
-  } else rows.push(['我的账号', `${me.name} · ${isGuestUser() ? '访客' : '成员'}`]);
+  } else rows.push([uiText('我的账号'), `${me.name} · ${isGuestUser() ? uiText('访客') : uiText('成员')}`]);
   $('aboutInfo').innerHTML = rows.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('');
 }
 
@@ -53,7 +53,7 @@ function loadAboutSupport() {
   if (!isAdminUser() || about.pending) return;
   const button = $('aboutCopySupport');
   const status = $('aboutSupportStatus');
-  status.textContent = '正在读取诊断信息…';
+  status.textContent = uiText('正在读取诊断信息…');
   button.disabled = true;
   about.pending = api('api/about/support').then(data => {
     about.support = data;
@@ -61,7 +61,7 @@ function loadAboutSupport() {
     button.disabled = false;
   }, () => {
     about.support = null;
-    status.textContent = '暂时无法读取诊断信息。重新打开「关于」可重试。';
+    status.textContent = uiText('暂时无法读取诊断信息。重新打开「关于」可重试。');
   }).finally(() => {
     about.pending = null;
     renderAboutInfo();
@@ -75,13 +75,13 @@ function loadAbout() {
 }
 
 function loadAboutDesktopVersion() {
-  if (about.desktopVersion && about.desktopVersion !== '无法读取') return Promise.resolve(about.desktopVersion);
+  if (about.desktopVersion && about.desktopVersion !== uiText('无法读取')) return Promise.resolve(about.desktopVersion);
   if (!about.desktopRequest) {
     about.desktopRequest = deskFetch('/api/mod/state').then(data => {
       about.desktopVersion = typeof data.version === 'string' && /^(?:\d+\.\d+\.\d+|dev)$/.test(data.version)
-        ? data.version : '无法读取';
+        ? data.version : uiText('无法读取');
       return about.desktopVersion;
-    }, () => (about.desktopVersion = '无法读取')).finally(() => {
+    }, () => (about.desktopVersion = uiText('无法读取'))).finally(() => {
       about.desktopRequest = null;
       renderAboutInfo();
     });
@@ -99,23 +99,23 @@ function feedbackEnvironment() {
   else if (/Mac/i.test(platform)) system = 'macOS';
   else if (/Linux/i.test(platform)) system = 'Linux';
   const version = settingsData?.version || lastState?.version;
-  const info = [inDesktop ? 'Windows 桌面版' : system, version ? `服务端 ${version}` : ''];
-  if (inDesktop && /^(?:\d+\.\d+\.\d+|dev)$/.test(about.desktopVersion ?? '')) info.push(`客户端 ${about.desktopVersion}`);
-  if (isAdminUser() && about.support?.environment) info.push(`服务端环境 ${about.support.environment}`);
+  const info = [inDesktop ? uiText('Windows 桌面版') : system, version ? uiText`服务端 ${version}` : ''];
+  if (inDesktop && /^(?:\d+\.\d+\.\d+|dev)$/.test(about.desktopVersion ?? '')) info.push(uiText`客户端 ${about.desktopVersion}`);
+  if (isAdminUser() && about.support?.environment) info.push(uiText`服务端环境 ${about.support.environment}`);
   return info.filter(Boolean);
 }
 
 function feedbackDraft() {
   const field = $('feedbackDescription');
   const description = field.value.trim();
-  field.setCustomValidity(description ? '' : '请简单说说遇到的问题或改进想法。');
+  field.setCustomValidity(description ? '' : uiText('请简单说说遇到的问题或改进想法。'));
   if (!field.reportValidity()) return null;
   const type = feedbackTypes[$('feedbackType').value];
   const firstLine = Array.from(description.split('\n')[0].trim());
   const title = `[${type.tag}] ${firstLine.slice(0, 60).join('')}${firstLine.length > 60 ? '…' : ''}`;
   const environment = feedbackEnvironment();
   const body = [`### ${type.heading}`, '', description];
-  if (environment.length) body.push('', '### 运行信息', '', ...environment.map(value => '- ' + value));
+  if (environment.length) body.push('', uiText('### 运行信息'), '', ...environment.map(value => '- ' + value));
   return { title, body: body.join('\n') };
 }
 
@@ -148,15 +148,15 @@ function bindAboutFeedback() {
   $('feedbackCopy').addEventListener('click', async () => {
     const draft = feedbackDraft();
     if (!draft) return;
-    const copied = await copyText(draft.body, '反馈内容', dialog);
+    const copied = await copyText(draft.body, uiText('反馈内容'), dialog);
     if (!dialog.open) return;
     if (copied) {
-      status.textContent = submit.hidden ? '已复制完整反馈，打开 GitHub 后粘贴到正文。' : '已复制反馈内容。';
+      status.textContent = submit.hidden ? uiText('已复制完整反馈，打开 GitHub 后粘贴到正文。') : uiText('已复制反馈内容。');
       return;
     }
     copyField.value = draft.body;
     copyField.hidden = false;
-    status.textContent = '已选中反馈内容，请手动复制。';
+    status.textContent = uiText('已选中反馈内容，请手动复制。');
     copyField.focus();
     copyField.select();
   });
@@ -173,7 +173,7 @@ function bindAboutFeedback() {
       link.href = url.href;
       link.hidden = false;
       submit.hidden = true;
-      status.textContent = '正文较长。请先复制反馈，再打开 GitHub 粘贴到正文。';
+      status.textContent = uiText('正文较长。请先复制反馈，再打开 GitHub 粘贴到正文。');
       $('feedbackCopy').focus();
       return;
     }
@@ -218,15 +218,15 @@ function showAppUpdates(automatic) {
       button.id = 'appUpdateDockerInstall';
       button.type = 'button';
       button.className = 'btn primary';
-      button.textContent = '更新并重启';
+      button.textContent = uiText('更新并重启');
       button.disabled = Boolean(appUpdate.installing);
       button.addEventListener('click', () => installDockerUpdate(release.version));
       row.append(button);
     } else if (release.url?.startsWith('https://')) {
       const link = document.createElement('a');
       link.className = 'btn primary';
-      link.textContent = '获取新版';
-      link.setAttribute('aria-label', `获取 ${updateChannelLabels[release.id]} ${release.version}`);
+      link.textContent = uiText('获取新版');
+      link.setAttribute('aria-label', uiText`获取 ${updateChannelLabels[release.id]} ${release.version}`);
       link.href = release.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -236,7 +236,7 @@ function showAppUpdates(automatic) {
     if (changes.length) {
       const list = document.createElement('ul');
       list.className = 'app-update-changes';
-      list.setAttribute('aria-label', '更新内容');
+      list.setAttribute('aria-label', uiText('更新内容'));
       for (const change of changes) {
         const item = document.createElement('li');
         item.textContent = change;
@@ -246,7 +246,7 @@ function showAppUpdates(automatic) {
     } else {
       const note = document.createElement('p');
       note.className = 'set-help app-update-changes';
-      note.textContent = '版本源暂未提供更新内容。';
+      note.textContent = uiText('版本源暂未提供更新内容。');
       row.append(note);
     }
     return row;
@@ -257,16 +257,16 @@ function showAppUpdates(automatic) {
 
 async function loadAppUpdate() {
   const { configured, channel, current, feed, dockerInstall } = await api('api/about/update');
-  if (!configured) return { message: '此安装尚未配置版本来源。', releases: [] };
+  if (!configured) return { message: uiText('此安装尚未配置版本来源。'), releases: [] };
   const desktop = inDesktop && feed.desktop ? await loadAboutDesktopVersion() : '';
   const installed = [
     { id: channel === 'desktop' && inDesktop ? 'windowsServer' : channel, current, release: feed[channel] },
     { id: 'desktop', current: desktop, release: feed.desktop },
   ].filter(item => item.release && stableAppVersion.test(item.current) && !(item.id === 'windowsServer' && current === desktop));
-  if (!installed.length) return { message: '版本源没有可与此安装比较的版本。', releases: [] };
+  if (!installed.length) return { message: uiText('版本源没有可与此安装比较的版本。'), releases: [] };
   const releases = installed.filter(item => isNewerAppVersion(item.release.version, item.current))
     .map(({ id, current, release }) => ({ id, installed: current, canInstall: id === 'docker' && dockerInstall, ...release }));
-  return { message: releases.length ? '发现新版。' : '已检查的组件均为最新版本。', releases };
+  return { message: releases.length ? uiText('发现新版。') : uiText('已检查的组件均为最新版本。'), releases };
 }
 
 async function installDockerUpdate(version) {
@@ -275,7 +275,7 @@ async function installDockerUpdate(version) {
   const button = $('appUpdateDockerInstall');
   button.disabled = true;
   appUpdate.installing = true;
-  status.textContent = '正在下载并校验新版程序…';
+  status.textContent = uiText('正在下载并校验新版程序…');
   try {
     try {
       await api('api/about/docker-update', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({version})});
@@ -287,14 +287,14 @@ async function installDockerUpdate(version) {
       await new Promise(resolve => setTimeout(resolve, 1800));
       const state = await api('api/about/docker-update').catch(() => null);
       if (state?.current === version && state.phase === 'idle') {
-        status.textContent = '更新完成，正在刷新…';
+        status.textContent = uiText('更新完成，正在刷新…');
         location.reload();
         return;
       }
-      if (state?.version === version && state.phase === 'failed') throw new Error(state.message || 'Docker 更新未完成');
-      if (!state || state.phase === 'restarting') status.textContent = '正在重启容器并检查新版…';
+      if (state?.version === version && state.phase === 'failed') throw new Error(state.message || uiText('Docker 更新未完成'));
+      if (!state || state.phase === 'restarting') status.textContent = uiText('正在重启容器并检查新版…');
     }
-    status.textContent = '暂时无法确认更新结果，可稍后在「关于」重新检查。';
+    status.textContent = uiText('暂时无法确认更新结果，可稍后在「关于」重新检查。');
   } catch (error) {
     status.textContent = error.message;
   } finally {
@@ -310,7 +310,7 @@ async function checkAppUpdate(manual = false) {
   const button = $('appUpdateCheck'), status = $('appUpdateStatus');
   if (manual) {
     button.disabled = true;
-    status.textContent = '正在检查更新…';
+    status.textContent = uiText('正在检查更新…');
   }
   appUpdate.checking ??= loadAppUpdate().finally(() => { appUpdate.checking = null; });
   try {
@@ -338,7 +338,7 @@ function startAppUpdateChecks() {
 async function loadAboutReleases() {
   const box = $('aboutReleaseList');
   if (!$('aboutReleases').open || about.releaseLoaded) return;
-  box.textContent = '正在读取更新日志…';
+  box.textContent = uiText('正在读取更新日志…');
   try {
     const { releases } = await api('api/about/releases');
     const changes = note => `<ul>${note.changes.map(text => `<li>${esc(text.replace(/\*\*|`/g, ''))}</li>`).join('')}</ul>`;
@@ -347,7 +347,7 @@ async function loadAboutReleases() {
     box.innerHTML = latest
       ? `<section class="about-release-entry"><h4>${title(latest)}</h4>${changes(latest)}</section>` + previous.map(note =>
         `<details class="about-release-entry"><summary>${title(note)}</summary>${changes(note)}</details>`).join('')
-      : '<p class="set-help">本安装包暂无更新记录。</p>';
+      : uiMarkup('<p class="set-help">本安装包暂无更新记录。</p>');
     about.releaseLoaded = true;
   } catch (error) {
     box.textContent = error.message;
@@ -358,28 +358,28 @@ async function copyAboutSupport() {
   const data = about.support;
   if (!data || !isAdminUser()) return;
   const lines = [
-    'VRC 素材库诊断信息',
-    `服务端版本 ${data.version}`,
-    `运行环境 ${data.environment}`,
+    uiText('VRC 素材库诊断信息'),
+    uiText`服务端版本 ${data.version}`,
+    uiText`运行环境 ${data.environment}`,
   ];
-  if (inDesktop && about.desktopVersion && about.desktopVersion !== '无法读取') lines.push(`桌面客户端版本 ${about.desktopVersion}`);
+  if (inDesktop && about.desktopVersion && about.desktopVersion !== uiText('无法读取')) lines.push(uiText`桌面客户端版本 ${about.desktopVersion}`);
   lines.push(
-    `扫描状态 ${data.scanState}`,
-    `最近扫描 ${aboutDate(data.scanAt)}`,
-    `扫描耗时 ${aboutDuration(data.scanSeconds)}`,
+    uiText`扫描状态 ${data.scanState}`,
+    uiText`最近扫描 ${aboutDate(data.scanAt)}`,
+    uiText`扫描耗时 ${aboutDuration(data.scanSeconds)}`,
   );
-  if (data.lastScan) lines.push(`本次新增 ${data.lastScan.added} 项`);
+  if (data.lastScan) lines.push(uiText`本次新增 ${data.lastScan.added} 项`);
   lines.push(
-    `最近应用数据备份 ${aboutDate(data.backupAt)}`,
-    `备份状态 ${data.backupStatus}`,
-    '最近错误摘要',
+    uiText`最近应用数据备份 ${aboutDate(data.backupAt)}`,
+    uiText`备份状态 ${data.backupStatus}`,
+    uiText('最近错误摘要'),
     ...data.issues.map(issue => '- ' + issue),
   );
-  if (!data.issues.length) lines.push('无');
+  if (!data.issues.length) lines.push(uiText('无'));
   const text = lines.join('\n');
   const fallback = $('aboutSupportText');
   fallback.hidden = true;
-  if (!await copyText(text, '诊断信息')) {
+  if (!await copyText(text, uiText('诊断信息'))) {
     fallback.value = text;
     fallback.hidden = false;
     fallback.focus();

@@ -14,6 +14,12 @@
   body { display: grid; place-items: center; background: transparent; color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
   .mac-launcher { color-scheme: light dark; background: Canvas; }
   .card { box-sizing: border-box; width: min(620px, calc(100vw - 32px)); padding: 30px 32px 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 20px 60px rgba(0, 0, 0, .12); animation: rise .45s cubic-bezier(.2, .9, .3, 1.1) both; }
+  .intro { flex: 1; min-width: 0; }
+  .title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+  .language { display: flex; gap: 8px; align-items: center; margin: 0 0 0 auto; width: fit-content; font-size: 13px; }
+  .language select { color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font: inherit; }
+  html:not(:lang(zh)) .choice small { display: inline-block; margin-left: 0; }
+  html:not(:lang(zh)) .choice b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
   .logo { flex: none; width: 48px; height: 48px; filter: drop-shadow(0 8px 14px rgba(252, 77, 80, .35)); }
   .choice svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -85,6 +91,11 @@
   @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+  @media (max-height: 680px) {
+    .card { padding-block: 16px; }
+    .head, .choices { margin-bottom: 12px; }
+    .choice { padding-block: 10px; }
+  }
   @media (max-width: 560px) { .choices, .pair { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) { .card, .panel, .shake, .spin { animation: none; } }
   /* 悬浮滚动条：细圆条、没有轨道和箭头，滚动时出现，停下后淡出（下面 <script> 开头那段） */
@@ -103,7 +114,22 @@
   <div class="head">
     <!-- 和飞牛应用图标同一张（native/static/icon.svg） -->
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#fc4d50"/><path d="M24 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/><rect x="14" y="22" width="36" height="30" rx="5" fill="#ffffff"/><path d="m19 47 9-11 6 7 4-5 7 9z" fill="#fc4d50"/><circle cx="41" cy="30" r="3.2" fill="#ffb84d"/></svg>
-    <div><h1>VRC 素材库</h1><p id="homeHelp">选择打开哪个素材库，下次会直接进入。按住 <b id="homeWheelShortcut">Alt+Q</b> 呼出工具轮盘，按 <b>Ctrl+L</b> 切换素材库。</p></div>
+    <div class="intro">
+      <div class="title-line">
+        <h1>VRC 素材库</h1>
+        <label class="language" for="desktopLanguage">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
+          界面语言
+          <select id="desktopLanguage">
+            <option value="system">跟随系统</option>
+            <option value="zh-CN" lang="zh-CN">简体中文</option>
+            <option value="en-US" lang="en-US">English</option>
+            <option value="ja-JP" lang="ja-JP">日本語</option>
+          </select>
+        </label>
+      </div>
+      <p id="homeHelp">选择打开哪个素材库，下次会直接进入。按住 <b id="homeWheelShortcut">Alt+Q</b> 呼出工具轮盘，按 <b>Ctrl+L</b> 切换素材库。</p>
+    </div>
   </div>
 
   <div class="choices" role="group" aria-label="打开方式">
@@ -165,6 +191,9 @@
   <p class="update" id="desktopUpdateResult" hidden><span id="desktopUpdateStatus" role="status"></span> <a id="desktopUpdateLink" target="_blank" rel="noopener noreferrer" hidden>获取新版 ↗</a></p>
 </main>
 <script>
+window.vrcDesktopLocale?.render();
+const deskText = window.vrcDesktopLocale?.text || ((s, ...v) => Array.isArray(s) ? String.raw({ raw: s }, ...v) : s);
+const deskMarkup = window.vrcDesktopLocale?.markup || deskText;
 { // 悬浮滚动条：滚动时、鼠标靠近窗口右边时显示
   let timer;
   const show = () => { document.documentElement.classList.add('scrolling'); clearTimeout(timer); timer = setTimeout(() => document.documentElement.classList.remove('scrolling'), 900); };
@@ -179,18 +208,18 @@ if (macLauncher) {
   document.documentElement.classList.add('mac-launcher');
   $('desktopTools').hidden = true;
   $('desktopUpdateActions').hidden = true;
-  $('root').placeholder = '例如 ~/Documents/VRChat 素材';
+  $('root').placeholder = deskText('例如 ~/Documents/VRChat 素材');
 }
 $('checkDesktopUpdate').addEventListener('click', async () => {
   const button = $('checkDesktopUpdate'), status = $('desktopUpdateStatus'), link = $('desktopUpdateLink');
   button.disabled = link.hidden = true;
   $('desktopUpdateResult').hidden = false;
-  status.textContent = '正在检查更新…';
+  status.textContent = deskText('正在检查更新…');
   try {
     const response = await fetch('/api/app-update');
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
-    status.textContent = result.development ? '开发版本不检查更新。' : result.latest ? `发现新版 ${result.latest}` : '已是最新版本。';
+    status.textContent = result.development ? deskText('开发版本不检查更新。') : result.latest ? deskText`发现新版 ${result.latest}` : deskText('已是最新版本。');
     if (result.url) { link.href = result.url; link.hidden = false; }
   } catch (error) { status.textContent = error.message; }
   finally { button.disabled = false; }
@@ -200,6 +229,21 @@ $('desktopUpdateLink').addEventListener('click', event => {
   event.preventDefault();
   window.runtime.BrowserOpenURL(event.currentTarget.href);
 });
+const languagePicker = $('desktopLanguage');
+languagePicker.value = window.vrcDesktopLocale?.choice || 'system';
+languagePicker.addEventListener('change', async () => {
+  languagePicker.disabled = true;
+  try {
+    await post('/api/language', { value: languagePicker.value, pending: true });
+    if (macLauncher) await post('/reload-language');
+    else location.replace('/?switch=1');
+  } catch (error) {
+    languagePicker.disabled = false;
+    languagePicker.value = window.vrcDesktopLocale?.choice || 'system';
+    status(deskText(error.message), true);
+  }
+});
+
 const launchParams = new URLSearchParams(location.search);
 let switching = launchParams.has('switch');
 const boardShortcut = launchParams.get('open') === 'board';
@@ -215,7 +259,7 @@ const lastLibrary = (() => { try { return macLauncher || switching ? '' : sessio
 function remember(url) { try { sessionStorage.setItem(LAST, url); } catch { /* 记不住就每次检查 */ } }
 function openLibrary(url) {
   if (macLauncher) {
-    void post('/open', { url }).catch(error => { busy(false); status(error.message, true); });
+    void post('/open', { url }).catch(error => { busy(false); status(deskText(error.message), true); });
     return;
   }
   const target = new URL(url);
@@ -237,7 +281,7 @@ async function post(path, body) {
   if (macLauncher) return macLauncher.postMessage({ path, body: body || {} });
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(body || {}) });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '出错了');
+  if (!response.ok) throw new Error(deskText(data.error) || deskText('出错了'));
   return data;
 }
 
@@ -248,7 +292,7 @@ function choose(mode) {
   $('serverPanel').hidden = mode !== 'server';
   $('localPanel').hidden = mode !== 'local';
   $('adminBox').hidden = mode !== 'local' || cfg.created;
-  $('localGo').textContent = cfg.created ? '打开本地素材库' : '创建并打开';
+  $('localGo').textContent = cfg.created ? deskText('打开本地素材库') : deskText('创建并打开');
   $('serverAnyway').hidden = true;
   status('');
   const saved = $('saved').querySelector('.sv.cur [data-go]') || $('saved').querySelector('[data-go]');
@@ -274,7 +318,7 @@ async function openServer(server, automatic = false) {
   pending = server;
   busy(true);
   $('serverAnyway').hidden = true;
-  status('正在连接 ' + server + ' …', false, true);
+  status(deskText('正在连接 ') + server + ' …', false, true);
   if (macLauncher) { openLibrary(server); return; }
   if (await reachable(server)) { openLibrary(server); return; }
   if (automatic) {
@@ -283,19 +327,19 @@ async function openServer(server, automatic = false) {
   }
   busy(false);
   $('serverAnyway').hidden = false;
-  status('连不上 ' + server + '。请确认地址、NAS 是否开机、电脑和 NAS 是否在同一网络（外网要用 https 地址）。', true);
+  status(deskText('连不上 ') + server + deskText('。请确认地址、NAS 是否开机、电脑和 NAS 是否在同一网络（外网要用 https 地址）。'), true);
   shake();
 }
 
 async function openLocal() {
   busy(true);
-  status(cfg.created ? '正在启动本地素材库…' : '正在创建本地素材库…', false, true);
+  status(cfg.created ? deskText('正在启动本地素材库…') : deskText('正在创建本地素材库…'), false, true);
   try {
     const data = await post('/local', { root: $('root').value, admin: $('admin').value, password: $('password').value });
     openLibrary(data.url);
   } catch (error) {
     busy(false);
-    status(error.message, true);
+    status(deskText(error.message), true);
     shake();
   }
 }
@@ -307,7 +351,7 @@ async function connect(value) {
     const data = await post('/server', { server: value });
     $('server').value = data.url;
     openServer(data.url);
-  } catch (error) { status(error.message, true); shake(); }
+  } catch (error) { status(deskText(error.message), true); shake(); }
 }
 $('serverPanel').addEventListener('submit', (event) => { event.preventDefault(); connect($('server').value); });
 
@@ -320,18 +364,18 @@ const hostOf = (u) => { try { return new URL(u).host; } catch { return u; } };
 function ago(ms) {
   if (!ms) return '';
   const m = Math.floor((Date.now() - ms) / 60000), d = Math.floor(m / 1440);
-  return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.floor(m / 60)} 小时前` : d < 30 ? `${d} 天前` : new Date(ms).toLocaleDateString();
+  return m < 1 ? deskText('刚刚') : m < 60 ? deskText`${m} 分钟前` : m < 1440 ? deskText`${Math.floor(m / 60)} 小时前` : d < 30 ? deskText`${d} 天前` : new Date(ms).toLocaleDateString();
 }
 function renderSaved() {
   $('savedBox').hidden = !servers.length;
-  $('serverLabel').textContent = servers.length ? '连接新的服务器' : '素材库地址';
+  $('serverLabel').textContent = servers.length ? deskText('连接新的服务器') : deskText('素材库地址');
   const cur = ((cfg.mode === 'server' && cfg.server) || '').toLowerCase();
   $('saved').innerHTML = servers.map((s, i) => {
     const isCur = s.url.toLowerCase() === cur;
-    return `<div class="sv${isCur ? ' cur' : ''}" role="listitem" style="--n:${i}">
-      <button class="sv-go" type="button" data-go="${i}" title="切换到 ${escHTML(s.url)}"><span class="sv-key">${i < 9 ? i + 1 : '·'}</span><span class="sv-name">${escHTML(s.name || hostOf(s.url))}</span><span class="sv-tag">${isCur ? '上次用的' : escHTML(ago(s.used))}</span><span class="sv-url">${escHTML(s.url)}</span></button>
+    return deskMarkup`<div class="sv${isCur ? ' cur' : ''}" role="listitem" style="--n:${i}">
+      <button class="sv-go" type="button" data-go="${i}" title="切换到 ${escHTML(s.url)}"><span class="sv-key">${i < 9 ? i + 1 : '·'}</span><span class="sv-name">${escHTML(s.name || hostOf(s.url))}</span><span class="sv-tag">${isCur ? deskText('上次用的') : escHTML(ago(s.used))}</span><span class="sv-url">${escHTML(s.url)}</span></button>
       <button class="sv-ic" type="button" data-rename="${i}" title="改名" aria-label="给 ${escHTML(s.url)} 改名">${ICON_EDIT}</button>
-      <button class="sv-ic del${forgetAsk === i ? ' confirm' : ''}" type="button" data-forget="${i}" title="从列表移除（不影响服务器）" aria-label="移除 ${escHTML(s.url)}">${forgetAsk === i ? '确认移除？' : ICON_DEL}</button>
+      <button class="sv-ic del${forgetAsk === i ? ' confirm' : ''}" type="button" data-forget="${i}" title="从列表移除（不影响服务器）" aria-label="移除 ${escHTML(s.url)}">${forgetAsk === i ? deskText('确认移除？') : ICON_DEL}</button>
     </div>`;
   }).join('');
 }
@@ -341,7 +385,7 @@ function startRename(i) {
   if (!s || !go) return;
   const box = document.createElement('div');
   box.className = 'sv-go';
-  box.innerHTML = `<span class="sv-key">${i < 9 ? i + 1 : '·'}</span><input maxlength="40" placeholder="${escHTML(hostOf(s.url))}" aria-label="名字"><span class="sv-tag">Enter 保存</span><span class="sv-url">${escHTML(s.url)}</span>`;
+  box.innerHTML = deskMarkup`<span class="sv-key">${i < 9 ? i + 1 : '·'}</span><input maxlength="40" placeholder="${escHTML(hostOf(s.url))}" aria-label="名字"><span class="sv-tag">Enter 保存</span><span class="sv-url">${escHTML(s.url)}</span>`;
   go.replaceWith(box);
   const input = box.querySelector('input');
   input.value = s.name || '';
@@ -352,7 +396,7 @@ function startRename(i) {
     if (done) return;
     done = true;
     if (save && input.value.trim() !== (s.name || '')) {
-      try { servers = (await post('/server/name', { server: s.url, name: input.value })).servers; } catch (error) { status(error.message, true); }
+      try { servers = (await post('/server/name', { server: s.url, name: input.value })).servers; } catch (error) { status(deskText(error.message), true); }
     }
     renderSaved();
   };
@@ -380,8 +424,8 @@ $('saved').addEventListener('click', async (event) => {
       const url = servers[i].url;
       servers = (await post('/server/forget', { server: url })).servers;
       if (cfg.server && cfg.server.toLowerCase() === url.toLowerCase()) cfg.server = '';
-      status('已从列表移除 ' + url);
-    } catch (error) { status(error.message, true); }
+      status(deskText('已从列表移除 ') + url);
+    } catch (error) { status(deskText(error.message), true); }
     renderSaved();
   }
 });
@@ -396,31 +440,31 @@ $('pick').addEventListener('click', async () => {
   try {
     const data = await post('/local/pick');
     if (data.root) { $('root').value = data.root; (cfg.created ? $('localGo') : $('admin')).focus(); }
-  } catch (error) { status(error.message, true); }
+  } catch (error) { status(deskText(error.message), true); }
 });
 $('localPanel').addEventListener('submit', (event) => { event.preventDefault(); openLocal(); });
 
 async function showRecovery() {
   try {
     const result = await post('/local/recovery', {action:'list'});
-    if (!result.names?.length) throw Error('本地库中没有已启用的管理员账号');
+    if (!result.names?.length) throw Error(deskText('本地库中没有已启用的管理员账号'));
     $('recoveryName').replaceChildren(...result.names.map(name => new Option(name, name)));
     $('localPanel').hidden = true;
     $('recoveryForm').hidden = false;
     $('recoveryName').focus();
-  } catch (error) { status(error.message, true); }
+  } catch (error) { status(deskText(error.message), true); }
 }
 $('recoveryBack').addEventListener('click', () => { $('recoveryForm').reset(); openLocal(); });
 $('recoveryForm').addEventListener('submit', async event => {
   event.preventDefault();
   const password = $('recoveryPassword').value, name = $('recoveryName').value;
-  if (password !== $('recoveryRepeat').value) { status('两次输入的密码不一致', true); return; }
+  if (password !== $('recoveryRepeat').value) { status(deskText('两次输入的密码不一致'), true); return; }
   busy(true);
   try {
     await post('/local/recovery', {action:'reset', name, password});
     choose('local');
-    status('已重设「' + name + '」的密码。点「打开本地素材库」用新密码登录。');
-  } catch (error) { status(error.message, true); }
+    status(deskText('已重设「') + name + deskText('」的密码。点「打开本地素材库」用新密码登录。'));
+  } catch (error) { status(deskText(error.message), true); }
   finally { busy(false); }
 });
 
@@ -431,9 +475,9 @@ $('recoveryForm').addEventListener('submit', async event => {
   }
   cfg = macLauncher ? await post('/config') : await (await fetch('/config')).json();
   if (macLauncher) switching = cfg.switching;
-  $('ver').textContent = '桌面版 ' + cfg.version;
-  if (!cfg.mode) $('homeHelp').textContent = '不知道怎么选？用「本地素材库」就可以，不用填服务器地址。';
-  else if (macLauncher) $('homeHelp').textContent = '选择要打开的素材库。按 ⌘L 可以随时切换。';
+  $('ver').textContent = deskText('桌面版 ') + cfg.version;
+  if (!cfg.mode) $('homeHelp').textContent = deskText('不知道怎么选？用「本地素材库」就可以，不用填服务器地址。');
+  else if (macLauncher) $('homeHelp').textContent = deskText('选择要打开的素材库。按 ⌘L 可以随时切换。');
   else $('homeWheelShortcut').textContent = cfg.wheelShortcut || 'Alt+Q';
   servers = cfg.servers || [];
   $('server').value = servers.length ? '' : cfg.server || ''; // 有保存的服务器时，这一栏只用来填新的
@@ -443,9 +487,9 @@ $('recoveryForm').addEventListener('submit', async event => {
   if (switching && cfg.mode === 'server' && launchParams.get('entry') === 'login') {
     $('server').value = cfg.server;
     $('server').focus();
-    status('服务器只返回了「请先登录」。请核对素材库首页地址，使用反向代理时请保留素材库的子路径。', true);
+    status(deskText('服务器只返回了「请先登录」。请核对素材库首页地址，使用反向代理时请保留素材库的子路径。'), true);
   }
-  if (cfg.failure) status(cfg.failure, true);
+  if (cfg.failure) status(deskText(cfg.failure), true);
   if (switching && (cfg.recovering || launchParams.has('recover')) && cfg.mode === 'local' && cfg.created) {
     await showRecovery();
     return;
@@ -453,7 +497,7 @@ $('recoveryForm').addEventListener('submit', async event => {
   // 记过用哪种方式：直接进去（从菜单「切换素材库」进来时不自动）
   if (!switching && cfg.mode === 'server' && cfg.server) openServer(cfg.server, true);
   else if (!switching && cfg.mode === 'local' && cfg.root && cfg.created) openLocal();
-})().catch(error => status(error.message, true));
+})().catch(error => status(deskText(error.message), true));
 if (!macLauncher) {
   addEventListener('pageshow', async event => {
     const hint = $('homeWheelShortcut');

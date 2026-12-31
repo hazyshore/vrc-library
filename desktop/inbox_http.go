@@ -75,7 +75,7 @@ func (a *desktopApp) handleInbox(w http.ResponseWriter, r *http.Request) bool {
 		}
 		w.Header().Set("Content-Security-Policy", "frame-ancestors "+ancestors)
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(inboxPage)
+		a.writePage(w, inboxPage)
 		return true
 	case "/api/inbox-count":
 		b.Lock()
@@ -122,7 +122,7 @@ func (a *desktopApp) handleInbox(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	if body.Action == "pick" {
-		path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "选择下载目录"})
+		path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: a.text("选择下载目录")})
 		if err != nil {
 			inboxError(w, 500, err.Error())
 			return true

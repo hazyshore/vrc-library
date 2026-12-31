@@ -269,7 +269,7 @@ func (a *desktopApp) handleUnityAPI(w http.ResponseWriter, r *http.Request) bool
 		go func() { _ = cmd.Wait() }()
 		writeJSON(w, 200, map[string]string{"unity": version})
 	case "/api/project/pick-existing":
-		dir, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: "选择要添加的 Unity 工程文件夹"})
+		dir, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.text("选择要添加的 Unity 工程文件夹")})
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return true

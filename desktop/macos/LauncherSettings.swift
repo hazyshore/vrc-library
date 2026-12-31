@@ -1,5 +1,12 @@
 import Foundation
 
+struct LauncherError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+
+    init(_ message: String) { self.message = message }
+}
+
 struct LauncherSettings: Codable {
     struct Server: Codable {
         let url: String
@@ -8,6 +15,7 @@ struct LauncherSettings: Codable {
     }
 
     var mode = ""
+    var language: DesktopLanguage?
     var server = ""
     var root = ""
     var servers: [Server] = []

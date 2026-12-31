@@ -34,11 +34,11 @@ function disarmDelete() {
 function armDelete(summary) {
   deleteArm.armedAt = Date.now();
   $('deleteConfirm').disabled = true;
-  $('deleteConfirm').textContent = '点上面的红色按钮确认';
+  $('deleteConfirm').textContent = uiText('点上面的红色按钮确认');
   $('deleteArm').hidden = false;
-  $('deleteArmBtn').textContent = `再点这里确认：${summary}`;
+  $('deleteArmBtn').textContent = uiText`再点这里确认：${summary}`;
   let left = 5;
-  const tick = () => { $('deleteArmHint').textContent = `${left} 秒内不点就取消`; };
+  const tick = () => { $('deleteArmHint').textContent = uiText`${left} 秒内不点就取消`; };
   tick();
   clearInterval(deleteArm.timer);
   deleteArm.timer = setInterval(() => { left--; if (left <= 0) disarmDelete(); else tick(); }, 1000);
@@ -49,12 +49,12 @@ function confirmDelete({ title, intro, lines, total, permanent }) {
   if (deleteResolve) deleteResolve(false);
   return new Promise((resolve) => {
     deleteArm.needed = permanent || lines.length > 20 || (total || 0) > 5 * 1024 ** 3;
-    deleteArm.label = permanent ? '彻底删除' : '删除';
-    deleteArm.summary = `${deleteArm.label}${lines.length > 1 ? ` ${lines.length} 项` : ''}${total ? '，共 ' + formatSize(total) : ''}`;
+    deleteArm.label = permanent ? uiText('彻底删除') : uiText('删除');
+    deleteArm.summary = `${deleteArm.label}${lines.length > 1 ? uiText` ${lines.length} 项` : ''}${total ? uiText('，共 ') + formatSize(total) : ''}`;
     $('deleteTitle').textContent = title;
     $('deleteIntro').textContent = intro;
     $('deleteList').innerHTML = lines.slice(0, 300).map((l) => `<li><span title="${esc(l.name)}">${esc(l.name)}</span><small>${l.size != null ? formatSize(l.size) : ''}</small></li>`).join('')
-      + (lines.length > 300 ? `<li><span>……还有 ${lines.length - 300} 项</span></li>` : '');
+      + (lines.length > 300 ? uiMarkup`<li><span>……还有 ${lines.length - 300} 项</span></li>` : '');
     disarmDelete();
     $('deleteDialog').hidden = false;
     $('deleteConfirm').focus();
@@ -76,8 +76,8 @@ async function deleteItems(ids) {
   if (!items.length) return;
   const total = items.reduce((sum, i) => sum + (i.size || 0), 0);
   const ok = await confirmDelete({
-    title: items.length > 1 ? `删除 ${items.length} 个素材` : '删除素材',
-    intro: `连同预览图、下载说明一起移进回收站，共 ${formatSize(total)}。可以在 设置 → 记录与恢复 → 回收站 里恢复。`,
+    title: items.length > 1 ? uiText`删除 ${items.length} 个素材` : uiText('删除素材'),
+    intro: uiText`连同预览图、下载说明一起移进回收站，共 ${formatSize(total)}。可以在 设置 → 记录与恢复 → 回收站 里恢复。`,
     lines: items.map((i) => ({ name: shownTitle(i), size: i.size })),
     total,
   });
@@ -97,7 +97,7 @@ async function deleteItems(ids) {
     const item = state.items[Number(card.dataset.index)];
     if (item && ids.includes(item.id)) card.classList.add('moved');
   });
-  toastAction(`已删除 ${data.batch.items.length} 个素材（在回收站里）`, '撤销', () => restoreTrash(data.batch.id));
+  toastAction(uiText`已删除 ${data.batch.items.length} 个素材（在回收站里）`, uiText('撤销'), () => restoreTrash(data.batch.id));
   lastState = { ...(lastState || {}), scanning: true };
   setTimeout(refreshState, 400);
   if (fromDetail) {
@@ -111,15 +111,15 @@ async function deleteItems(ids) {
 async function deleteFile(item, name) {
   const file = (item.files || []).find((f) => f.n === name);
   const ok = await confirmDelete({
-    title: '删除压缩包',
-    intro: `只删除「${shownTitle(item)}」里的这一个压缩包，其余文件不动。移进回收站，可以恢复。`,
+    title: uiText('删除压缩包'),
+    intro: uiText`只删除「${shownTitle(item)}」里的这一个压缩包，其余文件不动。移进回收站，可以恢复。`,
     lines: [{ name, size: file ? file.s : null }],
     total: file ? file.s : 0,
   });
   if (!ok) return;
   try {
     const data = await api('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, file: name }) });
-    toastAction(`已删除 ${name}（在回收站里）`, '撤销', () => restoreTrash(data.batch.id));
+    toastAction(uiText`已删除 ${name}（在回收站里）`, uiText('撤销'), () => restoreTrash(data.batch.id));
     item.files = item.files.filter((f) => f.n !== name);
     item.size = item.files.reduce((sum, f) => sum + f.s, 0);
     if (state.detail === item) renderDetail(item, null);
@@ -134,11 +134,11 @@ async function deleteFile(item, name) {
 
 async function deletePreviewImage(item, name, confirmCover = false) {
   const ok = await confirmDelete({
-    title: confirmCover ? '删除头图' : '删除预览图',
+    title: confirmCover ? uiText('删除头图') : uiText('删除预览图'),
     intro: confirmCover
-      ? '这张头图可能来自 BOOTH。删除后可从回收站恢复，剩余的预览图会接替。' +
-        (item.booth ? '这件素材会暂停自动补图，直到你手动从 BOOTH 重新获取。' : '')
-      : `把「${shownTitle(item)}」的这张预览图移进回收站，可恢复。`,
+      ? uiText('这张头图可能来自 BOOTH。删除后可从回收站恢复，剩余的预览图会接替。') +
+        (item.booth ? uiText('这件素材会暂停自动补图，直到你手动从 BOOTH 重新获取。') : '')
+      : uiText`把「${shownTitle(item)}」的这张预览图移进回收站，可恢复。`,
     lines: [{ name }],
     total: 0,
   });
@@ -159,9 +159,9 @@ async function deletePreviewImage(item, name, confirmCover = false) {
       renderStage();
     }
     if (card) refreshCard(card);
-    const message = `已将「${name}」移进回收站${data.warning ? '。' + data.warning : ''}`;
-    if (isAdminUser()) toastAction(message, '撤销', () => restoreTrash(data.batch.id));
-    else toast(message + '，管理员可以恢复');
+    const message = uiText`已将「${name}」移进回收站${data.warning ? '。' + data.warning : ''}`;
+    if (isAdminUser()) toastAction(message, uiText('撤销'), () => restoreTrash(data.batch.id));
+    else toast(message + uiText('，管理员可以恢复'));
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
   } catch (error) {
@@ -173,8 +173,8 @@ async function deletePreviewImage(item, name, confirmCover = false) {
 async function deleteEmptyDirs(treePaths, names) {
   if (!treePaths.length) return false;
   const ok = await confirmDelete({
-    title: `删除 ${treePaths.length} 个空文件夹`,
-    intro: '这些文件夹里已经没有素材。真正空的直接删掉；只剩 Thumbs.db 这类系统小文件的移进回收站。有内容的不会动。',
+    title: uiText`删除 ${treePaths.length} 个空文件夹`,
+    intro: uiText('这些文件夹里已经没有素材。真正空的直接删掉；只剩 Thumbs.db 这类系统小文件的移进回收站。有内容的不会动。'),
     lines: names.map((name) => ({ name })),
     total: 0,
   });
@@ -182,7 +182,7 @@ async function deleteEmptyDirs(treePaths, names) {
   try {
     const response = await fetch('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emptyDirs: treePaths }) });
     const data = await response.json();
-    toast(response.ok ? `已删除 ${data.removed} 个空文件夹` : (data.error || `删除失败（${response.status}）`));
+    toast(response.ok ? uiText`已删除 ${data.removed} 个空文件夹` : (data.error || uiText`删除失败（${response.status}）`));
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
     return (data.removed || 0) > 0;
@@ -195,7 +195,7 @@ async function deleteEmptyDirs(treePaths, names) {
 async function restoreTrash(id) {
   try {
     const data = await api('api/trash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore', id }) });
-    toast(`已恢复 ${data.restored} 项，正在重新扫描`);
+    toast(uiText`已恢复 ${data.restored} 项，正在重新扫描`);
   } catch (error) {
     toast(error.message);
   }
@@ -210,11 +210,11 @@ function setTrashPurging(purging) {
   trashState.purging = purging;
   const button = $('trashPurgeAll');
   button.disabled = purging;
-  button.textContent = purging ? '正在清理…' : '清空回收站';
+  button.textContent = purging ? uiText('正在清理…') : uiText('清空回收站');
   for (const action of $('trashList').querySelectorAll('button')) action.disabled = purging;
   if (purging) {
     for (const image of $('trashList').querySelectorAll('img[src]')) image.removeAttribute('src');
-    $('trashSummary').textContent = '正在清理回收站，请稍候。';
+    $('trashSummary').textContent = uiText('正在清理回收站，请稍候。');
   }
 }
 
@@ -242,28 +242,28 @@ async function loadTrash() {
   $('allowDeleteToggle').checked = data.allowDelete;
   const count = data.batches.reduce((sum, b) => sum + b.items.length, 0);
   const hasTrash = data.batches.length || trashState.leftovers;
-  const remaining = trashState.leftovers ? ` 另有 ${trashState.leftovers} 批旧清理残留。` : '';
-  const summary = hasTrash ? `共 ${count} 项，${formatSize(data.size)}。彻底删除后无法恢复。${remaining}` : '回收站是空的。';
+  const remaining = trashState.leftovers ? uiText` 另有 ${trashState.leftovers} 批旧清理残留。` : '';
+  const summary = hasTrash ? uiText`共 ${count} 项，${formatSize(data.size)}。彻底删除后无法恢复。${remaining}` : uiText('回收站是空的。');
   $('trashSummary').textContent = data.readWarning ? `${hasTrash ? summary + ' ' : ''}${data.readWarning}。` : summary;
   $('trashPurgeAll').hidden = !hasTrash || !data.allowDelete;
   setTrashPurging(false);
   const where = (entry) => {
     const dir = entry.from.split('/').slice(0, -1).join('/');
-    return dir || '资源库根目录';
+    return dir || uiText('资源库根目录');
   };
-  $('trashList').innerHTML = data.batches.map((b) => `<li class="trash-batch">
+  $('trashList').innerHTML = data.batches.map((b) => uiMarkup`<li class="trash-batch">
       <div class="trash-head">
-        <span>${esc(new Date(b.time).toLocaleString())} 删除 · ${b.items.length} 项 · ${formatSize(b.size)}</span>
+        <span>${esc(new Date(b.time).toLocaleString(uiLanguage))} 删除 · ${b.items.length} 项 · ${formatSize(b.size)}</span>
         <span class="trash-acts">
           <button class="text-btn" type="button" data-trash-restore="${esc(b.id)}">恢复</button>
-          ${data.allowDelete ? `<button class="text-btn danger" type="button" data-trash-purge="${esc(b.id)}">彻底删除</button>` : ''}
+          ${data.allowDelete ? uiMarkup`<button class="text-btn danger" type="button" data-trash-purge="${esc(b.id)}">彻底删除</button>` : ''}
         </span>
       </div>
-      <ul>${b.items.map((it) => `<li>
+      <ul>${b.items.map((it) => uiMarkup`<li>
         ${it.cover ? `<img src="api/trash-file?root=${b.root}&p=${encodeURIComponent(it.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg'}))">` : '<div class="noimg"></div>'}
-        <div><b title="${esc(it.title)}">${esc(it.title)}</b><small title="${esc(where(it.entries[0]))}">原位置：${esc(where(it.entries[0]))}${it.entries.length > 1 ? ` · ${it.entries.length} 个文件` : ''}</small></div>
+        <div><b title="${esc(it.title)}">${esc(it.title)}</b><small title="${esc(where(it.entries[0]))}">原位置：${esc(where(it.entries[0]))}${it.entries.length > 1 ? uiText` · ${it.entries.length} 个文件` : ''}</small></div>
       </li>`).join('')}</ul>
-    </li>`).join('') || (hasTrash || data.readWarning ? '' : `<li class="empty-mascot">${mascotHTML('clean')}<span>干干净净，什么都没有</span></li>`);
+    </li>`).join('') || (hasTrash || data.readWarning ? '' : uiMarkup`<li class="empty-mascot">${mascotHTML('clean')}<span>干干净净，什么都没有</span></li>`);
 }
 
 async function purgeTrash(id) {
@@ -274,8 +274,8 @@ async function purgeTrash(id) {
   const lines = batches.flatMap((b) => b.items.map((it) => ({ name: it.title, size: it.entries.reduce((sum, e) => sum + e.size, 0) })));
   const total = batches.reduce((sum, b) => sum + b.size, 0);
   const ok = await confirmDelete({
-    title: id ? '彻底删除这一批' : '清空回收站',
-    intro: `从存储中彻底删除，之后无法恢复。${leftovers ? `包括 ${leftovers} 批旧清理残留。` : `共 ${formatSize(total)}。`}`,
+    title: id ? uiText('彻底删除这一批') : uiText('清空回收站'),
+    intro: uiText`从存储中彻底删除，之后无法恢复。${leftovers ? uiText`包括 ${leftovers} 批旧清理残留。` : uiText`共 ${formatSize(total)}。`}`,
     lines,
     total,
     permanent: true,
@@ -285,7 +285,7 @@ async function purgeTrash(id) {
   setTrashPurging(true);
   try {
     await api('api/trash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(id ? { action: 'purge', id } : { action: 'purgeAll' }) });
-    toast(id ? '已彻底删除' : '回收站已清空');
+    toast(id ? uiText('已彻底删除') : uiText('回收站已清空'));
   } catch (error) {
     toast(error.message);
   } finally {
@@ -296,7 +296,7 @@ async function purgeTrash(id) {
 
 function bindTrash() {
   $('allowDeleteToggle').addEventListener('change', async (event) => {
-    await saveSettings({ allowDelete: event.target.checked }, event.target.checked ? '已允许删除（删除的东西会进回收站）' : '已关闭删除');
+    await saveSettings({ allowDelete: event.target.checked }, event.target.checked ? uiText('已允许删除（删除的东西会进回收站）') : uiText('已关闭删除'));
     lastState = { ...(lastState || {}), allowDelete: event.target.checked };
     applyDeleteUI();
     loadTrash();

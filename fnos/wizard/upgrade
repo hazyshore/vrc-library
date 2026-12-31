@@ -4,12 +4,12 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "这个版本起素材库有自己的账号：没登录看不到任何内容。请设置第一个管理员（升级后用它登录，原来的「我的模型」会转给它），登录后可以在「设置 → 账号」里给家人建账号。之后也可以在「应用设置」里换新密码来重置这个管理员的密码。"
+        "helpText": "这个版本起素材库有自己的账号：没登录看不到任何内容。请设置第一个管理员（升级后用它登录，原来的「我的模型」会转给它），登录后可以在「设置 → 账号」里给家人建账号。之后也可以在「应用设置」里换新密码来重置这个管理员的密码。\nSet the first admin username and password to sign in after upgrading and keep My Avatars.\n更新後にログインしてマイアバターを引き継ぐ管理者名とパスワードを設定してください。"
       },
       {
         "type": "text",
         "field": "wizard_admin_user",
-        "label": "管理员用户名",
+        "label": "管理员用户名 / Username / ユーザー名",
         "rules": [
           {
             "required": true,
@@ -24,7 +24,7 @@
       {
         "type": "password",
         "field": "wizard_admin_password",
-        "label": "管理员密码",
+        "label": "管理员密码 / Password / パスワード",
         "rules": [
           {
             "required": true,
@@ -47,13 +47,13 @@
         "label": "IPv6 监听",
         "initValue": "off",
         "options": [
-          { "label": "关闭（仅 IPv4）", "value": "off" },
-          { "label": "开启（IPv4 和 IPv6）", "value": "on" }
+          { "label": "关闭 / Off / オフ（IPv4）", "value": "off" },
+          { "label": "开启 / On / オン（IPv4 + IPv6）", "value": "on" }
         ]
       },
       {
         "type": "tips",
-        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。"
+        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。\nIPv6 may expose HTTP and HTTPS to the Internet. Restrict access with a firewall first.\nIPv6 で外部公開される場合があります。先にファイアウォールでアクセスを制限してください。"
       }
     ]
   }

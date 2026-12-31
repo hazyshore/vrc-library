@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+func TestFnosLanguage(t *testing.T) {
+	old := deployment
+	t.Cleanup(func() { deployment = old })
+	t.Setenv("TRIM_PKGVAR", "")
+	for _, tc := range []struct{ build, language, want string }{
+		{"fnos", "", "zh-CN"},
+		{"fnos", "zh-Hans", "zh-CN"},
+		{fnosTestDeployment, "ja_JP", "ja-JP"},
+		{"fnos", "en-GB", "en-US"},
+		{"fnos", "de-DE", "en-US"},
+		{"docker", "ja-JP", ""},
+	} {
+		deployment = tc.build
+		t.Setenv("TRIM_SYS_LANGUAGE", tc.language)
+		if got := fnosLanguage(); got != tc.want {
+			t.Errorf("%s %q: got %q, want %q", tc.build, tc.language, got, tc.want)
+		}
+	}
+}
+
 // 页面不缓存；页面里的样式、脚本带内容指纹，带对了指纹的可以长期缓存，不带或指纹过时的不缓存
 func TestStaticAssetCaching(t *testing.T) {
 	lib := newTestLibrary(t, t.TempDir())

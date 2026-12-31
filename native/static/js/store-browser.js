@@ -54,7 +54,7 @@ function renderShopFrame(d) {
   }
   setShopMode('worker');
   if (d.selection !== undefined) {
-    copyText(d.selection, '网页选中文字');
+    copyText(d.selection, uiText('网页选中文字'));
     return;
   }
   shopView.tab = d.tab;
@@ -67,18 +67,18 @@ function renderShopFrame(d) {
   }
   if (document.activeElement !== $('shopAddress')) $('shopAddress').value = d.url || '';
   $('shopExternal').href = shopExternal(d.url);
-  $('shopTabs').innerHTML = (d.tabs || []).map((t) => `<button type="button" class="btn${t.id === d.tab ? ' primary' : ''}" data-shop-tab="${esc(t.id)}" title="${esc(t.url)}">${esc(t.title || '新标签页')}</button>`).join('');
-  $('shopStatus').textContent = d.notice || '网页在 NAS 浏览器运行；可点击、滚动、拖选或输入文字。登录与验证请亲自操作。';
+  $('shopTabs').innerHTML = (d.tabs || []).map((t) => `<button type="button" class="btn${t.id === d.tab ? ' primary' : ''}" data-shop-tab="${esc(t.id)}" title="${esc(t.url)}">${esc(t.title || uiText('新标签页'))}</button>`).join('');
+  $('shopStatus').textContent = d.notice || uiText('网页在 NAS 浏览器运行；可点击、滚动、拖选或输入文字。登录与验证请亲自操作。');
   $('shopDownloads').innerHTML = (d.downloads || []).map((f) => `<li><span>${esc(f.name)}</span>${f.status === 'complete'
-    ? `<a class="btn" href="api/store-browser?${shopView.buyer === 'payhip' ? 'platform=payhip&amp;' : ''}download=${encodeURIComponent(f.id)}&name=${encodeURIComponent(f.name)}">保存到电脑</a>`
-    : `<small>${f.status === 'failed' ? '下载失败' : '下载中…'}</small>`}</li>`).join('');
+    ? uiMarkup`<a class="btn" href="api/store-browser?${shopView.buyer === 'payhip' ? 'platform=payhip&amp;' : ''}download=${encodeURIComponent(f.id)}&name=${encodeURIComponent(f.name)}">保存到电脑</a>`
+    : `<small>${f.status === 'failed' ? uiText('下载失败') : uiText('下载中…')}</small>`}</li>`).join('');
   $('shopDownloadBox').hidden = !(d.downloads || []).length;
   const product = /^https:\/\/(?:[a-z0-9-]+\.)?booth\.pm\/(?:[a-z]{2}\/)?items\/\d{4,9}(?:[/?#]|$)/i.test(d.url || '');
   $('shopLookup').disabled = !product;
   if (d.dialog) {
-    const accept = confirm(d.dialog.message || '网页提示');
+    const accept = confirm(d.dialog.message || uiText('网页提示'));
     let text = '';
-    if (accept && d.dialog.type === 'prompt') text = prompt('网页需要输入：', '') || '';
+    if (accept && d.dialog.type === 'prompt') text = prompt(uiText('网页需要输入：'), '') || '';
     shopCommand({ action: 'dialog', accept, text });
   }
 }
@@ -92,7 +92,7 @@ function shopCommand(body) {
   shopView.queue = shopView.queue.catch(() => {}).then(async () => {
     if (seq !== shopView.seq || $('storeBrowserDialog').hidden) return;
     try {
-      $('shopBusy').textContent = body.action === 'snapshot' ? '' : '正在操作…';
+      $('shopBusy').textContent = body.action === 'snapshot' ? '' : uiText('正在操作…');
       const d = await api(shopView.buyer ? 'api/store-browser?platform=' + shopView.buyer : 'api/store-browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: shopView.tab, hash: shopView.hash, ...body }) });
       if (seq === shopView.seq && !$('storeBrowserDialog').hidden) renderShopFrame(d);
     } catch (e) {
@@ -114,13 +114,13 @@ function shopCommand(body) {
 
 async function openLegacyStoreBrowser(item = null, buyer = '', shopURL = '') {
   if (!can('booth') || isGuestUser()) {
-    toast('需要商品来源与 BOOTH 权限');
+    toast(uiText('需要商品来源与 BOOTH 权限'));
     return;
   }
   shopView.buyer = buyer;
   shopView.purchasePage = buyer === 'payhip' && shopURL.includes('/b-account') && !$('payhipAccount').hidden;
   const isolated = Boolean(buyer);
-  $('gumroadFinish').textContent = buyer === 'payhip' && !shopView.purchasePage ? '返回商店' : '登录完成并同步';
+  $('gumroadFinish').textContent = buyer === 'payhip' && !shopView.purchasePage ? uiText('返回商店') : uiText('登录完成并同步');
   $('gumroadFinish').hidden = !isolated;
   $('shopSearch').hidden = $('shopLookup').hidden = $('shopMode').hidden = isolated;
   $('shopTabs').replaceChildren();
@@ -139,8 +139,8 @@ async function openLegacyStoreBrowser(item = null, buyer = '', shopURL = '') {
   $('storeBrowserDialog').hidden = false;
   document.body.style.overflow = 'hidden';
   $('shopQuery').value = item ? shopMaterialQuery(item) : '';
-  $('shopMaterial').textContent = item ? '当前素材：' + shownTitle(item) : '完整原站浏览 · 登录状态按素材库账号保留';
-  if (isolated) $('shopMaterial').textContent = '请在专用浏览器里登录 ' + sourcePlatform(buyer) + ' 并完成原站验证。';
+  $('shopMaterial').textContent = item ? uiText('当前素材：') + shownTitle(item) : uiText('完整原站浏览 · 登录状态按素材库账号保留');
+  if (isolated) $('shopMaterial').textContent = uiText('请在专用浏览器里登录 ') + sourcePlatform(buyer) + uiText(' 并完成原站验证。');
   $('shopText').value = '';
   $('shopToken').value = '';
   $('shopLookupResult').textContent = '';
@@ -164,10 +164,10 @@ async function openLegacyStoreBrowser(item = null, buyer = '', shopURL = '') {
     $('shopAddress').value = url;
     $('shopExternal').href = shopExternal(url);
     if (!ready.configured) {
-      $('shopStatus').textContent = isolated ? '请管理员先连接新版独立浏览器组件。' : '首次使用请在下方选择飞牛 Chrome 或独立组件，连接后可在这里浏览原站。';
+      $('shopStatus').textContent = isolated ? uiText('请管理员先连接新版独立浏览器组件。') : uiText('首次使用请在下方选择飞牛 Chrome 或独立组件，连接后可在这里浏览原站。');
       return;
     }
-    if (ready.mode === 'fnos') renderShopFrame({ mode: 'fnos', viewURL: ready.viewURL, url, notice: '正在连接 NAS Chrome，完整窗口可用于登录和手动验证…' });
+    if (ready.mode === 'fnos') renderShopFrame({ mode: 'fnos', viewURL: ready.viewURL, url, notice: uiText('正在连接 NAS Chrome，完整窗口可用于登录和手动验证…') });
     await shopCommand({ action: 'navigate', url });
   } catch (e) {
     $('shopStatus').textContent = e.message;
@@ -298,7 +298,7 @@ function bindStoreBrowser() {
   $('shopLookup').addEventListener('click', async () => {
     try {
       const d = await api('api/extension/lookup?url=' + encodeURIComponent($('shopAddress').value));
-      $('shopLookupResult').textContent = ({ confirmed_match: '库里有已确认来源', candidate_match: '库里有候选，需核对', name_match: '名称可能相同，需核对', no_visible_match: '当前可见素材中未找到' })[d.status] || d.status;
+      $('shopLookupResult').textContent = ({ confirmed_match: uiText('库里有已确认来源'), candidate_match: uiText('库里有候选，需核对'), name_match: uiText('名称可能相同，需核对'), no_visible_match: uiText('当前可见素材中未找到') })[d.status] || d.status;
       for (const m of d.matches || []) {
         const a = document.createElement('a');
         a.href = m.libraryUrl;

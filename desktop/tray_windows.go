@@ -126,8 +126,8 @@ func (a *desktopApp) notifyInbox(count int) {
 	if hwnd := a.tray.window.Load(); hwnd != 0 && a.tray.available.Load() {
 		data := trayIconFor(hwnd)
 		data.Flags = 0x10 // NIF_INFO
-		copy(data.InfoTitle[:], windows.StringToUTF16("下载待入库"))
-		copy(data.Info[:], windows.StringToUTF16(fmt.Sprintf("%d 个素材已下载完成，点击选择入库位置。", count)))
+		copy(data.InfoTitle[:], windows.StringToUTF16(a.text("下载待入库")))
+		copy(data.Info[:], windows.StringToUTF16(fmt.Sprintf(a.text("%d 个素材已下载完成，点击选择入库位置。"), count)))
 		data.notify(trayNIMModify)
 	}
 }
@@ -176,7 +176,7 @@ func (a *desktopApp) runTray(ctx context.Context) {
 		}
 		data := trayIconFor(hwnd)
 		data.Flags, data.Callback, data.Icon = trayNotifyFlags, trayNotifyMessage, icon
-		copy(data.Tip[:], windows.StringToUTF16("VRC 素材库"))
+		copy(data.Tip[:], windows.StringToUTF16(a.text("VRC 素材库")))
 		ok := data.notify(trayNIMAdd) || data.notify(trayNIMModify)
 		if ok {
 			data.Version = trayNotifyVersion
@@ -276,7 +276,7 @@ func (a *desktopApp) trayMenu(ctx context.Context, hwnd uintptr) {
 	}
 	defer procDestroyTrayMenu.Call(menu)
 	add := func(id, flags uintptr, label string) {
-		text, _ := windows.UTF16PtrFromString(label)
+		text, _ := windows.UTF16PtrFromString(a.text(label))
 		procAppendTrayMenu.Call(menu, flags, id, uintptr(unsafe.Pointer(text)))
 	}
 	keep := a.retainOnClose()

@@ -30,9 +30,9 @@ function closeTagPage() {
 }
 
 const TAG_TAB_HINT = {
-  tags: '找标签：如 猫耳、白、lilToon、メイド',
-  shops: '找店铺：店铺名或标签',
-  gap: '找模型',
+  tags: uiText('找标签：如 猫耳、白、lilToon、メイド'),
+  shops: uiText('找店铺：店铺名或标签'),
+  gap: uiText('找模型'),
 };
 
 async function showTagTab(tab) {
@@ -41,7 +41,7 @@ async function showTagTab(tab) {
   $('tagSearch').placeholder = TAG_TAB_HINT[tab];
   $('tagNav').hidden = tab !== 'tags';
   $('tagShuffle').hidden = tab !== 'tags';
-  $('tagBody').innerHTML = '<p class="set-help">读取中…</p>';
+  $('tagBody').innerHTML = uiMarkup('<p class="set-help">读取中…</p>');
   $('tagBody').scrollTop = 0;
   try {
     if (tab === 'tags') await loadTagData();
@@ -61,15 +61,15 @@ function renderTagTab() {
 }
 
 function tagPill(t) {
-  const tip = [t.hint, t.raw && t.raw.length ? `BOOTH 标签：${t.raw.join('、')}` : '按商品名和介绍里的关键词'].filter(Boolean).join('\n');
-  return `<button class="tag-pill" type="button" data-ctag="${esc(t.key)}" data-name="${esc(t.name)}" title="${esc(tip)}">${esc(t.name)}<span>${t.count.toLocaleString()}</span></button>`;
+  const tip = [t.hint, t.raw && t.raw.length ? uiText`BOOTH 标签：${t.raw.join('、')}` : uiText('按商品名和介绍里的关键词')].filter(Boolean).join('\n');
+  return `<button class="tag-pill" type="button" data-ctag="${esc(t.key)}" data-name="${esc(t.name)}" title="${esc(tip)}">${esc(t.name)}<span>${t.count.toLocaleString(uiLanguage)}</span></button>`;
 }
 
 function tagCard(t, small) {
   return `
     <button class="tag-card" type="button" data-ctag="${esc(t.key)}" data-name="${esc(t.name)}" title="${esc(t.hint || '')}">
       <img src="${thumbURL({ id: t.coverId }, t.cover, 480)}" alt="" loading="lazy">
-      <span class="tag-card-text"><small>${esc(small || t.key.split('/')[0])}</small><b>${esc(t.name)}</b><em>${t.count.toLocaleString()}</em></span>
+      <span class="tag-card-text"><small>${esc(small || t.key.split('/')[0])}</small><b>${esc(t.name)}</b><em>${t.count.toLocaleString(uiLanguage)}</em></span>
     </button>`;
 }
 
@@ -80,48 +80,48 @@ function renderTagPage() {
   const match = (t) => !q || t.name.toLowerCase().includes(q) || (t.raw || []).some((r) => r.toLowerCase().includes(q));
   const groups = d.groups.map((g) => ({ name: g.name, tags: g.tags.filter(match) })).filter((g) => g.tags.length);
   $('tagSummary').textContent = d.total
-    ? `本地 ${d.total.toLocaleString()} 个素材里，${d.tagged.toLocaleString()} 个有整理过的标签（来自 BOOTH 标签和商品名、介绍里的关键词）`
-    : '还没有素材';
+    ? uiText`本地 ${d.total.toLocaleString(uiLanguage)} 个素材里，${d.tagged.toLocaleString(uiLanguage)} 个有整理过的标签（来自 BOOTH 标签和商品名、介绍里的关键词）`
+    : uiText('还没有素材');
   // 当季
   const month = new Date().getMonth() + 1;
   const seasonGroup = d.groups.find((g) => g.name === '季节');
   const season = q || !seasonGroup ? [] : SEASON_TAGS[month].map((n) => seasonGroup.tags.find((t) => t.name === n)).filter((t) => t && t.coverId);
-  $('tagNav').innerHTML = (season.length ? '<button type="button" data-tag-jump="season">当季</button>' : '')
-    + (q ? '' : '<button type="button" data-tag-jump="featured">热门</button>')
+  $('tagNav').innerHTML = (season.length ? uiMarkup('<button type="button" data-tag-jump="season">当季</button>') : '')
+    + (q ? '' : uiMarkup('<button type="button" data-tag-jump="featured">热门</button>'))
     + groups.map((g) => `<button type="button" data-tag-jump="${esc(g.name)}">${esc(g.name)}<span>${g.tags.length}</span></button>`).join('');
   const seasonHTML = season.length
-    ? `<section class="tag-sec" id="tagSec-season"><h3>当季<small>${month} 月</small></h3><div class="tag-cards">${season.map((t) => tagCard(t, '季节')).join('')}</div></section>`
+    ? uiMarkup`<section class="tag-sec" id="tagSec-season"><h3>当季<small>${month} 月</small></h3><div class="tag-cards">${season.map((t) => tagCard(t, uiText('季节'))).join('')}</div></section>`
     : '';
   const featured = !q && d.featured.length
-    ? `<section class="tag-sec" id="tagSec-featured"><h3>热门标签</h3><div class="tag-cards">${d.featured.map((t) => tagCard(t)).join('')}</div></section>`
+    ? uiMarkup`<section class="tag-sec" id="tagSec-featured"><h3>热门标签</h3><div class="tag-cards">${d.featured.map((t) => tagCard(t)).join('')}</div></section>`
     : '';
   const sections = groups.map((g) => `<section class="tag-sec" id="tagSec-${esc(g.name)}">
       <h3>${esc(g.name)}<small>${g.tags.length}</small></h3>
-      ${g.name === '其他' ? '<p class="set-help">还没整理进上面分组的 BOOTH 原始标签（本地至少 3 个素材在用的）。</p>' : ''}
+      ${g.name === '其他' ? uiMarkup('<p class="set-help">还没整理进上面分组的 BOOTH 原始标签（本地至少 3 个素材在用的）。</p>') : ''}
       <div class="tag-pills">${g.tags.map(tagPill).join('')}</div>
     </section>`).join('');
-  $('tagBody').innerHTML = seasonHTML + featured + sections || '<p class="set-help">没有符合的标签。</p>';
+  $('tagBody').innerHTML = seasonHTML + featured + sections || uiMarkup('<p class="set-help">没有符合的标签。</p>');
 }
 
 function renderShopTab() {
   const shops = (tagPage.shops && tagPage.shops.shops) || [];
   const q = tagPage.filter.trim().toLowerCase();
   const list = shops.filter((s) => !q || s.name.toLowerCase().includes(q) || s.tags.some((t) => t.toLowerCase().includes(q)));
-  $('tagSummary').textContent = `本地素材来自 ${shops.length.toLocaleString()} 个 BOOTH 店铺（只算绑了 Booth 号、读到店铺名的），按素材数排`;
+  $('tagSummary').textContent = uiText`本地素材来自 ${shops.length.toLocaleString(uiLanguage)} 个 BOOTH 店铺（只算绑了 Booth 号、读到店铺名的），按素材数排`;
   // 一家一行：左边店名、素材数、主要类型、最新一个、常见标签（点了筛出这家），右边最新的 3 张封面（点了打开那个素材）
-  $('tagBody').innerHTML = list.length ? `<div class="shop-rows">${list.map((s) => `
+  $('tagBody').innerHTML = list.length ? `<div class="shop-rows">${list.map((s) => uiMarkup`
     <div class="shop-row">
       <button class="shop-row-info" type="button" data-shop-pick="${esc(s.name)}" title="筛出「${esc(s.name)}」的全部素材">
         <b class="shop-row-name">${esc(s.name)}</b>
-        <span class="shop-row-meta"><span>${s.count.toLocaleString()} 个素材</span>${s.types.length ? `<span class="shop-row-type">${esc(s.types[0])}</span>` : ''}</span>
-        ${s.latest ? `<span class="shop-row-latest">最新：${esc(s.latest)}</span>` : ''}
+        <span class="shop-row-meta"><span>${s.count.toLocaleString(uiLanguage)} 个素材</span>${s.types.length ? `<span class="shop-row-type">${esc(s.types[0])}</span>` : ''}</span>
+        ${s.latest ? uiMarkup`<span class="shop-row-latest">最新：${esc(s.latest)}</span>` : ''}
         ${s.tags.length ? `<span class="shop-row-tags">${s.tags.map((t) => `<span>#${esc(t)}</span>`).join('')}</span>` : ''}
       </button>
       <div class="shop-row-covers">${[0, 1, 2].map((i) => {
         const c = s.covers[i];
-        return c ? `<button type="button" data-open-id="${esc(c.id)}" aria-label="打开这个素材"><img src="${thumbURL({ id: c.id }, c.cover, 320)}" alt="" loading="lazy"></button>` : '<span></span>';
+        return c ? uiMarkup`<button type="button" data-open-id="${esc(c.id)}" aria-label="打开这个素材"><img src="${thumbURL({ id: c.id }, c.cover, 320)}" alt="" loading="lazy"></button>` : '<span></span>';
       }).join('')}</div>
-    </div>`).join('')}</div>` : `<p class="set-help">${shops.length ? '没有符合的店铺。' : '还没有读到店铺：素材绑上 Booth 号、打开「设置 → 识别与分类 → BOOTH」读取资料后就有。'}</p>`;
+    </div>`).join('')}</div>` : `<p class="set-help">${shops.length ? uiText('没有符合的店铺。') : uiText('还没有读到店铺：素材绑上 Booth 号、打开「设置 → 识别与分类 → BOOTH」读取资料后就有。')}</p>`;
 }
 
 function renderGapTab() {
@@ -130,23 +130,23 @@ function renderGapTab() {
   const q = tagPage.filter.trim().toLowerCase();
   const rows = g.avatars.filter((a) => !q || a.name.toLowerCase().includes(q) || avatarLabel(a.name).toLowerCase().includes(q));
   $('tagSummary').textContent = g.mine
-    ? '我的模型 × 素材类型：每格是本地适配这个模型的这类素材数，越深越多，「—」是还没有'
-    : '素材最多的 12 个模型 × 素材类型（在「适配模型」菜单里把模型标成「我的」，这里就只列你的模型）';
+    ? uiText('我的模型 × 素材类型：每格是本地适配这个模型的这类素材数，越深越多，「—」是还没有')
+    : uiText('素材最多的 12 个模型 × 素材类型（在「适配模型」菜单里把模型标成「我的」，这里就只列你的模型）');
   if (!g.cats.length || !rows.length) {
-    $('tagBody').innerHTML = '<p class="set-help">还没有能对上模型的素材。</p>';
+    $('tagBody').innerHTML = uiMarkup('<p class="set-help">还没有能对上模型的素材。</p>');
     return;
   }
   const colMax = g.cats.map((c) => Math.max(1, ...g.avatars.map((a) => a.cells[c.name] || 0)));
-  $('tagBody').innerHTML = `<div class="gap-wrap"><table class="gap-table">
+  $('tagBody').innerHTML = uiMarkup`<div class="gap-wrap"><table class="gap-table">
     <thead><tr><th scope="col">模型</th>${g.cats.map((c) => `<th scope="col">${esc(c.name)}</th>`).join('')}<th scope="col">合计</th></tr></thead>
     <tbody>${rows.map((a) => `<tr>
       <th scope="row"><button class="text-btn" type="button" data-gap-avatar="${esc(a.name)}" data-gap-cat="">${esc(avatarLabel(a.name))}</button></th>
       ${g.cats.map((c, i) => {
         const n = a.cells[c.name] || 0;
         const level = n ? Math.ceil((n / colMax[i]) * 4) : 0;
-        return `<td><button class="gap-cell lv${level}" type="button" data-gap-avatar="${esc(a.name)}" data-gap-cat="${esc(c.name)}" title="${esc(avatarLabel(a.name))} · ${esc(c.name)}：${n}"${n ? '' : ' disabled'}>${n ? n.toLocaleString() : '—'}</button></td>`;
+        return `<td><button class="gap-cell lv${level}" type="button" data-gap-avatar="${esc(a.name)}" data-gap-cat="${esc(c.name)}" title="${esc(avatarLabel(a.name))} · ${esc(c.name)}：${n}"${n ? '' : ' disabled'}>${n ? n.toLocaleString(uiLanguage) : '—'}</button></td>`;
       }).join('')}
-      <td class="gap-total">${a.total.toLocaleString()}</td>
+      <td class="gap-total">${a.total.toLocaleString(uiLanguage)}</td>
     </tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -195,7 +195,7 @@ function addFilterParams(params) {
 function renderSameBody(count) {
   const chip = $('sameBodyChip');
   chip.hidden = !state.avatar || state.avatar === '@mine' || !count;
-  chip.textContent = `同素体 ${Number(count || 0).toLocaleString()} 件`;
+  chip.textContent = uiText`同素体 ${Number(count || 0).toLocaleString(uiLanguage)} 件`;
   chip.setAttribute('aria-pressed', String(store.get('sameBody', true)));
 }
 
@@ -206,20 +206,20 @@ function renderCtagBar(facets) {
   const bar = $('ctagBar');
   if (!facets || (!state.ctags.length && !state.avatar && !state.cat)) { bar.hidden = true; bar.innerHTML = ''; return; }
   const x = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
-  const chosen = state.ctags.map((t, i) => `<button class="filter-chip" type="button" data-ctag-del="${i}" aria-label="取消标签 ${esc(t.name)}">${esc(t.name)}${x}</button>`).join('');
+  const chosen = state.ctags.map((t, i) => uiMarkup`<button class="filter-chip" type="button" data-ctag-del="${i}" aria-label="取消标签 ${esc(t.name)}">${esc(t.name)}${x}</button>`).join('');
   const types = (facets.types || []).map((t) => t.name === state.cat
-    ? `<button class="filter-chip" type="button" data-cat="" aria-label="取消只看 ${esc(t.name)}">${esc(t.name)} ${t.count.toLocaleString()}${x}</button>`
-    : `<button class="tag-pill" type="button" data-cat="${esc(t.name)}" title="只看「${esc(t.name)}」">${esc(t.name)}<span>${t.count.toLocaleString()}</span></button>`).join('');
-  const paired = (facets.paired || []).map((p) => `<button class="tag-pill" type="button" data-ctag-add="${esc(p.key)}" data-name="${esc(p.name)}" title="加上「${esc(p.name)}」：剩 ${p.count} 个">+ ${esc(p.name)}<span>${p.count.toLocaleString()}</span></button>`).join('');
-  const avatars = state.avatar ? '' : (facets.avatars || []).map((a) => `<button class="text-btn" type="button" data-facet-avatar="${esc(a.name)}" title="只看适配 ${esc(avatarLabel(a.name))} 的">${esc(avatarLabel(a.name))} ${a.count.toLocaleString()}</button>`).join('');
-  const shuffle = `<button class="text-btn ctag-shuffle" type="button" data-shuffle>${state.sort === 'random' ? '换一组' : '随机浏览'}</button>`;
+    ? uiMarkup`<button class="filter-chip" type="button" data-cat="" aria-label="取消只看 ${esc(t.name)}">${esc(t.name)} ${t.count.toLocaleString(uiLanguage)}${x}</button>`
+    : uiMarkup`<button class="tag-pill" type="button" data-cat="${esc(t.name)}" title="只看「${esc(t.name)}」">${esc(t.name)}<span>${t.count.toLocaleString(uiLanguage)}</span></button>`).join('');
+  const paired = (facets.paired || []).map((p) => uiMarkup`<button class="tag-pill" type="button" data-ctag-add="${esc(p.key)}" data-name="${esc(p.name)}" title="加上「${esc(p.name)}」：剩 ${p.count} 个">+ ${esc(p.name)}<span>${p.count.toLocaleString(uiLanguage)}</span></button>`).join('');
+  const avatars = state.avatar ? '' : (facets.avatars || []).map((a) => uiMarkup`<button class="text-btn" type="button" data-facet-avatar="${esc(a.name)}" title="只看适配 ${esc(avatarLabel(a.name))} 的">${esc(avatarLabel(a.name))} ${a.count.toLocaleString(uiLanguage)}</button>`).join('');
+  const shuffle = `<button class="text-btn ctag-shuffle" type="button" data-shuffle>${state.sort === 'random' ? uiText('换一组') : uiText('随机浏览')}</button>`;
   const showTypes = types && ((facets.types || []).length > 1 || state.cat);
   bar.hidden = false;
   bar.innerHTML = `
-    ${chosen ? `<div class="ctag-row"><span class="ctag-label">标签</span>${chosen}${state.ctags.length > 1 ? '<button class="text-btn" type="button" data-ctag-clear>全部取消</button>' : ''}${shuffle}</div>` : ''}
-    ${showTypes ? `<div class="ctag-row"><span class="ctag-label">类型</span><div class="ctag-pills">${types}</div>${chosen ? '' : shuffle}</div>` : ''}
-    ${paired ? `<div class="ctag-row"><span class="ctag-label">${chosen ? '再加一个' : '常见标签'}</span><div class="ctag-pills">${paired}</div></div>` : ''}
-    ${avatars ? `<div class="ctag-row ctag-facts"><span class="ctag-avatars">常配 ${avatars}</span></div>` : ''}`;
+    ${chosen ? uiMarkup`<div class="ctag-row"><span class="ctag-label">标签</span>${chosen}${state.ctags.length > 1 ? uiMarkup('<button class="text-btn" type="button" data-ctag-clear>全部取消</button>') : ''}${shuffle}</div>` : ''}
+    ${showTypes ? uiMarkup`<div class="ctag-row"><span class="ctag-label">类型</span><div class="ctag-pills">${types}</div>${chosen ? '' : shuffle}</div>` : ''}
+    ${paired ? `<div class="ctag-row"><span class="ctag-label">${chosen ? uiText('再加一个') : uiText('常见标签')}</span><div class="ctag-pills">${paired}</div></div>` : ''}
+    ${avatars ? uiMarkup`<div class="ctag-row ctag-facts"><span class="ctag-avatars">常配 ${avatars}</span></div>` : ''}`;
   if (!chosen && !showTypes && !paired && !avatars) { bar.hidden = true; bar.innerHTML = ''; }
 }
 
@@ -268,9 +268,9 @@ function renderSuggest() {
   suggest.active = Math.min(suggest.active, list.length - 1);
   box.hidden = !list.length;
   box.innerHTML = list.length
-    ? '<div class="suggest-head">按标签筛选</div>' + list.map((s, i) => `<button type="button" role="option" class="${i === suggest.active ? 'active' : ''}" data-sug="${i}" aria-selected="${i === suggest.active}">
+    ? uiMarkup('<div class="suggest-head">按标签筛选</div>') + list.map((s, i) => `<button type="button" role="option" class="${i === suggest.active ? 'active' : ''}" data-sug="${i}" aria-selected="${i === suggest.active}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>
-        <b>${esc(s.t.name)}</b><small>${esc(s.group)} · ${s.t.count.toLocaleString()}</small></button>`).join('')
+        <b>${esc(s.t.name)}</b><small>${esc(s.group)} · ${s.t.count.toLocaleString(uiLanguage)}</small></button>`).join('')
     : '';
 }
 

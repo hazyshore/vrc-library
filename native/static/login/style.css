@@ -135,7 +135,7 @@ input.bad { border-color: #ff9690; }
   align-items: center;
   pointer-events: none;
 }
-.sound, .desk-switch, .skip {
+.sound, .desk-switch, .skip, #languageSelect {
   min-height: 40px;
   padding: 6px 13px;
   border: 1px solid #907178;
@@ -144,8 +144,11 @@ input.bad { border-color: #ff9690; }
   color: var(--ink);
   font-size: 13px;
 }
-.sound, .desk-switch { pointer-events: auto; }
-.sound { margin-left: auto; }
+.sound, .desk-switch, #languageSelect { pointer-events: auto; }
+#languageSelect { margin-left: auto; max-width: 42vw; color-scheme: dark; }
+.tools { gap: 8px; flex-wrap: wrap; }
+h1:not(:lang(zh)) { white-space: normal; font-size: clamp(32px, 3.5vw, 48px); }
+h1:lang(ja) { font-size: clamp(25px, 7.8vw, 33px); word-break: keep-all; overflow-wrap: anywhere; }
 .sound[aria-pressed="true"] { color: var(--light); border-color: var(--light); }
 .desk-switch { display: flex; align-items: center; text-decoration: none; }
 .playing .tools { visibility: hidden; }

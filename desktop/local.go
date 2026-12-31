@@ -158,7 +158,7 @@ func (a *desktopApp) pickAdditionalRoot(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 403, map[string]string{"error": "请在桌面本地库中选择文件夹"})
 		return
 	}
-	dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "添加素材文件夹"})
+	dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: a.text("添加素材文件夹")})
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return

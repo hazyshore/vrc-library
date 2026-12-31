@@ -3,10 +3,10 @@
 function sourceImportHashes(worker, members, backup, progress) {
   return new Promise((resolve, reject) => {
     worker.onmessage = ({data}) => {
-      if (data.progress) { progress('校验 ' + data.progress.name + ' · ' + formatSize(data.progress.bytes) + ' / ' + formatSize(data.progress.size)); return; }
+      if (data.progress) { progress(uiText('校验 ') + data.progress.name + ' · ' + formatSize(data.progress.bytes) + ' / ' + formatSize(data.progress.size)); return; }
       if (data.error) reject(new Error(data.error)); else resolve(data.proofs);
     };
-    worker.onerror = () => reject(new Error('文件校验失败，请重新选择原件'));
+    worker.onerror = () => reject(new Error(uiText('文件校验失败，请重新选择原件')));
     worker.postMessage({ members, backup });
   });
 }
@@ -72,7 +72,7 @@ async function stageSourceMember(member, zip, target, staged, progress) {
       const piece = blob.slice(start, start + chunkSize);
       try {
         const ack = await api('api/upload/chunk?id=' + encodeURIComponent(id) + '&offset=' + offset, { method: 'PUT', body: piece });
-        if (ack.received !== offset + piece.size) throw new Error('服务器接收进度不符');
+        if (ack.received !== offset + piece.size) throw new Error(uiText('服务器接收进度不符'));
       } catch (err) {
         if (err.status === 413 && chunkSize > 512 << 10) { chunkSize >>= 1; continue; }
         const receipt = await uploadPost('api/upload/status', { id });
@@ -99,6 +99,6 @@ async function stageSourceMember(member, zip, target, staged, progress) {
     });
     await flush();
   }
-  if (offset !== size) throw new Error('原件读取不完整，请重新选择文件夹');
+  if (offset !== size) throw new Error(uiText('原件读取不完整，请重新选择文件夹'));
   return { id, path: member.path };
 }

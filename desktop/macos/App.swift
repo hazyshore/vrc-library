@@ -104,14 +104,14 @@ extension DesktopApp {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
         let alert = dialog(message)
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: language.text("取消"))
         alert.beginSheetModal(for: window) { response in completionHandler(response == .alertFirstButtonReturn) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
         let alert = dialog(prompt)
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: language.text("取消"))
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
         input.stringValue = defaultText ?? ""
         alert.accessoryView = input
@@ -124,7 +124,7 @@ extension DesktopApp {
     private func dialog(_ message: String) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = message
-        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: language.text("确定"))
         return alert
     }
 }
@@ -135,6 +135,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     private let manager = FileManager.default
     private let downloads = WebDownloads()
     private var settings = LauncherSettings()
+    private var language: DesktopLanguage { settings.language ?? DesktopLanguage() }
     private var settingsURL: URL!
     private var homeURL: URL!
     private var library: LibraryProcess!
@@ -159,6 +160,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     private lazy var libraryView: WKWebView = {
         let configuration = WKWebViewConfiguration()
         let controller = configuration.userContentController
+        controller.addScriptMessageHandler(self, contentWorld: .page, name: "vrcLanguage")
         // Keep the library's appearance observer in an isolated world.
         controller.add(self, contentWorld: .defaultClient, name: "vrcWindowAppearance")
         controller.addUserScript(WKUserScript(source: LibraryWebView.appearanceScript, injectionTime: .atDocumentEnd,
@@ -195,7 +197,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         }
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "VRC 素材库"
+        window.title = language.text("VRC 素材库")
         window.minSize = NSSize(width: 760, height: 520)
         window.isReleasedWhenClosed = false
         window.center()
@@ -254,7 +256,15 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     private func showHome(switching: Bool, recovering: Bool = false, failure: String = "") {
         self.switching = switching
         self.recovering = recovering
-        connectionFailure = failure
+        connectionFailure = language.text(failure)
+        do {
+            let scripts = homeView.configuration.userContentController
+            scripts.removeAllUserScripts()
+            scripts.addUserScript(WKUserScript(source: try language.launcherScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        } catch {
+            showAlert("应用包不完整，请重新安装 VRC 素材库。")
+            return
+        }
         setLibraryGlass(false)
         window.appearance = nil
         window.contentView = homeView
@@ -271,8 +281,8 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
 
     private func showAlert(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "VRC 素材库"
-        alert.informativeText = message
+        alert.messageText = language.text("VRC 素材库")
+        alert.informativeText = language.text(message)
         if let window, window.isVisible, window.attachedSheet == nil { alert.beginSheetModal(for: window, completionHandler: nil) }
         else { alert.runModal() }
     }
@@ -303,16 +313,37 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        if message.name == "vrcLanguage" {
+            // The library gets a language-only bridge, never the launcher or its credentials.
+            let base = settings.mode == "local" ? library.url : URL(string: settings.server)
+            guard message.webView === libraryView, window.contentView === libraryContentView,
+                  message.frameInfo.isMainFrame, let url = message.frameInfo.request.url, sameOrigin(url, base),
+                  let request = message.body as? [String: Any] else {
+                replyHandler(nil, "Invalid language request")
+                return
+            }
+            do {
+                if !request.isEmpty { try changeLanguage(request) }
+                replyHandler(language.payload, nil)
+            } catch { replyHandler(nil, language.text(error.localizedDescription)) }
+            return
+        }
         // Only the bundled launch page can use the launcher bridge.
         guard message.webView === homeView, window.contentView === homeView, message.frameInfo.isMainFrame,
               message.frameInfo.request.url?.standardizedFileURL == homeURL,
               let request = message.body as? [String: Any], let path = request["path"] as? String else {
-            replyHandler(nil, "无法识别此启动请求。")
+            replyHandler(nil, language.text("无法识别此启动请求。"))
             return
         }
         let body = request["body"] as? [String: String] ?? [:]
         do {
             switch path {
+            case "/api/language":
+                try changeLanguage(request["body"] as? [String: Any] ?? [:])
+                replyHandler(language.payload, nil)
+            case "/reload-language":
+                replyHandler([:], nil)
+                showHome(switching: true, recovering: recovering)
             case "/config":
                 var result = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any] ?? [:]
                 result["created"] = library.hasAccounts
@@ -359,12 +390,25 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             default:
                 throw LauncherError("此操作在 Mac 版中不可用。")
             }
-        } catch { replyHandler(nil, error.localizedDescription) }
+        } catch { replyHandler(nil, language.text(error.localizedDescription)) }
+    }
+
+    private func changeLanguage(_ request: [String: Any]) throws {
+        guard let value = request["value"] as? String, DesktopLanguage.supported.contains(value) else {
+            throw LauncherError("无法保存语言设置")
+        }
+        let next = DesktopLanguage(value: value, pending: request["pending"] as? Bool ?? false)
+        try updateSettings { $0.language = next }
+        window.title = next.text("VRC 素材库")
+        NSApp.mainMenu = makeMenu()
+        for item in window.toolbar?.items ?? [] {
+            configureToolbarItem(item)
+        }
     }
 
     private func pickRoot(reply: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         let panel = NSOpenPanel()
-        panel.title = "选择素材所在的文件夹"
+        panel.title = language.text("选择素材所在的文件夹")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         if !settings.root.isEmpty { panel.directoryURL = URL(fileURLWithPath: settings.root, isDirectory: true) }
@@ -393,30 +437,30 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
                 let url = try result.get()
                 try self.updateSettings { $0.mode = "local"; $0.root = root }
                 reply(["url": url.absoluteString], nil)
-            } catch { reply(nil, error.localizedDescription) }
+            } catch { reply(nil, self.language.text(error.localizedDescription)) }
         }
     }
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
-        let appMenu = NSMenu(title: "VRC 素材库")
-        appMenu.addItem(withTitle: "关于 VRC 素材库", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let appMenu = NSMenu(title: language.text("VRC 素材库"))
+        appMenu.addItem(withTitle: language.text("关于 VRC 素材库"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 VRC 素材库", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: language.text("退出 VRC 素材库"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        let libraryMenu = NSMenu(title: "素材库")
+        let libraryMenu = NSMenu(title: language.text("素材库"))
         for (label, action, shortcut) in [
             ("切换素材库", #selector(switchLibrary), "l"), ("重新载入", #selector(reloadPage), "r"),
             ("打开下载文件夹", #selector(revealDownloads), ""), ("找回本地管理员", #selector(recoverAdmin), ""),
         ] {
-            libraryMenu.addItem(withTitle: label, action: action, keyEquivalent: shortcut).target = self
+            libraryMenu.addItem(withTitle: language.text(label), action: action, keyEquivalent: shortcut).target = self
         }
-        let editMenu = NSMenu(title: "编辑")
+        let editMenu = NSMenu(title: language.text("编辑"))
         for (label, action, shortcut) in [
             ("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"),
             ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a"),
         ] {
-            editMenu.addItem(withTitle: label, action: Selector(action), keyEquivalent: shortcut)
+            editMenu.addItem(withTitle: language.text(label), action: Selector(action), keyEquivalent: shortcut)
         }
         for submenu in [appMenu, libraryMenu, editMenu] {
             let item = NSMenuItem()
@@ -442,12 +486,16 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: identifier)
-        let isSwitch = identifier == Self.switchItem
-        item.label = isSwitch ? "切换素材库" : "打开下载文件夹"
+        configureToolbarItem(item)
+        return item
+    }
+
+    private func configureToolbarItem(_ item: NSToolbarItem) {
+        let isSwitch = item.itemIdentifier == Self.switchItem
+        item.label = language.text(isSwitch ? "切换素材库" : "打开下载文件夹")
         item.toolTip = item.label
         item.image = NSImage(systemSymbolName: isSwitch ? "arrow.left.arrow.right" : "arrow.down.to.line", accessibilityDescription: item.label)
         item.target = self
         item.action = isSwitch ? #selector(switchLibrary) : #selector(revealDownloads)
-        return item
     }
 }

@@ -516,7 +516,7 @@ func (a *desktopApp) handleModAPI(w http.ResponseWriter, r *http.Request) bool {
 		case "/flow":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write(flowPage)
+			a.writePage(w, flowPage)
 		case "/api/mod/state":
 			a.mu.Lock()
 			var cur *modProject

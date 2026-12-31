@@ -19,6 +19,9 @@ function enterLibrary() {
 function showSetup() {
   form.hidden = true;
   $('recoveryHelp').hidden = true;
+  if (document.documentElement.dataset.docker) {
+    $('setup').textContent = uiText('请管理员在映射到 /data 的目录创建仅容器账号可读写的 admin-handoff 文件。第一行填用户名，第二行填密码，然后重启容器。');
+  }
   $('setup').hidden = false;
 }
 
@@ -45,7 +48,7 @@ if (scene) {
   const syncSound = () => {
     const enabled = scene.soundOn();
     sound.setAttribute('aria-pressed', String(enabled));
-    sound.textContent = enabled ? '音效 开' : '音效 关';
+    sound.textContent = enabled ? uiText('音效 开') : uiText('音效 关');
   };
   sound.hidden = false;
   sound.addEventListener('click', () => {
@@ -66,7 +69,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submit.disabled || form.hidden || card.inert) return;
   submit.disabled = true;
-  submitLabel.textContent = '身份校验中…';
+  submitLabel.textContent = uiText('身份校验中…');
   $('msg').textContent = '';
   scene?.prepareSound();
   let signedIn = false;
@@ -87,7 +90,9 @@ form.addEventListener('submit', async (event) => {
       showSetup();
       return;
     }
-    $('msg').textContent = result.error || ('登录失败（' + response.status + '）');
+    const retry = /^输错次数太多，请 (\d+) 分钟后再试$/.exec(result.error);
+    $('msg').textContent = retry ? uiText`输错次数太多，请 ${retry[1]} 分钟后再试`
+      : uiText(result.error) || uiText`登录失败（${response.status}）`;
     card.classList.remove('shake');
     void card.offsetWidth;
     card.classList.add('shake');
@@ -95,11 +100,11 @@ form.addEventListener('submit', async (event) => {
     password.select();
   } catch {
     if (signedIn) enterLibrary();
-    else $('msg').textContent = '连不上素材库，请稍后再试';
+    else $('msg').textContent = uiText('连不上素材库，请稍后再试');
   } finally {
     if (!signedIn) {
       submit.disabled = false;
-      submitLabel.textContent = '进入素材库';
+      submitLabel.textContent = uiText('进入素材库');
     }
   }
 });
@@ -108,26 +113,26 @@ form.addEventListener('submit', async (event) => {
 let teaseTimer = 0, teaseCount = 0;
 // 前面按顺序越点越「升级」，点完一轮后从后半段随机挑
 const TEASES = [
-  '不给注册，纯馋人 😋',
-  '真的不给注册，纯馋人 😋',
-  '再点也不给，馋着吧 🤤',
-  '按钮都快被你点秃了 👆',
-  '这按钮只是摆设，懂？🙂',
-  '口水擦擦，别滴键盘上 💧',
-  '你点的不是按钮，是寂寞 🍃',
-  '想进来？先找管理员递个小纸条 📝',
-  '门口立个牌：内部素材，谢绝参观 🚧',
-  '点再多次，服务器也不会心软的 🧊',
-  '好吧，我承认你很执着 👏',
-  '但执着也没用 🙃',
-  '偷偷告诉你：真的没有注册功能 🤫',
-  '你已经点了 {n} 次了，歇会儿吧 🍵',
-  '再点我就要报告管理员了 📣',
-  '……（按钮已罢工）😶',
-  '馋吧，馋也是一种快乐 🤤',
-  '素材在里面，你在外面 🚪',
-  '隔着屏幕都听见你咽口水了 😏',
-  '要不……你求求管理员？🥺',
+  uiText('不给注册，纯馋人 😋'),
+  uiText('真的不给注册，纯馋人 😋'),
+  uiText('再点也不给，馋着吧 🤤'),
+  uiText('按钮都快被你点秃了 👆'),
+  uiText('这按钮只是摆设，懂？🙂'),
+  uiText('口水擦擦，别滴键盘上 💧'),
+  uiText('你点的不是按钮，是寂寞 🍃'),
+  uiText('想进来？先找管理员递个小纸条 📝'),
+  uiText('门口立个牌：内部素材，谢绝参观 🚧'),
+  uiText('点再多次，服务器也不会心软的 🧊'),
+  uiText('好吧，我承认你很执着 👏'),
+  uiText('但执着也没用 🙃'),
+  uiText('偷偷告诉你：真的没有注册功能 🤫'),
+  uiText('你已经点了 {n} 次了，歇会儿吧 🍵'),
+  uiText('再点我就要报告管理员了 📣'),
+  uiText('……（按钮已罢工）😶'),
+  uiText('馋吧，馋也是一种快乐 🤤'),
+  uiText('素材在里面，你在外面 🚪'),
+  uiText('隔着屏幕都听见你咽口水了 😏'),
+  uiText('要不……你求求管理员？🥺'),
 ];
 $('register').addEventListener('click', () => {
   let tip = document.querySelector('.tease');

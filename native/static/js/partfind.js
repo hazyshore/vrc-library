@@ -5,7 +5,7 @@
 const pf = { image: '', scope: '', job: null, timer: 0, seq: 0, picks: Object.create(null), profTimer: 0, rows: [], hidden: new Set(), expanded: new Set(), frame: 0 };
 
 function openPartFind() {
-  if (isGuestUser()) { toast('访客不能用照图找件'); return; }
+  if (isGuestUser()) { toast(uiText('访客不能用照图找件')); return; }
   $('partFindDialog').hidden = false;
   document.body.style.overflow = 'hidden';
   loadPartProfiles();
@@ -40,13 +40,13 @@ function pfShrink(file) {
       URL.revokeObjectURL(url);
       resolve(c.toDataURL('image/jpeg', 0.86));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('这张图打不开，换一张试试')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(uiText('这张图打不开，换一张试试'))); };
     img.src = url;
   });
 }
 
 async function setPartFindImage(file) {
-  if (!file || !file.type.startsWith('image/')) { toast('请选一张图片'); return; }
+  if (!file || !file.type.startsWith('image/')) { toast(uiText('请选一张图片')); return; }
   try {
     pf.image = await pfShrink(file);
   } catch (e) { toast(e.message); return; }
@@ -78,12 +78,12 @@ async function loadPartProfiles() {
     const st = await api('api/part-find?profiles=1');
     const job = st.job;
     const running = job && job.running;
-    $('pfProfile').textContent = running ? `正在建部位档案 ${job.done}/${job.total}` : st.total ? `部位档案 ${st.done}/${st.total}` : '';
-    $('pfProfile').title = st.total ? '部位档案能提高库内匹配准确度。可以直接开始找，未建档的素材按标题和 BOOTH 商品资料匹配。' : '';
+    $('pfProfile').textContent = running ? uiText`正在建部位档案 ${job.done}/${job.total}` : st.total ? uiText`部位档案 ${st.done}/${st.total}` : '';
+    $('pfProfile').title = st.total ? uiText('部位档案能提高库内匹配准确度。可以直接开始找，未建档的素材按标题和 BOOTH 商品资料匹配。') : '';
     $('pfProfileBtn').hidden = running || !st.total || st.done >= st.total;
-    $('pfProfileBtn').textContent = st.done ? '继续建档案' : '建部位档案';
-    if (job && job.skipped) $('pfProfile').textContent += ` · ${running ? '已跳过' : '本轮跳过'} ${job.skipped} 个${running ? '' : '，可继续重试'}`;
-    if (job && job.error && !running) $('pfProfile').textContent += ' · 上次中断：' + job.error;
+    $('pfProfileBtn').textContent = st.done ? uiText('继续建档案') : uiText('建部位档案');
+    if (job && job.skipped) $('pfProfile').textContent += uiText` · ${running ? uiText('已跳过') : uiText('本轮跳过')} ${job.skipped} 个${running ? '' : uiText('，可继续重试')}`;
+    if (job && job.error && !running) $('pfProfile').textContent += uiText(' · 上次中断：') + job.error;
     if (running && !$('partFindDialog').hidden) pf.profTimer = setTimeout(loadPartProfiles, 2500);
   } catch { $('pfProfile').textContent = ''; $('pfProfileBtn').hidden = true; }
 }
@@ -93,7 +93,7 @@ async function startPartProfiles() {
   btn.disabled = true;
   try {
     const out = await api('api/part-find?profiles=1', { method: 'POST' });
-    toast(`开始建部位档案：这次看 ${out.job.total} 个，可以关掉窗口，后台会接着做`);
+    toast(uiText`开始建部位档案：这次看 ${out.job.total} 个，可以关掉窗口，后台会接着做`);
   } catch (e) { toast(e.message); }
   btn.disabled = false;
   loadPartProfiles();
@@ -113,7 +113,7 @@ async function startPartFind() {
   pf.job = null;
   renderPartPlan();
   $('pfGo').disabled = true;
-  $('pfStep').textContent = '正在上传参考图…';
+  $('pfStep').textContent = uiText('正在上传参考图…');
   $('pfStep').classList.add('busy');
   $('pfSum').hidden = true;
   $('pfStep').classList.remove('bad');
@@ -152,7 +152,7 @@ async function pollPartFind(id, seq) {
 
 function pfDoneText(job) {
   const n = (job.results || []).reduce((s, r) => s + (r.items?.length || 0), 0);
-  return `默认 · ${(job.results || []).length} 个部位，库内 ${n} 个候选` + (job.profiles ? '' : '（未建档，按标题和商品资料匹配）');
+  return uiText`默认 · ${(job.results || []).length} 个部位，库内 ${n} 个候选` + (job.profiles ? '' : uiText('（未建档，按标题和商品资料匹配）'));
 }
 
 function renderPartSummary(job) {
@@ -164,11 +164,11 @@ function renderPartSummary(job) {
 
 function pfBadges(h, part) {
   const out = [];
-  if (h.split) out.push(`<span class="pf-tag ok" title="这个素材里${esc(part)}是单独的物体，可以只留下它">${esc(part)}可单独用</span>`);
-  else if (h.whole) out.push('<span class="pf-tag warn" title="从档案看不出分件：可能要整个用，拆不出单独的部位">可能不分件</span>');
-  if (h.noProfile) out.push('<span class="pf-tag" title="这个素材还没有部位档案，只按名字找到的">只按名字</span>');
-  if (h.owned) out.push('<span class="pf-tag ok">已购</span>');
-  if (h.inLib) out.push('<span class="pf-tag ok">库里有</span>');
+  if (h.split) out.push(uiMarkup`<span class="pf-tag ok" title="这个素材里${esc(part)}是单独的物体，可以只留下它">${esc(part)}可单独用</span>`);
+  else if (h.whole) out.push(uiMarkup('<span class="pf-tag warn" title="从档案看不出分件：可能要整个用，拆不出单独的部位">可能不分件</span>'));
+  if (h.noProfile) out.push(uiMarkup('<span class="pf-tag" title="这个素材还没有部位档案，只按名字找到的">只按名字</span>'));
+  if (h.owned) out.push(uiMarkup('<span class="pf-tag ok">已购</span>'));
+  if (h.inLib) out.push(uiMarkup('<span class="pf-tag ok">库里有</span>'));
   return out.join('');
 }
 
@@ -225,17 +225,17 @@ function pfCard(r, h, i, source) {
   const picked = pf.picks[r.part];
   const on = picked?.source === source && (store ? picked.hit.url === h.url : picked.hit.id === h.id);
   const src = store ? h.thumb && catalogLink(h.thumb) : h.cover && thumbURL(h, h.cover, 320);
-  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pf-noimg">无封面</span>';
+  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : uiMarkup('<span class="pf-noimg">无封面</span>');
   const sub = h.reason || (store ? [h.price, h.shop].filter(Boolean).join(' · ') : h.summary);
-  const score = lens ? '相似度 ' + Number(h.score).toFixed(2) : Math.round(h.score * 100) + ' 分';
-  const detail = [score, sub, h.matched?.length && '对上：' + h.matched.join('、')].filter(Boolean).join('\n');
-  return `<article class="pf-card${on ? ' picked' : ''}" data-source="${source}" data-index="${i}" title="${esc(h.title)}&#10;${esc(detail)}">
+  const score = lens ? uiText('相似度 ') + Number(h.score).toFixed(2) : Math.round(h.score * 100) + uiText(' 分');
+  const detail = [score, sub, h.matched?.length && uiText('对上：') + h.matched.join('、')].filter(Boolean).join('\n');
+  return uiMarkup`<article class="pf-card${on ? ' picked' : ''}" data-source="${source}" data-index="${i}" title="${esc(h.title)}&#10;${esc(detail)}">
     <div class="pf-cover">
       <button class="pf-open" type="button" aria-label="打开 ${esc(h.title)}">${img}
-        <span class="pf-rank">#${i + 1}${mixed ? (store ? '<span> 商店</span>' : '<span> 库内</span>') : ''}</span>
-        ${h.hearts ? `<span class="pf-hearts">♥ ${Number(h.hearts).toLocaleString()}</span>` : ''}
+        <span class="pf-rank">#${i + 1}${mixed ? (store ? uiMarkup('<span> 商店</span>') : uiMarkup('<span> 库内</span>')) : ''}</span>
+        ${h.hearts ? `<span class="pf-hearts">♥ ${Number(h.hearts).toLocaleString(uiLanguage)}</span>` : ''}
       </button>
-      <button class="pf-pick" type="button" aria-pressed="${on}" title="${on ? '取消选择' : '加入拼装清单'}" aria-label="选择 ${esc(h.title)}">
+      <button class="pf-pick" type="button" aria-pressed="${on}" title="${on ? uiText('取消选择') : uiText('加入拼装清单')}" aria-label="选择 ${esc(h.title)}">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="${on ? 'M3 8l3 3 7-7' : 'M3 8h10M8 3v10'}"/></svg>
       </button>
     </div>
@@ -251,29 +251,29 @@ function pfGrid(r, entries, limit, source) {
   const expanded = pf.expanded.has(key);
   const cards = entries.slice(0, expanded ? entries.length : limit).map(([h, i, from]) => pfCard(r, h, i, from));
   const lens = source === 'lens';
-  const label = lens ? 'BOOTH Lens' : '默认';
+  const label = lens ? 'BOOTH Lens' : uiText('默认');
   const info = lens ? (r.lens.part === r.part ? '' : r.lens.part)
-    : [r.items.length && `库内 ${r.items.length}`, r.store?.length && `商店 ${r.store.length}`].filter(Boolean).join(' · ');
-  const action = expanded ? '收起' : '展开其余 ' + (entries.length - limit) + ' 个';
+    : [r.items.length && uiText`库内 ${r.items.length}`, r.store?.length && uiText`商店 ${r.store.length}`].filter(Boolean).join(' · ');
+  const action = expanded ? uiText('收起') : uiText('展开其余 ') + (entries.length - limit) + uiText(' 个');
   const more = entries.length > limit ? `<button class="pf-more" type="button" data-more="${esc(key)}" aria-expanded="${expanded}"
-      title="${action}" aria-label="${esc(r.part)} · ${label} · ${action}">${expanded ? '收起' : '+' + (entries.length - limit)}</button>` : '';
+      title="${action}" aria-label="${esc(r.part)} · ${label} · ${action}">${expanded ? uiText('收起') : '+' + (entries.length - limit)}</button>` : '';
   return `<div class="${lens ? 'pf-supplement' : 'pf-default'}">
     <div class="pf-source"><b>${lens ? '<span>BOOTH </span>Lens' : label}</b>${info ? `<small>${esc(info)}</small>` : ''}${more}</div>
     ${!lens && r.note ? `<p class="pf-note">${esc(r.note)}</p>` : ''}
-    ${entries.length ? `<div class="pf-grid">${cards.join('')}</div>` : `<p class="pf-none">${lens ? '没有匹配商品' : '库里没找到像的'}</p>`}
+    ${entries.length ? `<div class="pf-grid">${cards.join('')}</div>` : `<p class="pf-none">${lens ? uiText('没有匹配商品') : uiText('库里没找到像的')}</p>`}
   </div>`;
 }
 
 function pfSection(r, order) {
   const title = `<header class="pf-part-head"><h3>${esc(r.part)}</h3>
     ${r.desc ? `<span class="pf-desc">${esc(r.desc)}</span>` : ''}
-    ${r.search && can('booth') ? `<button class="text-btn pf-booth" type="button" data-pf-search="${esc(r.search)}" title="在 BOOTH 搜「${esc(r.search)}」">BOOTH ↗</button>` : ''}
+    ${r.search && can('booth') ? uiMarkup`<button class="text-btn pf-booth" type="button" data-pf-search="${esc(r.search)}" title="在 BOOTH 搜「${esc(r.search)}」">BOOTH ↗</button>` : ''}
     ${r.tags?.length ? `<span class="pf-chips">${r.tags.map(t => `<span class="pf-chip">${esc(t)}</span>`).join('')}</span>` : ''}
   </header>`;
   let normal = '';
   if (!r.lensOnly) {
     const entries = [...(r.items || []).map((h, i) => [h, i, 'items']), ...(r.store || []).map((h, i) => [h, i, 'store'])];
-    normal = r.items ? pfGrid(r, entries, 4, 'default') : '<p class="pf-wait-row"><span class="pf-spin"></span>正在找相似款…</p>';
+    normal = r.items ? pfGrid(r, entries, 4, 'default') : uiMarkup('<p class="pf-wait-row"><span class="pf-spin"></span>正在找相似款…</p>');
   }
   const lens = r.lensOnly || r.items ? r.lens : null;
   const supplement = lens ? pfGrid(r, lens.hits.map((h, i) => [h, i, 'lens']), r.lensOnly ? 4 : 2, 'lens') : '';
@@ -288,13 +288,13 @@ function renderPartResults() {
   $('pfParts').hidden = !pf.rows.length;
   $('pfParts').innerHTML = pf.rows.map(r =>
     `<button type="button" style="--part:${r.color}" aria-pressed="${!pf.hidden.has(r.part)}" data-toggle="${esc(r.part)}">${esc(r.part)} <small>${(r.items?.length || 0) + (r.store?.length || 0) + (r.lens?.hits.length || 0)}</small></button>`).join('') +
-    (pf.rows.some(r => r.primary) && pf.rows.some(r => !r.primary) ? '<button type="button" data-all="primary">只看主件</button>' : '') +
-    '<button type="button" data-all="show">全选</button><button type="button" data-all="hide">清空</button>';
+    (pf.rows.some(r => r.primary) && pf.rows.some(r => !r.primary) ? uiMarkup('<button type="button" data-all="primary">只看主件</button>') : '') +
+    uiMarkup('<button type="button" data-all="show">全选</button><button type="button" data-all="hide">清空</button>');
   const rails = [[], []];
   const pins = [];
   for (const [i, r] of visible.entries()) {
     rails[i % 2].push(pfSection(r, i));
-    if (r.point) pins.push(`<button type="button" class="pf-pin" style="--part:${r.color};left:${100*r.point[0]}%;top:${100*r.point[1]}%" data-pin="${esc(r.part)}" aria-label="查看${esc(r.part)}"></button>`);
+    if (r.point) pins.push(uiMarkup`<button type="button" class="pf-pin" style="--part:${r.color};left:${100*r.point[0]}%;top:${100*r.point[1]}%" data-pin="${esc(r.part)}" aria-label="查看${esc(r.part)}"></button>`);
   }
   $('pfLeft').innerHTML = rails[0].join('');
   $('pfRight').innerHTML = rails[1].join('');
@@ -336,19 +336,19 @@ function renderPartPlan() {
   $('pfPlan').hidden = !rows.length;
   $('pfPlanList').innerHTML = rows.map((r) => {
     const h = r.hit;
-    return `<li><b>${esc(r.part)}</b><span title="${esc(h.title)}">${esc(h.title)}</span><small>${h.url ? (h.inLib || h.owned ? 'BOOTH · 已有' : 'BOOTH · 还没有') : '库里'}</small><button type="button" class="pf-unpick" data-pf-unpick="${esc(r.part)}" aria-label="不要这个">×</button></li>`;
+    return uiMarkup`<li><b>${esc(r.part)}</b><span title="${esc(h.title)}">${esc(h.title)}</span><small>${h.url ? (h.inLib || h.owned ? uiText('BOOTH · 已有') : uiText('BOOTH · 还没有')) : uiText('库里')}</small><button type="button" class="pf-unpick" data-pf-unpick="${esc(r.part)}" aria-label="不要这个">×</button></li>`;
   }).join('');
 }
 
 function partPlanText() {
   const job = pf.job;
-  const lines = [`照图拼装清单${job?.summary ? `（参考：${job.summary}）` : ''}`];
+  const lines = [uiText`照图拼装清单${job?.summary ? uiText`（参考：${job.summary}）` : ''}`];
   for (const r of Object.values(pf.picks)) {
     const h = r.hit;
-    const where = h.url ? `BOOTH ${h.url}${h.inLib || h.owned ? '（已有）' : '（还没有）'}` : `素材库「${h.title}」`;
-    lines.push(`- ${r.part}：${h.url ? `「${h.title}」` : ''}${where}——要的是：${r.desc || r.part}`);
+    const where = h.url ? `BOOTH ${h.url}${h.inLib || h.owned ? uiText('（已有）') : uiText('（还没有）')}` : uiText`素材库「${h.title}」`;
+    lines.push(uiText`- ${r.part}：${h.url ? `「${h.title}」` : ''}${where}——要的是：${r.desc || r.part}`);
   }
-  lines.push('每个素材只留下对应的部位，其他部分关掉；颜色统一成参考图的样子。');
+  lines.push(uiText('每个素材只留下对应的部位，其他部分关掉；颜色统一成参考图的样子。'));
   return lines.join('\n');
 }
 
@@ -382,7 +382,7 @@ function bindPartFind() {
   $('pfNote').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) startPartFind(); });
   $('pfProfileBtn').addEventListener('click', startPartProfiles);
   $('pfPlanCopy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(partPlanText()); toast('已复制拼装清单，可以贴给 AI 改模'); } catch { toast('复制失败，浏览器不让写剪贴板'); }
+    try { await navigator.clipboard.writeText(partPlanText()); toast(uiText('已复制拼装清单，可以贴给 AI 改模')); } catch { toast(uiText('复制失败，浏览器不让写剪贴板')); }
   });
   $('pfPlanList').addEventListener('click', (e) => {
     const b = e.target.closest('[data-pf-unpick]');

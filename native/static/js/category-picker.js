@@ -17,24 +17,24 @@ function mountCategoryPicker({list, tools, nodes, chosen, multiple, attr, showCo
       for (const node of branch) {
         const p = esc(node.path), name = esc(node.name);
         const selected = chosen.has(node.path) || inherited;
-        const count = showCounts && (multiple || node.count) ? `<span class="num">${(node.count || 0).toLocaleString()}</span>` : '';
+        const count = showCounts && (multiple || node.count) ? `<span class="num">${(node.count || 0).toLocaleString(uiLanguage)}</span>` : '';
         const rule = rules && planRule(node.name);
         let toggle = '<span class="twisty leaf" aria-hidden="true"></span>';
         if (node.children?.length) {
           const open = expanded.has(node.path);
           if (open) anyOpen = true; else anyClosed = true;
-          toggle = `<button type="button" class="twisty" data-dir-toggle="${p}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'} ${name}">${ICON.chevron}</button>`;
+          toggle = `<button type="button" class="twisty" data-dir-toggle="${p}" aria-expanded="${open}" aria-label="${open ? uiText('收起') : uiText('展开')} ${name}">${ICON.chevron}</button>`;
         }
         const row = multiple
           ? `<label class="${inherited ? 'inherit' : ''}"><input type="checkbox" ${attr}="${p}"${selected ? ' checked' : ''}${inherited ? ' disabled' : ''}><span class="name">${name}</span>${count}</label>`
-          : `<button type="button" class="dirpick-choice${selected ? ' current' : ''}" ${attr}="${p}" aria-pressed="${selected}"><span class="dirpick-mark" aria-hidden="true"></span>${iconFor ? iconFor(node) : ''}<span class="name">${name}${rule ? `<small class="rule">放：${esc(rule)}</small>` : ''}</span>${count}</button>`;
+          : `<button type="button" class="dirpick-choice${selected ? ' current' : ''}" ${attr}="${p}" aria-pressed="${selected}"><span class="dirpick-mark" aria-hidden="true"></span>${iconFor ? iconFor(node) : ''}<span class="name">${name}${rule ? uiMarkup`<small class="rule">放：${esc(rule)}</small>` : ''}</span>${count}</button>`;
         rows.push(`<li style="--depth:${depth}">${toggle}${row}</li>`);
         if (node.children?.length && expanded.has(node.path)) walk(node.children, depth + 1, multiple && selected);
       }
     }
     walk(nodes, 0, false);
     const scrollTop = list.scrollTop;
-    list.innerHTML = rows.join('') || '<li class="move-empty">没有可选的分类</li>';
+    list.innerHTML = rows.join('') || uiMarkup('<li class="move-empty">没有可选的分类</li>');
     list.scrollTop = scrollTop;
     expandAll.disabled = !anyClosed;
     collapseAll.disabled = !anyOpen;
@@ -86,11 +86,11 @@ async function loadCategoryDestination({list, crumbs, confirm, attr, action, rul
   const request = list.pickerRequest = (list.pickerRequest || 0) + 1;
   const tools = list.previousElementSibling;
   confirm.disabled = true;
-  confirm.textContent = '请选择分类';
+  confirm.textContent = uiText('请选择分类');
   select('');
   crumbs.replaceChildren();
   tools.hidden = true;
-  list.innerHTML = '<li class="move-empty">读取中…</li>';
+  list.innerHTML = uiMarkup('<li class="move-empty">读取中…</li>');
   try {
     const tree = await api('api/tree?destinations=1');
     if (request !== list.pickerRequest) return;
@@ -106,17 +106,17 @@ async function loadCategoryDestination({list, crumbs, confirm, attr, action, rul
     index(roots);
     const single = state.singleRoot && roots.length === 1;
     const root = single && roots[0];
-    const nodes = root ? [{ ...root, name:'资源库', children:[] }, ...(root.children || [])] : roots;
+    const nodes = root ? [{ ...root, name:uiText('资源库'), children:[] }, ...(root.children || [])] : roots;
     while (path && !byPath.has(path)) path = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
     const initial = path || (root ? root.path : '');
     function choose(p) {
       select(p);
       confirm.disabled = !p;
-      confirm.textContent = p ? action : '请选择分类';
+      confirm.textContent = p ? action : uiText('请选择分类');
       const parts = p ? p.split('/') : [];
       const trail = parts.map((_, i) => {
         const key = parts.slice(0,i+1).join('/');
-        const name = i === 0 && single ? '资源库' : byPath.get(key)?.name || parts[i];
+        const name = i === 0 && single ? uiText('资源库') : byPath.get(key)?.name || parts[i];
         return i === parts.length-1 ? `<span class="here">${esc(name)}</span>` : `<button type="button" ${attr}="${esc(key)}">${esc(name)}</button>`;
       });
       crumbs.innerHTML = trail.join('<span class="sep">/</span>');

@@ -7,6 +7,8 @@ const fixture = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link r
   <button class="btn" id="browse">继续浏览素材</button><button id="desktopSwitchBtn" hidden>切换</button>
   <div id="detailActions"></div><div id="desktopInboxContent" hidden></div><button id="deskFitBtn" hidden></button><button id="desktopRootAdd" hidden></button>${tray}
   <script>
+    const locale = (${readFileSync('desktop/i18n.js','utf8')})('zh-CN','system',{});
+    const uiText = locale.text, deskText = locale.text, uiMarkup = locale.markup, deskMarkup = locale.markup, uiLanguage = 'zh-CN';
     const $ = id => document.getElementById(id);
     const state = { items: [] };
     const shownTitle = item => item.title;

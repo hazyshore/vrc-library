@@ -86,7 +86,7 @@ func (h *downloadHost) attach(sender *edge.ICoreWebView2, source string) {
 		}
 		h.installed = true
 	}
-	h.view.Eval("if(location.origin===" + jsString(origin) + "){" + downloadPanelScript + "}")
+	h.view.Eval("if(location.origin===" + jsString(origin) + "){" + h.app.toolScript(downloadPanelScript) + "}")
 }
 
 // Wails v2 uses the older, top-document-only request filter. Register only the

@@ -152,8 +152,8 @@ function renderSettingsExtras() {
   $('noSuggestDirsText').textContent = dirsText(settingsData.noSuggestDirs);
   const st = (lastState || {}).suggestStats;
   $('suggestStatsText').textContent = st && st.tested
-    ? `回测：把你已经分好的 ${st.tested.toLocaleString()} 个素材当成没分过来猜，给出建议的有 ${Math.round(st.coverage * 100)}%，其中猜对 ${Math.round(st.precision * 100)}%（只在把握够大时才给建议；不设门槛时第一名猜对 ${Math.round(st.top1 * 100)}%）。分好的越多越准。`
-    : '已分好的素材还不够多，暂时没法回测。';
+    ? uiText`回测：把你已经分好的 ${st.tested.toLocaleString(uiLanguage)} 个素材当成没分过来猜，给出建议的有 ${Math.round(st.coverage * 100)}%，其中猜对 ${Math.round(st.precision * 100)}%（只在把握够大时才给建议；不设门槛时第一名猜对 ${Math.round(st.top1 * 100)}%）。分好的越多越准。`
+    : uiText('已分好的素材还不够多，暂时没法回测。');
   $('autoSyncToggle').checked = settingsData.autoSync !== false;
   $('noteWriteToggle').checked = settingsData.noteWrite !== false;
   $('coverFillToggle').checked = settingsData.coverFill !== false;
@@ -164,7 +164,7 @@ function renderSettingsExtras() {
   $('recheckToggle').checked = settingsData.recheck !== false;
   document.querySelector('.booth-sub').classList.toggle('off', !settingsData.boothEnabled);
   const noBoothDirs = (settingsData.noBoothFolderPaths || []).map(pathLabel);
-  $('noBoothDirs').textContent = [...noBoothDirs, ...(settingsData.noBoothUnmatched || [])].join('、') || '未选择分类';
+  $('noBoothDirs').textContent = [...noBoothDirs, ...(settingsData.noBoothUnmatched || [])].join('、') || uiText('未选择分类');
   renderLibraryStats();
 }
 
@@ -172,11 +172,11 @@ function renderLibraryStats() {
   if (!settingsData) return;
   const s = lastState || {};
   $('scanInfo').textContent = s.ready
-    ? `共 ${(s.count || 0).toLocaleString()} 项，${new Date(s.scanTime).toLocaleString()} 扫描，用时 ${Math.max(1, Math.round(s.took || 0))} 秒。`
-    : '正在建立索引…';
+    ? uiText`共 ${(s.count || 0).toLocaleString(uiLanguage)} 项，${new Date(s.scanTime).toLocaleString(uiLanguage)} 扫描，用时 ${Math.max(1, Math.round(s.took || 0))} 秒。`
+    : uiText('正在建立索引…');
   renderAboutInfo();
   if (!isAdminUser()) {
-    $('aboutMember').innerHTML = `<h3>我能做什么</h3>
+    $('aboutMember').innerHTML = uiMarkup`<h3>我能做什么</h3>
       <ul class="about-perms">
         <li class="yes"><span class="mark">✓</span><span>浏览、搜索、看详情和 BOOTH 介绍，收藏，按适配模型筛选</span></li>
         ${PERMS.map((p) => `<li class="${can(p.key) ? 'yes' : 'no'}"><span class="mark">${can(p.key) ? '✓' : '—'}</span><span>${esc(p.label)}<small> · ${esc(p.help)}</small></span></li>`).join('')}

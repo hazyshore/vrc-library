@@ -169,7 +169,7 @@ func (a *desktopApp) handleKey(wParam uintptr, k *kbdHook) bool {
 					a.bringToFront()
 				}
 				x, y := cursorInWindow()
-				wailsruntime.WindowExecJS(a.ctx, wheelScript+";window.__vrcWheel.open("+strconv.Itoa(x)+","+strconv.Itoa(y)+");")
+				wailsruntime.WindowExecJS(a.ctx, a.toolScript(wheelScript)+";window.__vrcWheel.open("+strconv.Itoa(x)+","+strconv.Itoa(y)+");")
 			})
 			return true
 		}

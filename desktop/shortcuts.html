@@ -56,6 +56,9 @@
   </form>
 </main>
 <script>
+window.vrcDesktopLocale?.render();
+const deskText = window.vrcDesktopLocale?.text || ((s, ...v) => Array.isArray(s) ? String.raw({ raw: s }, ...v) : s);
+const deskMarkup = window.vrcDesktopLocale?.markup || deskText;
   const $ = id => document.getElementById(id);
   const fields = ['ctrl', 'alt', 'shift', 'key'];
   for (const key of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') $('key').add(new Option(key, key));
@@ -101,16 +104,16 @@
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' }, body: JSON.stringify(shortcut),
     } : { cache: 'no-store' });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || '无法读取快捷键。');
+    if (!response.ok) throw new Error(deskText(result.error) || deskText('无法读取快捷键。'));
     return result;
   }
 
   async function save(shortcut) {
     $('controls').disabled = true;
-    status('正在保存…');
+    status(deskText('正在保存…'));
     try {
       render(await request(shortcut));
-      status('已保存，可以立即使用。');
+      status(deskText('已保存，可以立即使用。'));
     } catch (error) {
       status(error.message, true);
     } finally {
@@ -122,7 +125,7 @@
   $('shortcutForm').addEventListener('change', () => { buttons(); status(''); });
   $('shortcutForm').addEventListener('submit', event => { event.preventDefault(); void save(selected()); });
   $('restore').addEventListener('click', () => { void save(settings.default); });
-  request().then(value => { render(value); status(''); }).catch(() => status('无法读取快捷键，请返回后重试。', true));
+  request().then(value => { render(value); status(''); }).catch(() => status(deskText('无法读取快捷键，请返回后重试。'), true));
 </script>
 </body>
 </html>

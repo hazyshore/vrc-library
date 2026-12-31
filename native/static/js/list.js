@@ -14,7 +14,7 @@ function renderTree() {
   if (!tree || !tree.children) { container.innerHTML = ''; return; }
   state.singleRoot = tree.children.length === 1;
   const top = state.singleRoot ? tree.children[0].children || [] : tree.children;
-  const allNode = { name: '全部素材', path: '', count: tree.count };
+  const allNode = { name: uiText('全部素材'), path: '', count: tree.count };
   container.innerHTML = '<ul>' + renderNode(allNode, true) + top.map((n) => renderNode(n)).join('') + '</ul>';
 }
 
@@ -29,10 +29,10 @@ function renderNode(node, isAll, depth = 0) {
     ? `<span class="node-thumb"><img src="${thumbURL({ id: node.coverId }, node.cover, 48)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')"></span>`
     : `<span class="node-thumb none">${ICON.folder}</span>`;
   const cls = ['tree-li', `d${Math.min(depth, 3)}`, children.length && open ? 'open' : '', onPath ? 'on-path' : ''].filter(Boolean).join(' ');
-  return `<li class="${cls}" style="--d:${depth}">
+  return uiMarkup`<li class="${cls}" style="--d:${depth}">
     <div class="node${active ? ' active' : ''}">
       <button class="twisty${children.length ? '' : ' leaf'}" type="button" data-toggle="${esc(node.path)}" aria-expanded="${open}" aria-label="展开 ${esc(node.name)}" tabindex="${children.length ? 0 : -1}">${ICON.chevron}</button>
-      <button class="node-link" type="button" data-dir="${esc(node.path)}" title="${esc(node.name)}${planRule(node.name) ? '\n放：' + esc(planRule(node.name)) : ''}">
+      <button class="node-link" type="button" data-dir="${esc(node.path)}" title="${esc(node.name)}${planRule(node.name) ? uiText('\n放：') + esc(planRule(node.name)) : ''}">
         ${thumb}<span class="node-name">${esc(nodeLabel(node))}</span><span class="node-count">${node.count}</span>
       </button>
     </div>
@@ -67,7 +67,7 @@ function renderLocation(subdirs) {
   const crumbs = $('crumbs');
   const parts = state.dir ? state.dir.split('/') : [];
   const start = state.singleRoot ? 1 : 0;
-  const trail = [{ name: '全部素材', path: '' }];
+  const trail = [{ name: uiText('全部素材'), path: '' }];
   for (let i = start; i < parts.length; i++) {
     const path = parts.slice(0, i + 1).join('/');
     const node = findNode(path);
@@ -87,7 +87,7 @@ function renderLocation(subdirs) {
   const node = state.dir ? findNode(state.dir) : null;
   const direct = node && dirs.length ? node.count - dirs.reduce((sum, d) => sum + (d.count || 0), 0) : 0;
   const directChip = direct > 0 || state.direct
-    ? `<button class="folder-chip direct-chip" type="button" data-direct aria-pressed="${state.direct}" title="只看直接放在「${esc(node ? node.name : '')}」这一层、还没分到子分类的素材">${INBOX_ICON}<span>未归类</span>${state.avatar ? '' : `<small>${direct}</small>`}</button>`
+    ? uiMarkup`<button class="folder-chip direct-chip" type="button" data-direct aria-pressed="${state.direct}" title="只看直接放在「${esc(node ? node.name : '')}」这一层、还没分到子分类的素材">${INBOX_ICON}<span>未归类</span>${state.avatar ? '' : `<small>${direct}</small>`}</button>`
     : '';
   // 大多是模型文件夹（「单模型适配」这一层）时，子分类显示成带头像的模型卡片
   const avaDirs = dirs.filter((d) => avatarByDir(d.path)).length;
@@ -96,7 +96,7 @@ function renderLocation(subdirs) {
   $('subdirs').innerHTML = state.q ? '' : directChip + dirs.map((d) => {
     const a = avaGrid && avatarByDir(d.path);
     if (a) return `<button class="folder-chip ava-card${d.count ? '' : ' is-empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${a.ja ? ' ' + esc(a.ja) : ''}">${avatarFace(a, 240, 'card')}<span class="ava-card-name">${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
-    return `<button class="folder-chip${d.count ? '' : ' is-empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : '（空文件夹）'}${planRule(d.name) ? '\n放：' + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
+    return `<button class="folder-chip${d.count ? '' : ' is-empty'}" type="button" data-dir="${esc(d.path)}" title="${esc(d.name)}${d.count ? '' : uiText('（空文件夹）')}${planRule(d.name) ? uiText('\n放：') + esc(planRule(d.name)) : ''}">${ICON.folder}<span>${esc(d.name)}</span>${state.avatar ? '' : `<small>${d.count}</small>`}</button>`;
   }).join('');
   updateSubdirsCollapse(state.q ? 0 : dirs.length);
 }
@@ -111,7 +111,7 @@ function updateSubdirsCollapse(count) {
   box.classList.toggle('collapsed', overflow && !open);
   bar.hidden = !(overflow || count > 8);
   $('subdirsToggle').hidden = !overflow;
-  $('subdirsToggle').textContent = open ? '收起' : `展开全部 ${count} 个子分类`;
+  $('subdirsToggle').textContent = open ? uiText('收起') : uiText`展开全部 ${count} 个子分类`;
   $('subdirsToggle').setAttribute('aria-expanded', String(open));
   const sort = store.get('subdirSort', 'name');
   bar.querySelectorAll('[data-subsort]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.subsort === sort)));
@@ -141,39 +141,39 @@ function cardHTML(item, index) {
   if (item.cover) {
     cover = `<img src="${thumbURL(item, item.cover, 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else if (item.importCover) {
-    cover = `<img src="${importCoverURL(item)}" alt="旧库封面" loading="lazy" decoding="async" onload="this.classList.add('loaded')">`;
+    cover = uiMarkup`<img src="${importCoverURL(item)}" alt="旧库封面" loading="lazy" decoding="async" onload="this.classList.add('loaded')">`;
   } else if (packagePreview) {
     cover = `<img src="${packagePreviewURL(item, window.devicePixelRatio > 1 ? 720 : 360)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="retryCardThumbnail(this)">`;
   } else if (!item.storeCoverOff && productPreviewURL(item)) {
-    cover = `<img src="${esc(productPreviewURL(item))}" alt="商品封面" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.hidden=true">`;
+    cover = uiMarkup`<img src="${esc(productPreviewURL(item))}" alt="商品封面" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.hidden=true">`;
   } else {
-    cover = `<div class="placeholder">${esc((exts[0] || '无图').toUpperCase())}<small>${item.booth && !item.previewWriteDenied ? '没有预览图 · 打开可从 BOOTH 补图' : '没有预览图'}</small></div>`;
+    cover = `<div class="placeholder">${esc((exts[0] || uiText('无图')).toUpperCase())}<small>${item.booth && !item.previewWriteDenied ? uiText('没有预览图 · 打开可从 BOOTH 补图') : uiText('没有预览图')}</small></div>`;
   }
-  const purchased = item.boothPurchase === 'self' ? '已购' : item.boothPurchase === 'member' ? '成员已购' : '';
+  const purchased = item.boothPurchase === 'self' ? uiText('已购') : item.boothPurchase === 'member' ? uiText('成员已购') : '';
   let badges = purchased ? `<span class="purchase-badge${item.boothPurchase === 'member' ? ' member' : ''}">${purchased}</span>` : '';
-  if (item.previewWriteDenied) badges += '<span class="preview-write-badge" title="素材库无权写入预览图，请检查素材所在目录的写入权限或只读挂载。">补图无权限</span>';
+  if (item.previewWriteDenied) badges += uiMarkup('<span class="preview-write-badge" title="素材库无权写入预览图，请检查素材所在目录的写入权限或只读挂载。">补图无权限</span>');
   // 只有一个文件时不显示文件数，各类型统一
-  if ((item.kind === 'folder' || item.kind === 'pair') && item.files.length >= 2) badges += `<span class="badge">${ICON.stack}${item.files.length} 个文件</span>`;
-  else if (item.kind === 'extracted') badges += `<span class="badge">${ICON.folder}解压文件夹 · ${item.count || 0} 个文件</span>`;
-  else if (item.kind === 'pack') badges += `<span class="badge">${ICON.image}图片包 · ${item.files.filter(isProductImage).length || item.images.length} 张</span>`;
-  else if (item.kind === 'image') badges += `<span class="badge">${ICON.image}仅图片</span>`;
+  if ((item.kind === 'folder' || item.kind === 'pair') && item.files.length >= 2) badges += uiMarkup`<span class="badge">${ICON.stack}${item.files.length} 个文件</span>`;
+  else if (item.kind === 'extracted') badges += uiMarkup`<span class="badge">${ICON.folder}解压文件夹 · ${item.count || 0} 个文件</span>`;
+  else if (item.kind === 'pack') badges += uiMarkup`<span class="badge">${ICON.image}图片包 · ${item.files.filter(isProductImage).length || item.images.length} 张</span>`;
+  else if (item.kind === 'image') badges += uiMarkup`<span class="badge">${ICON.image}仅图片</span>`;
   let badge = badges ? `<div class="cover-badges">${badges}</div>` : '';
   const problems = (item.health || []).filter((h) => h.kind !== 'encrypted');
   if (problems.length) badge += `<span class="health-badge" title="${esc(problems.map((h) => `${h.file}：${h.msg}`).join('\n'))}">⚠ ${esc(HEALTH_LABEL[problems[0].kind])}</span>`;
-  if (item.dup) badge += `<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" aria-haspopup="dialog" aria-controls="dupPop" aria-expanded="false" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? `可补全 ×${item.dup.count}` : `重复 ×${item.dup.count}`}</button>`;
+  if (item.dup) badge += uiMarkup`<button class="dup-badge${item.dup.kind === 'merge' ? ' merge' : ''}" type="button" data-dup-pop="${index}" aria-haspopup="dialog" aria-controls="dupPop" aria-expanded="false" title="${DUP_KIND[item.dup.kind]}也在：\n${esc((item.dup.others || []).map((o) => pathLabel(o.path)).join('\n'))}\n点一下查看">${item.dup.kind === 'merge' ? uiText`可补全 ×${item.dup.count}` : uiText`重复 ×${item.dup.count}`}</button>`;
   // 右下角直达商品页：BOOTH 号，或已确认的其他商店来源（Payhip、Gumroad 等）
   const store = !item.booth && item.source && item.source.platform !== 'booth' ? sourcePlatform(item.source.platform) : '';
   const booth = item.booth
-    ? `<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
+    ? uiMarkup`<a class="booth-link" href="${boothURL(item.booth)}" target="_blank" rel="noopener" title="在 BOOTH 打开商品 #${esc(item.booth)}" aria-label="在 BOOTH 打开 ${esc(item.title)}">${ICON.open}BOOTH</a>`
     : store
-      ? `<a class="booth-link store-link" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer" title="在 ${esc(store)} 打开商品${item.source.name ? '：' + esc(item.source.name) : ''}" aria-label="在 ${esc(store)} 打开 ${esc(item.title)}">${ICON.open}${esc(store)}</a>`
+      ? uiMarkup`<a class="booth-link store-link" href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer" title="在 ${esc(store)} 打开商品${item.source.name ? '：' + esc(item.source.name) : ''}" aria-label="在 ${esc(store)} 打开 ${esc(item.title)}">${ICON.open}${esc(store)}</a>`
       : '';
-  return `<div class="card${pendingMoves.has(item.id) ? ' moved' : ''}" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}${purchased ? '，' + purchased : ''}${item.previewWriteDenied ? '，补图无权限' : ''}${previewLabel ? '，' + previewLabel : ''}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
-    <div class="cover">${cover}${isNewItem(item) ? '<span class="new-dot" title="上次来过以后新入库的"></span>' : ''}${favButton(item, index)}${quickButtons(item)}${badge}${booth}${previewLabel ? `<span class="package-preview-tag">${previewLabel}</span>` : ''}</div>
+  return `<div class="card${pendingMoves.has(item.id) ? ' moved' : ''}" role="button" tabindex="0" data-index="${index}" aria-label="${esc(item.title)}${purchased ? '，' + purchased : ''}${item.previewWriteDenied ? uiText('，补图无权限') : ''}${previewLabel ? '，' + previewLabel : ''}"${TOUCH || (item.parts && item.parts.length) ? '' : ' draggable="true"'}>
+    <div class="cover">${cover}${isNewItem(item) ? uiMarkup('<span class="new-dot" title="上次来过以后新入库的"></span>') : ''}${favButton(item, index)}${quickButtons(item)}${badge}${booth}${previewLabel ? `<span class="package-preview-tag">${previewLabel}</span>` : ''}</div>
     <div class="card-title" title="${esc(item.title)}">${esc(shownTitle(item))}</div>
-    <div class="card-meta"><span class="meta-chips">${spellBadge(item)}${adultBadge(item)}${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? `<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? '<span class="gone-chip" title="商店商品页已下架">已下架</span>' : ''}${item.stray ? `<span class="gone-chip stray-chip" title="${esc(`压缩包「${item.stray.title}」在「${pathLabel(item.stray.path)}」，可在 质量检查 → 残留图片 里并回或删除`)}">残留</span>` : ''}${mineBadge(item)}${fitBadge(item)}${typeof deskBadge === 'function' ? deskBadge(item) : ''}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
+    <div class="card-meta"><span class="meta-chips">${spellBadge(item)}${adultBadge(item)}${exts.slice(0, 3).map((e) => `<span class="ext ${esc(e)}">${esc(e)}</span>`).join('')}${item.update ? uiMarkup`<span class="upd-chip" title="${esc(item.update.note)}">有更新</span>` : ''}${item.gone ? uiMarkup('<span class="gone-chip" title="商店商品页已下架">已下架</span>') : ''}${item.stray ? uiMarkup`<span class="gone-chip stray-chip" title="${esc(uiText`压缩包「${item.stray.title}」在「${pathLabel(item.stray.path)}」，可在 质量检查 → 残留图片 里并回或删除`)}">残留</span>` : ''}${mineBadge(item)}${fitBadge(item)}${typeof deskBadge === 'function' ? deskBadge(item) : ''}${typeTags(item)}</span><span class="size">${formatSize(item.size)}</span></div>
     ${dirLabel ? `<div class="card-dir" title="${esc(item.dir)}">${esc(dirLabel)}</div>` : ''}
-    ${item.suggest?.length ? `<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? '\n依据：' + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
+    ${item.suggest?.length ? uiMarkup`<button class="suggest-chip" type="button" data-suggest="${index}" title="建议移到「${esc(item.suggest[0].name)}」${item.suggest[0].why ? uiText('\n依据：') + esc(item.suggest[0].why.join('、')) : ''}\n点一下直接移过去">→ ${esc(item.suggest[0].name)}</button>` : ''}
   </div>`;
 }
 
@@ -201,7 +201,7 @@ function retryCardThumbnail(img) {
   if (attempt >= 2) {
     const fallback = document.createElement('div');
     fallback.className = 'placeholder';
-    fallback.innerHTML = '<small>预览图无法读取</small>';
+    fallback.innerHTML = uiMarkup('<small>预览图无法读取</small>');
     img.replaceWith(fallback);
     return;
   }
@@ -227,7 +227,7 @@ function cardDirLabel(item) {
 
 function typeTags(item) {
   const tags = [];
-  if (item.model) tags.push(`<span class="tag-model" title="单模型适配：${esc(item.model)}">${PERSON_ICON}${esc(item.model)}</span>`);
+  if (item.model) tags.push(uiMarkup`<span class="tag-model" title="单模型适配：${esc(item.model)}">${PERSON_ICON}${esc(item.model)}</span>`);
   if (item.category) tags.push(`<span class="tag-type" title="${esc(item.category)}">${esc(shortName(item.category))}</span>`);
   return tags.join('');
 }
@@ -237,14 +237,14 @@ function mineBadge(item) {
   if (!mine.size) return '';
   const hit = (item.avatars || []).map((a) => a.name).filter((n) => mine.has(n));
   if (!hit.length) return '';
-  return `<span class="mine-fit" title="适配你的：${esc(hit.join('、'))}">✓ ${esc(hit[0])}${hit.length > 1 ? ` +${hit.length - 1}` : ''}</span>`;
+  return uiMarkup`<span class="mine-fit" title="适配你的：${esc(hit.join('、'))}">✓ ${esc(hit[0])}${hit.length > 1 ? ` +${hit.length - 1}` : ''}</span>`;
 }
 
 function fitBadge(item) {
   const same = item.sameBody;
-  if (same) return `<span class="fit same-body" title="${esc(`共通素体「${same.group}」：这件是给 ${same.from} 的，不是正式适配${same.note ? '。' + same.note : ''}`)}">同素体 ${esc(same.from)}${same.scale ? ' ' + esc(same.scale) : ''}</span>`;
+  if (same) return uiMarkup`<span class="fit same-body" title="${esc(uiText`共通素体「${same.group}」：这件是给 ${same.from} 的，不是正式适配${same.note ? '。' + same.note : ''}`)}">同素体 ${esc(same.from)}${same.scale ? ' ' + esc(same.scale) : ''}</span>`;
   const n = (item.avatars || []).length;
-  return n >= 2 ? `<span class="fit" title="${esc(item.avatars.map((a) => a.name).join('、'))}">${n} 模型</span>` : '';
+  return n >= 2 ? uiMarkup`<span class="fit" title="${esc(item.avatars.map((a) => a.name).join('、'))}">${n} 模型</span>` : '';
 }
 
 function refreshCard(item) {
@@ -340,7 +340,7 @@ async function softReload(onlyChanged = false) {
     } else {
       $('grid').innerHTML = data.total === 0 ? emptyHTML() : items.map((item, i) => cardHTML(item, i)).join('');
     }
-    $('count').textContent = `${data.total.toLocaleString()} 项`;
+    $('count').textContent = uiText`${data.total.toLocaleString(uiLanguage)} 项`;
     if (selection.on) refreshSelection();
     const at = anchor ? items.findIndex((i) => i.id === anchor) : -1;
     const card = at >= 0 && document.querySelector(`.card[data-index="${at}"]`);
@@ -388,10 +388,10 @@ async function loadMore() {
     grid.insertAdjacentHTML('beforeend', data.items.map((item, i) => cardHTML(item, start + i)).join(''));
     cardsEnter(grid, start);
     if (selection.on) refreshSelection();
-    $('count').textContent = `${data.total.toLocaleString()} 项`;
+    $('count').textContent = uiText`${data.total.toLocaleString(uiLanguage)} 项`;
     if (data.total === 0) grid.innerHTML = emptyHTML();
   } catch (error) {
-    if (token === state.token) $('grid').innerHTML = `<div class="empty">${mascotHTML('error')}<strong>没能读取素材列表</strong>${esc(error.message)}</div>`;
+    if (token === state.token) $('grid').innerHTML = uiMarkup`<div class="empty">${mascotHTML('error')}<strong>没能读取素材列表</strong>${esc(error.message)}</div>`;
   } finally {
     if (token === state.token) state.loading = false;
   }
@@ -404,14 +404,14 @@ function sentinelVisible() {
 }
 
 function emptyHTML() {
-  if (lastState && !lastState.ready) return `<div class="empty">${mascotHTML('busy')}<strong>正在建立素材索引</strong>首次扫描完成后会自动显示。</div>`;
-  if (lastState && (!lastState.roots || lastState.roots.length === 0)) return `<div class="empty">${mascotHTML('empty')}<strong>还没有授权资源库目录</strong>在飞牛「应用中心 → VRC 素材库 → 应用设置 → 授权目录」中添加 VRChat Resource Library，保存后重启应用。</div>`;
-  if (state.avatar) return `<div class="empty">${mascotHTML('search')}<strong>这里没有识别到适配 ${esc(state.avatar)} 的素材</strong>压缩包读取或 BOOTH 补充还在进行时，结果会继续增加；也可以取消模型筛选或换个分类。</div>`;
+  if (lastState && !lastState.ready) return uiMarkup`<div class="empty">${mascotHTML('busy')}<strong>正在建立素材索引</strong>首次扫描完成后会自动显示。</div>`;
+  if (lastState && (!lastState.roots || lastState.roots.length === 0)) return uiMarkup`<div class="empty">${mascotHTML('empty')}<strong>还没有授权资源库目录</strong>在飞牛「应用中心 → VRC 素材库 → 应用设置 → 授权目录」中添加 VRChat Resource Library，保存后重启应用。</div>`;
+  if (state.avatar) return uiMarkup`<div class="empty">${mascotHTML('search')}<strong>这里没有识别到适配 ${esc(state.avatar)} 的素材</strong>压缩包读取或 BOOTH 补充还在进行时，结果会继续增加；也可以取消模型筛选或换个分类。</div>`;
   if (state.q) {
     companionReact('searchEmpty');
-    return `<div class="empty">${mascotHTML('search')}<strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
+    return uiMarkup`<div class="empty">${mascotHTML('search')}<strong>没有找到“${esc(state.q)}”</strong>换个关键词，或回到全部素材再搜。</div>`;
   }
-  return `<div class="empty">${mascotHTML('empty')}<strong>这个文件夹里没有素材</strong>可以从左侧选择其他分类。</div>`;
+  return uiMarkup`<div class="empty">${mascotHTML('empty')}<strong>这个文件夹里没有素材</strong>可以从左侧选择其他分类。</div>`;
 }
 
 function go(dir) {
@@ -419,7 +419,7 @@ function go(dir) {
   const update = () => {
     state.dir = dir;
     state.direct = false;
-    if (dir) companionNote(`进入分类「${pathLabel(dir)}」`, 'dir');
+    if (dir) companionNote(uiText`进入分类「${pathLabel(dir)}」`, 'dir');
     if (dir) expandTo(dir + '/x');
     store.set('dir', dir);
     closeSidebar();
@@ -451,26 +451,26 @@ function pathLabel(path) {
     const node = findNode(parts.slice(0, i + 1).join('/'));
     names.push(node ? node.name : parts[i]);
   }
-  return names.join(' / ') || '资源库';
+  return names.join(' / ') || uiText('资源库');
 }
 
 /* ---------- 重复素材：其他位置 ---------- */
 
-const DUP_KIND = { file: '同一个压缩包', booth: '同一个 BOOTH 商品', merge: '同一个 BOOTH 商品的其他款式', unzip: '压缩包 / 解压出来的文件夹' };
+const DUP_KIND = { file: uiText('同一个压缩包'), booth: uiText('同一个 BOOTH 商品'), merge: uiText('同一个 BOOTH 商品的其他款式'), unzip: uiText('压缩包 / 解压出来的文件夹') };
 
 function dupPopHTML(item, others) {
   const merge = item.dup.kind === 'merge';
-  const reason = merge ? '同一 BOOTH 商品' : DUP_KIND[item.dup.kind] || '其他位置';
-  return `<header class="dup-pop-header">
-    <div><h2 id="dupPopTitle">${merge ? '合并补全' : '疑似重复'}</h2><p>${reason} · 另有 ${others.length} 份素材</p></div>
+  const reason = merge ? uiText('同一 BOOTH 商品') : DUP_KIND[item.dup.kind] || uiText('其他位置');
+  return uiMarkup`<header class="dup-pop-header">
+    <div><h2 id="dupPopTitle">${merge ? uiText('合并补全') : uiText('疑似重复')}</h2><p>${reason} · 另有 ${others.length} 份素材</p></div>
     <button class="icon-btn" type="button" data-close-dup-pop aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </header>
-  ${others.length ? `<ul class="dup-pop-list">${others.map((o, i) => `<li>
+  ${others.length ? `<ul class="dup-pop-list">${others.map((o, i) => uiMarkup`<li>
     <div class="dup-pop-item-title"><b>${esc(prefs.cleanTitle && o.display ? o.display : o.title)}</b><span>${formatSize(o.size)}</span></div>
     <div class="dup-pop-item-path">${ICON.folder}<span>${esc(pathLabel(o.path))}</span></div>
     <div class="dup-pop-item-actions"><button class="btn" type="button" data-dup-open="${i}">打开素材</button><button class="btn" type="button" data-dup-locate="${i}">所在文件夹</button></div>
-  </li>`).join('')}</ul>` : '<p class="dup-pop-empty">没有其他可查看的素材。</p>'}
-  ${item.booth ? `<footer class="dup-pop-footer"><button class="btn primary" type="button" data-dup-merge>查看合并方案${ICON.chevron}</button></footer>` : ''}`;
+  </li>`).join('')}</ul>` : uiMarkup('<p class="dup-pop-empty">没有其他可查看的素材。</p>')}
+  ${item.booth ? uiMarkup`<footer class="dup-pop-footer"><button class="btn primary" type="button" data-dup-merge>查看合并方案${ICON.chevron}</button></footer>` : ''}`;
 }
 
 function showDupPop(item, anchor) {
@@ -522,7 +522,7 @@ async function locateItem(id, path) {
     at = state.items.findIndex((i) => i.id === id);
   }
   const card = at >= 0 && document.querySelector(`.card[data-index="${at}"]`);
-  if (!card) { toast('已打开所在文件夹，但没找到这个素材（可能刚被移动）'); return; }
+  if (!card) { toast(uiText('已打开所在文件夹，但没找到这个素材（可能刚被移动）')); return; }
   card.scrollIntoView({ block: 'center' });
   card.classList.remove('flash');
   void card.offsetWidth;

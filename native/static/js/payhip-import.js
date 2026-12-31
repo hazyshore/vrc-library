@@ -2,14 +2,14 @@
 
 // 不把保存的网页挂载到文档。只取公开商品字段，不发送原文、脚本或表单。
 async function payhipSavedPage(file) {
-  if (file.size > 48 * 1024 * 1024) throw new Error('网页超过 48 MB，请另存为「仅 HTML」并单独选封面。');
+  if (file.size > 48 * 1024 * 1024) throw new Error(uiText('网页超过 48 MB，请另存为「仅 HTML」并单独选封面。'));
   const raw = await file.text();
   const template = document.createElement('template');
   template.innerHTML = libraryPageHTML(raw);
   const root = template.content;
   if (root.querySelector('#cf-error-details,#challenge-form,#challenge-running') ||
       /^(just a moment|attention required|verify you are human|access denied|403 forbidden|404|checking your browser)/i.test(root.querySelector('title')?.textContent.trim() || '')) {
-    throw new Error('保存的是验证页或错误页。请在看到商品内容后重新保存。');
+    throw new Error(uiText('保存的是验证页或错误页。请在看到商品内容后重新保存。'));
   }
   for (const node of root.querySelectorAll('style,iframe,form,button,input,textarea,object,svg,noscript,[hidden],script:not([type="application/ld+json"])')) node.remove();
   return { root, raw };
@@ -49,7 +49,7 @@ function payhipPageCard({ root, raw }, ref) {
   const address = savedProductURL(original || meta('og:url') || root.querySelector('link[rel=canonical]')?.getAttribute('href'));
   if (address && (address.hostname.replace(/^www\./, '') !== target.hostname.replace(/^www\./, '') ||
       address.pathname.replace(/\/$/, '') !== target.pathname)) {
-    throw new Error('此网页与当前关联的店铺或商品编号不一致，请核对后再选择。');
+    throw new Error(uiText('此网页与当前关联的店铺或商品编号不一致，请核对后再选择。'));
   }
   const intro = root.querySelector('.product-description') || root.querySelector('.product-description-wrapper,.product-description-content,.product-description-container');
   if (intro) {
@@ -77,7 +77,7 @@ function payhipPageCard({ root, raw }, ref) {
       for (const image of [].concat(p.image || [])) urls.push(image?.url || image);
     }
   }
-  if (!card.name || !(card.desc || card.price || urls.length)) throw new Error('没读到完整商品资料。请选公开商品页，或手动填写。');
+  if (!card.name || !(card.desc || card.price || urls.length)) throw new Error(uiText('没读到完整商品资料。请选公开商品页，或手动填写。'));
   card.thumb = urls.map(payhipPublicImage).find(Boolean) || '';
   card.cover = payhipSavedCover(raw, urls);
   return card;
@@ -124,7 +124,7 @@ function openPayhipImport(item, source) {
   form.reset();
   fill({ name: source.name === source.url ? '' : source.name, shop: source.shop, price: source.details?.price, desc: source.details?.desc });
   showCover('');
-  status.textContent = '网页仅在本机解析，核对后再保存。';
+  status.textContent = uiText('网页仅在本机解析，核对后再保存。');
   $('payhipImportLink').href = source.url;
   const busy = on => {
     for (const control of form.elements) control.disabled = on;
@@ -144,7 +144,7 @@ function openPayhipImport(item, source) {
       fill(card);
       thumb = card.thumb;
       showCover(card.cover);
-      status.textContent = cover ? '已从网页提取封面和商品资料，请核对。' : '已提取商品资料。网页未包含可用的封面文件，可另选一张图片。';
+      status.textContent = cover ? uiText('已从网页提取封面和商品资料，请核对。') : uiText('已提取商品资料。网页未包含可用的封面文件，可另选一张图片。');
     } catch (error) { status.textContent = error.message; }
     finally { busy(false); }
   };
@@ -153,13 +153,13 @@ function openPayhipImport(item, source) {
     e.target.value = '';
     if (!file) return;
     if (file.size > 2 * 1024 * 1024 || !/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
-      status.textContent = '请选择不超过 2 MB 的 PNG、JPEG、WebP 或 GIF 封面。';
+      status.textContent = uiText('请选择不超过 2 MB 的 PNG、JPEG、WebP 或 GIF 封面。');
       return;
     }
     busy(true);
     const reader = new FileReader();
-    reader.onload = () => { showCover(reader.result); status.textContent = '已选择封面，保存后可离线查看。'; };
-    reader.onerror = () => { status.textContent = '无法读取封面。'; };
+    reader.onload = () => { showCover(reader.result); status.textContent = uiText('已选择封面，保存后可离线查看。'); };
+    reader.onerror = () => { status.textContent = uiText('无法读取封面。'); };
     reader.onloadend = () => busy(false);
     reader.readAsDataURL(file);
   };
@@ -179,7 +179,7 @@ function openPayhipImport(item, source) {
         await openDetail(state.detail, 1);
       }
       softReload();
-      toast('已保存 Payhip 商品资料');
+      toast(uiText('已保存 Payhip 商品资料'));
     } catch (error) { status.textContent = error.message; }
     finally { busy(false); }
   };
@@ -197,7 +197,7 @@ function bindPayhipImport() {
       const { root } = await payhipSavedPage(file);
       if (seq !== catalog.seq || catalog.platform !== 'payhip' || $('storeCatalogDialog').hidden) return;
       const cards = payhipDirectoryCards(root);
-      if (!cards.length) throw new Error('请在 Payhip 目录显示商品后按 Ctrl+S 保存网页。');
+      if (!cards.length) throw new Error(uiText('请在 Payhip 目录显示商品后按 Ctrl+S 保存网页。'));
       $('catalogQuery').value = '';
       await searchCatalog(1, false, cards);
     } catch (error) { toast(error.message); }

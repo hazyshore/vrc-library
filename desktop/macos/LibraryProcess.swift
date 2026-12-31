@@ -1,13 +1,6 @@
 import Darwin
 import Foundation
 
-struct LauncherError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
-
-    init(_ message: String) { self.message = message }
-}
-
 @MainActor
 final class LibraryProcess {
     private final class Session {

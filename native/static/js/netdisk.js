@@ -2,9 +2,9 @@
 
 const netdisk = { timer: 0, generation: 0 };
 const netdiskStages = {
-  transfer: '转存到百度网盘',
-  download: '下载到素材库',
-  commit: '移入分类',
+  transfer: uiText('转存到百度网盘'),
+  download: uiText('下载到素材库'),
+  commit: uiText('移入分类'),
 };
 
 function netdiskRequest(body) {
@@ -33,16 +33,16 @@ function netdiskMessage(message, error = false) {
 function drawNetdiskJobs(jobs) {
   $('netdiskTasks').hidden = jobs.length === 0;
   $('netdiskJobList').innerHTML = jobs.map(job => {
-    const name = job.folder || job.name || '百度网盘素材';
+    const name = job.folder || job.name || uiText('百度网盘素材');
     const phase = netdiskStages[job.stage] || '';
-    const status = job.status === 'done' ? '已保存' :
-      job.status === 'queued' ? '排队中' : job.status === 'running' ? phase + '中…' :
-        job.status === 'pending' ? '待核对' : '需要处理';
+    const status = job.status === 'done' ? uiText('已保存') :
+      job.status === 'queued' ? uiText('排队中') : job.status === 'running' ? phase + uiText('中…') :
+        job.status === 'pending' ? uiText('待核对') : uiText('需要处理');
     const stateClass = job.status === 'done' ? ' done' : job.status === 'failed' ? ' error' : '';
-    const detail = job.error || (job.status === 'done' ? '素材库会自动扫描。' : '');
+    const detail = job.error || (job.status === 'done' ? uiText('素材库会自动扫描。') : '');
     return `<li class="upload-row netdisk-job${stateClass}">
       <b class="name" title="${esc(name)}">${esc(name)}</b><span class="state">${esc(status)}</span>
-      ${job.retry ? `<button class="text-btn" type="button" data-netdisk-retry="${esc(job.id)}">继续任务</button>` : ''}
+      ${job.retry ? uiMarkup`<button class="text-btn" type="button" data-netdisk-retry="${esc(job.id)}">继续任务</button>` : ''}
       ${detail ? `<p class="set-help">${esc(detail)}</p>` : ''}</li>`;
   }).join('');
 }
@@ -60,8 +60,8 @@ async function refreshNetdisk(generation, first = false) {
         if (generation !== netdisk.generation) return;
       } else {
         netdiskMessage(data.setupAvailable
-          ? '首次启用时，素材库会准备百度网盘下载组件。完成一次百度授权后，就能直接入库。'
-          : '可打开百度分享下载，再把文件上传到这个分类。自动导入由素材库管理员发起。');
+          ? uiText('首次启用时，素材库会准备百度网盘下载组件。完成一次百度授权后，就能直接入库。')
+          : uiText('可打开百度分享下载，再把文件上传到这个分类。自动导入由素材库管理员发起。'));
       }
     }
     drawNetdiskJobs(data.jobs || []);
@@ -96,8 +96,8 @@ async function checkNetdiskAuthorization(generation) {
     if (data.authorized) clearNetdiskAuth();
     $('netdiskSubmit').disabled = !data.authorized;
     netdiskMessage(data.error || (data.authorized
-      ? '百度网盘已授权。下载会先转存，再写入所选分类。'
-      : '自动下载未配置。'), Boolean(data.error));
+      ? uiText('百度网盘已授权。下载会先转存，再写入所选分类。')
+      : uiText('自动下载未配置。')), Boolean(data.error));
   } catch (error) {
     if (generation === netdisk.generation) netdiskMessage(error.message, true);
   } finally { button.disabled = false; }
@@ -119,7 +119,7 @@ async function submitNetdiskAuthorization(action, button, fields) {
     link.hidden = false;
     $('netdiskExchange').hidden = false;
     link.focus();
-    netdiskMessage('打开百度官方页面授权，然后将授权码填在下方。');
+    netdiskMessage(uiText('打开百度官方页面授权，然后将授权码填在下方。'));
   } catch (error) {
     if (generation === netdisk.generation) netdiskMessage(error.message, true);
   } finally { button.disabled = false; }
@@ -128,7 +128,7 @@ async function submitNetdiskAuthorization(action, button, fields) {
 function showNetdiskPane(visible) {
   $('uploadFilePane').hidden = $('uploadFileActions').hidden = visible;
   $('netdiskPanel').hidden = $('netdiskFooter').hidden = !visible;
-  $('uploadTitle').textContent = visible ? '从百度网盘导入' : '上传素材';
+  $('uploadTitle').textContent = visible ? uiText('从百度网盘导入') : uiText('上传素材');
 }
 
 function closeNetdisk(focus = 'netdiskOpen') {
@@ -173,7 +173,7 @@ function openNetdiskPane(share) {
     $('netdiskText').value = share.url;
     $('netdiskCode').value = share.code || '';
   }
-  netdiskMessage('正在读取网盘导入设置…');
+  netdiskMessage(uiText('正在读取网盘导入设置…'));
   showNetdiskPane(true);
   $('netdiskText').focus();
   refreshNetdisk(++netdisk.generation, true);
@@ -193,7 +193,7 @@ function bindNetdisk() {
       $('netdiskOfficial').href = data.url;
       $('netdiskOfficial').hidden = false;
       $('netdiskOfficial').focus();
-      netdiskMessage('已识别百度网盘分享。');
+      netdiskMessage(uiText('已识别百度网盘分享。'));
     } catch (error) {
       if (generation === netdisk.generation) netdiskMessage(error.message, true);
     }
@@ -201,8 +201,8 @@ function bindNetdisk() {
   $('netdiskSetup').addEventListener('click', async event => {
     const generation = netdisk.generation, button = event.currentTarget;
     button.disabled = true;
-    button.textContent = '正在准备…';
-    netdiskMessage('正在下载并校验百度网盘组件。');
+    button.textContent = uiText('正在准备…');
+    netdiskMessage(uiText('正在下载并校验百度网盘组件。'));
     try {
       await netdiskRequest({ action: 'setup' });
       if (generation !== netdisk.generation) return;
@@ -214,7 +214,7 @@ function bindNetdisk() {
       if (generation === netdisk.generation) netdiskMessage(error.message, true);
     } finally {
       button.disabled = false;
-      button.textContent = '启用自动导入';
+      button.textContent = uiText('启用自动导入');
     }
   });
   $('netdiskCheck').addEventListener('click', () => checkNetdiskAuthorization(netdisk.generation));
@@ -237,7 +237,7 @@ function bindNetdisk() {
       if (generation !== netdisk.generation) return;
       $('netdiskForm').reset();
       forgetNetdiskLink();
-      netdiskMessage('已加入网盘导入队列。');
+      netdiskMessage(uiText('已加入网盘导入队列。'));
       await refreshNetdisk(generation);
     } catch (error) {
       if (generation === netdisk.generation) netdiskMessage(error.message, true);
@@ -308,7 +308,7 @@ function bindNetdiskClipboard() {
       if (pending) {
         pending = '';
         importShare();
-        toast('请按 Ctrl+V 粘贴百度网盘分享');
+        toast(uiText('请按 Ctrl+V 粘贴百度网盘分享'));
       }
     } finally { busy = false; }
   }
@@ -321,7 +321,7 @@ function bindNetdiskClipboard() {
       try { text = clipboardShareText(await navigator.clipboard.readText()); } catch { /* 可在表单里手动粘贴 */ }
     }
     importShare(text ? { url: text } : undefined);
-    if (!text) toast('请按 Ctrl+V 粘贴百度网盘分享');
+    if (!text) toast(uiText('请按 Ctrl+V 粘贴百度网盘分享'));
   });
   $('netdiskOfferDismiss').addEventListener('click', dismiss);
   document.addEventListener('paste', event => {

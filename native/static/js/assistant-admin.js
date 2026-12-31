@@ -2,7 +2,7 @@
 // 设置 → AI 助手（native/assistant.go）：素材库共用的 DeepSeek Key、模型和每天次数。Key 只写不读。
 
 function showAssistantAdmin(d) {
-  $('assistantState').textContent = d.hasKey ? '已经填了 Key，大家可以聊天。' : '还没有填 Key，看板娘聊天没有开启。';
+  $('assistantState').textContent = d.hasKey ? uiText('已经填了 Key，大家可以聊天。') : uiText('还没有填 Key，看板娘聊天没有开启。');
   $('assistantClear').hidden = !d.hasKey;
   $('assistantKey').value = '';
   $('assistantModel').value = d.model;
@@ -22,15 +22,15 @@ function bindAssistantAdmin() {
     event.preventDefault();
     try {
       showAssistantAdmin(await assistantPost({ key: $('assistantKey').value }));
-      toast('AI 助手设置已保存');
+      toast(uiText('AI 助手设置已保存'));
       companionHooks?.refreshTalk();
     } catch (error) { toast(error.message); }
   });
   $('assistantClear').addEventListener('click', async () => {
-    if (!confirm('清除素材库的 AI Key？大家就不能用素材库的 Key 聊天了。')) return;
+    if (!confirm(uiText('清除素材库的 AI Key？大家就不能用素材库的 Key 聊天了。'))) return;
     try {
       showAssistantAdmin(await assistantPost({ clear: true }));
-      toast('已清除');
+      toast(uiText('已清除'));
       companionHooks?.refreshTalk();
     } catch (error) { toast(error.message); }
   });

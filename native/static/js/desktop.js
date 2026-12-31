@@ -56,12 +56,12 @@ function renderDownloadInboxSettings(tab) {
   if (content.childElementCount) return;
   if (!inboxEmbedded) {
     const link = document.createElement('a');
-    link.className = 'btn'; link.href = DESK_ORIGIN + '/inbox'; link.textContent = '在桌面客户端打开下载待入库';
+    link.className = 'btn'; link.href = DESK_ORIGIN + '/inbox'; link.textContent = uiText('在桌面客户端打开下载待入库');
     content.append(link);
     return;
   }
   const frame = document.createElement('iframe');
-  frame.title = '待处理文件和监听目录';
+  frame.title = uiText('待处理文件和监听目录');
   frame.src = DESK_ORIGIN + '/inbox?theme=' + encodeURIComponent(document.documentElement.dataset.theme || 'system');
   content.append(frame);
 }
@@ -102,7 +102,7 @@ window.addEventListener('message', event => {
 });
 
 async function importInboxFile(token) {
-  if (!can('upload')) { toast('此账号没有上传权限，文件仍在下载待入库中'); return; }
+  if (!can('upload')) { toast(uiText('此账号没有上传权限，文件仍在下载待入库中')); return; }
   try {
     const path = '/api/inbox-transfer';
     const info = await deskFetch(path, { token, action: 'info' });
@@ -113,9 +113,9 @@ async function importInboxFile(token) {
           method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-VRC-Desktop': '1' },
           body: JSON.stringify({ token: fileToken, action: 'read', offset: start, length: end - start }),
         });
-        if (!response.ok) throw Object.assign(new Error((await response.json()).error || '读取下载文件失败'), { status: response.status });
+        if (!response.ok) throw Object.assign(new Error((await response.json()).error || uiText('读取下载文件失败')), { status: response.status });
         const chunk = await response.blob();
-        if (chunk.size !== end - start) throw Error('下载文件读取不完整');
+        if (chunk.size !== end - start) throw Error(uiText('下载文件读取不完整'));
         return chunk;
       },
       inboxDone: () => deskFetch(path, { token: fileToken, action: 'done' }),
@@ -130,7 +130,7 @@ async function importInboxFile(token) {
     const result = await api('api/items?limit=30&q=' + encodeURIComponent(uploadStem(name)));
     const matches = result.items.filter(item => item.files?.some(f => f.name.toLowerCase() === name.toLowerCase()));
     if (matches.length) {
-      group.inboxMatch = '库内同名候选 · ' + matches.slice(0, 3).map(item => item.base || item.title).join('、');
+      group.inboxMatch = uiText('库内同名候选 · ') + matches.slice(0, 3).map(item => item.base || item.title).join('、');
       renderUploadList();
     }
   } catch (error) { toast(error.message); }
@@ -154,7 +154,7 @@ $('desktopRootAdd').addEventListener('click', async () => {
     const result = await api('api/desktop-roots', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(choice)});
     settingsData.roots = result.roots;
     renderDesktopRoots(result.roots);
-    status.textContent = '已添加文件夹，扫描后可在「全部素材」查看。';
+    status.textContent = uiText('已添加文件夹，扫描后可在「全部素材」查看。');
     void refreshState();
   } catch (error) {
     status.textContent = error.message;
@@ -167,13 +167,14 @@ function deskModActions(item) {
 }
 // 「用它开始改模」只给模型本体：单模型适配下的「本体」，或分类名像模型的（「模型」「Avatar」「本体」「素体」）；
 // 衣服、头发、纹身、多模型适配的配件都只给「导入到当前工程」
-const deskIsModel = (item) => !item.pluginKind && (item.category === '本体' || (!item.model && /模型|avatar|本体|素体/i.test(item.category || '')));
+const deskIsModel = (item) => !item.pluginKind && (item.category === '本体' ||
+  (!item.model && !/^(多模型|multi-avatar)/i.test(item.category || '') && /模型|avatar|本体|素体/i.test(item.category || '')));
 function deskActsHTML(item) {
   const cur = desk.current;
-  const importLabel = item.pluginKind ? '导入 Unity' : cur ? '导入到当前工程' : '导入到 Unity 工程';
+  const importLabel = item.pluginKind ? uiText('导入 Unity') : cur ? uiText('导入到当前工程') : uiText('导入到 Unity 工程');
   const unity = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/></svg>';
-  return (!deskIsModel(item) ? '' : `<button class="btn" type="button" data-desk-mod="start" title="用这个模型新建 Unity 工程，装好依赖、导入模型，之后边改边从素材库导入">${unity}用它开始改模</button>`)
-    + `<button class="btn" type="button" data-desk-mod="import" title="${cur ? '导入到「' + esc(cur.name) + '」（可以换一个工程）' : '选一个 Unity 工程导入'}">${unity}${importLabel}</button>`;
+  return (!deskIsModel(item) ? '' : uiMarkup`<button class="btn" type="button" data-desk-mod="start" title="用这个模型新建 Unity 工程，装好依赖、导入模型，之后边改边从素材库导入">${unity}用它开始改模</button>`)
+    + `<button class="btn" type="button" data-desk-mod="import" title="${cur ? uiText('导入到「') + esc(cur.name) + uiText('」（可以换一个工程）') : uiText('选一个 Unity 工程导入')}">${unity}${importLabel}</button>`;
 }
 // 当前改模工程的素体对上素材库认得的模型（「适配模型」里的名字）：先看记下的素体名，再看工程名；
 // 名字或日文名出现在里面就算，几个都对上时取名字最长的（「Milfy」和「Milfy Eku」之类）
@@ -195,7 +196,7 @@ function deskRender() {
     chip.hidden = !desk.current;
     if (desk.current) {
       $('deskModName').textContent = desk.current.name;
-      chip.title = '正在改：' + desk.current.name + (desk.current.avatar ? '（素体：' + desk.current.avatar + '）' : '') + '。点这里打开 Unity 工程页';
+      chip.title = uiText('正在改：') + desk.current.name + (desk.current.avatar ? uiText('（素体：') + desk.current.avatar + '）' : '') + uiText('。点这里打开 Unity 工程页');
     }
   }
   // 「适配 Milfy」：一点只看适配当前素体的素材，再点取消
@@ -206,7 +207,7 @@ function deskRender() {
     if (name) {
       $('deskFitName').textContent = avatarLabel(name) || name;
       fit.setAttribute('aria-pressed', String(state.avatar === name));
-      fit.title = state.avatar === name ? '正在只看适配 ' + name + ' 的素材，点一下取消' : '只看适配 ' + name + '（当前改模工程的素体）的素材';
+      fit.title = state.avatar === name ? uiText('正在只看适配 ') + name + uiText(' 的素材，点一下取消') : uiText('只看适配 ') + name + uiText('（当前改模工程的素体）的素材');
     }
   }
   const acts = $('deskActs');
@@ -279,13 +280,13 @@ async function watchDeskDownload(key, row) {
       failures = 0;
     } catch {
       if (++failures < 4) continue;
-      toast('无法读取下载进度，请查看 Windows 下载文件夹');
+      toast(uiText('无法读取下载进度，请查看 Windows 下载文件夹'));
       break;
     }
     if (row.phase === 'running') { renderDeskDownloads(); continue; }
-    if (row.phase === 'done') toast('已保存到下载文件夹：' + row.name);
-    else if (row.phase === 'canceled') toast('已取消下载：' + row.name);
-    else toast(row.error || '下载失败', false, 'error');
+    if (row.phase === 'done') toast(uiText('已保存到下载文件夹：') + row.name);
+    else if (row.phase === 'canceled') toast(uiText('已取消下载：') + row.name);
+    else toast(row.error || uiText('下载失败'), false, 'error');
     break;
   }
   deskDownloads.delete(key);
@@ -312,7 +313,7 @@ function renderDeskDownloads() {
   for (const row of deskDownloads.values()) {
     if (!row.element) {
       const el = document.createElement('div');
-      el.innerHTML = '<span class="desk-download-name"></span><small></small><button class="btn" type="button">取消</button>';
+      el.innerHTML = uiMarkup('<span class="desk-download-name"></span><small></small><button class="btn" type="button">取消</button>');
       el.lastElementChild.onclick = async () => {
         row.canceling = true;
         renderDeskDownloads();
@@ -326,9 +327,9 @@ function renderDeskDownloads() {
     name.textContent = row.name;
     name.title = row.name;
     const done = row.done > 0 ? formatSize(row.done) : '0 B';
-    progress.textContent = row.canceling ? '正在取消…' : row.total > 0
+    progress.textContent = row.canceling ? uiText('正在取消…') : row.total > 0
       ? done + ' / ' + formatSize(row.total)
-      : row.done > 0 ? done : '正在连接…';
+      : row.done > 0 ? done : uiText('正在连接…');
     cancel.disabled = !row.id || Boolean(row.canceling);
   }
 }
@@ -388,7 +389,7 @@ async function deskLoadImported() {
   if (changed) for (const item of state.items || []) if (ids.has(item.id) || before.has(item.id)) refreshCard(item);
 }
 function deskBadge(item) {
-  return inDesktop && desk.imported.has(item.id) ? `<span class="imp-chip" title="${esc('已导入到「' + (desk.current ? desk.current.name : '') + '」')}">已导入</span>` : '';
+  return inDesktop && desk.imported.has(item.id) ? uiMarkup`<span class="imp-chip" title="${esc(uiText('已导入到「') + (desk.current ? desk.current.name : '') + '」')}">已导入</span>` : '';
 }
 
 async function deskOpenFlow(cmd, item, targetProject = '') {
@@ -404,7 +405,7 @@ async function deskOpenFlow(cmd, item, targetProject = '') {
   try {
     ticket = (await api('api/desktop-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) })).ticket;
   } catch (e) {
-    toast(/404|405/.test(e.message) ? '素材库版本太旧，不能给桌面版导入，请先升级素材库' : e.message);
+    toast(/404|405/.test(e.message) ? uiText('素材库版本太旧，不能给桌面版导入，请先升级素材库') : e.message);
     return;
   } finally { desk.opening = false; }
   const itemTitle = shownTitle(item);
@@ -417,16 +418,16 @@ function deskMountFlow(pending, itemTitle, hidden = false) {
   const frame = document.createElement('iframe');
   frame.className = 'desk-flow';
   frame.src = DESK_ORIGIN + '/flow';
-  frame.title = pending.cmd === 'start' ? '用它开始改模' : '导入到工程';
+  frame.title = pending.cmd === 'start' ? uiText('用它开始改模') : uiText('导入到工程');
   frame.hidden = hidden;
   const flow = { frame, pending: { type: 'vrc-mod', theme: document.documentElement.dataset.theme || '', ...pending }, itemTitle,
-    status: hidden ? { phase: 'running', text: '正在读取导入进度…' } : null, canceled: false, downloadID: '' };
+    status: hidden ? { phase: 'running', text: uiText('正在读取导入进度…') } : null, canceled: false, downloadID: '' };
   desk.flow = flow;
   document.body.appendChild(frame);
   if (hidden) renderDeskDownloads();
   // 桌面版太旧（没有这个页面）时收不到 ready
   flow.waited = setTimeout(() => {
-    if (desk.flow === flow && flow.pending) { deskCloseFlow(); toast('桌面版没有响应：请把桌面版更新到最新'); }
+    if (desk.flow === flow && flow.pending) { deskCloseFlow(); toast(uiText('桌面版没有响应：请把桌面版更新到最新')); }
   }, 6000);
 }
 
@@ -467,7 +468,7 @@ if (inDesktop) {
     } else if (d.type === 'vrc-mod-fetch') {
       // 只转发到桌面程序的 /api/ 下（桌面程序那边还会按来源和接口再查一遍）；不转发的也要回一句，步骤页才不会一直等
       const reply = { type: 'vrc-mod-reply', id: d.id };
-      if (typeof d.path !== 'string' || !/^\/api\/[^\s#\\]*$/.test(d.path) || d.path.includes('..')) reply.error = '不转发这个请求';
+      if (typeof d.path !== 'string' || !/^\/api\/[^\s#\\]*$/.test(d.path) || d.path.includes('..')) reply.error = uiText('不转发这个请求');
       else {
         try {
           reply.data = await deskFetch(d.path, d.body);
@@ -490,9 +491,9 @@ if (inDesktop) {
       if (flow.frame.hidden) {
         renderDeskDownloads();
         if (d.phase !== prev) {
-          if (d.phase === 'done') toast('素材已交给 Unity：' + flow.itemTitle);
-          if (d.phase === 'action') toast('导入需要操作，请在右下角查看');
-          if (d.phase === 'failed') toast('导入失败，请在右下角查看', false, 'error');
+          if (d.phase === 'done') toast(uiText('素材已交给 Unity：') + flow.itemTitle);
+          if (d.phase === 'action') toast(uiText('导入需要操作，请在右下角查看'));
+          if (d.phase === 'failed') toast(uiText('导入失败，请在右下角查看'), false, 'error');
         }
       }
     } else if (d.type === 'vrc-mod-close') {

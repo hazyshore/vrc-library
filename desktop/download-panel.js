@@ -4,8 +4,8 @@
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'text-icon-btn';
-  trigger.title = '下载列表（Ctrl+J）';
-  trigger.setAttribute('aria-label', '下载列表');
+  trigger.title = deskText('下载列表（Ctrl+J）');
+  trigger.setAttribute('aria-label', deskText('下载列表'));
   trigger.setAttribute('aria-expanded', 'false');
   const icon = (paths) => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
   trigger.innerHTML = icon('<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>');
@@ -18,13 +18,13 @@
   const host = document.createElement('aside');
   host.id = hostId;
   host.setAttribute('popover', 'manual');
-  host.setAttribute('aria-label', '下载列表');
+  host.setAttribute('aria-label', deskText('下载列表'));
   host.style.cssText = 'position:fixed;inset:48px 12px auto auto;margin:0;padding:0;border:1px solid var(--line,#d8e0e8);border-radius:12px;width:min(360px,calc(100vw - 24px));background:var(--surface,#fff);color:var(--ink,#16202a);box-shadow:var(--shadow,0 6px 22px #17223426);z-index:2147483646';
   host.hidden = true;
   trigger.setAttribute('aria-controls', host.id);
   document.body.append(host);
   const root = host.attachShadow({mode:'open'});
-  root.innerHTML = `<style>
+  root.innerHTML = deskMarkup`<style>
     *{box-sizing:border-box}
     section{font:13px/1.45 var(--font-ui,system-ui);color:var(--ink);background:var(--surface)}
     header,footer,.entry{display:flex;align-items:center;gap:10px}
@@ -59,12 +59,12 @@
   async function request(action, id) {
     const query = action ? '?' + new URLSearchParams({action, id: id || ''}) : '';
     const res = await fetch('http://wails.localhost/api/mod/download-list' + query, action ? {method:'POST', headers:{'X-VRC-Desktop':'1'}} : {});
-    if (!res.ok) throw new Error('无法读取桌面下载任务');
+    if (!res.ok) throw new Error(deskText('无法读取桌面下载任务'));
     return res.json();
   }
   function render(jobs) {
     const active = jobs.filter(j => j.phase === 'running').length;
-    caption.textContent = active ? active + ' 个进行中' : '最近 10 分钟';
+    caption.textContent = active ? active + deskText(' 个进行中') : deskText('最近 10 分钟');
     clear.disabled = jobs.length === active;
     main.querySelector('p').hidden = !!jobs.length;
     const live = new Set(jobs.map(j => j.id));
@@ -74,7 +74,7 @@
       let el = rows.get(job.id);
       if (!el) {
         el = document.createElement('div');
-        el.innerHTML = '<span class="type"></span><div class="body"><strong></strong><small></small><progress max="100" aria-label="下载进度"></progress></div><button>取消</button>';
+        el.innerHTML = deskMarkup('<span class="type"></span><div class="body"><strong></strong><small></small><progress max="100" aria-label="下载进度"></progress></div><button>取消</button>');
         el.lastChild.onclick = () => act(el.dataset.phase === 'done' ? 'locate' : 'cancel', job.id);
         rows.set(job.id, el);
       }
@@ -82,17 +82,17 @@
       prev = el;
       el.className = 'entry ' + job.phase;
       el.dataset.phase = job.phase;
-      el.firstChild.textContent = job.name.match(/\.([a-z0-9]{1,5})$/i)?.[1].toUpperCase() || '文件';
+      el.firstChild.textContent = job.name.match(/\.([a-z0-9]{1,5})$/i)?.[1].toUpperCase() || deskText('文件');
       const [title, status, bar] = el.children[1].children;
       title.textContent = title.title = job.name;
       const running = job.phase === 'running';
-      status.textContent = running ? (job.total > 0 ? bytes(job.done) + ' / ' + bytes(job.total) : '已下载 ' + bytes(job.done)) :
-        job.phase === 'done' ? '已完成 · ' + bytes(job.done) : job.phase === 'canceled' ? '已取消' : job.error || '下载失败';
+      status.textContent = running ? (job.total > 0 ? bytes(job.done) + ' / ' + bytes(job.total) : deskText('已下载 ') + bytes(job.done)) :
+        job.phase === 'done' ? deskText('已完成 · ') + bytes(job.done) : job.phase === 'canceled' ? deskText('已取消') : deskText(job.error) || deskText('下载失败');
       bar.hidden = !running;
       if (job.total > 0) bar.value = 100 * job.done / job.total;
       else bar.removeAttribute('value');
-      el.lastChild.textContent = running ? '取消' : '定位';
-      el.lastChild.title = running ? '取消这项下载' : '在文件夹中显示';
+      el.lastChild.textContent = running ? deskText('取消') : deskText('定位');
+      el.lastChild.title = running ? deskText('取消这项下载') : deskText('在文件夹中显示');
       el.lastChild.hidden = !running && job.phase !== 'done';
     }
   }
@@ -100,12 +100,12 @@
     clearTimeout(timer);
     const current = ++generation;
     try { const jobs = await request(); if (current === generation) render(jobs); }
-    catch { if (current === generation) caption.textContent = '无法读取下载列表'; }
+    catch { if (current === generation) caption.textContent = deskText('无法读取下载列表'); }
     if (!host.hidden && current === generation) timer = setTimeout(refresh, 900);
   }
   async function act(action, id) {
     try { await request(action, id); if (!host.hidden) refresh(); }
-    catch { caption.textContent = '操作失败，请重试'; }
+    catch { caption.textContent = deskText('操作失败，请重试'); }
   }
   function show() {
     host.hidden = false;

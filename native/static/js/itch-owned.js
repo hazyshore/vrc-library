@@ -35,13 +35,13 @@ async function readStoreTask(body) {
     if (data.auto || body?.action === 'disconnect') $('itchSync').reset();
     renderStoreTask(data.task);
     $('storeResume').hidden = data.task.running || !data.pending || !can('upload');
-    $('storeResume').textContent = '恢复上次下载（' + (data.pending || 0) + '）';
+    $('storeResume').textContent = uiText('恢复上次下载（') + (data.pending || 0) + '）';
     if (storeFiles.gumroad) {
       $('gumroadDisconnect').hidden = !data.configured;
       $('gumroadCheck').disabled = data.task.running || !data.configured;
       $('itchAuto').disabled = data.task.running || (!data.configured && !data.auto);
-      $('itchAuto').textContent = data.auto ? '关闭每 6 小时同步' : '开启每 6 小时同步';
-      if (!data.configured) $('itchTask').textContent = '登录同步需要独立浏览器组件。';
+      $('itchAuto').textContent = data.auto ? uiText('关闭每 6 小时同步') : uiText('开启每 6 小时同步');
+      if (!data.configured) $('itchTask').textContent = uiText('登录同步需要独立浏览器组件。');
     }
     if (finished) searchCatalog(1, true);
   } catch (error) {
@@ -56,12 +56,12 @@ async function readStoreTask(body) {
 function renderStoreTask(task) {
   $('gumroadCheck').disabled = $('gumroadLogin').disabled = $('itchCheck').disabled = $('itchAuto').disabled = task.running;
   $('itchStop').hidden = !task.running;
-  $('itchAuto').textContent = storeFiles.auto ? '已开启每 6 小时同步 · 关闭并清除密钥' : '保存密钥并每 6 小时同步';
-  $('itchSync').querySelector('input').placeholder = storeFiles.auto ? '已保存密钥，留空沿用' : 'itch.io API 密钥，仅本次使用';
+  $('itchAuto').textContent = storeFiles.auto ? uiText('已开启每 6 小时同步 · 关闭并清除密钥') : uiText('保存密钥并每 6 小时同步');
+  $('itchSync').querySelector('input').placeholder = storeFiles.auto ? uiText('已保存密钥，留空沿用') : uiText('itch.io API 密钥，仅本次使用');
   const info = [task.message];
-  if (task.downloaded) info.push('已下载 ' + task.downloaded + ' 个');
-  if (task.skipped) info.push('跳过 ' + task.skipped + ' 个外部文件、程序或不支持的格式');
-  if (task.failed) info.push(task.failed + ' 项失败，' + task.problem);
+  if (task.downloaded) info.push(uiText('已下载 ') + task.downloaded + uiText(' 个'));
+  if (task.skipped) info.push(uiText('跳过 ') + task.skipped + uiText(' 个外部文件、程序或不支持的格式'));
+  if (task.failed) info.push(task.failed + uiText(' 项失败，') + task.problem);
   if (task.checked && !task.running) info.push(timeAgo(task.checked));
   $('itchTask').textContent = info.filter(Boolean).join(' · ');
   $('itchPicker').hidden = true;
@@ -70,9 +70,9 @@ function renderStoreTask(task) {
   if (panel.hidden && queue.length) panel.open = true;
   panel.hidden = !queue.length;
   if (queue.length) {
-    const states = { queued: '排队中', downloading: '下载中', skipped: '已跳过', done: '已下载', failed: '未完成', stopped: '已停止' };
+    const states = { queued: uiText('排队中'), downloading: uiText('下载中'), skipped: uiText('已跳过'), done: uiText('已下载'), failed: uiText('未完成'), stopped: uiText('已停止') };
     const done = queue.filter(item => ['done', 'skipped'].includes(item.state)).length;
-    $('storeTransferTitle').textContent = '下载队列 · ' + done + ' / ' + queue.length;
+    $('storeTransferTitle').textContent = uiText('下载队列 · ') + done + ' / ' + queue.length;
     $('storeTransferRows').innerHTML = queue.map(item => {
       const size = item.state === 'downloading' ? formatSize(item.received) + ' / ' + formatSize(item.size) : formatSize(item.size);
       return '<p><span>' + esc(item.product + ' · ' + item.name) + '</span><small>' + states[item.state] + ' · ' + size + '</small></p>';
@@ -82,8 +82,8 @@ function renderStoreTask(task) {
   $('itchChanges').hidden = task.running || !files.length;
   if ($('itchChanges').hidden) return;
   $('itchChanges').open = true;
-  const labels = { new: '未下载', updated: '新版', missing: '本地缺失或有改动' };
-  $('itchSummary').textContent = '可增量下载 ' + files.length + ' 个文件';
+  const labels = { new: uiText('未下载'), updated: uiText('新版'), missing: uiText('本地缺失或有改动') };
+  $('itchSummary').textContent = uiText('可增量下载 ') + files.length + uiText(' 个文件');
   $('itchActions').hidden = !can('upload');
   $('itchFiles').innerHTML = files.map(file => `<label>
     <input type="checkbox" value="${esc(file.key)}" ${can('upload') ? '' : 'disabled'}>
@@ -98,7 +98,7 @@ function updateStoreSelection() {
   $('itchSelectAll').indeterminate = count > 0 && count !== all.length;
   $('itchSelectAll').checked = count > 0 && count === all.length;
   $('itchChoose').disabled = count === 0 || count > 500;
-  $('itchChoose').textContent = count > 500 ? '每批最多 500 个文件' : '下载选中项（' + count + '）';
+  $('itchChoose').textContent = count > 500 ? uiText('每批最多 500 个文件') : uiText('下载选中项（') + count + '）';
   $('itchPicker').hidden = true;
 }
 
@@ -117,14 +117,14 @@ function bindStoreFiles() {
   });
   $('gumroadCheck').addEventListener('click', () => readStoreTask({ action: 'check' }));
   $('gumroadDisconnect').addEventListener('click', () => {
-    if (confirm('断开当前账号的 Gumroad 登录并移除原站同步记录？手动标记、愿望单和已下载的文件会保留。')) readStoreTask({ action: 'disconnect' });
+    if (confirm(uiText('断开当前账号的 Gumroad 登录并移除原站同步记录？手动标记、愿望单和已下载的文件会保留。'))) readStoreTask({ action: 'disconnect' });
   });
   const start = (action, options = {}) => {
     if (storeFiles.gumroad) return readStoreTask({ action, ...options });
     const token = input.value.trim();
     if (!token && !storeFiles.auto) {
       input.focus();
-      toast('请先填写 itch.io API 密钥');
+      toast(uiText('请先填写 itch.io API 密钥'));
       return;
     }
     readStoreTask({ action, token, ...options });
@@ -148,7 +148,7 @@ function bindStoreFiles() {
     $('itchPicker').hidden = false;
     loadCategoryDestination({
       list: $('itchDirList'), crumbs: $('itchCrumbs'), confirm: $('itchDownload'),
-      attr: 'data-itch-dir', action: '下载到这里', select: path => { storeFiles.target = path; },
+      attr: 'data-itch-dir', action: uiText('下载到这里'), select: path => { storeFiles.target = path; },
     }, storeFiles.target || uploadDefaultTarget() || '');
   });
   $('itchCancel').addEventListener('click', () => { $('itchPicker').hidden = true; });

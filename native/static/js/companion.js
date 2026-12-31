@@ -6,26 +6,26 @@
 // level 高的打断低的；gap 是同一反应的最短间隔（秒）。
 // note：记进「最近的操作」，聊天时给 AI 看。
 const COMPANION_REACTIONS = {
-  morning: { face: ['smile'], gesture: 'sway', say: ['早上好！今天改点什么？', '早呀，素材都给你看好了'], level: 1 },
-  day: { face: ['smile'], gesture: 'sway', say: ['你来啦！', '欢迎回来～'], level: 1 },
-  night: { face: ['smile'], gesture: 'tilt', say: ['这么晚还在改模呀', '夜深了，别熬太久哦'], level: 1 },
-  patHead: { face: ['smile', '脸红'], gesture: 'nod', say: ['嘿嘿，再摸摸', '好舒服～', '头发要乱啦'], level: 2, gap: 0 },
-  pokeBody: { face: ['＞＜', '脸红'], gesture: 'shrink', say: ['呀！', '不要戳那里！', '好痒！'], level: 2, gap: 0 },
-  pokeAngry: { face: ['黑脸', 'pout'], gesture: 'shake', say: ['再戳就真的生气了！', '哼！'], level: 3, gap: 0 },
-  dragged: { face: ['圈圈眼'], say: ['头好晕……'], level: 2, gap: 8 },
-  uploadDone: { note: '上传成功', face: ['smile', '爱心眼'], gesture: 'hop', say: ['上传好了！', '又多了新素材！'], level: 2, gap: 3 },
-  uploadFail: { note: '上传失败', face: ['流泪', 'sad'], gesture: 'shake', say: ['有文件没传上去……', '上传失败了，看看原因吧'], level: 3, gap: 3 },
-  download: { note: '下载了文件', face: ['smile'], gesture: 'nod', say: ['开始下载啦', '这件不错哦'], level: 1, gap: 6 },
-  favorite: { note: '收藏了素材', face: ['爱心眼'], gesture: 'nod', say: ['眼光真好！', '收藏了！'], level: 1, gap: 3 },
-  deleted: { note: '删除了素材', face: ['流冷汗', 'surprise'], gesture: 'shrink', say: ['真的删了呀，回收站里还有', '删掉了……'], level: 2, gap: 3 },
-  boardDone: { note: '导出了搭配图', face: ['smile', '脸红'], gesture: 'hop', say: ['这身搭配真好看！', '搭配图做好了！'], level: 2, gap: 3 },
-  searchEmpty: { note: '这次搜索没有结果', face: ['屑屑眼'], gesture: 'tilt', say: ['没找到呢，换个词试试？'], level: 1, gap: 20 },
-  notice: { face: ['surprise'], gesture: 'nod', say: ['有新公告！'], level: 2, gap: 30 },
-  scanDone: { face: ['smile'], gesture: 'nod', say: ['扫描完成！'], level: 1, gap: 30 },
-  wake: { face: ['surprise'], gesture: 'nod', say: ['啊，我没睡着！', '你回来啦'], level: 1, gap: 30 },
+  morning: { face: ['smile'], gesture: 'sway', say: [uiText('早上好！今天改点什么？'), uiText('早呀，素材都给你看好了')], level: 1 },
+  day: { face: ['smile'], gesture: 'sway', say: [uiText('你来啦！'), uiText('欢迎回来～')], level: 1 },
+  night: { face: ['smile'], gesture: 'tilt', say: [uiText('这么晚还在改模呀'), uiText('夜深了，别熬太久哦')], level: 1 },
+  patHead: { face: ['smile', '脸红'], gesture: 'nod', say: [uiText('嘿嘿，再摸摸'), uiText('好舒服～'), uiText('头发要乱啦')], level: 2, gap: 0 },
+  pokeBody: { face: ['＞＜', '脸红'], gesture: 'shrink', say: [uiText('呀！'), uiText('不要戳那里！'), uiText('好痒！')], level: 2, gap: 0 },
+  pokeAngry: { face: ['黑脸', 'pout'], gesture: 'shake', say: [uiText('再戳就真的生气了！'), uiText('哼！')], level: 3, gap: 0 },
+  dragged: { face: ['圈圈眼'], say: [uiText('头好晕……')], level: 2, gap: 8 },
+  uploadDone: { note: uiText('上传成功'), face: ['smile', '爱心眼'], gesture: 'hop', say: [uiText('上传好了！'), uiText('又多了新素材！')], level: 2, gap: 3 },
+  uploadFail: { note: uiText('上传失败'), face: ['流泪', 'sad'], gesture: 'shake', say: [uiText('有文件没传上去……'), uiText('上传失败了，看看原因吧')], level: 3, gap: 3 },
+  download: { note: uiText('下载了文件'), face: ['smile'], gesture: 'nod', say: [uiText('开始下载啦'), uiText('这件不错哦')], level: 1, gap: 6 },
+  favorite: { note: uiText('收藏了素材'), face: ['爱心眼'], gesture: 'nod', say: [uiText('眼光真好！'), uiText('收藏了！')], level: 1, gap: 3 },
+  deleted: { note: uiText('删除了素材'), face: ['流冷汗', 'surprise'], gesture: 'shrink', say: [uiText('真的删了呀，回收站里还有'), uiText('删掉了……')], level: 2, gap: 3 },
+  boardDone: { note: uiText('导出了搭配图'), face: ['smile', '脸红'], gesture: 'hop', say: [uiText('这身搭配真好看！'), uiText('搭配图做好了！')], level: 2, gap: 3 },
+  searchEmpty: { note: uiText('这次搜索没有结果'), face: ['屑屑眼'], gesture: 'tilt', say: [uiText('没找到呢，换个词试试？')], level: 1, gap: 20 },
+  notice: { face: ['surprise'], gesture: 'nod', say: [uiText('有新公告！')], level: 2, gap: 30 },
+  scanDone: { face: ['smile'], gesture: 'nod', say: [uiText('扫描完成！')], level: 1, gap: 30 },
+  wake: { face: ['surprise'], gesture: 'nod', say: [uiText('啊，我没睡着！'), uiText('你回来啦')], level: 1, gap: 30 },
   idleTilt: { face: ['兔牙'], gesture: 'tilt', level: 0 },
   idleSway: { gesture: 'sway', level: 0 },
-  idleTip: { gesture: 'nod', say: ['要不要试试「上传新版本」？', '搭配图可以直接导出哦'], level: 0 },
+  idleTip: { gesture: 'nod', say: [uiText('要不要试试「上传新版本」？'), uiText('搭配图可以直接导出哦')], level: 0 },
 };
 const COMPANION_IDLE = ['idleTilt', 'idleSway', 'idleTip'];
 const COMPANION_SLEEP_MS = 5 * 60 * 1000;
@@ -47,14 +47,14 @@ function companionViewing(item) { companionHooks?.viewing(item); }
 
 async function companionCoreFromFile(file, zipModule) {
   if (!/\.zip$/i.test(file.name)) return file;
-  if (file.size > 64 * 1024 * 1024) throw new Error('请直接选择 ZIP 中的 live2dcubismcore.min.js');
+  if (file.size > 64 * 1024 * 1024) throw new Error(uiText('请直接选择 ZIP 中的 live2dcubismcore.min.js'));
   const { openModelZip } = await import(zipModule);
   const archive = await openModelZip(file);
   try {
     const matches = [...archive.entries].filter(([name]) => /(?:^|\/)Core\/live2dcubismcore\.min\.js$/i.test(name));
     const entry = matches[0]?.[1];
     if (matches.length !== 1 || entry.size > 1024 * 1024) {
-      throw new Error('ZIP 中没有找到可用的 Core，请选择官方 Web R4（5-r.4）的 SDK ZIP');
+      throw new Error(uiText('ZIP 中没有找到可用的 Core，请选择官方 Web R4（5-r.4）的 SDK ZIP'));
     }
     return await entry.read();
   } finally {
@@ -86,21 +86,21 @@ function bindCompanion() {
     ready = true;
     help.open = false;
     help.hidden = true;
-    status.textContent = '正在读取本机模型…';
+    status.textContent = uiText('正在读取本机模型…');
     bindCompanionRuntime(base, version, renderer);
   }
 
   async function checkCore() {
     if (busy || ready) return;
     setBusy(true);
-    status.textContent = '正在检测 Live2D Core…';
+    status.textContent = uiText('正在检测 Live2D Core…');
     const code = await fetch(renderer, { method: 'HEAD', signal: AbortSignal.timeout(5000) })
       .then(response => response.status, () => 0);
     if (code === 200) {
       enableModels();
     } else {
-      status.textContent = code !== 404 ? '暂时无法检测 Live2D Core，请重试'
-        : admin ? '未检测到可用的 Live2D Core，请选择下载的文件' : '请联系管理员安装 Live2D Core';
+      status.textContent = code !== 404 ? uiText('暂时无法检测 Live2D Core，请重试')
+        : admin ? uiText('未检测到可用的 Live2D Core，请选择下载的文件') : uiText('请联系管理员安装 Live2D Core');
       help.open = true;
     }
     setBusy(false);
@@ -112,18 +112,18 @@ function bindCompanion() {
     input.value = '';
     if (!file || !admin || busy || ready) return;
     setBusy(true);
-    status.textContent = '正在安装 Live2D Core…';
+    status.textContent = uiText('正在安装 Live2D Core…');
     try {
       const core = await companionCoreFromFile(file, new URL('model-zip-v1.js' + version, base).href);
       await api('api/live2d/core', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: core });
     } catch (error) {
-      status.textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : '无法安装 Live2D Core，请核对文件后重试';
+      status.textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : uiText('无法安装 Live2D Core，请核对文件后重试');
       setBusy(false);
       return;
     }
     enableModels();
     setBusy(false);
-    toast('已安装 Live2D Core，可以选择模型了');
+    toast(uiText('已安装 Live2D Core，可以选择模型了'));
   });
   retry.addEventListener('click', checkCore);
   void checkCore();
@@ -147,9 +147,9 @@ function bindCompanionRuntime(base, version, renderer) {
   const root = document.createElement('aside');
   root.id = 'companion';
   root.className = 'companion';
-  root.setAttribute('aria-label', 'Live2D 看板娘');
+  root.setAttribute('aria-label', uiText('Live2D 看板娘'));
   root.hidden = true;
-  root.innerHTML = `
+  root.innerHTML = uiMarkup`
     <div class="companion-stage">
       <canvas aria-label="Live2D 模型" role="img"></canvas>
       <div class="companion-bubble" role="status" hidden></div>
@@ -245,12 +245,12 @@ function bindCompanionRuntime(base, version, renderer) {
   function viewing(item) {
     const seen = talk.viewing;
     talk.viewing = null;
-    if (seen && Date.now() - seen.at >= 8000) note(`在「${seen.name}」上看了 ${Math.round((Date.now() - seen.at) / 1000)} 秒`);
+    if (seen && Date.now() - seen.at >= 8000) note(uiText`在「${seen.name}」上看了 ${Math.round((Date.now() - seen.at) / 1000)} 秒`);
     if (!item) return;
     // 成人素材的名字不发出去
-    const name = item.adult ? '一件成人素材' : shownTitle(item);
+    const name = item.adult ? uiText('一件成人素材') : shownTitle(item);
     talk.viewing = { name, at: Date.now() };
-    note(`打开素材「${name}」`, 'open');
+    note(uiText`打开素材「${name}」`, 'open');
   }
 
   function react(name) {
@@ -289,14 +289,14 @@ function bindCompanionRuntime(base, version, renderer) {
   function talkBackground() {
     const lines = [];
     const dir = state.dir ? pathLabel(state.dir) : '';
-    if (talk.viewing) lines.push(`现在打开着素材「${talk.viewing.name}」`);
-    else if (dir) lines.push(`现在在分类「${dir}」`);
-    if (state.q) lines.push(`搜索框里是「${state.q}」`);
-    if (desk.current) lines.push(`当前改模工程「${desk.current.name}」${desk.current.avatar ? `，素体 ${desk.current.avatar}` : ''}`);
+    if (talk.viewing) lines.push(uiText`现在打开着素材「${talk.viewing.name}」`);
+    else if (dir) lines.push(uiText`现在在分类「${dir}」`);
+    if (state.q) lines.push(uiText`搜索框里是「${state.q}」`);
+    if (desk.current) lines.push(uiText`当前改模工程「${desk.current.name}」${desk.current.avatar ? uiText`，素体 ${desk.current.avatar}` : ''}`);
     const now = Date.now();
     for (const n of notes) {
       const minutes = Math.round((now - n.at) / 60000);
-      lines.push(`${minutes ? minutes + ' 分钟前' : '刚才'}：${n.text}`);
+      lines.push(`${minutes ? minutes + uiText(' 分钟前') : uiText('刚才')}：${n.text}`);
     }
     return lines.join('\n').slice(0, 1900);
   }
@@ -359,9 +359,9 @@ function bindCompanionRuntime(base, version, renderer) {
 
   function talkSetBusy(on, doing = '') {
     talk.busy = on;
-    talkSend.textContent = on ? '停止' : '发送';
+    talkSend.textContent = on ? uiText('停止') : uiText('发送');
     talkDoing.hidden = !on;
-    talkDoing.textContent = doing || '她在想…';
+    talkDoing.textContent = doing || uiText('她在想…');
     applyMood();
   }
 
@@ -374,7 +374,7 @@ function bindCompanionRuntime(base, version, renderer) {
       talkEvent(e);
     }
     if (job.status === 'running') {
-      talkDoing.textContent = job.doing && job.doing !== '正在想' ? job.doing + '…' : '她在想…';
+      talkDoing.textContent = job.doing && job.doing !== '正在想' ? job.doing + '…' : uiText('她在想…');
       talk.timer = setTimeout(talkPoll, 600);
     } else {
       talkSetBusy(false);
@@ -414,11 +414,11 @@ function bindCompanionRuntime(base, version, renderer) {
     talk.status = s;
     talk.via = via; // 查完才换：回答途中刷新状态时，不能把正在用的通道换掉
     talkInput.disabled = talkSend.disabled = quickInput.disabled = !s.ready;
-    quickInput.placeholder = s.ready ? '和看板娘说点什么…' : s.why || 'AI 还没有开启';
-    talkVia.textContent = !s.ready ? '' : talk.via === 'desk' ? '用的是你在桌面版设置的 Key。' : s.left >= 0 ? `用的是素材库的 Key，今天还能聊 ${s.left} 次。` : '用的是素材库的 Key。';
+    quickInput.placeholder = s.ready ? uiText('和看板娘说点什么…') : s.why || uiText('AI 还没有开启');
+    talkVia.textContent = !s.ready ? '' : talk.via === 'desk' ? uiText('用的是你在桌面版设置的 Key。') : s.left >= 0 ? uiText`用的是素材库的 Key，今天还能聊 ${s.left} 次。` : uiText('用的是素材库的 Key。');
     if (quiet) return;
-    if (!s.ready) talkLine('err', s.why || 'AI 还没有开启');
-    else if (s.left === 0) talkLine('err', '今天的聊天次数用完了，明天再来吧。');
+    if (!s.ready) talkLine('err', s.why || uiText('AI 还没有开启'));
+    else if (s.left === 0) talkLine('err', uiText('今天的聊天次数用完了，明天再来吧。'));
   }
 
   function openPanel(box) {
@@ -571,7 +571,7 @@ function bindCompanionRuntime(base, version, renderer) {
     runtime?.dispose();
     runtime = null;
     const message = error?.message || '';
-    if (enabled) setStatus('error', /[\u4e00-\u9fff]/.test(message) ? message : '看板娘加载失败，请检查模型文件后重试');
+    if (enabled) setStatus('error', /[\u4e00-\u9fff]/.test(message) ? message : uiText('看板娘加载失败，请检查模型文件后重试'));
   }
 
   function load() {
@@ -582,7 +582,7 @@ function bindCompanionRuntime(base, version, renderer) {
     runtime = null;
     if (!enabled || !selectedModel) return;
     pending = true;
-    setStatus('loading', '正在加载本机模型…');
+    setStatus('loading', uiText('正在加载本机模型…'));
     expressions.disabled = actions.disabled = true;
     queue = queue.catch(() => {}).then(async () => {
       if (current !== generation || !enabled) return;
@@ -604,7 +604,7 @@ function bindCompanionRuntime(base, version, renderer) {
         if (current !== generation || !enabled) { instance.dispose(); return; }
         runtime = instance;
         hotkeys.refresh(false);
-        expressions.replaceChildren(new Option('默认表情', ''), ...instance.expressions.map(name => new Option(name, name)));
+        expressions.replaceChildren(new Option(uiText('默认表情'), ''), ...instance.expressions.map(name => new Option(name, name)));
         actions.replaceChildren(...instance.actions.map((name, i) => new Option(name, String(i))));
         expressions.disabled = !instance.expressions.length;
         actions.disabled = root.querySelector('.companion-play').disabled = !instance.actions.length;
@@ -661,7 +661,7 @@ function bindCompanionRuntime(base, version, renderer) {
   menu.addEventListener('click', () => { if (openPanel(panel)) expressions.focus(); });
   // 底部这栏一直有输入框；还不能聊时输入框里写明原因
   quickInput.disabled = true;
-  quickInput.placeholder = '正在连接…';
+  quickInput.placeholder = uiText('正在连接…');
   root.querySelector('.companion-quick').addEventListener('submit', async event => {
     event.preventDefault();
     const text = quickInput.value.trim();
@@ -714,7 +714,7 @@ function bindCompanionRuntime(base, version, renderer) {
   });
   expressions.addEventListener('change', () => { runtime?.expression(expressions.value); resume(); });
   root.querySelector('.companion-play').addEventListener('click', () => {
-    if (reduced.matches) { toast('系统已开启减少动态效果；关闭后可以播放动作'); return; }
+    if (reduced.matches) { toast(uiText('系统已开启减少动态效果；关闭后可以播放动作')); return; }
     if (runtime && actions.value !== '') { runtime.action(Number(actions.value)); resume(); }
   });
   root.querySelector('.companion-reset').addEventListener('click', () => {
@@ -807,7 +807,7 @@ function bindCompanionRuntime(base, version, renderer) {
   reduced.addEventListener('change', resume);
   function contextLost(event) {
     event.preventDefault();
-    if (runtime) fail(new Error('图形资源已释放，点击重新加载恢复看板娘'));
+    if (runtime) fail(new Error(uiText('图形资源已释放，点击重新加载恢复看板娘')));
   }
   canvas.addEventListener('webglcontextlost', contextLost);
   addEventListener('pagehide', () => { generation++; abort?.abort(); stopFrames(); runtime?.dispose(); runtime = null; pending = false; });
@@ -816,7 +816,7 @@ function bindCompanionRuntime(base, version, renderer) {
     selectedModel = model;
     hotkeys.configure(model);
     toggle.disabled = !model;
-    canvas.setAttribute('aria-label', model?.name || 'Live2D 模型');
+    canvas.setAttribute('aria-label', model?.name || uiText('Live2D 模型'));
     greeted = false;
     clearReaction();
     setEnabled(Boolean(model) && (activate || Boolean(store.get('companion.enabled', false))));

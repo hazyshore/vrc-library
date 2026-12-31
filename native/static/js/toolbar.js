@@ -24,11 +24,11 @@ function syncKindControls() {
 
 function updateCheckCounts(s) {
   const counts = { problem: s.problems, dup: s.dupGroups, merge: s.mergeGroups, gone: s.goneCount, updated: s.updatedCount, nobooth: s.noBoothCount, nosource: s.noSourceCount, rename: s.renameCount, stray: s.strayCount };
-  const labels = { problem: '压缩包有问题', dup: '疑似重复', merge: '可合并补全', gone: '已下架', updated: '商品有更新', nobooth: '没有商品来源', nosource: '无公开来源', rename: '文件名不一致', stray: '残留图片' };
+  const labels = { problem: uiText('压缩包有问题'), dup: uiText('疑似重复'), merge: uiText('可合并补全'), gone: uiText('已下架'), updated: uiText('商品有更新'), nobooth: uiText('没有商品来源'), nosource: uiText('无公开来源'), rename: uiText('文件名不一致'), stray: uiText('残留图片') };
   for (const option of [...$('checkSelect').options, ...$('filterSelect').options]) {
     if (!(option.value in counts)) continue;
     const n = counts[option.value];
-    option.textContent = n ? `${labels[option.value]}（${n.toLocaleString()}）` : labels[option.value];
+    option.textContent = n ? `${labels[option.value]}（${n.toLocaleString(uiLanguage)}）` : labels[option.value];
   }
 }
 
@@ -37,7 +37,7 @@ function renderTemps(temps) {
   const box = $('tempNotice');
   box.hidden = !(state.kind === 'problem' && temps && temps.length);
   if (box.hidden) return;
-  box.innerHTML = `另有 ${temps.length} 个没下载完的临时文件（浏览器下载中断留下的，素材列表里不显示）：<ul>${temps.slice(0, 50).map((t) => `<li>${esc(pathLabel(t.path))} · ${formatSize(t.size)}</li>`).join('')}</ul>`;
+  box.innerHTML = uiMarkup`另有 ${temps.length} 个没下载完的临时文件（浏览器下载中断留下的，素材列表里不显示）：<ul>${temps.slice(0, 50).map((t) => `<li>${esc(pathLabel(t.path))} · ${formatSize(t.size)}</li>`).join('')}</ul>`;
 }
 
 /* ---------- 窄屏：滚动时收起顶栏 ---------- */

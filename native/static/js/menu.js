@@ -25,7 +25,7 @@ function categoryPath(path) {
 }
 
 function categoryLabel(path) {
-  return path === categoryPath('') ? '全部素材' : (findNode(path)?.name || path.split('/').pop());
+  return path === categoryPath('') ? uiText('全部素材') : (findNode(path)?.name || path.split('/').pop());
 }
 
 async function pickModelCategoryName(parent) {
@@ -38,9 +38,9 @@ async function pickModelCategoryName(parent) {
   const request = new AbortController();
   form.reset();
   dialog.returnValue = '';
-  $('modelCategoryParent').textContent = `所在分类：${categoryLabel(parent)}`;
+  $('modelCategoryParent').textContent = uiText`所在分类：${categoryLabel(parent)}`;
   presets.replaceChildren();
-  status.textContent = '正在加载预设…';
+  status.textContent = uiText('正在加载预设…');
   const result = new Promise((resolve) => {
     dialog.addEventListener('close', () => {
       request.abort();
@@ -49,7 +49,7 @@ async function pickModelCategoryName(parent) {
   });
   dialog.showModal();
 
-  api('api/subplan', { signal: request.signal }).then(({ plan }) => {
+  api('api/subplan?language=' + uiLanguage, { signal: request.signal }).then(({ plan }) => {
     if (request.signal.aborted || !dialog.open) return;
     const key = (name) => name.normalize('NFKC').toLowerCase()
       .replace(/[ぁ-ゖ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 0x60))
@@ -69,9 +69,9 @@ async function pickModelCategoryName(parent) {
       if (match) {
         existingCount++;
         button.disabled = true;
-        button.title = `已存在分类「${match}」`;
+        button.title = uiText`已存在分类「${match}」`;
         const label = document.createElement('small');
-        label.textContent = '已存在';
+        label.textContent = uiText('已存在');
         button.append(label);
       }
       button.addEventListener('click', () => {
@@ -81,23 +81,24 @@ async function pickModelCategoryName(parent) {
       presets.append(button);
     }
     status.textContent = presets.childElementCount
-      ? `共 ${presets.childElementCount} 个预设，${existingCount} 个已存在`
-      : '尚未配置预设，可以直接输入分类名称';
+      ? uiText`共 ${presets.childElementCount} 个预设，${existingCount} 个已存在`
+      : uiText('尚未配置预设，可以直接输入分类名称');
   }).catch(() => {
-    if (!request.signal.aborted) status.textContent = '预设加载失败，可以直接输入分类名称';
+    if (!request.signal.aborted) status.textContent = uiText('预设加载失败，可以直接输入分类名称');
   });
   return result;
 }
 
 async function createCategory(parent) {
   parent = categoryPath(parent);
-  if (!parent) { toast('先在左边选一个分类，再在它下面新建'); return; }
+  if (!parent) { toast(uiText('先在左边选一个分类，再在它下面新建')); return; }
   // 与扫描规则一致：授权目录 / 单模型适配 / 模型。
   const parts = parent.split('/');
-  const isModel = parts.length === 3 && (parts[1].includes('单模型') || parts[1].toLowerCase().endsWith(' single'));
+  const isModel = parts.length === 3 && (parts[1].includes('单模型') || parts[1].toLowerCase().endsWith(' single') ||
+    ['Single-avatar assets', 'アバター別素材'].includes(parts[1]));
   const name = (isModel
     ? await pickModelCategoryName(parent)
-    : prompt(`在「${categoryLabel(parent)}」下新建分类，名字：`) || '').trim();
+    : prompt(uiText`在「${categoryLabel(parent)}」下新建分类，名字：`) || '').trim();
   if (!name) return;
   try {
     const data = await api('api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent, name }) });
@@ -105,7 +106,7 @@ async function createCategory(parent) {
     store.set('expanded', [...state.expanded]);
     await loadTree();
     reload();
-    toast(`已新建分类「${name}」`);
+    toast(uiText`已新建分类「${name}」`);
     return data.path;
   } catch (error) {
     toast(error.message);
@@ -114,7 +115,7 @@ async function createCategory(parent) {
 
 async function deleteCategory(path) {
   const name = categoryLabel(path);
-  if (!confirm(`删除空分类「${name}」？只有里面一个文件都没有时才能删（空的子文件夹会一起删掉）。`)) return;
+  if (!confirm(uiText`删除空分类「${name}」？只有里面一个文件都没有时才能删（空的子文件夹会一起删掉）。`)) return;
   try {
     const data = await api('api/rmdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
     state.expanded.delete(path);
@@ -123,7 +124,7 @@ async function deleteCategory(path) {
     // 正在看的就是删掉的分类（或它下面）：回到上一级
     if (state.dir === path || state.dir.startsWith(path + '/')) go(data.parent === categoryPath('') && state.singleRoot ? '' : data.parent);
     else reload();
-    toast(`已删除空分类「${name}」`);
+    toast(uiText`已删除空分类「${name}」`);
   } catch (error) {
     toast(error.message);
   }
@@ -132,9 +133,9 @@ async function deleteCategory(path) {
 function categoryMenu(path) {
   if (!can('organize') || isGuestUser()) return [];
   const node = path ? findNode(path) : null;
-  const rows = [{ label: '新建子分类…', icon: 'folderAdd', run: () => createCategory(path) }];
+  const rows = [{ label: uiText('新建子分类…'), icon: 'folderAdd', run: () => createCategory(path) }];
   // 授权目录本身（树路径没有「/」）不能删；素材数为 0 才给删（里面还有别的文件时后端会拒绝并说明）
-  if (node && path.includes('/') && !node.count) rows.push('-', { label: '删除这个空分类', icon: 'trash', run: () => deleteCategory(path) });
+  if (node && path.includes('/') && !node.count) rows.push('-', { label: uiText('删除这个空分类'), icon: 'trash', run: () => deleteCategory(path) });
   return rows;
 }
 
@@ -146,43 +147,43 @@ function nasPathOf(item) {
 function cardMenu(item, index) {
   const movable = !(item.parts && item.parts.length);
   const inSelection = selection.on && selection.ids.has(item.id) && selection.ids.size > 1;
-  const rows = [{ label: '打开详情', icon: 'open', run: () => openDetail(item) }];
+  const rows = [{ label: uiText('打开详情'), icon: 'open', run: () => openDetail(item) }];
   if (movable && can('organize')) {
     rows.push(inSelection
-      ? { label: `移动选中的 ${selection.ids.size} 个…`, icon: 'move', run: () => openMover([...selection.ids]) }
-      : { label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
+      ? { label: uiText`移动选中的 ${selection.ids.size} 个…`, icon: 'move', run: () => openMover([...selection.ids]) }
+      : { label: uiText('移动到…'), icon: 'move', run: () => openMover([item.id], item.path) });
   }
   if (!isGuestUser()) { // 访客选中了也做不了什么
     rows.push(selection.on && selection.ids.has(item.id)
-      ? { label: '取消选择', icon: 'select', run: () => toggleCard(index, false) }
-      : { label: '选择这个素材', icon: 'select', run: () => { if (!selection.on) setSelecting(true); toggleCard(index, false); } });
+      ? { label: uiText('取消选择'), icon: 'select', run: () => toggleCard(index, false) }
+      : { label: uiText('选择这个素材'), icon: 'select', run: () => { if (!selection.on) setSelecting(true); toggleCard(index, false); } });
   }
-  rows.push({ label: item.fav ? '取消收藏' : '收藏', icon: 'star', run: () => setFavorite(item, !item.fav) });
+  rows.push({ label: item.fav ? uiText('取消收藏') : uiText('收藏'), icon: 'star', run: () => setFavorite(item, !item.fav) });
   if (can('booth') && !item.booth && !item.source) {
     const ids = inSelection ? [...selection.ids] : [item.id];
     rows.push(item.noSource && !inSelection
-      ? { label: `撤销「无公开来源（${NO_SOURCE_LABEL[item.noSource] || item.noSource}）」`, icon: 'open', run: () => setNoSource(ids, '') }
-      : { label: inSelection ? `把选中的 ${ids.length} 个标记为无公开来源…` : '标记为无公开来源…', icon: 'open', run: () => noSourceMenu(ids, showMenu.at.x, showMenu.at.y) });
+      ? { label: uiText`撤销「无公开来源（${NO_SOURCE_LABEL[item.noSource] || item.noSource}）」`, icon: 'open', run: () => setNoSource(ids, '') }
+      : { label: inSelection ? uiText`把选中的 ${ids.length} 个标记为无公开来源…` : uiText('标记为无公开来源…'), icon: 'open', run: () => noSourceMenu(ids, showMenu.at.x, showMenu.at.y) });
   }
   rows.push(...adultMenuRows(item, inSelection ? [...selection.ids] : [item.id], inSelection));
   rows.push('-');
-  if (item.booth) rows.push({ label: '在 BOOTH 打开', icon: 'booth', href: boothURL(item.booth) });
-  if (item.cover && canDownload(item)) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, item.cover) });
-  rows.push({ label: '复制名称', icon: 'copy', run: () => copyText(item.title, '名称') });
-  if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
+  if (item.booth) rows.push({ label: uiText('在 BOOTH 打开'), icon: 'booth', href: boothURL(item.booth) });
+  if (item.cover && canDownload(item)) rows.push({ label: uiText('查看原图'), icon: 'image', href: rawURL(item, item.cover) });
+  rows.push({ label: uiText('复制名称'), icon: 'copy', run: () => copyText(item.title, uiText('名称')) });
+  if (!isGuestUser()) rows.push({ label: uiText('复制 NAS 路径'), icon: 'copy', run: () => copyText(nasPathOf(item), uiText(' NAS 路径')) });
   return rows;
 }
 
 function stageMenu(item, index, imageTarget) {
   const name = item.images?.[index];
   const rows = [];
-  if (name && canDownload(item)) rows.push({ label: '查看原图', icon: 'image', href: rawURL(item, name) });
-  if (!isGuestUser()) rows.push({ label: '复制 NAS 路径', icon: 'copy', run: () => copyText(nasPathOf(item), ' NAS 路径') });
-  if (!(item.parts && item.parts.length) && can('organize')) rows.push({ label: '移动到…', icon: 'move', run: () => openMover([item.id], item.path) });
+  if (name && canDownload(item)) rows.push({ label: uiText('查看原图'), icon: 'image', href: rawURL(item, name) });
+  if (!isGuestUser()) rows.push({ label: uiText('复制 NAS 路径'), icon: 'copy', run: () => copyText(nasPathOf(item), uiText(' NAS 路径')) });
+  if (!(item.parts && item.parts.length) && can('organize')) rows.push({ label: uiText('移动到…'), icon: 'move', run: () => openMover([item.id], item.path) });
   const confirmCover = !!name && item.confirmableCover === name;
   if (imageTarget && deleteOn() && (confirmCover || item.deletableImages?.includes(name))) {
     if (rows.length) rows.push('-');
-    rows.push({ label: confirmCover ? '删除头图…' : '删除图片', icon: 'trash', run: () => deletePreviewImage(item, name, confirmCover) });
+    rows.push({ label: confirmCover ? uiText('删除头图…') : uiText('删除图片'), icon: 'trash', run: () => deletePreviewImage(item, name, confirmCover) });
   }
   return rows;
 }

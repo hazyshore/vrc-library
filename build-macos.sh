@@ -31,6 +31,8 @@ cp "$source/Info.plist" "$contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $version" "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 cp "$root/desktop/home.html" "$root/CHANGELOG.md" "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$contents/Resources/"
+cp "$root/desktop/locales.json" "$root/desktop/i18n.js" "$contents/Resources/"
+cp -R "$source"/*.lproj "$contents/Resources/"
 cp "$root/third_party/go/NOTICES.txt" "$contents/Resources/third_party/go/"
 
 iconset="$stage/AppIcon.iconset"

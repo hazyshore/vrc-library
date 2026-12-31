@@ -120,6 +120,9 @@ try {
   }
   browser = await launchBrowser(cdpPort);
   const page = await openPage(cdpPort);
+  // 原有流程断言中文文案，固定测试浏览器语言，避免跟开发机的区域设置走。
+  const browserLanguage = acceptLanguage => page.send('Network.setUserAgentOverride', { userAgent: '', acceptLanguage });
+  await browserLanguage('zh-CN');
 
   // 登录：在登录页里调用登录接口，浏览器记住会话 Cookie
   const login = async (who) => {
@@ -142,6 +145,20 @@ try {
     expect(r.items === 401 && r.thumb === 401, '没登录不应拿到数据：' + JSON.stringify(r));
     expect(r.noHeader === 403, '没有防伪请求头的改动请求应被拒绝：' + r.noHeader);
     expect(r.scene, '应加载登录场景和带指纹的角色图：' + JSON.stringify(r));
+  });
+  await test('登录页跟随浏览器，手动选择优先，未知语言回退英语', async () => {
+    for (const [language, expected, label] of [['fr-FR', 'en-US', 'Sign in'], ['ja-JP', 'ja-JP', 'ログイン']]) {
+      await browserLanguage(language);
+      await page.goto(base + 'login');
+      const result = await page.eval("return [document.documentElement.lang, $('submitLabel').textContent]");
+      expect(result[0] === expected && result[1] === label, JSON.stringify(result));
+    }
+    await page.eval("const el = $('languageSelect'); el.value = 'en-US'; el.dispatchEvent(new Event('change')); return true");
+    await sleep(350);
+    await browserLanguage('zh-CN');
+    await page.goto(base + 'login');
+    expect(await page.eval("return document.documentElement.lang === 'en-US' && $('languageSelect').value === 'en-US' && uiText('用户名或密码不对') === 'Incorrect username or password.'"), '应保留英语');
+    await page.eval("localStorage.removeItem('vrclib.language'); sessionStorage.removeItem('vrclib.language.pending'); return true");
   });
   await test('密码错误不能登录，正确能登录', async () => {
     await page.goto(base + 'login');
@@ -179,11 +196,65 @@ try {
       return { path: location.pathname, name: me.name, role: me.role, whiteout };`);
     expect(ok.path === '/' && ok.name === ADMIN.name && ok.role === 'admin' && ok.whiteout, '登录后应经白场进入素材库：' + JSON.stringify(ok));
   });
+  await test('素材库语言、动态内容和用户数据隔离', async () => {
+    for (const [language, settings, all, count] of [['en-US', 'Settings', 'All assets', '2 items'], ['ja-JP', '設定', 'すべての素材', '2 件']]) {
+      await browserLanguage(language);
+      await load(page);
+      const r = await page.eval(`
+        const sample = '设置 <tag> {0}';
+        return [document.documentElement.lang, $('settingsBtn').textContent.trim(), $('tree').textContent,
+          uiText\`\${2} 项\`, uiMarkup\`<b>设置</b><span>\${esc(sample)}</span>\`, $('sortSelect').value,
+          $('languageSelect').value, $('searchInput').placeholder];
+      `);
+      expect(r[0] === language && r[1] === settings && r[2].includes(all) && r[3] === count &&
+        r[4] === '<b>' + settings + '</b><span>设置 &lt;tag&gt; {0}</span>' && r[5] === 'new' &&
+        r[6] === '' && !r[7].includes('搜索素材名'), JSON.stringify(r));
+    }
+    await browserLanguage('zh-CN');
+  });
+  await test('分类模板按语言创建子目录，已有上级目录保留原名', async () => {
+    await load(page);
+    for (const [choice, label, rule] of [
+      ['en-US', 'Maid outfits & aprons', 'Maid uniforms, aprons and kitchen wear'],
+      ['ja-JP', 'メイド服・エプロン', 'メイド服、エプロン、キッチンウェア'],
+      ['', '女仆、围裙', '女仆装、围裙、厨房'],
+    ]) {
+      await page.eval(`
+        await __t.until(() => $('startGuide').open);
+        if (!$('guideLanguageTitle').offsetWidth || $('guideLanguages').children.length !== 4) throw Error('选择语言应在第一步');
+        $('guideLanguages').querySelector('input[value="${choice}"]').click();
+        return true;
+      `);
+      for (let i = 0; i < 80; i++) {
+        try {
+          if (await page.eval(`return document.documentElement.lang === '${choice || 'zh-CN'}' && $('startGuide').open`)) break;
+        } catch { /* 正在切换语言 */ }
+        await sleep(100);
+      }
+      const preview = await page.eval(HELPERS + `
+        if (!$('startGuide').open || !$('guideLanguageTitle').offsetWidth) throw Error('切换语言后应保留引导');
+        $('guideNext').click();
+        $('guideNext').click();
+        await __t.until(() => !$('guideLibraryOptions').disabled);
+        $('guideNext').click();
+        await __t.until(() => !$('guideCategoryContent').hidden);
+        $('guideCategoryContent').querySelector('[value="template"]').click();
+        const path = '多模型适配衣服 FullSet/' + ${JSON.stringify(label)};
+        const input = [...$('guideCategoryTree').querySelectorAll('input')].find(el => el.value === path);
+        input.closest('details').open = true;
+        input.click();
+        return [input.closest('label').innerText, $('guideFolderPaths').textContent.includes(path),
+          selectedGuideCategories(startGuide).includes(path), $('languageSelect').value];
+      `);
+      expect(preview[0].includes(label) && preview[0].includes(rule) && preview[1] && preview[2] && preview[3] === choice, JSON.stringify(preview));
+      await page.eval("for (let i=0;i<3;i++) $('guideBack').click(); return true");
+    }
+  });
   await test('管理员首次登录：BOOTH 补充与回收站默认开启，能关闭并保存', async () => {
     await load(page);
     const result = await page.eval(`
       await __t.until(() => $('startGuide').open, 5000, '首次使用引导');
-      if ($('guideSteps').children.length !== 4 || $('guidePreviewTitle').textContent !== 'Foxfire Grace') throw Error('新建素材库应显示四个入门步骤和精简后的 Foxfire Grace');
+      if ($('guideSteps').children.length !== 4 || $('guideLanguageTitle').offsetWidth || $('guidePreviewTitle').textContent !== 'Foxfire Grace') throw Error('已选择语言的账号应跳过语言步骤');
       $('guideCleanTitle').click();
       $('guideShowDir').click();
       $('guideOpenMigration').click();
@@ -223,6 +294,7 @@ try {
       await openSettings(); showSettingsTab('general');
       $('startGuideBtn').click();
       await __t.until(() => $('startGuide').open, 5000, '重新打开引导');
+      $('guideNext').click();
       $('guideCleanTitle').click();
       $('guideShowDir').click();
       $('guideNext').click();
@@ -401,10 +473,11 @@ try {
     await login(MEMBER);
     await page.device({ width: 390, height: 720, mobile: true });
     try {
-      await load(page, '?member-guide=1');
+      await load(page, '?member-guide=1', true);
       const result = await page.eval(`
         await __t.until(() => $('startGuide').open, 5000, '成员引导');
         const steps = [...$('guideSteps').children].map(el => el.textContent);
+        $('guideNext').click();
         const preview = $('guidePreviewTitle').textContent;
         const fits = $('startGuide').getBoundingClientRect().width < innerWidth;
         $('guideCleanTitle').click();
@@ -413,7 +486,7 @@ try {
         await __t.until(() => !$('startGuide').open);
         return { steps, fits, changed, account: await api('api/me') };
       `);
-      expect(result.fits && result.changed && result.steps.length === 2 && !result.steps.some(step => step.includes('素材库设置')) &&
+      expect(result.fits && result.changed && result.steps.length === 3 && result.steps[0].includes('界面语言') && !result.steps.some(step => step.includes('素材库设置')) &&
         !result.account.guidePending && result.account.prefs.cleanTitle === undefined, JSON.stringify(result));
       await load(page, '?member-guide=2', true);
       expect(await page.eval("return !$('startGuide').open"), '清空浏览器存储后仍应记得已跳过');

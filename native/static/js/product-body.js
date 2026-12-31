@@ -33,7 +33,7 @@ function productVideoCard(node) {
   card.className = 'product-video';
   const play = document.createElement('button');
   play.type = 'button';
-  play.setAttribute('aria-label', '播放 ' + (node.text || 'YouTube 视频'));
+  play.setAttribute('aria-label', uiText('播放 ') + (node.text || uiText('YouTube 视频')));
   const poster = document.createElement('img');
   poster.referrerPolicy = 'no-referrer';
   const posterURL = 'https://i.ytimg.com/vi/' + node.link + '/hqdefault.jpg';
@@ -49,12 +49,12 @@ function productVideoCard(node) {
   link.href = 'https://www.youtube.com/watch?v=' + node.link;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = '在 YouTube 打开 ↗';
-  link.title = node.text || '在 YouTube 打开';
+  link.textContent = uiText('在 YouTube 打开 ↗');
+  link.title = node.text || uiText('在 YouTube 打开');
   const caption = document.createElement('div');
   caption.className = 'product-video-caption';
   const title = document.createElement('span');
-  title.textContent = node.text || 'YouTube 视频';
+  title.textContent = node.text || uiText('YouTube 视频');
   caption.append(title, link);
   play.onclick = () => {
     const frame = document.createElement('iframe');
@@ -104,7 +104,7 @@ function renderProductBody(target, body, source = null, media = null) {
         const url = publicProductLink(body.images?.[index]);
         if (!url || !url.startsWith('https://')) continue;
         const img = document.createElement('img');
-        img.alt = node.text || '商品介绍图';
+        img.alt = node.text || uiText('商品介绍图');
         img.referrerPolicy = 'no-referrer';
         img.decoding = 'async';
         img.className = 'product-inline-image';
@@ -118,7 +118,7 @@ function renderProductBody(target, body, source = null, media = null) {
         img.onerror = () => {
           if (img.src !== url) { img.src = url; return; }
           img.classList.add('unavailable');
-          img.alt = '商品图暂时无法读取';
+          img.alt = uiText('商品图暂时无法读取');
         };
         parent.append(img);
         continue;

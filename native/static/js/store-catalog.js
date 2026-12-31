@@ -10,12 +10,12 @@
 const CATALOG_TAG_GROUPS = [
   // 2026-11-03 在 BOOTH 按「VRChat + 这个标签」逐个查过件数：同义的几种写法取件数最多的，模型按件数排、去掉 300 件以下的
   // 模型显示英文名，搜的还是日文标签（多数英文名在 BOOTH 上就是同一个标签，件数一样；Maya、Veil、Haolan、Kokoa、Lzebul 不是）
-  { id: 'model', name: '适配模型', open: true, tags: [['マヌカ', 'Manuka'], ['しなの', 'Shinano'], ['ミルティナ', 'Milltina'], ['セレスティア', 'Selestia'], ['森羅', 'Shinra'], ['ルルネ', 'Rurune'], ['桔梗', 'Kikyo'], ['萌', 'Moe'], ['愛莉', 'Airi'], ['Sio', 'Sio'], ['シフォン', 'Chiffon'], ['ライム', 'Lime'], ['瑞希', 'Mizuki'], ['ラシューシャ', 'Lasyusha'], ['舞夜', 'Maya'], ['カリン', 'Karin'], ['真冬', 'Mafuyu'], ['竜胆', 'Rindo'], ['ラスク', 'Rusk'], ['リーファ', 'Leefa'], ['ヴェール', 'Veil'], ['ミント', 'Mint'], ['ハオラン', 'Haolan'], ['狐雪', 'Koyuki'], ['メリノ', 'Merino'], ['ここあ', 'Kokoa'], ['ルゼブル', 'Lzebul']] },
-  { id: 'part', name: '部件类型', open: true, tags: [['髪型', '头发'], ['靴', '鞋子'], ['アクセサリー', '饰品'], ['帽子', '帽子'], ['メガネ', '眼镜'], ['ピアス', '耳饰'], ['ネイル', '美甲'], ['靴下', '袜子'], ['ケモミミ', '兽耳'], ['尻尾', '尾巴'], ['メイク', '妆容'], ['Blendshape', '形态键'], ['表情', '表情'], ['FaceTracking', '面捕'], ['アイテクスチャ', '眼睛贴图'], ['テクスチャ', '贴图'], ['タトゥー', '纹身'], ['ギミック', '机关'], ['ポーズ', '姿势']] },
+  { id: 'model', name: uiText('适配模型'), open: true, tags: [['マヌカ', 'Manuka'], ['しなの', 'Shinano'], ['ミルティナ', 'Milltina'], ['セレスティア', 'Selestia'], ['森羅', 'Shinra'], ['ルルネ', 'Rurune'], ['桔梗', 'Kikyo'], ['萌', 'Moe'], ['愛莉', 'Airi'], ['Sio', 'Sio'], ['シフォン', 'Chiffon'], ['ライム', 'Lime'], ['瑞希', 'Mizuki'], ['ラシューシャ', 'Lasyusha'], ['舞夜', 'Maya'], ['カリン', 'Karin'], ['真冬', 'Mafuyu'], ['竜胆', 'Rindo'], ['ラスク', 'Rusk'], ['リーファ', 'Leefa'], ['ヴェール', 'Veil'], ['ミント', 'Mint'], ['ハオラン', 'Haolan'], ['狐雪', 'Koyuki'], ['メリノ', 'Merino'], ['ここあ', 'Kokoa'], ['ルゼブル', 'Lzebul']] },
+  { id: 'part', name: uiText('部件类型'), open: true, tags: [['髪型', uiText('头发')], ['靴', uiText('鞋子')], ['アクセサリー', uiText('饰品')], ['帽子', uiText('帽子')], ['メガネ', uiText('眼镜')], ['ピアス', uiText('耳饰')], ['ネイル', uiText('美甲')], ['靴下', uiText('袜子')], ['ケモミミ', uiText('兽耳')], ['尻尾', uiText('尾巴')], ['メイク', uiText('妆容')], ['Blendshape', uiText('形态键')], ['表情', uiText('表情')], ['FaceTracking', uiText('面捕')], ['アイテクスチャ', uiText('眼睛贴图')], ['テクスチャ', uiText('贴图')], ['タトゥー', uiText('纹身')], ['ギミック', uiText('机关')], ['ポーズ', uiText('姿势')]] },
   // 风格按件数排（同上，2026-11-03 查的），去掉了和别的标签重复的（軍服、サンタ、地雷…）和不算风格的（ニット、ランジェリー）
-  { id: 'style', name: '风格', open: false, tags: [['かわいい', '可爱'], ['ハロウィン', '万圣节'], ['ドレス', '礼服'], ['水着', '泳装'], ['ファンタジー', '奇幻'], ['ケモノ', '兽人'], ['サイバーパンク', '赛博'], ['和風', '和风'], ['クリスマス', '圣诞'], ['ゴシック', '哥特'], ['メカ', '机甲'], ['SF', '科幻'], ['制服', '制服'], ['かっこいい', '帅气'], ['ミリタリー', '军装'], ['悪魔', '恶魔'], ['天使', '天使'], ['地雷系', '地雷系'], ['コスプレ', '角色扮演'], ['着物', '和服'], ['メイド', '女仆'], ['カジュアル', '休闲'], ['スーツ', '西装'], ['バレンタイン', '情人节'], ['パンク', '朋克'], ['ホラー', '恐怖'], ['レトロ', '复古'], ['ストリート', '街头'], ['冬服', '冬装'], ['パジャマ', '睡衣'], ['スチームパンク', '蒸汽朋克'], ['夏服', '夏装'], ['アンティーク', '古董风'], ['ロリータ', '洛丽塔'], ['ゆめかわ', '梦幻可爱'], ['浴衣', '浴衣'], ['ギャル', '辣妹'], ['ゴスロリ', '哥特洛丽塔'], ['セーラー服', '水手服'], ['ジャージ', '运动'], ['サブカル', '亚文化'], ['ふわふわ', '蓬松'], ['アイドル', '偶像'], ['チャイナ', '中华风'], ['近未来', '近未来'], ['鎧', '盔甲'], ['ダーク', '暗黑'], ['魔法少女', '魔法少女'], ['量産型', '量产型'], ['騎士', '骑士'], ['Y2K', 'Y2K'], ['ガーリー', '少女风'], ['病みかわ', '病娇可爱'], ['ロック', '摇滚'], ['エレガント', '优雅'], ['パステル', '粉彩'], ['クラシカル', '古典'], ['シスター', '修女']] },
+  { id: 'style', name: uiText('风格'), open: false, tags: [['かわいい', uiText('可爱')], ['ハロウィン', uiText('万圣节')], ['ドレス', uiText('礼服')], ['水着', uiText('泳装')], ['ファンタジー', uiText('奇幻')], ['ケモノ', uiText('兽人')], ['サイバーパンク', uiText('赛博')], ['和風', uiText('和风')], ['クリスマス', uiText('圣诞')], ['ゴシック', uiText('哥特')], ['メカ', uiText('机甲')], ['SF', uiText('科幻')], ['制服', uiText('制服')], ['かっこいい', uiText('帅气')], ['ミリタリー', uiText('军装')], ['悪魔', uiText('恶魔')], ['天使', uiText('天使')], ['地雷系', uiText('地雷系')], ['コスプレ', uiText('角色扮演')], ['着物', uiText('和服')], ['メイド', uiText('女仆')], ['カジュアル', uiText('休闲')], ['スーツ', uiText('西装')], ['バレンタイン', uiText('情人节')], ['パンク', uiText('朋克')], ['ホラー', uiText('恐怖')], ['レトロ', uiText('复古')], ['ストリート', uiText('街头')], ['冬服', uiText('冬装')], ['パジャマ', uiText('睡衣')], ['スチームパンク', uiText('蒸汽朋克')], ['夏服', uiText('夏装')], ['アンティーク', uiText('古董风')], ['ロリータ', uiText('洛丽塔')], ['ゆめかわ', uiText('梦幻可爱')], ['浴衣', uiText('浴衣')], ['ギャル', uiText('辣妹')], ['ゴスロリ', uiText('哥特洛丽塔')], ['セーラー服', uiText('水手服')], ['ジャージ', uiText('运动')], ['サブカル', uiText('亚文化')], ['ふわふわ', uiText('蓬松')], ['アイドル', uiText('偶像')], ['チャイナ', uiText('中华风')], ['近未来', uiText('近未来')], ['鎧', uiText('盔甲')], ['ダーク', uiText('暗黑')], ['魔法少女', uiText('魔法少女')], ['量産型', uiText('量产型')], ['騎士', uiText('骑士')], ['Y2K', 'Y2K'], ['ガーリー', uiText('少女风')], ['病みかわ', uiText('病娇可爱')], ['ロック', uiText('摇滚')], ['エレガント', uiText('优雅')], ['パステル', uiText('粉彩')], ['クラシカル', uiText('古典')], ['シスター', uiText('修女')]] },
 ];
-const CATALOG_OWNED_KIND = { purchase: '已购', gift: '礼物', free: '免费鸡蛋' };
+const CATALOG_OWNED_KIND = { purchase: uiText('已购'), gift: uiText('礼物'), free: uiText('免费鸡蛋') };
 
 const catalog = { platform: 'booth', seq: 0, detailSeq: 0, controller: null, detailController: null, query: '', page: 1, more: false, filters: {}, total: null, rows: [], selected: null, detailRow: null, feed: '', priorOverflow: '', focus: null };
 
@@ -37,7 +37,7 @@ function setCatalogPlatform(platform) {
   $('catalogFilters').hidden = $('catalogFilterToggle').hidden = $('catalogSortLabel').hidden = !booth;
   document.querySelector('[data-catalog-feed="follow"]').hidden = !booth;
   document.querySelector('[data-catalog-feed="owned"]').hidden = booth;
-  $('catalogQuery').placeholder = booth ? '搜索商品、作者、适配模型…' : ['jinxxy', 'payhip'].includes(platform) ? '筛选当前目录或粘贴商品链接' : '搜索商品或粘贴商品链接';
+  $('catalogQuery').placeholder = booth ? uiText('搜索商品、作者、适配模型…') : ['jinxxy', 'payhip'].includes(platform) ? uiText('筛选当前目录或粘贴商品链接') : uiText('搜索商品或粘贴商品链接');
   $('catalogWishBadge').hidden = !booth || !catalog.owned?.wishDrops;
   $('itchSync').reset();
   setCatalogFeed('');
@@ -74,9 +74,9 @@ function renderCatalogRecent() {
 
 // setCatalogFeed：「全部商品 / 关注新品 / 愿望单」切换按钮的状态；后两个不用筛选条件，筛选栏变淡
 const CATALOG_FEEDS = {
-  owned: { title: '已拥有', loading: '读取个人记录…', external: '原站 ↗', empty: '可在商品详情中标记已拥有。' },
-  follow: { title: '关注店铺新品', loading: '正在读取关注店铺的新品…', external: '原站新品 ↗', empty: '关注的店铺最近没有新品。' },
-  wish: { title: '愿望单', loading: '正在读取 BOOTH 愿望单…', external: '原站愿望单 ↗', empty: '愿望单是空的。' },
+  owned: { title: uiText('已拥有'), loading: uiText('读取个人记录…'), external: uiText('原站 ↗'), empty: uiText('可在商品详情中标记已拥有。') },
+  follow: { title: uiText('关注店铺新品'), loading: uiText('正在读取关注店铺的新品…'), external: uiText('原站新品 ↗'), empty: uiText('关注的店铺最近没有新品。') },
+  wish: { title: uiText('愿望单'), loading: uiText('正在读取 BOOTH 愿望单…'), external: uiText('原站愿望单 ↗'), empty: uiText('愿望单是空的。') },
 };
 function setCatalogFeed(feed) {
   catalog.feed = feed;
@@ -101,7 +101,7 @@ function setCatalogFeed(feed) {
 // 「愿望单」按钮上的降价件数
 function renderCatalogWishBadge(n) {
   $('catalogWishBadge').hidden = !n;
-  $('catalogWishBadge').textContent = n ? `${n} 降价` : '';
+  $('catalogWishBadge').textContent = n ? uiText`${n} 降价` : '';
 }
 
 function closeCatalog() {
@@ -135,7 +135,7 @@ function catalogLink(raw) {
 }
 
 function catalogImageHTML(src, name = '', media) {
-  if (!src) return '<span class="catalog-noimage">暂无商品图</span>';
+  if (!src) return uiMarkup('<span class="catalog-noimage">暂无商品图</span>');
   const original = catalogLink(src);
   const token = media?.[src];
   const url = token ? 'api/store-media?id=' + encodeURIComponent(token) : original;
@@ -143,13 +143,13 @@ function catalogImageHTML(src, name = '', media) {
 }
 
 function catalogLibraryHTML(lib) {
-  if (!lib) return '<span class="catalog-match">尚未查库</span>';
-  const labels = { confirmed_match: '库里已有 · 来源一致', candidate_match: '来源候选 · 待核对', name_match: '名称相似 · 待核对', no_visible_match: '库里未找到' };
+  if (!lib) return uiMarkup('<span class="catalog-match">尚未查库</span>');
+  const labels = { confirmed_match: uiText('库里已有 · 来源一致'), candidate_match: uiText('来源候选 · 待核对'), name_match: uiText('名称相似 · 待核对'), no_visible_match: uiText('库里未找到') };
   const tone = lib.status === 'confirmed_match' ? ' is-owned' : lib.status === 'no_visible_match' ? ' is-none' : '';
-  return `<span class="catalog-match${tone}">${esc(labels[lib.status] || '待核对')}</span>`;
+  return `<span class="catalog-match${tone}">${esc(labels[lib.status] || uiText('待核对'))}</span>`;
 }
 
-const yen = (n) => '¥ ' + Number(n).toLocaleString();
+const yen = (n) => '¥ ' + Number(n).toLocaleString(uiLanguage);
 
 // catalogOwnedKind：在「BOOTH 已购」里是买的、别人送的还是领的免费鸡蛋（买的优先）
 function catalogOwnedKind(row) {
@@ -172,7 +172,7 @@ function catalogChips() {
 }
 
 function catalogTagButton([value, label, search], selected = false) {
-  return `<button type="button" data-catalog-chip="${esc(value)}" aria-pressed="${selected}"${search ? ` data-model-search="${esc(search)}"` : ''}${value === label ? '' : ` title="BOOTH 标签：${esc(value)}"`}>${esc(label)}</button>`;
+  return `<button type="button" data-catalog-chip="${esc(value)}" aria-pressed="${selected}"${search ? ` data-model-search="${esc(search)}"` : ''}${value === label ? '' : uiMarkup` title="BOOTH 标签：${esc(value)}"`}>${esc(label)}</button>`;
 }
 
 function catalogModelKey(name) {
@@ -210,7 +210,7 @@ function refreshCatalogModels() {
   const models = catalogModelOptions();
   if (tag && !models.some(([value]) => value === tag)) models.push([tag, active.textContent, active.dataset.modelSearch]);
   catalog.models = models;
-  $('catalogModelCount').textContent = `${models.length} 个`;
+  $('catalogModelCount').textContent = uiText`${models.length} 个`;
   list.innerHTML = models.map((model) => catalogTagButton(model, model[0] === tag)).join('');
   filterCatalogModels();
   if (restoreFocus) {
@@ -227,13 +227,13 @@ function filterCatalogModels(resetScroll = false) {
     found ||= !button.hidden;
   }
   list.hidden = !found;
-  $('catalogModelEmpty').textContent = found ? '' : '没有匹配的模型';
+  $('catalogModelEmpty').textContent = found ? '' : uiText('没有匹配的模型');
   if (resetScroll) list.scrollTop = 0;
 }
 
 function renderCatalogTagGroups() {
   $('catalogTagGroups').innerHTML = CATALOG_TAG_GROUPS.map((g) => `<details class="catalog-tag-group" data-group="${g.id}"${g.open ? ' open' : ''}><summary>${esc(g.name)}<span class="catalog-tag-picked"></span>${g.id === 'model' ? '<span class="catalog-model-count" id="catalogModelCount"></span>' : ''}</summary>
-    ${g.id === 'model' ? `<input type="search" id="catalogModelSearch" placeholder="搜索模型名" aria-label="筛选适配模型列表" aria-controls="catalogModelOptions" autocomplete="off">
+    ${g.id === 'model' ? uiMarkup`<input type="search" id="catalogModelSearch" placeholder="搜索模型名" aria-label="筛选适配模型列表" aria-controls="catalogModelOptions" autocomplete="off">
     <div class="catalog-tag-presets catalog-model-options" id="catalogModelOptions" role="group" aria-label="可选模型"></div>
     <p class="catalog-model-empty" id="catalogModelEmpty" role="status"></p>` : `<div class="catalog-tag-presets">${g.tags.map((row) => catalogTagButton(row)).join('')}</div>`}</details>`).join('');
   refreshCatalogModels();
@@ -257,18 +257,18 @@ function renderCatalogOwned(st = catalog.owned) {
   if (!st) { box.innerHTML = ''; return; }
   let text, button = '';
   if (!st.hasCookie) {
-    text = '连上 BOOTH 账号后，买过的商品会标「已购」';
-    button = '<button class="text-btn" type="button" data-catalog-owned>去连接 BOOTH 账号</button>';
+    text = uiText('连上 BOOTH 账号后，买过的商品会标「已购」');
+    button = uiMarkup('<button class="text-btn" type="button" data-catalog-owned>去连接 BOOTH 账号</button>');
   } else if (st.syncing) {
-    text = `<span class="catalog-owned-spin" aria-hidden="true"></span>${esc(st.message || '正在读取已购…')}`;
+    text = `<span class="catalog-owned-spin" aria-hidden="true"></span>${esc(st.message || uiText('正在读取已购…'))}`;
   } else if (!st.synced) {
-    text = st.error ? esc(st.error) : '还没读取过已购';
-    button = '<button class="text-btn" type="button" data-catalog-owned-sync>读取 BOOTH 已购</button>';
+    text = st.error ? esc(st.error) : uiText('还没读取过已购');
+    button = uiMarkup('<button class="text-btn" type="button" data-catalog-owned-sync>读取 BOOTH 已购</button>');
   } else {
-    text = `已购 <b>${st.count.toLocaleString()}</b> 件 · ${esc(timeAgo(st.synced))}读取${st.error ? `<br><span class="catalog-owned-error">${esc(st.error)}</span>` : ''}`;
-    button = '<button class="text-btn" type="button" data-catalog-owned-sync>重新读取</button>';
+    text = uiMarkup`已购 <b>${st.count.toLocaleString(uiLanguage)}</b> 件 · ${esc(timeAgo(st.synced))}读取${st.error ? `<br><span class="catalog-owned-error">${esc(st.error)}</span>` : ''}`;
+    button = uiMarkup('<button class="text-btn" type="button" data-catalog-owned-sync>重新读取</button>');
   }
-  box.innerHTML = `<strong>BOOTH 已购</strong><p>${text}</p>${button}${st.wishDrops ? `<button class="text-btn catalog-owned-wish" type="button" data-catalog-feed="wish">愿望单有 ${st.wishDrops} 件降价 →</button>` : ''}`;
+  box.innerHTML = uiMarkup`<strong>BOOTH 已购</strong><p>${text}</p>${button}${st.wishDrops ? uiMarkup`<button class="text-btn catalog-owned-wish" type="button" data-catalog-feed="wish">愿望单有 ${st.wishDrops} 件降价 →</button>` : ''}`;
   renderCatalogWishBadge(st.wishDrops || 0);
 }
 
@@ -310,16 +310,16 @@ function catalogFilterSummary() {
   if (f.category) labels.push($('catalogCategory').selectedOptions[0]?.textContent || f.category);
   if (f.vrchat) labels.push('VRChat');
   for (const tag of f.tag || []) labels.push('#' + catalogTagLabel(tag));
-  if (f.min_price !== undefined || f.max_price !== undefined) labels.push('¥ ' + (f.min_price || '0') + ' — ' + (f.max_price ?? '不限'));
-  if (f.type) labels.push('下载商品');
-  if (f.in_stock) labels.push('仅有货');
-  if (f.adult) labels.push('含 R18');
+  if (f.min_price !== undefined || f.max_price !== undefined) labels.push('¥ ' + (f.min_price || '0') + ' — ' + (f.max_price ?? uiText('不限')));
+  if (f.type) labels.push(uiText('下载商品'));
+  if (f.in_stock) labels.push(uiText('仅有货'));
+  if (f.adult) labels.push(uiText('含 R18'));
   $('catalogActiveFilters').innerHTML = labels.map((v) => `<span>${esc(v)}</span>`).join('');
   if (catalog.feed) labels.length = 0;
   $('catalogActiveFilters').innerHTML = labels.map((v) => `<span>${esc(v)}</span>`).join('');
   $('catalogResultTitle').textContent = catalog.feed ? CATALOG_FEEDS[catalog.feed].title : catalog.query
-    ? catalog.query + ' · 搜索结果'
-    : f.category ? $('catalogCategory').selectedOptions[0].textContent + ' · 商品' : f.vrchat ? 'VRChat 商品' : '全部商品';
+    ? catalog.query + uiText(' · 搜索结果')
+    : f.category ? $('catalogCategory').selectedOptions[0].textContent + uiText(' · 商品') : f.vrchat ? uiText('VRChat 商品') : uiText('全部商品');
 }
 
 // catalogShopLayout：选中商品时右边留出详情栏
@@ -414,7 +414,7 @@ async function catalogRequest(params, signal) {
   const query = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]])));
   const response = await fetch('api/store-catalog?' + query, { signal, credentials: 'same-origin', headers: { 'X-VRC-Request': '1' } });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '商店读取失败');
+  if (!response.ok) throw new Error(data.error || uiText('商店读取失败'));
   if (data.media) for (const card of data.cards || []) card.media = data.media;
   return data;
 }
@@ -435,14 +435,14 @@ function renderCatalogRows() {
   catalog.renderedRows = catalog.rows;
   $('catalogResults').innerHTML = catalog.rows.map((row, i) => [
     `<button class="catalog-card${catalog.selected === i ? ' selected' : ''}${enter ? ' enter' : ''}" type="button" data-catalog-card="${i}" aria-pressed="${catalog.selected === i}"${enter ? ` style="--i:${Math.min(i, 24)}"` : ''}>`,
-    `<div class="catalog-cover">${catalogImageHTML(row.thumb, '', row.media)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${row.drop ? `<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
-    `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${row.drop ? `<s>${yen(row.drop.from)}</s> ` : ''}${esc(row.price || '详情')}</span></span></div>`,
+    `<div class="catalog-cover">${catalogImageHTML(row.thumb, '', row.media)}${catalogLibraryHTML(row.library)}${catalogOwnedKind(row) ? `<span class="catalog-owned-tag">${catalogOwnedKind(row)}</span>` : ''}${row.drop ? uiMarkup`<span class="catalog-drop-tag">降 ${yen(row.drop.from - row.drop.to)}</span>` : ''}</div>`,
+    `<div class="catalog-card-body"><strong>${esc(row.name)}</strong><span class="catalog-card-meta"><span class="catalog-shop">${esc(row.shop || catalogLabel())}</span><span class="catalog-price">${row.drop ? `<s>${yen(row.drop.from)}</s> ` : ''}${esc(row.price || uiText('详情'))}</span></span></div>`,
     '</button>',
   ].join('')).join('');
   catalogShopLayout();
   $('catalogPrev').disabled = catalog.page <= 1;
   $('catalogNext').disabled = !catalog.more || catalog.page >= 100;
-  $('catalogPage').textContent = '第 ' + catalog.page + ' 页';
+  $('catalogPage').textContent = uiText('第 ') + catalog.page + uiText(' 页');
   $('storeCatalogDialog').querySelector('.catalog-pagination').hidden = !catalog.rows.length;
 }
 
@@ -464,27 +464,27 @@ function renderCatalogDetail(row, loading = false) {
   const again = catalog.detailShown === row.url; // 同一件商品重画（读完资料）：不重播入场、盖章和价格滚动
   catalog.detailShown = row.url;
   const owned = row.library?.status === 'confirmed_match';
-  const price = (v) => (v.soldOut ? '<b class="cd-sold">售罄</b>' : v.price ? `<b>¥ ${esc(Number(v.price).toLocaleString())}</b>` : '<b class="cd-free">免费</b>');
+  const price = (v) => (v.soldOut ? uiMarkup('<b class="cd-sold">售罄</b>') : v.price ? `<b>¥ ${esc(Number(v.price).toLocaleString(uiLanguage))}</b>` : uiMarkup('<b class="cd-free">免费</b>'));
   clearProductBody($('catalogDetail'));
   $('catalogDetail').innerHTML = [
-    '<div class="cd-bar"><button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>× 收起</button>',
-    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}" data-magnet>在 ${esc(catalogLabel())} 打开 ↗</a></div>`,
+    uiMarkup('<div class="cd-bar"><button type="button" class="text-btn catalog-detail-close" data-catalog-detail-close>× 收起</button>'),
+    uiMarkup`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(catalogLink(row.url))}" data-magnet>在 ${esc(catalogLabel())} 打开 ↗</a></div>`,
     `<div class="cd-gallery${owned ? ' has-stamp' : ''}"><div class="cd-main">${catalogImageHTML(imgs[0] || '', row.name, row.media)}</div>`,
-    owned ? `<span class="cd-stamp${again ? ' still' : ''}" aria-hidden="true">库里已有</span>` : '',
-    imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => `<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src, '', row.media)}</button>`).join('')}</div>` : '',
+    owned ? uiMarkup`<span class="cd-stamp${again ? ' still' : ''}" aria-hidden="true">库里已有</span>` : '',
+    imgs.length > 1 ? `<div class="cd-thumbs">${imgs.map((src, i) => uiMarkup`<button type="button" class="${i ? '' : 'on'}" data-catalog-shot="${i}" aria-label="第 ${i + 1} 张图">${catalogImageHTML(src, '', row.media)}</button>`).join('')}</div>` : '',
     '</div>',
     row.category ? `<p class="cd-cat">${esc(row.category)}</p>` : '',
     `<h3 class="cd-title">${esc(row.name)}</h3>`,
     shop ? `<p class="cd-shop"><span class="cd-shop-icon" aria-hidden="true">${esc([...shop][0])}</span><span class="catalog-shop">${esc(shop)}</span></p>` : '',
     row.price ? `<p class="cd-price">${esc(row.price)}</p>` : '',
-    loading ? '<p class="cd-loading" role="status">正在读取商品详情…</p>' : '',
-    catalog.platform !== 'booth' ? storeShelfActions(row, loading) : catalogOwnedKind(row) ? `<p class="cd-owned">在你的 BOOTH 已购里 · ${catalogOwnedKind(row)}</p>` : '',
-    row.drop ? `<p class="cd-drop">愿望单降价：<s>${yen(row.drop.from)}</s> → <b>${yen(row.drop.to)}</b>，便宜了 ${yen(row.drop.from - row.drop.to)}（${esc(new Date(row.drop.at * 1000).toLocaleDateString())} 发现）</p>` : '',
-    `<section class="cd-lib">${catalogLibraryHTML(row.library)}${matches.map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || (row.library ? '<p>当前可见素材中未找到对应项。</p>' : '')}<small>名称相似不代表同一商品；版本与来源由你核对。</small></section>`,
-    (row.variants || []).length ? `<section class="cd-section"><h4>购买选项 <small>${row.variants.length}</small></h4><div class="catalog-variants">${row.variants.map((v) => `<div class="cd-var"><span>${esc(v.name)}</span>${price(v)}</div>`).join('')}</div></section>` : '',
-    tags.length ? `<section class="cd-section"><h4>标签</h4><div class="catalog-detail-tags${tags.length > 12 ? ' is-collapsed' : ''}">${tags.map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}${tags.length > 12 ? `<button type="button" class="cd-more" data-catalog-moretags>+${tags.length - 12} 个</button>` : ''}</div></section>` : '',
-    row.body?.nodes?.length ? '<section class="cd-section"><h4>商品介绍</h4><div class="catalog-rich"></div></section>' :
-    row.desc ? `<section class="cd-section"><h4>商品介绍</h4><p class="catalog-description">${esc(row.desc)}</p></section>` : '',
+    loading ? uiMarkup('<p class="cd-loading" role="status">正在读取商品详情…</p>') : '',
+    catalog.platform !== 'booth' ? storeShelfActions(row, loading) : catalogOwnedKind(row) ? uiMarkup`<p class="cd-owned">在你的 BOOTH 已购里 · ${catalogOwnedKind(row)}</p>` : '',
+    row.drop ? uiMarkup`<p class="cd-drop">愿望单降价：<s>${yen(row.drop.from)}</s> → <b>${yen(row.drop.to)}</b>，便宜了 ${yen(row.drop.from - row.drop.to)}（${esc(new Date(row.drop.at * 1000).toLocaleDateString(uiLanguage))} 发现）</p>` : '',
+    uiMarkup`<section class="cd-lib">${catalogLibraryHTML(row.library)}${matches.map((m) => `<a href="${esc(m.libraryUrl)}" target="_blank" rel="noopener">${esc(m.name)}</a>`).join('') || (row.library ? uiMarkup('<p>当前可见素材中未找到对应项。</p>') : '')}<small>名称相似不代表同一商品；版本与来源由你核对。</small></section>`,
+    (row.variants || []).length ? uiMarkup`<section class="cd-section"><h4>购买选项 <small>${row.variants.length}</small></h4><div class="catalog-variants">${row.variants.map((v) => `<div class="cd-var"><span>${esc(v.name)}</span>${price(v)}</div>`).join('')}</div></section>` : '',
+    tags.length ? uiMarkup`<section class="cd-section"><h4>标签</h4><div class="catalog-detail-tags${tags.length > 12 ? ' is-collapsed' : ''}">${tags.map((t) => `<button type="button" data-catalog-tag="${esc(t)}"># ${esc(t)}</button>`).join('')}${tags.length > 12 ? uiMarkup`<button type="button" class="cd-more" data-catalog-moretags>+${tags.length - 12} 个</button>` : ''}</div></section>` : '',
+    row.body?.nodes?.length ? uiMarkup('<section class="cd-section"><h4>商品介绍</h4><div class="catalog-rich"></div></section>') :
+    row.desc ? uiMarkup`<section class="cd-section"><h4>商品介绍</h4><p class="catalog-description">${esc(row.desc)}</p></section>` : '',
     `<p class="catalog-detail-message" role="status">${esc(row.notice || '')}</p>`,
   ].join('');
   const rich = $('catalogDetail').querySelector('.catalog-rich');
@@ -505,7 +505,7 @@ function catalogCountUp(el) {
   const tick = (now) => {
     if (!el.isConnected) return;
     const t = Math.min(1, (now - start) / dur), v = Math.round(target * (1 - Math.pow(1 - t, 3)));
-    el.textContent = m[1] + v.toLocaleString() + m[3];
+    el.textContent = m[1] + v.toLocaleString(uiLanguage) + m[3];
     if (t < 1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -565,7 +565,7 @@ async function selectCatalogRow(row, index) {
       rememberCatalogRecent(merged);
     } else {
       renderCatalogDetail(row);
-      $('catalogDetail').querySelector('.catalog-detail-message').textContent = d.notice || '详情暂时无法读取，请在原站查看';
+      $('catalogDetail').querySelector('.catalog-detail-message').textContent = d.notice || uiText('详情暂时无法读取，请在原站查看');
       $('catalogRetry').hidden = d.status !== 'unavailable';
     }
   } catch (e) {
@@ -578,12 +578,12 @@ async function selectCatalogRow(row, index) {
 
 // searchCatalog：retain 为真时沿用上次的搜索词和筛选（翻页、重试），否则从表单重新读
 async function searchCatalog(page = 1, retain = false, savedPayhipCards = null) {
-  $('catalogExternal').textContent = '原站搜索 ↗';
+  $('catalogExternal').textContent = uiText('原站搜索 ↗');
   if (!retain && catalog.platform === 'booth') {
     $('catalogMax').setCustomValidity('');
     if (!$('catalogFilters').reportValidity()) return;
     if ($('catalogMin').value !== '' && $('catalogMax').value !== '' && Number($('catalogMin').value) > Number($('catalogMax').value)) {
-      $('catalogMax').setCustomValidity('最高价格不能低于最低价格');
+      $('catalogMax').setCustomValidity(uiText('最高价格不能低于最低价格'));
       $('catalogMax').reportValidity();
       return;
     }
@@ -609,10 +609,10 @@ async function searchCatalog(page = 1, retain = false, savedPayhipCards = null) 
   catalogFilterSummary();
   $('catalogCount').textContent = '';
   $('catalogBusy').hidden = false;
-  $('catalogStatus').textContent = feed ? (catalog.platform === 'booth' ? feed.loading : '正在读取个人记录…') : '正在搜索 ' + catalogLabel() + '…';
+  $('catalogStatus').textContent = feed ? (catalog.platform === 'booth' ? feed.loading : uiText('正在读取个人记录…')) : uiText('正在搜索 ') + catalogLabel() + '…';
   catalogSkeleton();
   clearProductBody($('catalogDetail'));
-  $('catalogDetail').innerHTML = '<p class="catalog-placeholder">选择商品，查看图片、介绍和库里是否已有。</p>';
+  $('catalogDetail').innerHTML = uiMarkup('<p class="catalog-placeholder">选择商品，查看图片、介绍和库里是否已有。</p>');
   $('catalogExternal').removeAttribute('href');
   $('catalogRetry').hidden = true;
   $('catalogPrev').disabled = true;
@@ -627,22 +627,22 @@ async function searchCatalog(page = 1, retain = false, savedPayhipCards = null) 
     catalog.more = !!d.more;
     catalog.total = Number.isInteger(d.total) && d.total >= 0 ? d.total : null;
     if (d.url) $('catalogExternal').href = catalogLink(d.url);
-    if (feed) $('catalogExternal').textContent = catalog.platform === 'booth' ? feed.external : '打开原站 ↗';
+    if (feed) $('catalogExternal').textContent = catalog.platform === 'booth' ? feed.external : uiText('打开原站 ↗');
     if (d.wish) {
       renderCatalogWishBadge(d.wish.drops);
       if (catalog.owned) catalog.owned.wishDrops = d.wish.drops;
     }
-    $('catalogCount').textContent = catalog.total !== null ? '共 ' + catalog.total.toLocaleString() + ' 件 · 本页 ' + catalog.rows.length + ' 件' : '本页 ' + catalog.rows.length + ' 件';
+    $('catalogCount').textContent = catalog.total !== null ? uiText('共 ') + catalog.total.toLocaleString(uiLanguage) + uiText(' 件 · 本页 ') + catalog.rows.length + uiText(' 件') : uiText('本页 ') + catalog.rows.length + uiText(' 件');
     catalog.animateRows = true;
     renderCatalogRows();
     $('catalogRetry').hidden = d.status !== 'unavailable';
-    $('catalogStatus').textContent = d.notice || (d.wish ? `${d.wish.drops ? `${d.wish.drops} 件降价，排在最前 · ` : ''}${timeAgo(d.wish.synced)}读取${d.wish.error ? ' · 上次自动读取失败：' + d.wish.error : ''}` : catalog.rows.length ? '点击商品查看详情与库内对应；价格以商品页各档位为准' : '没有找到匹配结果');
+    $('catalogStatus').textContent = d.notice || (d.wish ? uiText`${d.wish.drops ? uiText`${d.wish.drops} 件降价，排在最前 · ` : ''}${timeAgo(d.wish.synced)}读取${d.wish.error ? uiText(' · 上次自动读取失败：') + d.wish.error : ''}` : catalog.rows.length ? uiText('点击商品查看详情与库内对应；价格以商品页各档位为准') : uiText('没有找到匹配结果'));
     if (d.status === 'need_login') {
       $('catalogStatus').textContent = '';
       $('catalogCount').textContent = '';
     }
-    if (d.status === 'need_login') $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice)}<br><button class="btn" type="button" data-catalog-owned>打开「BOOTH 已购」</button></div>`;
-    else if (!catalog.rows.length) $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice || (feed ? feed.empty : '试试商品名、作者或商品号。'))}</div>`;
+    if (d.status === 'need_login') $('catalogResults').innerHTML = uiMarkup`<div class="catalog-empty">${esc(d.notice)}<br><button class="btn" type="button" data-catalog-owned>打开「BOOTH 已购」</button></div>`;
+    else if (!catalog.rows.length) $('catalogResults').innerHTML = `<div class="catalog-empty">${esc(d.notice || (feed ? feed.empty : uiText('试试商品名、作者或商品号。')))}</div>`;
   } catch (e) {
     if (e.name !== 'AbortError' && seq === catalog.seq) {
       $('catalogResults').replaceChildren();
@@ -657,7 +657,7 @@ async function searchCatalog(page = 1, retain = false, savedPayhipCards = null) 
 // openStoreBrowser：商店的入口（侧栏「BOOTH 商店」、素材详情「在 BOOTH 查找」）。素材已确认 BOOTH 号时直接打开那件商品的详情，不先搜索
 async function openStoreBrowser(item = null) {
   if (!can('booth') || isGuestUser()) {
-    toast('需要商品来源与 BOOTH 权限');
+    toast(uiText('需要商品来源与 BOOTH 权限'));
     return;
   }
   if (!$('storeBrowserDialog').hidden) closeStoreBrowser();
@@ -672,7 +672,7 @@ async function openStoreBrowser(item = null) {
   refreshCatalogModels();
   setCatalogPlatform('booth');
   $('catalogQuery').value = item ? shopMaterialQuery(item) : '';
-  $('catalogMaterial').textContent = item ? '当前素材：' + shownTitle(item) : '搜索商品，核对图片与素材库对应';
+  $('catalogMaterial').textContent = item ? uiText('当前素材：') + shownTitle(item) : uiText('搜索商品，核对图片与素材库对应');
   if (item?.booth) {
     catalog.controller?.abort();
     catalog.detailController?.abort();
@@ -686,7 +686,7 @@ async function openStoreBrowser(item = null) {
     catalog.more = false;
     catalog.rows = [{ id: String(item.booth), name: item.boothName || shownTitle(item), url: boothURL(item.booth) }];
     $('catalogExternal').href = boothURL(item.booth);
-    $('catalogStatus').textContent = '已确认的 BOOTH 商品';
+    $('catalogStatus').textContent = uiText('已确认的 BOOTH 商品');
     $('catalogBusy').hidden = true;
     $('catalogRetry').hidden = true;
     await selectCatalogCard(0);
@@ -724,14 +724,14 @@ function bindStoreCatalog() {
     }
     const span = document.createElement('span');
     span.className = 'catalog-noimage';
-    span.textContent = '图片暂时无法加载';
+    span.textContent = uiText('图片暂时无法加载');
     e.target.replaceWith(span);
   }, true);
   $('catalogClose').addEventListener('click', closeCatalog);
   $('catalogFilterToggle').addEventListener('click', () => {
     const open = $('catalogFilters').classList.toggle('is-open');
     $('catalogFilterToggle').setAttribute('aria-expanded', String(open));
-    $('catalogFilterToggle').textContent = open ? '收起商品筛选' : '展开商品筛选';
+    $('catalogFilterToggle').textContent = open ? uiText('收起商品筛选') : uiText('展开商品筛选');
   });
   $('catalogSearch').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -835,21 +835,21 @@ function bindStoreCatalog() {
 function storeShelfActions(row, loading) {
   if (loading) return '';
   const owned = Boolean(row.owned?.length);
-  const message = row.changed ? '商品名称、价格或介绍有变化' : '';
+  const message = row.changed ? uiText('商品名称、价格或介绍有变化') : '';
   const download = {
-    gumroad: ['https://gumroad.com/library', '前往购买库下载'],
-    'itch.io': ['https://itch.io/my-purchases', '前往购买库下载'],
-    payhip: ['https://payhip.com/' + encodeURIComponent(row.payhipShop || '') + '/b-account', '前往购买库下载'],
-    jinxxy: ['https://jinxxy.com/my/inventory', '前往购买库下载'],
+    gumroad: ['https://gumroad.com/library', uiText('前往购买库下载')],
+    'itch.io': ['https://itch.io/my-purchases', uiText('前往购买库下载')],
+    payhip: ['https://payhip.com/' + encodeURIComponent(row.payhipShop || '') + '/b-account', uiText('前往购买库下载')],
+    jinxxy: ['https://jinxxy.com/my/inventory', uiText('前往购买库下载')],
   }[catalog.platform];
-  return `<div class="store-shelf-actions">
-    ${row.remoteWish ? '<small>已在 Payhip 愿望单中</small>' : ''}
-    ${catalog.platform === 'payhip' ? '<button class="text-btn" type="button" data-payhip-open>在专用浏览器打开</button>' : ''}
-    <button class="btn" type="button" data-shelf="wish">${row.wished ? '移出愿望单' : '加入愿望单'}</button>
-    ${row.synced ? '<span>已从 ' + esc(catalogLabel()) + ' 同步</span>' : `<button class="btn" type="button" data-shelf="owned">${owned ? '取消已拥有' : '标记已拥有'}</button>`}
-    ${owned && catalog.platform === 'payhip' && !row.payhipShop ? '<small>请通过 Payhip 购买邮件中的下载链接获取文件。</small>' : owned ? `<a class="btn" href="${esc(catalogLink(download[0]))}" target="_blank" rel="noopener noreferrer">${download[1]} ↗</a>` : ''}
-    ${row.wished || owned ? '<button class="text-btn" type="button" data-shelf="check">检查商品更新</button>' : ''}
-    ${message ? `<small>${message}</small><button class="text-btn" type="button" data-shelf="ack">标为已读</button>` : ''}
+  return uiMarkup`<div class="store-shelf-actions">
+    ${row.remoteWish ? uiMarkup('<small>已在 Payhip 愿望单中</small>') : ''}
+    ${catalog.platform === 'payhip' ? uiMarkup('<button class="text-btn" type="button" data-payhip-open>在专用浏览器打开</button>') : ''}
+    <button class="btn" type="button" data-shelf="wish">${row.wished ? uiText('移出愿望单') : uiText('加入愿望单')}</button>
+    ${row.synced ? uiMarkup('<span>已从 ') + esc(catalogLabel()) + uiMarkup(' 同步</span>') : `<button class="btn" type="button" data-shelf="owned">${owned ? uiText('取消已拥有') : uiText('标记已拥有')}</button>`}
+    ${owned && catalog.platform === 'payhip' && !row.payhipShop ? uiMarkup('<small>请通过 Payhip 购买邮件中的下载链接获取文件。</small>') : owned ? `<a class="btn" href="${esc(catalogLink(download[0]))}" target="_blank" rel="noopener noreferrer">${download[1]} ↗</a>` : ''}
+    ${row.wished || owned ? uiMarkup('<button class="text-btn" type="button" data-shelf="check">检查商品更新</button>') : ''}
+    ${message ? uiMarkup`<small>${message}</small><button class="text-btn" type="button" data-shelf="ack">标为已读</button>` : ''}
     <small>愿望单和手动标记仅保存在当前素材库账号。</small>
   </div>`;
 }
@@ -862,7 +862,7 @@ async function updateStoreShelf(event) {
   if (action === 'check') {
     row.detailLoaded = false;
     await selectCatalogRow(row, catalog.selected);
-    if (catalog.detailRow?.url === row.url && catalog.detailRow.detailLoaded && !catalog.detailRow.notice && !catalog.detailRow.changed) toast('未检测到商品资料变化');
+    if (catalog.detailRow?.url === row.url && catalog.detailRow.detailLoaded && !catalog.detailRow.notice && !catalog.detailRow.changed) toast(uiText('未检测到商品资料变化'));
     return;
   }
   const platform = catalog.platform;

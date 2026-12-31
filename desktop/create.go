@@ -252,7 +252,7 @@ func (a *desktopApp) handleCreateAPI(w http.ResponseWriter, r *http.Request) boo
 	case r.Method == http.MethodPost && r.URL.Path == "/api/create/pick-folder":
 		var body struct{ From string }
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
-		opts := wailsruntime.OpenDialogOptions{Title: "新工程放在哪个文件夹"}
+		opts := wailsruntime.OpenDialogOptions{Title: a.text("新工程放在哪个文件夹")}
 		if info, err := os.Stat(body.From); err == nil && info.IsDir() {
 			opts.DefaultDirectory = body.From
 		}

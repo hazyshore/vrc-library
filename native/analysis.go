@@ -167,8 +167,7 @@ func detectSingle(tree *treeNode) (root int, dir string, names []string) {
 	var best *treeNode
 	for _, rootNode := range tree.Children {
 		for _, child := range rootNode.Children {
-			lower := strings.ToLower(child.Name)
-			if child.Name == "单模型适配 Single" || strings.Contains(child.Name, "单模型") || strings.HasSuffix(lower, " single") {
+			if isSingleDirName(child.Name) {
 				if best == nil || len(child.Children) > len(best.Children) {
 					best = child
 				}

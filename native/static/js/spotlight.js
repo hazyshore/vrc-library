@@ -46,8 +46,8 @@ function spotCategories(q) {
 
 // spotShortcuts：没输入时的常用入口（只列当前账号看得到的侧栏按钮）
 function spotShortcuts() {
-  const rows = [{ kind: 'go', label: '全部素材', run: () => go('') }];
-  for (const [id, label] of [['storeBrowserBtn', 'BOOTH 商店'], ['partFindBtn', '照图找件'], ['ownedBtn', 'BOOTH 已购与免费鸡蛋'], ['boardBtn', '搭配图'], ['noticeBtn', '公告板'], ['sourceQueueBtn', '以图搜源'], ['tagPageBtn', '浏览（标签 · 店铺 · 模型）']]) {
+  const rows = [{ kind: 'go', label: uiText('全部素材'), run: () => go('') }];
+  for (const [id, label] of [['storeBrowserBtn', uiText('BOOTH 商店')], ['partFindBtn', uiText('照图找件')], ['ownedBtn', uiText('BOOTH 已购与免费鸡蛋')], ['boardBtn', uiText('搭配图')], ['noticeBtn', uiText('公告板')], ['sourceQueueBtn', uiText('以图搜源')], ['tagPageBtn', uiText('浏览（标签 · 店铺 · 模型）')]]) {
     const b = $(id);
     if (b && !b.hidden && b.offsetParent !== null) rows.push({ kind: id === 'storeBrowserBtn' ? 'booth' : 'go', label, run: () => b.click() });
   }
@@ -61,17 +61,17 @@ function renderSpot(q) {
   clearTimeout(spot.timer);
   if (!q) {
     spot.rows = spotShortcuts();
-    drawSpot([['常用', spot.rows]]);
+    drawSpot([[uiText('常用'), spot.rows]]);
     return;
   }
   const dirs = spotCategories(q).map((n) => ({ kind: 'dir', label: n.name, sub: pathLabel(n.path), count: n.count, run: () => go(n.path) }));
-  const actions = [{ kind: 'search', label: `在素材库里搜「${q}」`, run: () => { $('searchInput').value = q; state.q = q; reload(); } }];
+  const actions = [{ kind: 'search', label: uiText`在素材库里搜「${q}」`, run: () => { $('searchInput').value = q; state.q = q; reload(); } }];
   if (can('booth') && !isGuestUser()) {
-    actions.push({ kind: 'booth', label: `在 BOOTH 商店搜「${q}」`, run: async () => { await openStoreBrowser(); $('catalogQuery').value = q; searchCatalog(); } });
+    actions.push({ kind: 'booth', label: uiText`在 BOOTH 商店搜「${q}」`, run: async () => { await openStoreBrowser(); $('catalogQuery').value = q; searchCatalog(); } });
   }
   const draw = (items, loading) => {
     spot.rows = [...items, ...dirs, ...actions];
-    drawSpot([['素材', items, loading ? '正在找…' : '没有名字相近的素材'], ['分类', dirs], ['操作', actions]]);
+    drawSpot([[uiText('素材'), items, loading ? uiText('正在找…') : uiText('没有名字相近的素材')], [uiText('分类'), dirs], [uiText('操作'), actions]]);
   };
   draw([], true);
   // 素材要问服务器：停顿 150 毫秒再发，新的输入取消旧请求

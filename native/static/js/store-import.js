@@ -2,9 +2,9 @@
 
 // 保存的购买页只在本机解析。提交时按用户核对过的链接取名称，不上传原文、订单或下载地址。
 const libraryPageHints = {
-  payhip: '在各店铺的 /b-account 保存购买页，按商品代码生成 Payhip 公开链接，请核对后导入。',
-  gumroad: '选择含商品数据的 Gumroad Library 网页。只识别有公开商品标识的记录。',
-  'itch.io': '选择在 itch.io 的 My purchases 中保存的网页。',
+  payhip: uiText('在各店铺的 /b-account 保存购买页，按商品代码生成 Payhip 公开链接，请核对后导入。'),
+  gumroad: uiText('选择含商品数据的 Gumroad Library 网页。只识别有公开商品标识的记录。'),
+  'itch.io': uiText('选择在 itch.io 的 My purchases 中保存的网页。'),
 };
 const libraryTitles = new Map();
 let libraryImportSeq = 0;
@@ -29,7 +29,7 @@ function libraryPageHTML(raw) {
   const header = raw.split(/\r?\n\r?\n/, 1)[0];
   if (!/^Content-Type:\s*multipart\/related/im.test(header)) return raw;
   const boundary = header.match(/boundary\s*=\s*"?([^"\s;]+)/i)?.[1];
-  if (!boundary) throw new Error('单文件网页缺少分隔符');
+  if (!boundary) throw new Error(uiText('单文件网页缺少分隔符'));
   const marker = '--' + boundary;
   let start = raw.indexOf(marker);
   while (start >= 0) {
@@ -51,7 +51,7 @@ function libraryPageHTML(raw) {
     }
     start = end;
   }
-  throw new Error('单文件网页缺少 HTML 正文');
+  throw new Error(uiText('单文件网页缺少 HTML 正文'));
 }
 
 function savedProductURL(raw) {
@@ -120,7 +120,7 @@ async function collectLibraryPages(files) {
   const found = new Map();
   let failed = 0;
   status.hidden = false;
-  status.textContent = '正在本机读取购买页…';
+  status.textContent = uiText('正在本机读取购买页…');
   submit.disabled = $('chooseLibraryPages').disabled = true;
   try {
     for (const file of files) {
@@ -143,9 +143,9 @@ async function collectLibraryPages(files) {
       if (name) libraryTitles.set(url, name);
     }
     field.value = [...links].join('\n');
-    status.textContent = '识别到 ' + found.size + ' 件商品。' +
-      (failed ? failed + ' 个文件未识别，请检查是否为当前商店的购买页且每个文件不超过 32 MB。' : '') +
-      (links.size > 200 ? '请分批导入，每批最多 200 件。' : '核对下方链接后再导入。');
+    status.textContent = uiText('识别到 ') + found.size + uiText(' 件商品。') +
+      (failed ? failed + uiText(' 个文件未识别，请检查是否为当前商店的购买页且每个文件不超过 32 MB。') : '') +
+      (links.size > 200 ? uiText('请分批导入，每批最多 200 件。') : uiText('核对下方链接后再导入。'));
   } finally {
     if (seq === libraryImportSeq) submit.disabled = $('chooseLibraryPages').disabled = false;
   }
@@ -155,7 +155,7 @@ async function importOwnedProducts(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const links = [...new Set(form.querySelector('textarea').value.split(/\s+/).filter(Boolean))];
-  if (!links.length || links.length > 200) return toast('每次可导入 1 至 200 个商品链接');
+  if (!links.length || links.length > 200) return toast(uiText('每次可导入 1 至 200 个商品链接'));
   const titles = Object.fromEntries(links.filter(link => libraryTitles.has(link)).map(link => [link, libraryTitles.get(link)]));
   const seq = libraryImportSeq;
   const button = form.querySelector('button');
@@ -165,7 +165,7 @@ async function importOwnedProducts(event) {
     if (seq !== libraryImportSeq) return;
     resetLibraryImport();
     $('storeImport').open = false;
-    toast('已记录 ' + result.count + ' 件商品');
+    toast(uiText('已记录 ') + result.count + uiText(' 件商品'));
     await searchCatalog(1, true);
   } catch (error) { toast(error.message); }
   finally {

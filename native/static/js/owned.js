@@ -4,19 +4,19 @@
 
 const owned = { data: null, filter: 'all', timer: 0, picking: '', pending: null, editingCookie: false, browse: null, browseSeq: 0 };
 const OWNED_STATUS = {
-  bound: { label: '已绑定', cls: 'ok', help: '库里已有素材绑着这个商品' },
-  match: { label: '可绑定', cls: 'accent', help: '库里有同名的压缩包，还没绑商品号' },
-  other: { label: '绑着别的商品', cls: 'warn', help: '同名压缩包已经绑着另一个商品号，请到详情里核对' },
-  missing: { label: '库里没有', cls: 'muted', help: '没找到同名的压缩包' },
+  bound: { label: uiText('已绑定'), cls: 'ok', help: uiText('库里已有素材绑着这个商品') },
+  match: { label: uiText('可绑定'), cls: 'accent', help: uiText('库里有同名的压缩包，还没绑商品号') },
+  other: { label: uiText('绑着别的商品'), cls: 'warn', help: uiText('同名压缩包已经绑着另一个商品号，请到详情里核对') },
+  missing: { label: uiText('库里没有'), cls: 'muted', help: uiText('没找到同名的压缩包') },
 };
-const OWNED_KIND = { purchase: '已购', gift: '礼物', free: '免费鸡蛋' };
+const OWNED_KIND = { purchase: uiText('已购'), gift: uiText('礼物'), free: uiText('免费鸡蛋') };
 const ownedPost = (body) => api('api/booth-owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function openOwned() {
   $('ownedDialog').hidden = false;
   document.body.style.overflow = 'hidden';
   owned.editingCookie = false;
-  $('ownedList').innerHTML = '<p class="set-help owned-empty">读取中…</p>';
+  $('ownedList').innerHTML = uiMarkup('<p class="set-help owned-empty">读取中…</p>');
   await loadOwned();
 }
 
@@ -46,23 +46,23 @@ function renderOwned(d) {
   $('ownedHead').hidden = !d.hasCookie;
   // 状态行
   let state;
-  if (d.syncing) state = `<span class="owned-dot busy"></span>${esc(d.message || '正在读取…')}`;
+  if (d.syncing) state = `<span class="owned-dot busy"></span>${esc(d.message || uiText('正在读取…'))}`;
   else if (d.error) state = `<span class="owned-dot bad"></span>${esc(d.error)}`;
-  else if (d.synced) state = `<span class="owned-dot good"></span>已连上 · ${timeAgo(d.synced)}读取 · ${d.items.length} 个商品`;
-  else state = '<span class="owned-dot"></span>还没读取过';
+  else if (d.synced) state = uiMarkup`<span class="owned-dot good"></span>已连上 · ${timeAgo(d.synced)}读取 · ${d.items.length} 个商品`;
+  else state = uiMarkup('<span class="owned-dot"></span>还没读取过');
   $('ownedState').innerHTML = state;
   $('ownedSync').disabled = d.syncing;
   $('ownedAutoSync').checked = Boolean(d.autoSync);
-  $('ownedTargetPath').textContent = d.target ? pathLabel(d.target) : '还没选';
+  $('ownedTargetPath').textContent = d.target ? pathLabel(d.target) : uiText('还没选');
   $('ownedTargetChange').classList.toggle('unset', !d.target);
   $('ownedTargetChange').hidden = !d.canDownload;
   $('ownedTargetNote').hidden = d.canDownload;
-  $('ownedTargetNote').textContent = '没有「上传」权限，不能下载到 NAS';
+  $('ownedTargetNote').textContent = uiText('没有「上传」权限，不能下载到 NAS');
   // 筛选
   const c = d.counts || {};
-  const tabs = [['all', '全部', d.items.length], ['missing', '库里没有', c.missing || 0], ['match', '可绑定', c.match || 0], ['bound', '已绑定', c.bound || 0], ['other', '绑着别的商品', c.other || 0]];
+  const tabs = [['all', uiText('全部'), d.items.length], ['missing', uiText('库里没有'), c.missing || 0], ['match', uiText('可绑定'), c.match || 0], ['bound', uiText('已绑定'), c.bound || 0], ['other', uiText('绑着别的商品'), c.other || 0]];
   const changed = d.items.filter(hasOwnedChanges).length;
-  if (changed || owned.filter === 'changes') tabs.splice(1, 0, ['changes', '文件更新', changed]);
+  if (changed || owned.filter === 'changes') tabs.splice(1, 0, ['changes', uiText('文件更新'), changed]);
   $('ownedFilter').innerHTML = tabs.filter(([k, , n]) => k === 'all' || n).map(([k, label, n]) =>
     `<button type="button" role="tab" data-owned-filter="${k}" aria-selected="${owned.filter === k}">${label}<span class="num">${n}</span></button>`).join('');
   if (d.free) {
@@ -102,13 +102,13 @@ function renderOwnedFree() {
     const st = job?.status;
     const pct = job && job.size > 0 ? Math.min(100, Math.round((job.got || 0) * 100 / job.size)) : 0;
     const egg = st && !x.have ? eggHTML(x.id, st, pct) : '';
-    const again = d.canDownload ? `<button class="btn" type="button" data-free-download="${esc(x.id)}">${st === 'failed' ? '重试' : '下载'}</button>` : '';
-    const right = x.have ? '<span class="owned-have egg-ok">✓ 已入库</span>'
-      : st === 'queued' ? `${egg}<span class="owned-have">排队中</span>`
-      : st === 'running' ? `${egg}<span class="owned-have" title="${esc(job.message || '')}">${job.message ? '续传 / 重试中' : pct + '%'}</span>`
-      : st === 'done' ? `${egg}<span class="owned-have egg-ok">已入库</span>`
-      : st === 'skipped' ? `${egg}<span class="owned-have egg-ok">已经有了</span>`
-      : st === 'failed' ? `${egg}<span class="owned-have egg-bad" title="${esc(job.error || '')}">失败</span>${again}`
+    const again = d.canDownload ? `<button class="btn" type="button" data-free-download="${esc(x.id)}">${st === 'failed' ? uiText('重试') : uiText('下载')}</button>` : '';
+    const right = x.have ? uiMarkup('<span class="owned-have egg-ok">✓ 已入库</span>')
+      : st === 'queued' ? uiMarkup`${egg}<span class="owned-have">排队中</span>`
+      : st === 'running' ? `${egg}<span class="owned-have" title="${esc(job.message || '')}">${job.message ? uiText('续传 / 重试中') : pct + '%'}</span>`
+      : st === 'done' ? uiMarkup`${egg}<span class="owned-have egg-ok">已入库</span>`
+      : st === 'skipped' ? uiMarkup`${egg}<span class="owned-have egg-ok">已经有了</span>`
+      : st === 'failed' ? uiMarkup`${egg}<span class="owned-have egg-bad" title="${esc(job.error || '')}">失败</span>${again}`
       : again;
     return `<li class="${x.have ? 'have' : ''}"><span class="owned-file-name" title="${esc(x.name)}">${esc(x.name)}</span>${x.size ? `<span class="owned-have">${esc(x.size)}</span>` : ''}${right}</li>`;
   };
@@ -117,28 +117,28 @@ function renderOwnedFree() {
   const isFree = (v) => v.price === 0 && v.files && v.files.length;
   const freeVars = vars.filter(isFree);
   const paidVars = vars.filter((v) => !isFree(v));
-  const paidRow = (v) => `<li><span class="free-var-name" title="${esc(v.name)}">${esc(v.name || '收费版')}</span><span class="free-var-price">${v.soldOut ? '售罄' : '¥ ' + v.price.toLocaleString()}</span></li>`;
-  const freeHTML = freeVars.map((v) => `<div class="free-var">
-      <div class="free-var-head"><span class="free-var-name" title="${esc(v.name)}">${esc(v.name || '免费版')}</span><span class="free-var-price free">免费</span></div>
+  const paidRow = (v) => `<li><span class="free-var-name" title="${esc(v.name)}">${esc(v.name || uiText('收费版'))}</span><span class="free-var-price">${v.soldOut ? uiText('售罄') : '¥ ' + v.price.toLocaleString(uiLanguage)}</span></li>`;
+  const freeHTML = freeVars.map((v) => uiMarkup`<div class="free-var">
+      <div class="free-var-head"><span class="free-var-name" title="${esc(v.name)}">${esc(v.name || uiText('免费版'))}</span><span class="free-var-price free">免费</span></div>
       <ul class="owned-files">${v.files.map((id) => byId.get(id)).filter(Boolean).map(fileRow).join('')}</ul>
     </div>`).join('');
-  const paidHTML = paidVars.length ? `<div class="free-paid">
-      <div class="free-sub"><span>${freeVars.length ? `另有 ${paidVars.length} 个收费档位` : `收费档位（${paidVars.length} 个）`}</span><a href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">去 BOOTH 看</a></div>
+  const paidHTML = paidVars.length ? uiMarkup`<div class="free-paid">
+      <div class="free-sub"><span>${freeVars.length ? uiText`另有 ${paidVars.length} 个收费档位` : uiText`收费档位（${paidVars.length} 个）`}</span><a href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">去 BOOTH 看</a></div>
       <ul class="free-paid-list">${paidVars.slice(0, 4).map(paidRow).join('')}</ul>
-      ${paidVars.length > 4 ? `<details><summary>还有 ${paidVars.length - 4} 个</summary><ul class="free-paid-list">${paidVars.slice(4).map(paidRow).join('')}</ul></details>` : ''}
+      ${paidVars.length > 4 ? uiMarkup`<details><summary>还有 ${paidVars.length - 4} 个</summary><ul class="free-paid-list">${paidVars.slice(4).map(paidRow).join('')}</ul></details>` : ''}
     </div>` : '';
-  const kind = !it.files.length ? `<span class="chip">${esc(f.price || '收费')}</span>`
-    : paidVars.length ? '<span class="chip owned-st warn">部分免费</span>' : '<span class="chip owned-st ok">免费鸡蛋</span>';
+  const kind = !it.files.length ? `<span class="chip">${esc(f.price || uiText('收费'))}</span>`
+    : paidVars.length ? uiMarkup('<span class="chip owned-st warn">部分免费</span>') : uiMarkup('<span class="chip owned-st ok">免费鸡蛋</span>');
   const imgs = f.images && f.images.length ? f.images : it.thumb ? [{ full: it.thumb, thumb: it.thumb }] : [];
   const at = Math.min(owned.freeImg || 0, Math.max(0, imgs.length - 1));
-  const all = waiting.length > 1 && d.canDownload ? `<button class="btn primary" type="button" data-free-download="">全部下载（${waiting.length} 个）</button>` : '';
+  const all = waiting.length > 1 && d.canDownload ? uiMarkup`<button class="btn primary" type="button" data-free-download="">全部下载（${waiting.length} 个）</button>` : '';
   // 下载进度轮询时不重建正在读取的图集。
   if (owned.galleryItem !== f || !box.firstElementChild) {
     owned.galleryItem = f;
-    box.innerHTML = `<article class="free-detail">
+    box.innerHTML = uiMarkup`<article class="free-detail">
       <div class="free-gallery">
         <a class="free-main" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer" title="在 BOOTH 打开"></a>
-        ${imgs.length > 1 ? `<div class="free-thumbs">${imgs.map((g, i) => `<button type="button" data-free-img="${i}" aria-label="第 ${i + 1} 张">${ownedImage(g.thumb, f.media)}</button>`).join('')}</div>` : ''}
+        ${imgs.length > 1 ? `<div class="free-thumbs">${imgs.map((g, i) => uiMarkup`<button type="button" data-free-img="${i}" aria-label="第 ${i + 1} 张">${ownedImage(g.thumb, f.media)}</button>`).join('')}</div>` : ''}
       </div>
       <div class="free-info"></div>
     </article>`;
@@ -149,17 +149,17 @@ function renderOwnedFree() {
     main.innerHTML = ownedImage(imgs[at]?.full, f.media, true);
     box.querySelectorAll('[data-free-img]').forEach((button, i) => button.classList.toggle('on', i === at));
   }
-  box.querySelector('.free-info').innerHTML = `
+  box.querySelector('.free-info').innerHTML = uiMarkup`
       <div class="free-head">
         <a class="free-title" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${esc(it.title || '#' + it.id)}</a>
         <button class="text-btn free-close" type="button" data-free-close>收起</button>
       </div>
       <div class="owned-meta">${esc(it.shop || '')}${kind}${all}</div>
-      ${!it.files.length ? `<p class="set-help">这个商品现在不是免费的${f.price ? `（${esc(f.price)}）` : ''}，没有可以直接下载的文件。</p>` : ''}
+      ${!it.files.length ? uiMarkup`<p class="set-help">这个商品现在不是免费的${f.price ? `（${esc(f.price)}）` : ''}，没有可以直接下载的文件。</p>` : ''}
       ${freeHTML}
-      ${!d.canDownload && it.files.length ? '<p class="set-help">没有「上传」权限，不能下载到 NAS。</p>' : ''}
+      ${!d.canDownload && it.files.length ? uiMarkup('<p class="set-help">没有「上传」权限，不能下载到 NAS。</p>') : ''}
       ${paidHTML}
-      ${f.desc ? `<details class="free-desc"><summary>商品介绍</summary><p>${esc(f.desc)}</p></details>` : ''}
+      ${f.desc ? uiMarkup`<details class="free-desc"><summary>商品介绍</summary><p>${esc(f.desc)}</p></details>` : ''}
   `;
 }
 
@@ -190,32 +190,32 @@ function renderOwnedList() {
   const missingFiles = ownedIncrement(items);
   const bindable = items.filter((it) => it.status === 'match');
   bulk.hidden = true;
-  if (owned.filter === 'match' && bindable.length && d.canBind) { bulk.hidden = false; bulk.textContent = `全部绑定（${bindable.length} 个商品）`; bulk.dataset.action = 'bind'; }
-  if (owned.filter === 'missing' && missingFiles.length && d.canDownload) { bulk.hidden = false; bulk.textContent = `全部下载到 NAS（${missingFiles.length} 个文件）`; bulk.dataset.action = 'download'; }
+  if (owned.filter === 'match' && bindable.length && d.canBind) { bulk.hidden = false; bulk.textContent = uiText`全部绑定（${bindable.length} 个商品）`; bulk.dataset.action = 'bind'; }
+  if (owned.filter === 'missing' && missingFiles.length && d.canDownload) { bulk.hidden = false; bulk.textContent = uiText`全部下载到 NAS（${missingFiles.length} 个文件）`; bulk.dataset.action = 'download'; }
   if (owned.filter === 'changes' && missingFiles.length && d.canDownload) {
     bulk.hidden = false;
-    bulk.textContent = '增量下载（' + missingFiles.length + ' 个文件）';
+    bulk.textContent = uiText('增量下载（') + missingFiles.length + uiText(' 个文件）');
     bulk.dataset.action = 'download';
   }
-  if (!d.synced && !d.syncing) { $('ownedList').innerHTML = '<p class="set-help owned-empty">点「重新读取」把已购清单读进来。</p>'; return; }
-  if (!items.length) { $('ownedList').innerHTML = `<p class="set-help owned-empty">${d.items.length ? '没有符合条件的商品。' : '已购、礼物、免费下载里都还没有商品。'}</p>`; return; }
+  if (!d.synced && !d.syncing) { $('ownedList').innerHTML = uiMarkup('<p class="set-help owned-empty">点「重新读取」把已购清单读进来。</p>'); return; }
+  if (!items.length) { $('ownedList').innerHTML = `<p class="set-help owned-empty">${d.items.length ? uiText('没有符合条件的商品。') : uiText('已购、礼物、免费下载里都还没有商品。')}</p>`; return; }
   const queued = new Set((d.downloads || []).filter((x) => x.status === 'queued' || x.status === 'running').map((x) => x.file));
   $('ownedList').innerHTML = items.slice(0, 400).map((it) => {
     const st = OWNED_STATUS[it.status] || OWNED_STATUS.missing;
-    const files = (it.files || []).map((f) => `<li class="${f.have ? 'have' : ''}"><span class="owned-file-name" title="${esc(f.name)}">${esc(f.name)}</span>${!f.have && f.change ? '<span class="owned-have">' + (f.change === 'updated' ? '有新版' : f.change === 'missing' ? '待补下' : '新增') + '</span>' : ''}${f.size ? `<span class="owned-have">${esc(f.size)}</span>` : ''}${f.have
-      ? '<span class="owned-have">✓ 库里有</span>'
-      : queued.has(f.id) ? '<span class="owned-have">排队中…</span>' : d.canDownload ? `<button class="btn" type="button" data-owned-download="${esc(f.id)}">下载</button>` : '<span class="owned-have">库里没有</span>'}</li>`).join('');
+    const files = (it.files || []).map((f) => `<li class="${f.have ? 'have' : ''}"><span class="owned-file-name" title="${esc(f.name)}">${esc(f.name)}</span>${!f.have && f.change ? '<span class="owned-have">' + (f.change === 'updated' ? uiText('有新版') : f.change === 'missing' ? uiText('待补下') : uiText('新增')) + '</span>' : ''}${f.size ? `<span class="owned-have">${esc(f.size)}</span>` : ''}${f.have
+      ? uiMarkup('<span class="owned-have">✓ 库里有</span>')
+      : queued.has(f.id) ? uiMarkup('<span class="owned-have">排队中…</span>') : d.canDownload ? uiMarkup`<button class="btn" type="button" data-owned-download="${esc(f.id)}">下载</button>` : uiMarkup('<span class="owned-have">库里没有</span>')}</li>`).join('');
     const locals = (it.local || []).slice(0, 4).map((l) => `<button type="button" class="owned-local" data-owned-open="${esc(l.id)}" title="${esc(pathLabel(l.path))}">${esc(l.title)}${l.booth && l.booth !== it.id ? ` <small>#${esc(l.booth)}</small>` : ''}</button>`).join('');
     return `<article class="owned-item">
       <a class="owned-thumb" href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${ownedImage(it.thumb, d.media)}</a>
       <div class="owned-main">
         <div class="owned-title"><a href="${esc(boothURL(it.id))}" target="_blank" rel="noopener noreferrer">${esc(it.title || '#' + it.id)}</a></div>
-        <div class="owned-meta">${esc(it.shop || '')}${(it.kinds || []).map((k) => `<span class="chip">${OWNED_KIND[k] || k}</span>`).join('')}<span class="chip owned-st ${st.cls}" title="${st.help}">${st.label}</span>${it.status === 'match' && d.canBind ? `<button class="btn primary" type="button" data-owned-bind="${esc(it.id)}">绑定</button>` : ''}</div>
-        ${locals ? `<div class="owned-locals">库里：${locals}</div>` : ''}
+        <div class="owned-meta">${esc(it.shop || '')}${(it.kinds || []).map((k) => `<span class="chip">${OWNED_KIND[k] || k}</span>`).join('')}<span class="chip owned-st ${st.cls}" title="${st.help}">${st.label}</span>${it.status === 'match' && d.canBind ? uiMarkup`<button class="btn primary" type="button" data-owned-bind="${esc(it.id)}">绑定</button>` : ''}</div>
+        ${locals ? uiMarkup`<div class="owned-locals">库里：${locals}</div>` : ''}
         <ul class="owned-files">${files}</ul>
       </div>
     </article>`;
-  }).join('') + (items.length > 400 ? `<p class="set-help owned-empty">还有 ${items.length - 400} 个，用上面的筛选或搜索缩小范围。</p>` : '');
+  }).join('') + (items.length > 400 ? uiMarkup`<p class="set-help owned-empty">还有 ${items.length - 400} 个，用上面的筛选或搜索缩小范围。</p>` : '');
 }
 
 // 下载记录：平时只有一行（进度 / 结果汇总），正在下的文件带细进度条；点「详情」才展开全部记录
@@ -232,22 +232,22 @@ function renderOwnedDownloads() {
   const cur = list.find((x) => x.status === 'running');
   const pct = cur && cur.size > 0 ? Math.min(100, Math.round((cur.got || 0) * 100 / cur.size)) : 0;
   const route = (x) => {
-    const label = x?.route === 'proxy' ? '文件代理' : x?.route === 'direct' ? '文件直连' : '';
-    const reason = { fallback:'代理失败', cooldown:'该域名代理冷却中', 'not-ready':'加速未就绪', 'no-proxy':'未启用代理', slow:'低速换线', retry:'重试换线' }[x?.routeReason];
+    const label = x?.route === 'proxy' ? uiText('文件代理') : x?.route === 'direct' ? uiText('文件直连') : '';
+    const reason = { fallback:uiText('代理失败'), cooldown:uiText('该域名代理冷却中'), 'not-ready':uiText('加速未就绪'), 'no-proxy':uiText('未启用代理'), slow:uiText('低速换线'), retry:uiText('重试换线') }[x?.routeReason];
     return label && reason ? label + '（' + reason + '）' : label;
   };
   const summary = active
-    ? `<b>下载中</b> 还剩 ${active} 个${d.speed ? ' · ' + formatSize(d.speed) + '/s' : ''}${route(cur) ? ' · ' + route(cur) : ''}${cur ? ` · <span class="owned-dl-cur" title="${esc(cur.name)}">${esc(cur.name)} ${pct}%${cur.message ? ' · ' + esc(cur.message) : ''}</span>` : ''}`
-    : `<b>下载完成</b> ${done} 个已入库${failed ? ` · <span class="egg-bad">${failed} 个失败</span>` : ''}`;
+    ? uiMarkup`<b>下载中</b> 还剩 ${active} 个${d.speed ? ' · ' + formatSize(d.speed) + '/s' : ''}${route(cur) ? ' · ' + route(cur) : ''}${cur ? ` · <span class="owned-dl-cur" title="${esc(cur.name)}">${esc(cur.name)} ${pct}%${cur.message ? ' · ' + esc(cur.message) : ''}</span>` : ''}`
+    : uiMarkup`<b>下载完成</b> ${done} 个已入库${failed ? uiMarkup` · <span class="egg-bad">${failed} 个失败</span>` : ''}`;
   const rows = list.slice(0, 30).map((x) => {
     const p = x.size > 0 ? Math.min(100, Math.round((x.got || 0) * 100 / x.size)) : 0;
-    const text = { queued: '排队中', running: (x.size > 0 ? `${p}% · ${formatSize(x.got || 0)} / ${formatSize(x.size)}` : formatSize(x.got || 0)) + (route(x) ? ' · ' + route(x) : '') + (x.message ? ' · ' + x.message : ''), done: '✓ 已入库' + (route(x) ? ' · ' + route(x) : ''), skipped: '已经有了', failed: x.error || '失败' }[x.status];
+    const text = { queued: uiText('排队中'), running: (x.size > 0 ? `${p}% · ${formatSize(x.got || 0)} / ${formatSize(x.size)}` : formatSize(x.got || 0)) + (route(x) ? ' · ' + route(x) : '') + (x.message ? ' · ' + x.message : ''), done: uiText('✓ 已入库') + (route(x) ? ' · ' + route(x) : ''), skipped: uiText('已经有了'), failed: x.error || uiText('失败') }[x.status];
     return `<li class="owned-dl ${x.status}"><span class="owned-file-name" title="${esc(x.title)}">${esc(x.name)}</span><span class="owned-dl-state" title="${esc(x.path || x.error || '')}">${esc(text)}</span></li>`;
   }).join('');
   box.innerHTML = `<div class="owned-dl-head">
       <span class="owned-dl-sum">${summary}</span>
-      <button class="text-btn" type="button" id="ownedDlToggle">${owned.dlOpen ? '收起' : '详情'}</button>
-      ${active ? '<button class="text-btn owned-danger" type="button" id="ownedStop">停止</button>' : '<button class="text-btn" type="button" id="ownedClear">清除</button>'}
+      <button class="text-btn" type="button" id="ownedDlToggle">${owned.dlOpen ? uiText('收起') : uiText('详情')}</button>
+      ${active ? uiMarkup('<button class="text-btn owned-danger" type="button" id="ownedStop">停止</button>') : uiMarkup('<button class="text-btn" type="button" id="ownedClear">清除</button>')}
     </div>
     ${cur ? `<span class="owned-bar"><i style="width:${pct}%"></i></span>` : ''}
     ${owned.dlOpen ? `<ul>${rows}</ul>` : ''}`;
@@ -267,7 +267,7 @@ function openBrowse(source = 'search') {
   if (!owned.browse) {
     owned.browse = { source, cat: '', q: '', sort: 'new', mode: '', page: 1, group: 'free', date: '' };
     $('ownedBrowseQ').value = '';
-    $('ownedDailyDate').replaceChildren(new Option('最新一期', ''));
+    $('ownedDailyDate').replaceChildren(new Option(uiText('最新一期'), ''));
   }
   const b = owned.browse;
   if (b.source !== source) {
@@ -296,7 +296,7 @@ async function loadBrowse() {
     if (d.daily) {
       b.issue = d.daily;
       if (!b.date) {
-        $('ownedDailyDate').replaceChildren(new Option('最新 · ' + d.daily.date, ''),
+        $('ownedDailyDate').replaceChildren(new Option(uiText('最新 · ') + d.daily.date, ''),
           ...(d.daily.dates || []).map(date => new Option(date, date)));
       }
     } else {
@@ -322,8 +322,8 @@ function renderDailyBar(b) {
   $('ownedDailyDate').value = b.date;
   const target = $('ownedDailyTarget');
   target.hidden = !owned.data.canDownload;
-  target.textContent = owned.data.target ? '入库到 ' + pathLabel(owned.data.target) : '选择入库位置';
-  target.title = target.textContent + '（点击更改）';
+  target.textContent = owned.data.target ? uiText('入库到 ') + pathLabel(owned.data.target) : uiText('选择入库位置');
+  target.title = target.textContent + uiText('（点击更改）');
 }
 
 // 同一文件重试成功后，旧失败记录不再影响卡片。
@@ -348,12 +348,12 @@ function dailyCard(c, card, states, done) {
     const failed = states.has('failed');
     const checking = dailyPending.has(c.id);
     const disabled = active || checking || (done && !failed);
-    let label = '一键入库';
-    if (active) label = '入库中…';
-    else if (checking) label = '核对中…';
-    else if (failed) label = '重试入库';
-    else if (done) label = '✓ 已入库';
-    const title = owned.data.target ? '下载全部免费文件到「' + pathLabel(owned.data.target) + '」' : '选择分类并下载全部免费文件';
+    let label = uiText('一键入库');
+    if (active) label = uiText('入库中…');
+    else if (checking) label = uiText('核对中…');
+    else if (failed) label = uiText('重试入库');
+    else if (done) label = uiText('✓ 已入库');
+    const title = owned.data.target ? uiText('下载全部免费文件到「') + pathLabel(owned.data.target) + '」' : uiText('选择分类并下载全部免费文件');
     action = `<button type="button" class="btn" data-daily-add="${esc(c.id)}" title="${esc(title)}"${disabled ? ' disabled' : ''}>${label}</button>`;
   }
   return `<div class="owned-daily-card">${card}${action}</div>`;
@@ -384,13 +384,13 @@ function renderBrowse() {
   $('ownedBrowseCat').value = b.cat;
   $('ownedBrowseSort').value = b.sort;
   $('ownedBrowseMode').value = b.mode;
-  $('ownedBrowseTotal').textContent = d && !b.loading ? `共 ${d.total.toLocaleString()} 件` : '';
+  $('ownedBrowseTotal').textContent = d && !b.loading ? uiText`共 ${d.total.toLocaleString(uiLanguage)} 件` : '';
   const pick = owned.free?.item.id;
   placeFreeSide(on);
   const grid = $('ownedBrowseGrid');
-  if (b.loading) grid.innerHTML = `<p class="set-help owned-empty">正在读取 ${daily ? 'BOOTH Daily' : 'BOOTH'}…</p>`;
-  else if (b.error) grid.innerHTML = `<p class="set-help owned-empty">${esc(b.error)} <button type="button" class="text-btn" data-browse-retry>重试</button></p>`;
-  else if (!d || !d.cards.length) grid.innerHTML = `<div class="empty-mascot">${mascotHTML('search')}<span>没有符合条件的免费鸡蛋。</span></div>`;
+  if (b.loading) grid.innerHTML = uiMarkup`<p class="set-help owned-empty">正在读取 ${daily ? 'BOOTH Daily' : 'BOOTH'}…</p>`;
+  else if (b.error) grid.innerHTML = uiMarkup`<p class="set-help owned-empty">${esc(b.error)} <button type="button" class="text-btn" data-browse-retry>重试</button></p>`;
+  else if (!d || !d.cards.length) grid.innerHTML = uiMarkup`<div class="empty-mascot">${mascotHTML('search')}<span>没有符合条件的免费鸡蛋。</span></div>`;
   else {
     const downloads = browseDownloadStates(owned.data.downloads || []);
     const mine = new Map((owned.data.items || []).map(x => [x.id, x]));
@@ -399,13 +399,13 @@ function renderBrowse() {
       const done = c.have || states.has('done') || states.has('skipped') || mine.get(c.id)?.status === 'bound';
       let tag = '';
       if (done && (!daily || c.price || !owned.data.canDownload)) {
-        tag = '<span class="chip owned-st ok">✓ 已入库</span>';
+        tag = uiMarkup('<span class="chip owned-st ok">✓ 已入库</span>');
       } else if (c.note) {
         tag = `<span class="chip owned-st warn">${esc(c.note)}</span>`;
       } else if (!done && (c.owned || mine.has(c.id))) {
-        tag = '<span class="chip owned-st accent">已领</span>';
+        tag = uiMarkup('<span class="chip owned-st accent">已领</span>');
       } else if (!daily && c.price) {
-        tag = `<span class="chip owned-st warn" title="列表上的价格是 ${esc(c.price)}，标题写着无料 / Free：多半只有部分版本免费，点开确认">部分免费？${esc(c.price)}</span>`;
+        tag = uiMarkup`<span class="chip owned-st warn" title="列表上的价格是 ${esc(c.price)}，标题写着无料 / Free：多半只有部分版本免费，点开确认">部分免费？${esc(c.price)}</span>`;
       }
       const card = `<button type="button" class="owned-card" data-browse-id="${esc(c.id)}" title="${esc(c.name)}">
         <span class="owned-card-img">${ownedImage(c.thumb, b.media)}${tag}</span>
@@ -421,7 +421,7 @@ function renderBrowse() {
     grid.querySelectorAll('[data-browse-id]').forEach(card => card.classList.toggle('picked', card.dataset.browseId === pick));
   }
   const pages = d ? Math.max(1, d.pages) : 1;
-  $('ownedBrowsePager').innerHTML = d && !b.loading && d.cards.length ? `<button class="btn" type="button" data-browse-page="${b.page - 1}"${b.page <= 1 ? ' disabled' : ''}>上一页</button>
+  $('ownedBrowsePager').innerHTML = d && !b.loading && d.cards.length ? uiMarkup`<button class="btn" type="button" data-browse-page="${b.page - 1}"${b.page <= 1 ? ' disabled' : ''}>上一页</button>
     <span>第 ${b.page} / ${pages} 页</span>
     <button class="btn" type="button" data-browse-page="${b.page + 1}"${b.page >= pages ? ' disabled' : ''}>下一页</button>` : '';
 }
@@ -445,7 +445,7 @@ function placeFreeSide(on) {
 
 function loadOwnedDir(path) {
   return loadCategoryDestination({list:$('ownedDirList'), crumbs:$('ownedCrumbs'), confirm:$('ownedPickHere'),
-    attr:'data-owned-dir', action:'下载到这里', select:p => { owned.picking = p; } }, path);
+    attr:'data-owned-dir', action:uiText('下载到这里'), select:p => { owned.picking = p; } }, path);
 }
 
 // 已绑定到唯一商品文件夹时直接补下；其他情况仍选择分类并新建商品文件夹。
@@ -457,14 +457,14 @@ async function pickThenDownload(body, what, freeItem = owned.free?.item) {
     try {
       const d = await ownedPost({ ...body, existing: true });
       renderOwned(d);
-      toast(d.queued ? `已开始补下 ${d.queued} 个文件到原商品文件夹` : '已经在下载了');
+      toast(d.queued ? uiText`已开始补下 ${d.queued} 个文件到原商品文件夹` : uiText('已经在下载了'));
     } catch (error) { toast(error.message); }
     return;
   }
   owned.pending = body;
   $('ownedPickHere').disabled = true;
   const last = owned.data?.target || uploadDefaultTarget() || '';
-  $('ownedPickNote').innerHTML = `<b>${esc(what)}</b>放到哪个分类？会在里面建一个「商品名」文件夹。`;
+  $('ownedPickNote').innerHTML = uiMarkup`<b>${esc(what)}</b>放到哪个分类？会在里面建一个「商品名」文件夹。`;
   $('ownedPicker').hidden = false;
   // 只有一个商品时预选分类：按商品名、标签、类别推荐（クマリ専用 + テクスチャ → 单模型 / Kumaly / 贴图）
   const ids = [...new Set(items.filter(Boolean).map((it) => it.id))];
@@ -474,13 +474,13 @@ async function pickThenDownload(body, what, freeItem = owned.free?.item) {
     list.pickerRequest = (list.pickerRequest || 0) + 1;
     list.previousElementSibling.hidden = true;
     $('ownedCrumbs').replaceChildren();
-    $('ownedDirList').innerHTML = '<li class="move-empty">正在找合适的分类…</li>';
+    $('ownedDirList').innerHTML = uiMarkup('<li class="move-empty">正在找合适的分类…</li>');
     try {
       const { suggest } = await ownedPost({ action: 'suggest-dir', url: ids[0], title: items[0].title || '' });
       if (owned.pending !== body) return; // 等的时候已经取消或换了一个
       if (suggest && suggest.path) {
         start = suggest.path;
-        $('ownedPickNote').insertAdjacentHTML('beforeend', `<span class="owned-pick-suggest">已预选「${esc(suggest.name)}」${suggest.why && suggest.why.length ? `：${esc(suggest.why.join('；'))}` : ''}${last && last !== suggest.path ? `<button class="text-btn" type="button" data-owned-dir="${esc(last)}">用上次的位置（${esc(pathLabel(last))}）</button>` : ''}</span>`);
+        $('ownedPickNote').insertAdjacentHTML('beforeend', uiMarkup`<span class="owned-pick-suggest">已预选「${esc(suggest.name)}」${suggest.why && suggest.why.length ? `：${esc(suggest.why.join('；'))}` : ''}${last && last !== suggest.path ? uiMarkup`<button class="text-btn" type="button" data-owned-dir="${esc(last)}">用上次的位置（${esc(pathLabel(last))}）</button>` : ''}</span>`);
       }
     } catch { /* 推荐失败：从上次的位置打开 */ }
   }
@@ -503,15 +503,15 @@ function bindOwned() {
   };
   $('ownedCookieSave').addEventListener('click', () => {
     const cookie = $('ownedCookie').value.trim();
-    if (!cookie) { toast('请先粘贴 Cookie'); return; }
+    if (!cookie) { toast(uiText('请先粘贴 Cookie')); return; }
     owned.editingCookie = false;
-    run({ action: 'cookie', cookie }, () => { $('ownedCookie').value = ''; toast('已保存，正在读取已购清单'); });
+    run({ action: 'cookie', cookie }, () => { $('ownedCookie').value = ''; toast(uiText('已保存，正在读取已购清单')); });
   });
   $('ownedCookie').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ownedCookieSave').click(); });
   $('ownedCookieChange').addEventListener('click', () => { owned.editingCookie = true; renderOwned(owned.data); $('ownedCookie').focus(); });
   $('ownedCookieCancel').addEventListener('click', () => { owned.editingCookie = false; $('ownedCookie').value = ''; renderOwned(owned.data); });
   $('ownedCookieClear').addEventListener('click', () => {
-    if (confirm('断开 BOOTH 账号？会删掉 NAS 上保存的 Cookie；已读到的清单和已下载的文件保留。')) run({ action: 'cookie', cookie: '' }, () => toast('已断开 BOOTH 账号'));
+    if (confirm(uiText('断开 BOOTH 账号？会删掉 NAS 上保存的 Cookie；已读到的清单和已下载的文件保留。'))) run({ action: 'cookie', cookie: '' }, () => toast(uiText('已断开 BOOTH 账号')));
   });
   $('ownedAutoSync').addEventListener('change', async (event) => {
     const box = event.target;
@@ -523,7 +523,7 @@ function bindOwned() {
   $('ownedSync').addEventListener('click', () => run({ action: 'sync' }));
   function chooseTarget() {
     owned.pending = null;
-    $('ownedPickNote').textContent = '每日鸡蛋一键入库使用这里选的分类，普通下载时可重新选择。';
+    $('ownedPickNote').textContent = uiText('每日鸡蛋一键入库使用这里选的分类，普通下载时可重新选择。');
     $('ownedPicker').hidden = false;
     const t = owned.data?.target || uploadDefaultTarget();
     loadOwnedDir(t);
@@ -540,15 +540,15 @@ function bindOwned() {
         owned.pending = null;
         $('ownedPicker').hidden = true;
       }
-      if (!body) toast('已设好默认下载位置');
-      else toast(d.queued ? `已开始下载 ${d.queued} 个文件到「${pathLabel(target)}」` : '已经在下载了');
+      if (!body) toast(uiText('已设好默认下载位置'));
+      else toast(d.queued ? uiText`已开始下载 ${d.queued} 个文件到「${pathLabel(target)}」` : uiText('已经在下载了'));
     });
     if (owned.pending === body) $('ownedPickHere').disabled = false;
   });
   $('ownedQuery').addEventListener('input', renderOwnedList);
   const readFree = () => {
     const url = $('ownedFreeURL').value.trim();
-    if (!url) { toast('请先贴 BOOTH 商品链接'); return; }
+    if (!url) { toast(uiText('请先贴 BOOTH 商品链接')); return; }
     $('ownedFreeGo').disabled = true;
     run({ action: 'free', url }, () => { $('ownedFreeURL').value = ''; }).finally(() => { $('ownedFreeGo').disabled = false; });
   };
@@ -581,10 +581,10 @@ function bindOwned() {
     const items = ownedVisible();
     if ($('ownedBulk').dataset.action === 'bind') {
       const ids = items.filter((it) => it.status === 'match').map((it) => it.id);
-      run({ action: 'bind', ids }, (d) => toast(`已绑定 ${d.bound} 个素材，正在补资料`));
+      run({ action: 'bind', ids }, (d) => toast(uiText`已绑定 ${d.bound} 个素材，正在补资料`));
     } else {
       const files = ownedIncrement(items).map(f => f.id);
-      pickThenDownload({ action: 'download', files }, `这 ${files.length} 个文件（会一个一个下，可以随时停止）`);
+      pickThenDownload({ action: 'download', files }, uiText`这 ${files.length} 个文件（会一个一个下，可以随时停止）`);
     }
   });
   $('ownedDialog').addEventListener('click', (event) => {
@@ -593,17 +593,17 @@ function bindOwned() {
     const dir = event.target.closest('[data-owned-dir]');
     if (dir) { loadOwnedDir(dir.dataset.ownedDir); return; }
     const bind = event.target.closest('[data-owned-bind]');
-    if (bind) { run({ action: 'bind', ids: [bind.dataset.ownedBind] }, (d) => toast(d.bound ? `已绑定 ${d.bound} 个素材，正在补资料` : '没有可以绑定的素材')); return; }
+    if (bind) { run({ action: 'bind', ids: [bind.dataset.ownedBind] }, (d) => toast(d.bound ? uiText`已绑定 ${d.bound} 个素材，正在补资料` : uiText('没有可以绑定的素材'))); return; }
     const dl = event.target.closest('[data-owned-download]');
     if (dl) {
-      const name = dl.closest('li')?.querySelector('.owned-file-name')?.textContent || '这个文件';
+      const name = dl.closest('li')?.querySelector('.owned-file-name')?.textContent || uiText('这个文件');
       pickThenDownload({ action: 'download', files: [dl.dataset.ownedDownload] }, `「${name}」`);
       return;
     }
     const free = event.target.closest('[data-free-download]');
     if (free) {
       const files = free.dataset.freeDownload ? [free.dataset.freeDownload] : [];
-      const what = files.length ? `「${free.closest('li')?.querySelector('.owned-file-name')?.textContent || '这个文件'}」` : `「${owned.free.item.title}」的全部免费文件`;
+      const what = files.length ? `「${free.closest('li')?.querySelector('.owned-file-name')?.textContent || uiText('这个文件')}」` : uiText`「${owned.free.item.title}」的全部免费文件`;
       pickThenDownload({ action: 'free-download', url: owned.free.item.id, files }, what);
       return;
     }
@@ -618,12 +618,12 @@ function bindOwned() {
       if (!card || dailyPending.has(id)) return;
       const body = { action: 'free-download', url: id, files: [] };
       if (!owned.data.target) {
-        pickThenDownload(body, `「${card.zh || card.name}」的全部免费文件`, { id, title: card.name });
+        pickThenDownload(body, uiText`「${card.zh || card.name}」的全部免费文件`, { id, title: card.name });
         return;
       }
       dailyPending.add(id);
       renderBrowse();
-      run(body, d => toast(d.queued ? `已加入下载队列，共 ${d.queued} 个文件` : '已经在下载了'))
+      run(body, d => toast(d.queued ? uiText`已加入下载队列，共 ${d.queued} 个文件` : uiText('已经在下载了')))
         .finally(() => { dailyPending.delete(id); renderBrowse(); });
       return;
     }

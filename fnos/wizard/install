@@ -4,7 +4,7 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "安装后进入「应用中心 → VRC 素材库 → 应用设置 → 授权目录」，添加 VRChat Resource Library，权限选「读写」，保存后停用再启用应用。读写权限只用于把 BOOTH 补充到的资料追加进各素材的下载说明（原有内容不改，没有说明的新建同名说明），以及给没有预览图的素材保存 BOOTH 商品图，不修改、不移动、不删除任何素材；选「只读」也能浏览，BOOTH 资料则只存在应用数据目录。使用 18891 端口，无需 Docker。"
+        "helpText": "安装后进入「应用中心 → VRC 素材库 → 应用设置 → 授权目录」，添加 VRChat Resource Library，权限选「读写」，保存后停用再启用应用。读写权限只用于把 BOOTH 补充到的资料追加进各素材的下载说明（原有内容不改，没有说明的新建同名说明），以及给没有预览图的素材保存 BOOTH 商品图，不修改、不移动、不删除任何素材；选「只读」也能浏览，BOOTH 资料则只存在应用数据目录。使用 18891 端口，无需 Docker。\nIn App Settings, authorize your library folder and restart the app. Read-only access allows browsing.\nアプリ設定で素材フォルダーを許可し、再起動してください。読み取り専用でも閲覧できます。"
       }
     ]
   },
@@ -13,12 +13,12 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "素材库有自己的账号：没登录看不到任何内容。这里设置第一个管理员，登录后可以在「设置 → 账号」里给家人建账号（管理员或成员）。之后在素材库里改的密码不会被这里覆盖；只有在这里换一个新密码时，才会把这个管理员的密码重置成它（忘了密码时用）。"
+        "helpText": "素材库有自己的账号：没登录看不到任何内容。这里设置第一个管理员，登录后可以在「设置 → 账号」里给家人建账号（管理员或成员）。之后在素材库里改的密码不会被这里覆盖；只有在这里换一个新密码时，才会把这个管理员的密码重置成它（忘了密码时用）。\nSet the first admin username (1–32 characters) and password (6 or more).\n最初の管理者名（1～32文字）とパスワード（6文字以上）を設定してください。"
       },
       {
         "type": "text",
         "field": "wizard_admin_user",
-        "label": "管理员用户名",
+        "label": "管理员用户名 / Username / ユーザー名",
         "rules": [
           {
             "required": true,
@@ -33,7 +33,7 @@
       {
         "type": "password",
         "field": "wizard_admin_password",
-        "label": "管理员密码",
+        "label": "管理员密码 / Password / パスワード",
         "rules": [
           {
             "required": true,
@@ -56,13 +56,13 @@
         "label": "IPv6 监听",
         "initValue": "off",
         "options": [
-          { "label": "关闭（仅 IPv4）", "value": "off" },
-          { "label": "开启（IPv4 和 IPv6）", "value": "on" }
+          { "label": "关闭 / Off / オフ（IPv4）", "value": "off" },
+          { "label": "开启 / On / オン（IPv4 + IPv6）", "value": "on" }
         ]
       },
       {
         "type": "tips",
-        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。"
+        "helpText": "此设置同时作用于 HTTP 和已启用的 HTTPS。开启后，拥有公网 IPv6 地址的 NAS 可能被外网直接访问。请先用防火墙限制访问来源。\nIPv6 may expose HTTP and HTTPS to the Internet. Restrict access with a firewall first.\nIPv6 で外部公開される場合があります。先にファイアウォールでアクセスを制限してください。"
       }
     ]
   }

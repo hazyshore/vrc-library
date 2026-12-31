@@ -8,7 +8,7 @@ function renderRenameBar(total) {
   const bar = $('renameBar');
   bar.hidden = state.kind !== 'rename' || !total;
   if (bar.hidden) return;
-  $('renameBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个素材的图片名被截短或多出一截。可以把图片和下载说明改成压缩包的名字，只在原文件夹里改名，不动压缩包，可以撤销。`;
+  $('renameBarText').textContent = uiText`${state.dir ? uiText('这个分类里') : ''}有 ${total.toLocaleString(uiLanguage)} 个素材的图片名被截短或多出一截。可以把图片和下载说明改成压缩包的名字，只在原文件夹里改名，不动压缩包，可以撤销。`;
 }
 
 function renderRename(item) {
@@ -21,11 +21,11 @@ function renderRename(item) {
 async function fixNames(ids) {
   try {
     const data = await api('api/fix-names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
-    const message = `已统一 ${data.renamed} 个素材的文件名${data.skipped ? `，${data.skipped} 个因为文件已变化跳过` : ''}${data.error ? '；' + data.error : ''}`;
-    toastAction(message, '撤销', async () => {
+    const message = uiText`已统一 ${data.renamed} 个素材的文件名${data.skipped ? uiText`，${data.skipped} 个因为文件已变化跳过` : ''}${data.error ? '；' + data.error : ''}`;
+    toastAction(message, uiText('撤销'), async () => {
       try {
         await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...data.batches].reverse() }) });
-        toast('已撤销，文件名改回原样，正在重新扫描');
+        toast(uiText('已撤销，文件名改回原样，正在重新扫描'));
         lastState = { ...(lastState || {}), scanning: true };
         setTimeout(refreshState, 400);
       } catch (error) { toast(error.message); }
@@ -50,7 +50,7 @@ async function fixAllNames() {
       if (ids.length >= data.total || !data.items.length) break;
     }
     if (!ids.length) return;
-    if (!confirm(`把 ${ids.length} 个素材里名字不一致的图片和下载说明改成压缩包的名字？\n（只在原文件夹里改名，之后可以撤销）`)) return;
+    if (!confirm(uiText`把 ${ids.length} 个素材里名字不一致的图片和下载说明改成压缩包的名字？\n（只在原文件夹里改名，之后可以撤销）`)) return;
     await fixNames(ids);
   } catch (error) {
     toast(error.message);
@@ -65,7 +65,7 @@ function renderStrayBar(total) {
   const bar = $('strayBar');
   bar.hidden = state.kind !== 'stray' || !total;
   if (bar.hidden) return;
-  $('strayBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 张图片和自己的压缩包分开了（移动时落下的，或匹配商品后留下的旧预览图）。「并回素材」把两边放回同一个文件夹，按最近一次移动的方向，可以撤销；不需要的旧图可以直接删除（进回收站）。`;
+  $('strayBarText').textContent = uiText`${state.dir ? uiText('这个分类里') : ''}有 ${total.toLocaleString(uiLanguage)} 张图片和自己的压缩包分开了（移动时落下的，或匹配商品后留下的旧预览图）。「并回素材」把两边放回同一个文件夹，按最近一次移动的方向，可以撤销；不需要的旧图可以直接删除（进回收站）。`;
   $('strayJoinBtn').hidden = !can('organize');
   $('strayDeleteBtn').hidden = !deleteOn();
 }
@@ -88,13 +88,13 @@ async function joinAllStrays() {
   try {
     const items = await strayItems();
     if (!items.length) return;
-    if (!confirm(`把 ${items.length} 张残留图片和对应的压缩包放回同一个文件夹？\n（按最近一次移动的方向：图片被移走了就把压缩包移过去，否则把图片并回压缩包那边；可以撤销）`)) return;
+    if (!confirm(uiText`把 ${items.length} 张残留图片和对应的压缩包放回同一个文件夹？\n（按最近一次移动的方向：图片被移走了就把压缩包移过去，否则把图片并回压缩包那边；可以撤销）`)) return;
     const data = await api('api/strays', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: items.map((i) => i.id) }) });
-    const message = `已并回 ${data.joined} 组${data.errors && data.errors.length ? `；${data.errors.length} 组没有移动：${data.errors[0]}` : ''}`;
-    toastAction(message, '撤销', async () => {
+    const message = uiText`已并回 ${data.joined} 组${data.errors && data.errors.length ? uiText`；${data.errors.length} 组没有移动：${data.errors[0]}` : ''}`;
+    toastAction(message, uiText('撤销'), async () => {
       try {
         await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...data.batches].reverse() }) });
-        toast('已撤销，正在重新扫描');
+        toast(uiText('已撤销，正在重新扫描'));
         lastState = { ...(lastState || {}), scanning: true };
         setTimeout(refreshState, 400);
       } catch (error) { toast(error.message); }
@@ -116,14 +116,14 @@ async function deleteAllStrays() {
     if (!items.length) return;
     const total = items.reduce((sum, i) => sum + (i.size || 0), 0);
     const ok = await confirmDelete({
-      title: `删除 ${items.length} 张残留图片`,
-      intro: `只删这些落单的图片，对应的压缩包不动。移进回收站，共 ${formatSize(total)}，可以在 设置 → 记录与恢复 → 回收站 里恢复。`,
+      title: uiText`删除 ${items.length} 张残留图片`,
+      intro: uiText`只删这些落单的图片，对应的压缩包不动。移进回收站，共 ${formatSize(total)}，可以在 设置 → 记录与恢复 → 回收站 里恢复。`,
       lines: items.map((i) => ({ name: `${shownTitle(i)} · ${pathLabel(i.path)}`, size: i.size })),
       total,
     });
     if (!ok) return;
     const data = await api('api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: items.map((i) => i.id) }) });
-    toastAction(`已删除 ${data.batch.items.length} 张残留图片（在回收站里）`, '撤销', () => restoreTrash(data.batch.id));
+    toastAction(uiText`已删除 ${data.batch.items.length} 张残留图片（在回收站里）`, uiText('撤销'), () => restoreTrash(data.batch.id));
     lastState = { ...(lastState || {}), scanning: true };
     setTimeout(refreshState, 400);
   } catch (error) {
@@ -142,7 +142,7 @@ function renderBatchBar(total) {
   const bar = $('batchBar');
   bar.hidden = state.kind !== 'nobooth' || !total;
   if (bar.hidden) return;
-  $('batchBarText').textContent = `${state.dir ? '这个分类里' : ''}有 ${total.toLocaleString()} 个有压缩包、还没有商品来源的素材。可从左侧「以图搜源」逐项核对，也可以按名称批量搜索 BOOTH。`;
+  $('batchBarText').textContent = uiText`${state.dir ? uiText('这个分类里') : ''}有 ${total.toLocaleString(uiLanguage)} 个有压缩包、还没有商品来源的素材。可从左侧「以图搜源」逐项核对，也可以按名称批量搜索 BOOTH。`;
 }
 
 function openBatchDialog() {
@@ -175,29 +175,29 @@ function renderBatch(b) {
   let text;
   if (b.running) {
     // 等 BOOTH 暂停结束时显示原因和大概还要多久
-    text = b.message ? `${b.message}（已找 ${b.done} / ${b.total} 个）` : `正在找第 ${Math.min(b.done + 1, b.total)} / ${b.total} 个${b.current ? `「${b.current}」` : ''}`;
+    text = b.message ? uiText`${b.message}（已找 ${b.done} / ${b.total} 个）` : uiText`正在找第 ${Math.min(b.done + 1, b.total)} / ${b.total} 个${b.current ? `「${b.current}」` : ''}`;
   } else if (b.total) {
-    text = (b.message ? b.message + '。' : b.done >= b.total ? '找完了。' : '') + `已找 ${b.done} / ${b.total} 个`;
+    text = (b.message ? b.message + '。' : b.done >= b.total ? uiText('找完了。') : '') + uiText`已找 ${b.done} / ${b.total} 个`;
   } else {
-    text = b.message || '还没开始。';
+    text = b.message || uiText('还没开始。');
   }
   if (b.total) {
     const review = b.hits.filter(h => h.titleOnly).length;
-    const parts = [`封面一致 ${found - review} 个`];
-    if (review) parts.push(`同名待核对 ${review} 个`);
-    if (b.misses) parts.push(`没找到 ${b.misses} 个`);
-    if (b.skipped) parts.push(`没有预览图跳过 ${b.skipped} 个`);
-    if (b.errors) parts.push(`搜索失败 ${b.errors} 个`);
+    const parts = [uiText`封面一致 ${found - review} 个`];
+    if (review) parts.push(uiText`同名待核对 ${review} 个`);
+    if (b.misses) parts.push(uiText`没找到 ${b.misses} 个`);
+    if (b.skipped) parts.push(uiText`没有预览图跳过 ${b.skipped} 个`);
+    if (b.errors) parts.push(uiText`搜索失败 ${b.errors} 个`);
     text += '。' + parts.join('，') + '。';
   }
   // 以前找过的不会再找：说清楚跳过了多少，给「全部重找」
-  if (b.prior) text += ` 另有 ${b.prior.toLocaleString()} 个以前找过（没找到或等你确认），这次跳过了。`;
+  if (b.prior) text += uiText` 另有 ${b.prior.toLocaleString(uiLanguage)} 个以前找过（没找到或等你确认），这次跳过了。`;
   $('batchStatus').textContent = text;
   $('batchStart').hidden = b.running;
-  $('batchStart').textContent = b.total && b.done < b.total ? '继续' : b.total ? '找新加入的' : '开始';
-  $('batchStart').title = (state.dir ? '只找当前分类里' : '找资源库里') + '没有 Booth 号、以前没找过的';
+  $('batchStart').textContent = b.total && b.done < b.total ? uiText('继续') : b.total ? uiText('找新加入的') : uiText('开始');
+  $('batchStart').title = (state.dir ? uiText('只找当前分类里') : uiText('找资源库里')) + uiText('没有 Booth 号、以前没找过的');
   $('batchRestart').hidden = b.running || !b.prior;
-  $('batchRestart').title = '以前找过没找到的也重新找一遍（等你确认的结果不重复找）；每个约 3–12 秒，可以随时停止，关掉窗口也会继续';
+  $('batchRestart').title = uiText('以前找过没找到的也重新找一遍（等你确认的结果不重复找）；每个约 3–12 秒，可以随时停止，关掉窗口也会继续');
   $('batchStop').hidden = !b.running;
 
   const key = b.hits.map((h) => h.id).join('|');
@@ -206,9 +206,9 @@ function renderBatch(b) {
   for (const h of b.hits) if (!batchState.checked.has(h.id)) batchState.checked.set(h.id, h.titleMatch && !h.titleOnly && !h.others);
   $('batchResults').innerHTML = b.hits.map((h) => {
     const c = h.cand;
-    const tags = [h.titleOnly ? '<b>封面未确认</b>' : '<b class="ok">封面一致</b>', h.titleOnly ? '<b>商品名一致 · 请核对</b>' : h.titleMatch ? '<b class="ok">标题相符</b>' : '<b>标题不太像</b>'];
-    if (h.others) tags.push(`<b>另有 ${h.others} 个封面一致</b>`);
-    return `<li><label class="batch-row">
+    const tags = [h.titleOnly ? uiMarkup('<b>封面未确认</b>') : uiMarkup('<b class="ok">封面一致</b>'), h.titleOnly ? uiMarkup('<b>商品名一致 · 请核对</b>') : h.titleMatch ? uiMarkup('<b class="ok">标题相符</b>') : uiMarkup('<b>标题不太像</b>')];
+    if (h.others) tags.push(uiMarkup`<b>另有 ${h.others} 个封面一致</b>`);
+    return uiMarkup`<li><label class="batch-row">
       <input type="checkbox" data-batch-id="${esc(h.id)}"${batchState.checked.get(h.id) ? ' checked' : ''}>
       ${h.cover ? `<img src="${thumbURL(h, h.cover, 160)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
       <span class="batch-side"><span class="t">${esc(h.title)}</span><small>${esc(pathLabel(h.path))}</small><span class="batch-rename">改名为：${esc(h.renameName || boothStemPreview(c.id, c.name))}</span></span>
@@ -227,7 +227,7 @@ function renderBatch(b) {
 function updateBatchBind() {
   const n = document.querySelectorAll('#batchResults input:checked').length;
   $('batchBind').disabled = n === 0;
-  $('batchBind').textContent = n ? `绑定 ${n} 个` : '绑定';
+  $('batchBind').textContent = n ? uiText`绑定 ${n} 个` : uiText('绑定');
 }
 
 async function batchAction(body) {
@@ -253,7 +253,7 @@ async function bindBatch() {
     const data = await api('api/booth-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'bind', ids, rename }) });
     for (const id of ids) batchState.checked.delete(id);
     const skipped = (data.renameSkipped || []).length;
-    toast(`已绑定 ${data.bound} 个${rename ? `，改名 ${data.renamed || 0} 个${skipped ? `（${skipped} 个没改：${data.renameSkipped[0]}）` : ''}${data.renameError ? `（没改名：${data.renameError}）` : ''}` : ''}，商品资料和商品图在后台逐个补上`);
+    toast(uiText`已绑定 ${data.bound} 个${rename ? uiText`，改名 ${data.renamed || 0} 个${skipped ? uiText`（${skipped} 个没改：${data.renameSkipped[0]}）` : ''}${data.renameError ? uiText`（没改名：${data.renameError}）` : ''}` : ''}，商品资料和商品图在后台逐个补上`);
     batchState.shown = '';
     pollBatch();
     reload();
@@ -267,8 +267,8 @@ async function bindBatch() {
 function renderItemSuggestions(item) {
   const list = item.suggest || [];
   $('suggestBlock').hidden = list.length === 0;
-  $('suggestOptions').innerHTML = list.map((s) => `<button class="suggest-option" type="button" data-suggest-path="${esc(s.path)}">
-    <b>${esc(s.name)}</b><small>${s.why && s.why.length ? '依据：' + esc(s.why.join('、')) : ''}</small><span class="go">移过去</span></button>`).join('');
+  $('suggestOptions').innerHTML = list.map((s) => uiMarkup`<button class="suggest-option" type="button" data-suggest-path="${esc(s.path)}">
+    <b>${esc(s.name)}</b><small>${s.why && s.why.length ? uiText('依据：') + esc(s.why.join('、')) : ''}</small><span class="go">移过去</span></button>`).join('');
 }
 
 /* ---------- 按建议整理 ---------- */
@@ -287,7 +287,7 @@ async function refreshSuggestAll() {
     if (dir !== state.dir) return;
     suggestState.items = data.items;
     btn.hidden = data.items.length === 0;
-    btn.textContent = `按建议整理 ${data.items.length} 个`;
+    btn.textContent = uiText`按建议整理 ${data.items.length} 个`;
     renderSuggestAi(data.ai || {}, data.pending || 0);
   } catch { /* 忽略 */ }
 }
@@ -298,7 +298,7 @@ function renderSuggestAi(ai, pending) {
   const running = job && job.running;
   btn.hidden = !can('organize') || !ai.ready || (!pending && !running);
   btn.disabled = !!running;
-  btn.textContent = running ? (job.dir === state.dir ? `AI 正在看 ${job.done}/${job.total}…` : 'AI 正在分别的分类…') : `让 AI 分剩下的 ${Math.min(pending, 200)} 个`;
+  btn.textContent = running ? (job.dir === state.dir ? uiText`AI 正在看 ${job.done}/${job.total}…` : uiText('AI 正在分别的分类…')) : uiText`让 AI 分剩下的 ${Math.min(pending, 200)} 个`;
   if (running) pollSuggestAi();
 }
 
@@ -308,11 +308,11 @@ async function pollSuggestAi() {
     let job;
     try { job = (await api('api/suggest-ai')).job; } catch { pollSuggestAi(); return; }
     if (job && job.running) {
-      if (job.dir === state.dir) $('suggestAiBtn').textContent = `AI 正在看 ${job.done}/${job.total}…`;
+      if (job.dir === state.dir) $('suggestAiBtn').textContent = uiText`AI 正在看 ${job.done}/${job.total}…`;
       pollSuggestAi();
       return;
     }
-    if (job && job.dir === state.dir) toast(job.error ? 'AI 没看完：' + job.error : `AI 看了 ${job.total} 个，给出 ${job.given} 个建议，在「按建议整理」里确认`);
+    if (job && job.dir === state.dir) toast(job.error ? uiText('AI 没看完：') + job.error : uiText`AI 看了 ${job.total} 个，给出 ${job.given} 个建议，在「按建议整理」里确认`);
     refreshSuggestAll();
   }, 2000);
 }
@@ -336,13 +336,13 @@ function openSuggestDialog() {
     groups.get(it.target.path).items.push(it);
   }
   const sorted = [...groups.entries()].sort((a, b) => b[1].items.length - a[1].items.length);
-  $('suggestGroups').innerHTML = sorted.map(([path, g]) => `<section class="suggest-group">
+  $('suggestGroups').innerHTML = sorted.map(([path, g]) => uiMarkup`<section class="suggest-group">
     <h4>→ ${esc(g.name)} <small>${g.items.length} 个</small></h4>
     <ul>${g.items.map((it) => `<li><label title="${esc(it.title)}">
       <input type="checkbox"${!it.target.ai || it.target.score >= 0.75 ? ' checked' : ''} data-suggest-id="${esc(it.id)}" data-suggest-target="${esc(path)}">
       ${it.cover ? `<img src="${thumbURL(it, it.cover, 240)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
       <span class="t">${esc(prefs.cleanTitle && it.display ? it.display : it.title)}</span>
-      <span class="why">${it.target.ai ? `<span class="ai-tag" title="AI 的把握 ${Math.round(it.target.score * 100)}%">AI</span>${esc((it.target.why || []).join('、').replace(/^AI：/, ''))}` : it.target.why && it.target.why.length ? '依据：' + esc(it.target.why.join('、')) : ''}</span>
+      <span class="why">${it.target.ai ? uiMarkup`<span class="ai-tag" title="AI 的把握 ${Math.round(it.target.score * 100)}%">AI</span>${esc((it.target.why || []).join('、').replace(/^AI：/, ''))}` : it.target.why && it.target.why.length ? uiText('依据：') + esc(it.target.why.join('、')) : ''}</span>
     </label></li>`).join('')}</ul></section>`).join('');
   updateSuggestApply();
   $('suggestDialog').hidden = false;
@@ -352,7 +352,7 @@ function openSuggestDialog() {
 function updateSuggestApply() {
   const n = document.querySelectorAll('#suggestGroups input:checked').length;
   $('suggestApply').disabled = n === 0;
-  $('suggestApply').textContent = n ? `移动 ${n} 个` : '移动';
+  $('suggestApply').textContent = n ? uiText`移动 ${n} 个` : uiText('移动');
 }
 
 function closeSuggestDialog() {
@@ -385,13 +385,13 @@ async function applySuggestions() {
     const item = state.items[Number(card.dataset.index)];
     if (!errors.length && item && [...byTarget.values()].some((ids) => ids.includes(item.id))) card.classList.add('moved');
   });
-  const message = `已按建议移动 ${moved} 个素材到 ${byTarget.size} 个分类${errors.length ? `；${errors.length} 组没有移动：${errors[0]}` : ''}`;
+  const message = uiText`已按建议移动 ${moved} 个素材到 ${byTarget.size} 个分类${errors.length ? uiText`；${errors.length} 组没有移动：${errors[0]}` : ''}`;
   if (batches.length) {
-    toastAction(message, '全部撤销', async () => {
+    toastAction(message, uiText('全部撤销'), async () => {
       try {
         await api('api/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: batches.reverse() }) });
       } catch (error) { toast(error.message); return; }
-      toast('已撤销，素材搬回原位置，正在重新扫描');
+      toast(uiText('已撤销，素材搬回原位置，正在重新扫描'));
       lastState = { ...(lastState || {}), scanning: true };
       setTimeout(refreshState, 400);
     });
@@ -431,7 +431,7 @@ function bindSuggest() {
       item.update = null;
       renderUpdate(item);
       refreshCard(item);
-      toast('已忽略这次更新，商品有新变化时会重新提示');
+      toast(uiText('已忽略这次更新，商品有新变化时会重新提示'));
       setTimeout(refreshState, 1500);
     } catch (error) { toast(error.message); }
   });
@@ -499,7 +499,7 @@ function bindSuggest() {
   $('findSplit').addEventListener('click', () => {
     const input = $('findQuery');
     const next = splitQueryWords(input.value);
-    if (next === input.value.trim()) { $('findStatus').textContent = '没有找到能拆开的连写词，可以直接在搜索框里修改。'; return; }
+    if (next === input.value.trim()) { $('findStatus').textContent = uiText('没有找到能拆开的连写词，可以直接在搜索框里修改。'); return; }
     input.value = next;
     input.focus();
   });
@@ -539,7 +539,7 @@ function updateItemNav(item) {
   const at = detailIndex(item);
   $('prevItem').disabled = at <= 0;
   $('nextItem').disabled = at < 0 || (at >= state.items.length - 1 && state.done);
-  $('itemPos').textContent = at >= 0 ? `${at + 1} / ${state.total.toLocaleString()}` : '';
+  $('itemPos').textContent = at >= 0 ? `${at + 1} / ${state.total.toLocaleString(uiLanguage)}` : '';
 }
 
 async function stepItem(delta) {
@@ -574,7 +574,7 @@ function markMoved(ids, moved) {
 function moveItemsTo(ids, path, suggested = false) {
   ids = ids.filter((id) => !pendingMoves.has(id));
   if (!ids.length) return Promise.resolve(false);
-  const target = findNode(path)?.name || path.split('/').pop() || '资源库';
+  const target = findNode(path)?.name || path.split('/').pop() || uiText('资源库');
   const fromDetail = !$('detail').hidden && state.detail && ids.length === 1 && ids[0] === state.detail.id;
   if (!$('detail').hidden && !fromDetail) closeDetail();
   setSelecting(false);
@@ -598,20 +598,20 @@ function moveItemsTo(ids, path, suggested = false) {
       response = await fetch('api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, target: path, ...(suggested ? { suggested } : {}) }) });
       data = await response.json();
     } catch {
-      data = { error: '网络中断，移动没有完成' };
+      data = { error: uiText('网络中断，移动没有完成') };
     }
     ids.forEach((id) => pendingMoves.delete(id));
     const batch = data && data.batch;
     if (!batch) {
       markMoved(ids, false);
-      toast(data.error || `移动失败（${response ? response.status : '网络错误'}）`);
+      toast(data.error || uiText`移动失败（${response ? response.status : uiText('网络错误')}）`);
       return false;
     }
     // 中途出错：没移成的放回来
     const movedTitles = new Set(batch.items.map((i) => i.title));
     const failed = ids.filter((id) => { const item = state.items.find((i) => i.id === id); return item && !movedTitles.has(item.title); });
     if (failed.length) markMoved(failed, false);
-    toastAction(response.ok ? `已移动 ${batch.items.length} 个素材到「${target}」` : data.error, '撤销', () => undoMove(batch.id));
+    toastAction(response.ok ? uiText`已移动 ${batch.items.length} 个素材到「${target}」` : data.error, uiText('撤销'), () => undoMove(batch.id));
     loadTree().catch(() => {}); // 服务器已按移动结果改好分类树，左侧数量马上跟着变
     lastState = { ...(lastState || {}), scanning: true };
     clearTimeout(pollTimer);

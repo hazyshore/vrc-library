@@ -101,7 +101,7 @@ function importCoverURL(item) {
   return `thumb?id=${encodeURIComponent(item.id)}&importCover=${encodeURIComponent(item.importCover)}`;
 }
 function packagePreviewLabel(item) {
-  return item.archiveCover ? '压缩包展示图' : '预制件预览图';
+  return item.archiveCover ? uiText('压缩包展示图') : uiText('预制件预览图');
 }
 function packagePreviewURL(item, width) {
   const size = item.archiveCover && width ? `&w=${width}` : '';
@@ -142,9 +142,9 @@ async function api(path, options) {
     }
   }
   if (!response.ok) {
-    let message = `请求失败（${response.status}）`;
+    let message = uiText`请求失败（${response.status}）`;
     try { message = (await response.json()).error || message; } catch { /* 非 JSON */ }
-    throw Object.assign(new Error(message), { status: response.status });
+    throw Object.assign(new Error(uiText(message)), { status: response.status });
   }
   return response.json();
 }
@@ -179,7 +179,7 @@ function hideToast() {
 function toast(message, quiet, kind) {
   if (quiet && Date.now() < (toast.lockedUntil || 0)) return;
   toast.lockedUntil = 0;
-  $('toast').textContent = message;
+  $('toast').textContent = uiText(message);
   const k = kind || toastKind(String(message));
   showToast(k === 'error' ? 4000 : 2200, k); // 出错的多留一会儿，来得及看完
 }

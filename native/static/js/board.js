@@ -71,7 +71,7 @@ async function addBoardFromLink(ids) {
   const fresh = items.filter((item) => item && !board.cards.some((c) => c.id === item.id));
   for (const item of fresh) addBoardCard(item);
   const missed = items.filter((item) => !item).length;
-  toast(`已放到搭配图 ${fresh.length} 件${missed ? `，${missed} 件打不开` : ''}${items.length - missed > fresh.length ? '，其余已经在图上了' : ''}`);
+  toast(uiText`已放到搭配图 ${fresh.length} 件${missed ? uiText`，${missed} 件打不开` : ''}${items.length - missed > fresh.length ? uiText('，其余已经在图上了') : ''}`);
 }
 
 function closeBoard() {
@@ -95,7 +95,7 @@ function renderBoardFold() {
   const off = !!board.fold.finder;
   $('boardDialog').querySelector('.board-body').classList.toggle('finder-off', off);
   $('boardFinderFold').setAttribute('aria-expanded', String(!off));
-  $('boardFinderFold').title = off ? '展开「添加素材」' : '收起「添加素材」，画布变大';
+  $('boardFinderFold').title = off ? uiText('展开「添加素材」') : uiText('收起「添加素材」，画布变大');
 }
 
 // ---------- 草稿 ----------
@@ -134,11 +134,11 @@ function saveBoardDraft(clean) {
 function renderBoardState() {
   const el = $('boardState');
   if (!el) return;
-  el.textContent = !board.savedId ? (board.photo || board.cards.length ? '还没保存' : '') : board.dirty ? '有修改未保存' : '已保存';
+  el.textContent = !board.savedId ? (board.photo || board.cards.length ? uiText('还没保存') : '') : board.dirty ? uiText('有修改未保存') : uiText('已保存');
   el.classList.toggle('warn', !!board.savedId && board.dirty);
   const exportButton = $('boardSaveExport');
-  exportButton.textContent = board.savedId && board.dirty ? '更新并导出 PNG' : '保存并导出 PNG';
-  exportButton.title = board.savedId ? '保存到当前这套搭配。要保留另一版，可先点「另存为新的」。' : '把编辑稿保存到「我的搭配」，同时下载 PNG';
+  exportButton.textContent = board.savedId && board.dirty ? uiText('更新并导出 PNG') : uiText('保存并导出 PNG');
+  exportButton.title = board.savedId ? uiText('保存到当前这套搭配。要保留另一版，可先点「另存为新的」。') : uiText('把编辑稿保存到「我的搭配」，同时下载 PNG');
 }
 
 function boardDB() {
@@ -222,13 +222,13 @@ async function decodeBoardPhoto(blob) {
     await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error('图片读不出来，换一张试试');
+    throw new Error(uiText('图片读不出来，换一张试试'));
   }
   return img;
 }
 
 async function setBoardPhoto(blob, restoring) {
-  if (!blob || !/^image\//.test(blob.type || 'image/')) { toast('请选择图片文件'); return; }
+  if (!blob || !/^image\//.test(blob.type || 'image/')) { toast(uiText('请选择图片文件')); return; }
   let img;
   try { img = await decodeBoardPhoto(blob); } catch (error) { if (!restoring) toast(error.message); return; }
   applyBoardPhoto(img, blob);
@@ -343,7 +343,7 @@ function boardCover(card) {
 
 // 新卡片：左右两列轮流往下排，跳过已经有卡片的位置（拖动过的卡片可能占着）；线先指向画面中间偏同侧的位置
 function addBoardCard(item) {
-  if (board.cards.some((c) => c.id === item.id)) { toast('这个素材已经在图上了'); return; }
+  if (board.cards.some((c) => c.id === item.id)) { toast(uiText('这个素材已经在图上了')); return; }
   const half = board.size / 2;
   const aspect = boardAspect();
   const step = (board.size / aspect) * 1.35;
@@ -393,16 +393,16 @@ function boardQRFrom(saved) {
 // 以前的「手写」只有英文字母是手写体，中文会退回楷体，和「楷体」看起来一样；所以中文另给宋体、仿宋、粗黑、细体，
 // 英文手写 / 斜体留给英文名字。样式（deco）：普通、描边、印章、两边横线、竖排。
 const BOARD_SIGN_FONTS = {
-  kai: { name: '楷体', family: 'KaiTi, STKaiti, "Kaiti SC", BiauKai, serif', weight: 400 },
-  song: { name: '宋体', family: '"Songti SC", SimSun, "Noto Serif SC", "Source Han Serif SC", "Yu Mincho", serif', weight: 400 },
-  fang: { name: '仿宋', family: 'FangSong, STFangsong, "FangSong_GB2312", "Noto Serif SC", serif', weight: 400 },
-  hei: { name: '粗黑', family: '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Yu Gothic", sans-serif', weight: 800 },
-  sans: { name: '细体', family: '"Microsoft YaHei UI Light", "Microsoft YaHei UI", "PingFang SC", "Yu Gothic UI Light", sans-serif', weight: 300, spacing: 0.18 },
-  hand: { name: '英文手写', family: '"Segoe Script", "Ink Free", "Bradley Hand", KaiTi, STKaiti, "Kaiti SC", cursive', weight: 400 },
-  serif: { name: '英文斜体', family: 'Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", SimSun, serif', weight: 400, italic: true },
+  kai: { name: uiText('楷体'), family: 'KaiTi, STKaiti, "Kaiti SC", BiauKai, serif', weight: 400 },
+  song: { name: uiText('宋体'), family: '"Songti SC", SimSun, "Noto Serif SC", "Source Han Serif SC", "Yu Mincho", serif', weight: 400 },
+  fang: { name: uiText('仿宋'), family: 'FangSong, STFangsong, "FangSong_GB2312", "Noto Serif SC", serif', weight: 400 },
+  hei: { name: uiText('粗黑'), family: '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Yu Gothic", sans-serif', weight: 800 },
+  sans: { name: uiText('细体'), family: '"Microsoft YaHei UI Light", "Microsoft YaHei UI", "PingFang SC", "Yu Gothic UI Light", sans-serif', weight: 300, spacing: 0.18 },
+  hand: { name: uiText('英文手写'), family: '"Segoe Script", "Ink Free", "Bradley Hand", KaiTi, STKaiti, "Kaiti SC", cursive', weight: 400 },
+  serif: { name: uiText('英文斜体'), family: 'Georgia, "Times New Roman", "Noto Serif JP", "Yu Mincho", SimSun, serif', weight: 400, italic: true },
 };
-const BOARD_SIGN_POS = { bl: '左下', bc: '下中', br: '右下' };
-const BOARD_SIGN_DECO = { plain: '普通', outline: '描边', seal: '印章', dash: '横线', vert: '竖排' };
+const BOARD_SIGN_POS = { bl: uiText('左下'), bc: uiText('下中'), br: uiText('右下') };
+const BOARD_SIGN_DECO = { plain: uiText('普通'), outline: uiText('描边'), seal: uiText('印章'), dash: uiText('横线'), vert: uiText('竖排') };
 // 署名颜色的调色板（另外可以用取色器选任意颜色）
 const BOARD_SIGN_COLORS = ['#ffffff', '#16181d', '#c4262e', '#ee8fab', '#8fb4ee', '#b49aea', '#7cc8a8', '#f0c35a'];
 const BOARD_SIGN_SEAL = '#c4262e';
@@ -540,8 +540,8 @@ function boardSignHit(x, y, W, H) {
 // renderBoardSignColors：署名的调色板，当前颜色描一圈；取色器显示当前颜色
 function renderBoardSignColors() {
   const c = board.sign.color;
-  $('boardSignColors').innerHTML = BOARD_SIGN_COLORS.map((hex) => `<button type="button" class="board-swatch${hex === c ? ' on' : ''}" data-board-sign-color="${hex}" style="background:${hex}" aria-label="署名颜色 ${hex}" aria-pressed="${hex === c}"></button>`).join('') +
-    `<input type="color" id="boardSignColorPick" value="${c}" title="选别的颜色" aria-label="署名颜色">`;
+  $('boardSignColors').innerHTML = BOARD_SIGN_COLORS.map((hex) => uiMarkup`<button type="button" class="board-swatch${hex === c ? ' on' : ''}" data-board-sign-color="${hex}" style="background:${hex}" aria-label="署名颜色 ${hex}" aria-pressed="${hex === c}"></button>`).join('') +
+    uiMarkup`<input type="color" id="boardSignColorPick" value="${c}" title="选别的颜色" aria-label="署名颜色">`;
 }
 
 // renderBoardSignFonts：字体按钮用各自的字体写出署名（没填时写字体名），一眼能比
@@ -563,7 +563,7 @@ function boardBoothId(card) {
 //   01 前髪｜Lady Half twin
 //   https://booth.pm/ja/items/7914719
 function boardListText() {
-  const lines = [`【${board.name || '使用素材'}】`];
+  const lines = [`【${board.name || uiText('使用素材')}】`];
   board.cards.forEach((c, i) => {
     const name = [...String(c.caption || c.title || '')].slice(0, 40).join('');
     lines.push(`${String(i + 1).padStart(2, '0')}${c.label ? ' ' + c.label : ''}｜${name}`);
@@ -585,12 +585,12 @@ function renderBoardQRInfo() {
   if (!text || board.qrOne.content !== 'list') { el.hidden = true; return; }
   const ver = qrVersionFor(text);
   el.hidden = false;
-  if (!ver) { el.textContent = '清单太长，装不进一个二维码。去掉几件素材，或把素材名改短。'; el.classList.add('warn'); return; }
+  if (!ver) { el.textContent = uiText('清单太长，装不进一个二维码。去掉几件素材，或把素材名改短。'); el.classList.add('warn'); return; }
   const cells = ver * 4 + 17;
   const tight = cells > 60;
   el.classList.toggle('warn', tight);
-  el.textContent = `扫码后显示整份清单（${new TextEncoder().encode(text).length} 字节，二维码 ${cells}×${cells} 格）。` +
-    (tight ? '格子比较密，建议把二维码调大一些，导出后先用手机扫一下；发到 X 被压缩后可能扫不出。' : '');
+  el.textContent = uiText`扫码后显示整份清单（${new TextEncoder().encode(text).length} 字节，二维码 ${cells}×${cells} 格）。` +
+    (tight ? uiText('格子比较密，建议把二维码调大一些，导出后先用手机扫一下；发到 X 被压缩后可能扫不出。') : '');
 }
 
 // boardItemLink：二维码里放的链接：BOOTH 商品页，或确认过的其他商店链接（item.booth 是商品号字符串）
@@ -633,7 +633,7 @@ function boardBoothRef(q) {
 function boardPickHTML(item, i, tag) {
   const src = item.image || (item.cover ? thumbURL(item, item.cover, 120) : '');
   return `<button class="board-pick${board.cards.some((c) => c.id === item.id) ? ' added' : ''}" type="button" data-board-add="${i}" title="${esc(boardCaption(item))}">
-    ${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '<span class="board-pick-none">无图</span>'}
+    ${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : uiMarkup('<span class="board-pick-none">无图</span>')}
     ${tag ? `<em class="board-pick-tag">${esc(tag)}</em>` : ''}
     <span>${esc(boardCaption(item))}</span>
   </button>`;
@@ -643,7 +643,7 @@ function boardPickHTML(item, i, tag) {
 function renderBoardTree() {
   const tree = state.tree;
   const roots = tree?.children || [];
-  const nodes = [{name:'全部分类', path:'', count:tree?.count || 0}, ...(roots.length === 1 ? roots[0].children || [] : roots)];
+  const nodes = [{name:uiText('全部分类'), path:'', count:tree?.count || 0}, ...(roots.length === 1 ? roots[0].children || [] : roots)];
   const iconFor = n => {
     if (!n.path) return '';
     const avatar = avatarByDir(n.path);
@@ -660,7 +660,7 @@ async function boardSearch() {
   const q = $('boardQ').value.trim();
   const ref = boardBoothRef(q);
   for (const b of $('boardTabs').children) b.setAttribute('aria-pressed', String(b.dataset.boardTab === board.tab));
-  $('boardResults').innerHTML = `<p class="set-help">${ref ? '读取 BOOTH 商品…' : '读取中…'}</p>`;
+  $('boardResults').innerHTML = `<p class="set-help">${ref ? uiText('读取 BOOTH 商品…') : uiText('读取中…')}</p>`;
   try {
     if (ref) {
       // 库里绑着这个商品的素材在前；没有的话用 BOOTH 上的名字和商品图
@@ -669,8 +669,8 @@ async function boardSearch() {
       const results = (data.items || []).map(item => ({ ...item, shop: data.shop || item.shop, shopUrl: data.shopUrl || item.shopUrl }));
       if (data.name) results.push({ id: 'booth:' + data.booth, name: data.name, shop: data.shop || '', shopUrl: data.shopUrl || '', image: data.image || '', booth: data.booth, external: true });
       board.results = results;
-      $('boardResults').innerHTML = results.map((item, i) => boardPickHTML(item, i, item.external ? 'BOOTH' : '库里')).join('')
-        || '<p class="set-help">没有找到这个商品</p>';
+      $('boardResults').innerHTML = results.map((item, i) => boardPickHTML(item, i, item.external ? 'BOOTH' : uiText('库里'))).join('')
+        || uiMarkup('<p class="set-help">没有找到这个商品</p>');
       return;
     }
     const params = new URLSearchParams({ q, offset: 0, limit: 120 });
@@ -684,7 +684,7 @@ async function boardSearch() {
     if (autoAll && board.tab === 'fav' && !q && !board.dir && !data.items.length) { board.tab = 'all'; boardSearch(); return; }
     board.results = data.items;
     $('boardResults').innerHTML = data.items.length ? data.items.map((item, i) => boardPickHTML(item, i)).join('')
-      : `<p class="set-help">${board.tab === 'fav' ? (q ? '收藏里没有找到，切到「全部」试试' : '还没有收藏的素材。在素材卡片或详情里点 ☆ 收藏，或切到「全部」搜索') : '没有找到素材'}。也可以直接贴 BOOTH 商品链接或商品号。</p>`;
+      : uiMarkup`<p class="set-help">${board.tab === 'fav' ? (q ? uiText('收藏里没有找到，切到「全部」试试') : uiText('还没有收藏的素材。在素材卡片或详情里点 ☆ 收藏，或切到「全部」搜索')) : uiText('没有找到素材')}。也可以直接贴 BOOTH 商品链接或商品号。</p>`;
   } catch (error) {
     if (seq === board.seq) $('boardResults').innerHTML = `<p class="set-help">${esc(error.message)}</p>`;
   }
@@ -714,8 +714,8 @@ function setAllBoardLinesVisible(visible) {
 }
 
 function renderBoardSide() {
-  $('boardColors').innerHTML = BOARD_COLORS.map((c) => `<button type="button" class="board-swatch${c === board.color ? ' on' : ''}" data-board-color="${c}" style="background:${c}" aria-label="颜色 ${c}"></button>`).join('')
-    + `<input type="color" id="boardColorPick" value="${board.color}" aria-label="自选颜色">`;
+  $('boardColors').innerHTML = BOARD_COLORS.map((c) => uiMarkup`<button type="button" class="board-swatch${c === board.color ? ' on' : ''}" data-board-color="${c}" style="background:${c}" aria-label="颜色 ${c}"></button>`).join('')
+    + uiMarkup`<input type="color" id="boardColorPick" value="${board.color}" aria-label="自选颜色">`;
   $('boardSize').value = Math.round(board.size * 100);
   $('boardText').value = Math.round(board.text * 100);
   renderBoardFold();
@@ -742,24 +742,24 @@ function renderBoardSide() {
   renderBoardLineActions();
   $('boardCards').innerHTML = board.cards.length ? board.cards.map((c, i) => {
     const src = boardCover(c)?.src || boardCardSrc(c, 360);
-    return `
+    return uiMarkup`
     <div class="board-row${i === board.sel ? ' on' : ''}" data-board-row="${i}">
-      ${src ? `<img src="${esc(src)}" alt="">` : '<span class="board-pick-none">无图</span>'}
+      ${src ? `<img src="${esc(src)}" alt="">` : uiMarkup('<span class="board-pick-none">无图</span>')}
       <div class="board-row-fields">
         <input type="text" value="${esc(c.label)}" data-board-label="${i}" placeholder="部位，如 前髪" maxlength="30">
         <input type="text" value="${esc(c.shop || '')}" data-board-shop="${i}" placeholder="店铺" maxlength="60">
         <input class="wide" type="text" value="${esc(c.caption)}" data-board-caption="${i}" placeholder="素材名" maxlength="80">
         <input class="wide" type="url" value="${esc(c.link || '')}" data-board-link="${i}" placeholder="链接（二维码、极简署名用，https://…）" maxlength="300">
         <a class="text-btn" data-board-product ${/^https?:\/\//i.test(c.link || '') ? `href="${esc(c.link)}"` : 'hidden'} target="_blank" rel="noopener noreferrer">打开商品页 ↗</a>
-        ${/^https:\/\//i.test(c.shopUrl || '') ? `<a class="text-btn" href="${esc(c.shopUrl)}" target="_blank" rel="noopener noreferrer">打开店铺 ↗</a>` : ''}
-        <span class="board-row-pins"><button class="text-btn" type="button" data-board-addpin="${i}" title="同一件素材指向图上好几处（比如左右两只袜子）：多拉一条线">＋ 线头</button>${(c.more || []).length ? ` <button class="text-btn" type="button" data-board-delpin="${i}" title="去掉最后加的那条线">－ 线头（${c.more.length + 1} 条）</button>` : ''}</span>
+        ${/^https:\/\//i.test(c.shopUrl || '') ? uiMarkup`<a class="text-btn" href="${esc(c.shopUrl)}" target="_blank" rel="noopener noreferrer">打开店铺 ↗</a>` : ''}
+        <span class="board-row-pins"><button class="text-btn" type="button" data-board-addpin="${i}" title="同一件素材指向图上好几处（比如左右两只袜子）：多拉一条线">＋ 线头</button>${(c.more || []).length ? uiMarkup` <button class="text-btn" type="button" data-board-delpin="${i}" title="去掉最后加的那条线">－ 线头（${c.more.length + 1} 条）</button>` : ''}</span>
         <div class="board-row-lines wide" role="group" aria-label="连线">
-          ${boardPins(c).map((pin, k, pins) => `<label class="board-line-option"><input type="checkbox" data-board-line="${k}"${pin.lineHidden === true ? '' : ' checked'}>${pins.length === 1 ? '显示连线' : `连线 ${k + 1}`}</label>`).join('')}
+          ${boardPins(c).map((pin, k, pins) => `<label class="board-line-option"><input type="checkbox" data-board-line="${k}"${pin.lineHidden === true ? '' : ' checked'}>${pins.length === 1 ? uiText('显示连线') : uiText`连线 ${k + 1}`}</label>`).join('')}
         </div>
       </div>
       <button class="icon-btn" type="button" data-board-remove="${i}" aria-label="从图上去掉" title="从图上去掉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>`;
-  }).join('') : '<p class="set-help">还没有素材。在下面搜索，点一下就放到图上；再把卡片和线头拖到对应的位置。</p>';
+  }).join('') : uiMarkup('<p class="set-help">还没有素材。在下面搜索，点一下就放到图上；再把卡片和线头拖到对应的位置。</p>');
   for (const btn of document.querySelectorAll('.board-pick')) {
     const item = board.results?.[Number(btn.dataset.boardAdd)];
     btn.classList.toggle('added', !!item && board.cards.some((c) => c.id === item.id));
@@ -816,19 +816,19 @@ const BOARD_PANEL = 0.36;
 //   pin：dot 实心圆点 | ring 空心圆环 | arrow 箭头；font：sans | serif | round；frame：'' | white 照片加白边；panel：light | dark
 //   lineColor ink：线和字都用主题色（极简署名：黑字黑线，没有阴影）
 const BOARD_THEMES = {
-  sweet: { name: '甜美发光', layout: 'free', card: 'glow', line: 'straight', lineColor: 'accent', pin: 'dot', font: 'sans', frame: '', color: '#ee8fab' },
-  magazine: { name: '杂志清单', layout: 'list', card: 'square', line: 'curve', lineColor: 'white', pin: 'ring', font: 'serif', frame: '', panel: 'light', color: '#b49aea' },
-  night: { name: '暗夜清单', layout: 'list', card: 'square', line: 'curve', lineColor: 'white', pin: 'ring', font: 'serif', frame: '', panel: 'dark', color: '#8fb4ee' },
-  journal: { name: '手账拍立得', layout: 'free', card: 'polaroid', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: 'white', color: '#f0b062' },
-  bubble: { name: '圆圆泡泡', layout: 'free', card: 'circle', line: 'curve', lineColor: 'white', pin: 'dot', font: 'round', frame: '', color: '#8fb4ee' },
-  minimal: { name: '极简标签', layout: 'free', card: 'tag', line: 'straight', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#1d2129' },
-  ticket: { name: '复古票根', layout: 'free', card: 'ticket', line: 'straight', lineColor: 'accent', pin: 'dot', font: 'serif', frame: '', color: '#c8553d' },
-  game: { name: '游戏道具栏', layout: 'free', card: 'game', line: 'straight', lineColor: 'accent', pin: 'ring', font: 'sans', frame: '', color: '#f0b062', glow: true },
-  notify: { name: '手机通知', layout: 'free', card: 'notify', line: 'curve', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#7cc8a8' },
-  sticky: { name: '便利贴', layout: 'free', card: 'sticky', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: '', color: '#f5d76e' },
-  film: { name: '底部胶片条', layout: 'film', card: 'none', line: 'straight', lineColor: 'accent', pin: 'num', font: 'sans', frame: '', color: '#ee8fab' },
-  neon: { name: '霓虹赛博', layout: 'free', card: 'neon', line: 'straight', lineColor: 'accent', pin: 'cross', font: 'mono', frame: '', color: '#3ee8ff', glow: true },
-  credit: { name: '极简署名', layout: 'free', card: 'credit', line: 'straight', lineColor: 'ink', pin: 'arrow', font: 'sans', frame: '', color: '#16181d' },
+  sweet: { name: uiText('甜美发光'), layout: 'free', card: 'glow', line: 'straight', lineColor: 'accent', pin: 'dot', font: 'sans', frame: '', color: '#ee8fab' },
+  magazine: { name: uiText('杂志清单'), layout: 'list', card: 'square', line: 'curve', lineColor: 'white', pin: 'ring', font: 'serif', frame: '', panel: 'light', color: '#b49aea' },
+  night: { name: uiText('暗夜清单'), layout: 'list', card: 'square', line: 'curve', lineColor: 'white', pin: 'ring', font: 'serif', frame: '', panel: 'dark', color: '#8fb4ee' },
+  journal: { name: uiText('手账拍立得'), layout: 'free', card: 'polaroid', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: 'white', color: '#f0b062' },
+  bubble: { name: uiText('圆圆泡泡'), layout: 'free', card: 'circle', line: 'curve', lineColor: 'white', pin: 'dot', font: 'round', frame: '', color: '#8fb4ee' },
+  minimal: { name: uiText('极简标签'), layout: 'free', card: 'tag', line: 'straight', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#1d2129' },
+  ticket: { name: uiText('复古票根'), layout: 'free', card: 'ticket', line: 'straight', lineColor: 'accent', pin: 'dot', font: 'serif', frame: '', color: '#c8553d' },
+  game: { name: uiText('游戏道具栏'), layout: 'free', card: 'game', line: 'straight', lineColor: 'accent', pin: 'ring', font: 'sans', frame: '', color: '#f0b062', glow: true },
+  notify: { name: uiText('手机通知'), layout: 'free', card: 'notify', line: 'curve', lineColor: 'white', pin: 'dot', font: 'sans', frame: '', color: '#7cc8a8' },
+  sticky: { name: uiText('便利贴'), layout: 'free', card: 'sticky', line: 'dashed', lineColor: 'accent', pin: 'dot', font: 'round', frame: '', color: '#f5d76e' },
+  film: { name: uiText('底部胶片条'), layout: 'film', card: 'none', line: 'straight', lineColor: 'accent', pin: 'num', font: 'sans', frame: '', color: '#ee8fab' },
+  neon: { name: uiText('霓虹赛博'), layout: 'free', card: 'neon', line: 'straight', lineColor: 'accent', pin: 'cross', font: 'mono', frame: '', color: '#3ee8ff', glow: true },
+  credit: { name: uiText('极简署名'), layout: 'free', card: 'credit', line: 'straight', lineColor: 'ink', pin: 'arrow', font: 'sans', frame: '', color: '#16181d' },
 };
 // 卡片宽度相对「卡片大小」；底部胶片条不在照片上放卡片
 const BOARD_CARD_SCALE = { glow: 1, square: 0.5, circle: 0.62, polaroid: 0.72, tag: 1.15, ticket: 1.3, game: 0.62, notify: 1.35, sticky: 0.7, neon: 0.62, none: 0.5, credit: 1.7 };
@@ -1323,12 +1323,12 @@ function drawNotifyCard(ctx, card, g, font, color, selected) {
   ctx.textBaseline = 'middle';
   ctx.font = `500 ${g.h * 0.17}px ${font}`;
   ctx.fillStyle = '#8a8f98';
-  const now = '现在';
+  const now = uiText('现在');
   const nowW = ctx.measureText(now).width;
   ctx.fillText(now, g.x + g.w - pad - nowW, g.y + g.h * 0.33);
   ctx.font = `700 ${g.h * 0.19}px ${font}`;
   ctx.fillStyle = darken(color, 0.35);
-  ctx.fillText(wrapLines(ctx, card.label || '使用素材', tw - nowW - pad * 0.5, 1)[0] || '', tx, g.y + g.h * 0.33);
+  ctx.fillText(wrapLines(ctx, card.label || uiText('使用素材'), tw - nowW - pad * 0.5, 1)[0] || '', tx, g.y + g.h * 0.33);
   ctx.font = `500 ${g.h * 0.19}px ${font}`;
   ctx.fillStyle = '#1d2129';
   ctx.fillText(wrapLines(ctx, cardTitle(card), tw, 1)[0] || '', tx, g.y + g.h * 0.67);
@@ -1642,7 +1642,7 @@ function drawOneQR(ctx, W, H, preview, t) {
       ctx.font = `600 ${Math.max(11, r.side * 0.1)}px ${boardFont()}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(board.qrOne.content === 'link' ? '填二维码链接' : !board.cards.length ? '还没有素材' : '清单太长', r.x + r.side / 2, r.y + r.side / 2, r.side * 0.9);
+      ctx.fillText(board.qrOne.content === 'link' ? uiText('填二维码链接') : !board.cards.length ? uiText('还没有素材') : uiText('清单太长'), r.x + r.side / 2, r.y + r.side / 2, r.side * 0.9);
     }
   }
   ctx.restore();
@@ -1736,7 +1736,7 @@ function drawAssetPanel(ctx, W, H, t, dim, focus) {
   ctx.font = `600 ${P * 0.03}px ${font}`;
   ctx.fillStyle = accent;
   spaced(`${P * 0.008}px`);
-  ctx.fillText((board.name || '使用素材').toUpperCase(), pad, pad + P * 0.15, P - pad * 2);
+  ctx.fillText((board.name || uiText('使用素材')).toUpperCase(), pad, pad + P * 0.15, P - pad * 2);
   spaced('0px');
   ctx.fillStyle = ink;
   ctx.fillRect(pad, pad + P * 0.18, (P - pad * 2) * headA, Math.max(1, P * 0.004));
@@ -1883,7 +1883,7 @@ function drawBoardPreview(t = null) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const zoomBtn = $('boardZoom');
   zoomBtn.hidden = !board.view;
-  if (board.view) zoomBtn.textContent = `${Math.round(board.view.zoom * 100)}% · 复位`;
+  if (board.view) zoomBtn.textContent = uiText`${Math.round(board.view.zoom * 100)}% · 复位`;
 }
 
 // boardCoversReady：等所有卡片封面加载完（导出、录视频前）
@@ -1896,8 +1896,8 @@ function boardCoversReady() {
 
 // playBoardAnim：在预览里播放一遍动效
 function playBoardAnim() {
-  if (!board.photo) { toast('先选一张拍照图片'); return; }
-  if (!board.cards.length) { toast('图上还没有素材'); return; }
+  if (!board.photo) { toast(uiText('先选一张拍照图片')); return; }
+  if (!board.cards.length) { toast(uiText('图上还没有素材')); return; }
   cancelAnimationFrame(board.anim);
   const start = performance.now(), total = boardAnimLength();
   const frame = (now) => {
@@ -1951,7 +1951,7 @@ async function captureBoardVideo(W, H, mime, covers, duration) {
   const size = boardCanvasSize(W, H);
   canvas.width = size.w + size.w % 2; canvas.height = size.h + size.h % 2; // 视频编码要求宽高是偶数
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建视频画布');
+  if (!ctx) throw new Error(uiText('无法创建视频画布'));
   ctx.imageSmoothingQuality = 'high';
   boardExportCovers.set(ctx, covers);
   const paint = (t) => {
@@ -1973,10 +1973,10 @@ async function captureBoardVideo(W, H, mime, covers, duration) {
     const chunks = [];
     const blob = await new Promise((resolve, reject) => {
       recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-      recorder.onerror = (event) => reject(event.error || new Error('视频编码失败'));
+      recorder.onerror = (event) => reject(event.error || new Error(uiText('视频编码失败')));
       recorder.onstop = () => {
         if (chunks.length) resolve(new Blob(chunks, { type: recorder.mimeType.split(';')[0] || mime.split(';')[0] }));
-        else reject(new Error('视频编码没有生成文件'));
+        else reject(new Error(uiText('视频编码没有生成文件')));
       };
       recorder.start();
       const start = performance.now();
@@ -2000,16 +2000,16 @@ async function captureBoardVideo(W, H, mime, covers, duration) {
 
 // 优先按照片原尺寸录制。浏览器无法编码当前尺寸时，依次试其他格式和较小的尺寸。
 async function recordBoardVideo() {
-  if (!board.photo) { toast('先选一张拍照图片'); return; }
-  if (!board.cards.length) { toast('图上还没有素材'); return; }
+  if (!board.photo) { toast(uiText('先选一张拍照图片')); return; }
+  if (!board.cards.length) { toast(uiText('图上还没有素材')); return; }
   const button = $('boardVideo');
   if (button.disabled) return;
   const types = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
   const formats = window.MediaRecorder && types.filter((mime) => MediaRecorder.isTypeSupported(mime));
-  if (!formats?.length) { toast('这个浏览器不支持录视频，换 Chrome / Edge 试试'); return; }
+  if (!formats?.length) { toast(uiText('这个浏览器不支持录视频，换 Chrome / Edge 试试')); return; }
   button.disabled = true;
   try {
-    toast('正在加载高清封面…');
+    toast(uiText('正在加载高清封面…'));
     const covers = await prepareBoardExportCovers(boardVideoSize(BOARD_VIDEO_LONG_EDGE).w);
     const duration = boardAnimLength();
     const sizes = new Set();
@@ -2020,7 +2020,7 @@ async function recordBoardVideo() {
       if (sizes.has(key)) continue;
       sizes.add(key);
       const full = boardCanvasSize(w, h);
-      toast(`正在导出 ${full.w + full.w % 2}×${full.h + full.h % 2} 视频（约 ${Math.ceil(duration + 1.5)} 秒）`);
+      toast(uiText`正在导出 ${full.w + full.w % 2}×${full.h + full.h % 2} 视频（约 ${Math.ceil(duration + 1.5)} 秒）`);
       for (const mime of formats) {
         try {
           blob = await captureBoardVideo(w, h, mime, covers, duration);
@@ -2029,11 +2029,11 @@ async function recordBoardVideo() {
       }
       if (blob) break;
     }
-    if (!blob) throw new Error('视频导出失败，请换 Chrome / Edge 试试');
+    if (!blob) throw new Error(uiText('视频导出失败，请换 Chrome / Edge 试试'));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     const d = new Date();
-    a.download = `搭配图-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.${blob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+    a.download = uiText`搭配图-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.${blob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2047,7 +2047,7 @@ async function recordBoardVideo() {
 
 // boardBlob：导出用的 PNG（照片原尺寸，最长边不超过 BOARD_MAX_EXPORT）
 async function boardBlob(embed = false, name = board.name) {
-  if (!board.photo) throw new Error('先选一张拍照图片');
+  if (!board.photo) throw new Error(uiText('先选一张拍照图片'));
   if (embed && board.cards.some(card => boardBadLink(card.link))) await boardFillLinks();
   await boardCoversReady();
   let W = board.photo.naturalWidth, H = board.photo.naturalHeight;
@@ -2067,7 +2067,7 @@ async function boardBlob(embed = false, name = board.name) {
 
 function suggestedBoardName() {
   const now = new Date();
-  return '搭配 ' + formatDate(Math.floor(now.getTime() / 1000)) + ' ' + now.toTimeString().slice(0, 8).replaceAll(':', '-');
+  return uiText('搭配 ') + formatDate(Math.floor(now.getTime() / 1000)) + ' ' + now.toTimeString().slice(0, 8).replaceAll(':', '-');
 }
 
 async function exportBoard(withSave = false) {
@@ -2080,18 +2080,18 @@ async function exportBoard(withSave = false) {
     const revision = board.revision;
     const name = board.name || suggestedBoardName();
     const blob = await boardBlob(embed, name);
-    if (board.revision !== revision) throw new Error('搭配刚刚有修改，请再点一次导出');
+    if (board.revision !== revision) throw new Error(uiText('搭配刚刚有修改，请再点一次导出'));
     if (withSave && (!board.savedId || board.dirty) && !await saveBoard(false, name)) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[ .]+$/, '') || '搭配图') + '.png';
+    a.download = (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[ .]+$/, '') || uiText('搭配图')) + '.png';
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    if (embed && board.cards.some(c => (c.cover || c.image) && !boardCover(c))) toast('搭配图已导出，未能读取的封面保留为空');
-    else if (withSave) toast('已导出 PNG，编辑稿在「我的搭配」里');
-    else if (!embed && (!board.savedId || board.dirty) && !isGuestUser()) toast('已导出普通 PNG。点「保存」可保留这次的编辑稿。');
+    if (embed && board.cards.some(c => (c.cover || c.image) && !boardCover(c))) toast(uiText('搭配图已导出，未能读取的封面保留为空'));
+    else if (withSave) toast(uiText('已导出 PNG，编辑稿在「我的搭配」里'));
+    else if (!embed && (!board.savedId || board.dirty) && !isGuestUser()) toast(uiText('已导出普通 PNG。点「保存」可保留这次的编辑稿。'));
     companionReact('boardDone');
   } catch (error) {
     toast(error.message);
@@ -2125,7 +2125,7 @@ async function loadBoardList() {
 function renderBoardList() {
   const saves = board.saves || [];
   const q = $('boardSaveQuery').value.trim().toLowerCase();
-  const hits = saves.filter(s => (s.name || '未命名').toLowerCase().includes(q));
+  const hits = saves.filter(s => (s.name || uiText('未命名')).toLowerCase().includes(q));
   const pageSize = 12, pages = Math.max(1, Math.ceil(hits.length / pageSize));
   board.savePage = Math.max(0, Math.min(board.savePage, pages - 1));
   $('boardSaveCount').textContent = board.saveLimit ? `· ${saves.length} / ${board.saveLimit}` : `· ${saves.length}`;
@@ -2133,15 +2133,15 @@ function renderBoardList() {
   $('boardPageNo').textContent = `${board.savePage + 1} / ${pages}`;
   $('boardPrev').disabled = board.savePage === 0;
   $('boardNext').disabled = board.savePage === pages - 1;
-  $('boardSaveGrid').innerHTML = hits.length ? hits.slice(board.savePage * pageSize, (board.savePage + 1) * pageSize).map((s) => `
+  $('boardSaveGrid').innerHTML = hits.length ? hits.slice(board.savePage * pageSize, (board.savePage + 1) * pageSize).map((s) => uiMarkup`
     <div class="board-save${s.id === board.savedId ? ' on' : ''}">
-      <button class="board-save-open" type="button" data-board-open="${s.id}" title="打开「${esc(s.name || '未命名')}」">
+      <button class="board-save-open" type="button" data-board-open="${s.id}" title="打开「${esc(s.name || uiText('未命名'))}」">
       <img src="api/boards?id=${s.id}&f=thumb&v=${s.updated}" alt="" loading="lazy">
-      <span class="board-save-name">${esc(s.name || '未命名')}</span>
+      <span class="board-save-name">${esc(s.name || uiText('未命名'))}</span>
       <small>${formatDate(Math.floor(s.updated / 1000))} · ${s.cards} 个素材</small></button>
-      <button class="text-btn" type="button" data-board-rename="${s.id}" aria-label="改名：${esc(s.name || '未命名')}">改名</button>
+      <button class="text-btn" type="button" data-board-rename="${s.id}" aria-label="改名：${esc(s.name || uiText('未命名'))}">改名</button>
       <button class="board-save-del" type="button" data-board-del="${s.id}" aria-label="删除这个搭配" title="删除这个搭配"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>`).join('') : `<p class="set-help">${saves.length ? '没有找到这个名称的搭配。' : '还没有保存过搭配。做好后点「保存」或「保存并导出 PNG」。'}</p>`;
+    </div>`).join('') : `<p class="set-help">${saves.length ? uiText('没有找到这个名称的搭配。') : uiText('还没有保存过搭配。做好后点「保存」或「保存并导出 PNG」。')}</p>`;
 }
 
 // boardThumb：列表用的小预览图（宽 480）
@@ -2168,7 +2168,7 @@ function boardDraftVisible(draft) {
 
 async function saveBoard(asNew, suggestedName) {
   if ($('boardSave').disabled) return false;
-  if (!board.photo) { toast('先选一张拍照图片'); return false; }
+  if (!board.photo) { toast(uiText('先选一张拍照图片')); return false; }
   const photo = board.photo, revision = board.revision;
   const name = $('boardName').value.trim() || board.name || suggestedName || suggestedBoardName();
   const id = asNew ? '' : board.savedId;
@@ -2177,7 +2177,7 @@ async function saveBoard(asNew, suggestedName) {
     const form = new FormData();
     if (!id || board.photoDirty) form.append('photo', board.photoBlob, 'photo');
     await boardCoversReady();
-    if (revision !== board.revision) throw new Error('搭配刚刚有修改，请再保存一次');
+    if (revision !== board.revision) throw new Error(uiText('搭配刚刚有修改，请再保存一次'));
     const budget = portableCoverBudget(board.cards.length);
     const cards = board.cards.map(card => {
       const entry = boardCoverEntry(card);
@@ -2198,7 +2198,7 @@ async function saveBoard(asNew, suggestedName) {
         saveBoardDraft(true);
       } else saveBoardDraft();
     }
-    toast(asNew || !id ? `已保存「${name}」` : '已保存');
+    toast(asNew || !id ? uiText`已保存「${name}」` : uiText('已保存'));
     await loadBoardList();
     return true;
   } catch (error) {
@@ -2210,7 +2210,7 @@ async function saveBoard(asNew, suggestedName) {
 }
 
 function boardDiscardOK() {
-  return !board.dirty || !(board.photo || board.cards.length) || confirm('当前的搭配还有没保存的修改，不要这些修改了吗？');
+  return !board.dirty || !(board.photo || board.cards.length) || confirm(uiText('当前的搭配还有没保存的修改，不要这些修改了吗？'));
 }
 
 async function openSavedBoard(id) {
@@ -2219,7 +2219,7 @@ async function openSavedBoard(id) {
   try {
     const saved = await api('api/boards?id=' + id);
     const response = await fetch('api/boards?id=' + id + '&f=photo');
-    if (!response.ok) throw new Error('照片读不出来');
+    if (!response.ok) throw new Error(uiText('照片读不出来'));
     const blob = await response.blob();
     const img = await decodeBoardPhoto(blob);
     applyBoardDocument(saved, img, blob, saved.id);
@@ -2273,7 +2273,7 @@ function newBoard() {
 
 async function deleteSavedBoard(id) {
   const s = (board.saves || []).find((x) => x.id === id);
-  if (!confirm(`删除搭配「${s?.name || '未命名'}」？删除后不能恢复。`)) return;
+  if (!confirm(uiText`删除搭配「${s?.name || uiText('未命名')}」？删除后不能恢复。`)) return;
   try {
     await api('api/boards?id=' + id, { method: 'DELETE' });
     if (board.savedId === id) { board.savedId = ''; board.photoDirty = true; saveBoardDraft(); }
@@ -2429,13 +2429,13 @@ function bindBoard() {
       }
       if (dialog.open && dialog.dataset.id === id) dialog.close();
       await loadBoardList();
-      toast('已改名为「' + result.name + '」');
+      toast(uiText('已改名为「') + result.name + '」');
     } catch (error) { toast(error.message); }
     finally { submit.disabled = false; }
   });
   $('boardClear').addEventListener('click', () => {
     if (!board.cards.length) return;
-    if (!confirm('去掉图上的全部素材卡片？照片保留。')) return;
+    if (!confirm(uiText('去掉图上的全部素材卡片？照片保留。'))) return;
     board.cards = []; board.sel = -1;
     saveBoardDraft(); renderBoardSide(); drawBoardPreview();
   });
@@ -2539,9 +2539,9 @@ function bindBoard() {
     if (board.showId) boardFillLinks(); // 商品号从链接里取，以前加的卡片先补链接
   });
   $('boardCopyList').addEventListener('click', async () => {
-    if (!board.cards.length) { toast('图上还没有素材'); return; }
+    if (!board.cards.length) { toast(uiText('图上还没有素材')); return; }
     await boardFillLinks();
-    copyText(boardListText(), '素材清单');
+    copyText(boardListText(), uiText('素材清单'));
   });
   $('boardQRSize').addEventListener('input', (e) => {
     board.qrOne.size = Number(e.target.value) / 100;
@@ -2664,7 +2664,7 @@ function bindBoard() {
     if (!d) {
       const hit = e.pointerType === 'mouse' && boardHit(e);
       canvas.style.cursor = hit ? (hit.kind === 'pin' ? 'crosshair' : hit.kind === 'row' ? 'pointer' : 'move') : board.view ? 'grab' : '';
-      if (hit && hit.kind === 'sign') canvas.title = '拖动署名换位置'; else canvas.removeAttribute('title');
+      if (hit && hit.kind === 'sign') canvas.title = uiText('拖动署名换位置'); else canvas.removeAttribute('title');
       setBoardHover(hit ? hit.i : -1);
       return;
     }

@@ -1,11 +1,11 @@
 'use strict';
 
 const TITLE_PRESETS = {
-  classic: { name: '经典蓝', color: '#1167a4', color2: '#1167a4', background: '#dcecf9', border: '#9ebed6', outlineColor: '#ffffff', frame: 'soft', icon: '', bold: true },
-  ice: { name: '冰蓝', color: '#075b78', color2: '#164e99', background: '#e1f4fb', border: '#92c9df', outlineColor: '#ffffff', frame: 'soft', icon: 'spark', bold: true, gradient: true },
-  rose: { name: '玫瑰', color: '#98224f', color2: '#6b287c', background: '#fbe4ed', border: '#da99b1', outlineColor: '#ffffff', frame: 'soft', icon: 'heart', bold: true, gradient: true },
-  amethyst: { name: '紫晶', color: '#6844a2', color2: '#523b93', background: '#eee6fa', border: '#bc9edb', outlineColor: '#ffffff', frame: 'soft', icon: 'gem', bold: true },
-  gold: { name: '鎏金', color: '#ffe4a0', color2: '#f7c862', background: '#352919', border: '#b78b40', outlineColor: '#20180f', frame: 'solid', icon: 'crown', bold: true, gradient: true, glow: true },
+  classic: { name: uiText('经典蓝'), color: '#1167a4', color2: '#1167a4', background: '#dcecf9', border: '#9ebed6', outlineColor: '#ffffff', frame: 'soft', icon: '', bold: true },
+  ice: { name: uiText('冰蓝'), color: '#075b78', color2: '#164e99', background: '#e1f4fb', border: '#92c9df', outlineColor: '#ffffff', frame: 'soft', icon: 'spark', bold: true, gradient: true },
+  rose: { name: uiText('玫瑰'), color: '#98224f', color2: '#6b287c', background: '#fbe4ed', border: '#da99b1', outlineColor: '#ffffff', frame: 'soft', icon: 'heart', bold: true, gradient: true },
+  amethyst: { name: uiText('紫晶'), color: '#6844a2', color2: '#523b93', background: '#eee6fa', border: '#bc9edb', outlineColor: '#ffffff', frame: 'soft', icon: 'gem', bold: true },
+  gold: { name: uiText('鎏金'), color: '#ffe4a0', color2: '#f7c862', background: '#352919', border: '#b78b40', outlineColor: '#20180f', frame: 'solid', icon: 'crown', bold: true, gradient: true, glow: true },
 };
 const TITLE_ICONS = {
   star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
@@ -59,11 +59,11 @@ function titleContrast(a, b) {
   const x = luma(a), y = luma(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
 }
 function updateTitleStylePreview() {
-  const s = readTitleStyleForm(), text = $('shopTitleText').value.trim() || '称号预览';
+  const s = readTitleStyleForm(), text = $('shopTitleText').value.trim() || uiText('称号预览');
   const previewIcon = pointShop.iconCrop ? $('titleIconCanvas').toDataURL('image/png') : '';
   const html = shopTitleHTML(text, s, previewIcon);
-  $('titleStylePreviewLight').innerHTML = `<span>浅色背景</span>${html}`;
-  $('titleStylePreviewDark').innerHTML = `<span>深色背景</span>${html}`;
+  $('titleStylePreviewLight').innerHTML = uiMarkup`<span>浅色背景</span>${html}`;
+  $('titleStylePreviewDark').innerHTML = uiMarkup`<span>深色背景</span>${html}`;
   $('titleStyleColor2Field').hidden = !s.gradient;
   $('titleStyleBackgroundField').hidden = ['plain', 'outline'].includes(s.frame);
   $('titleStyleBorderField').hidden = ['plain', 'soft'].includes(s.frame);
@@ -72,7 +72,7 @@ function updateTitleStylePreview() {
   // 无底色时需同时看两种背景；自选配色只提示，不强制改写。
   const backgrounds = ['plain', 'outline'].includes(s.frame) ? ['#ffffff', '#151a21'] : [s.background];
   const colors = s.gradient ? [s.color, s.color2] : [s.color];
-  $('titleStyleContrast').textContent = backgrounds.some(bg => colors.some(c => titleContrast(c, bg) < 4.5)) ? '部分配色对比度较低，建议调整文字或底色，并对照浅色、深色预览。' : '';
+  $('titleStyleContrast').textContent = backgrounds.some(bg => colors.some(c => titleContrast(c, bg) < 4.5)) ? uiText('部分配色对比度较低，建议调整文字或底色，并对照浅色、深色预览。') : '';
 }
 
 function clearTitleIconCrop() {
@@ -82,17 +82,17 @@ function clearTitleIconCrop() {
 }
 async function selectTitleIcon(file) {
   if (!file) return;
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { $('titleIconStatus').textContent = '请选择 20 MB 以内的 PNG、JPG 或 WebP 图片。'; return; }
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { $('titleIconStatus').textContent = uiText('请选择 20 MB 以内的 PNG、JPG 或 WebP 图片。'); return; }
   const request = ++pointShop.iconRequest;
-  pointShop.iconLoading = true; $('pointShopSave').disabled = true; $('titleIconStatus').textContent = '正在读取图标…';
+  pointShop.iconLoading = true; $('pointShopSave').disabled = true; $('titleIconStatus').textContent = uiText('正在读取图标…');
   try {
     const image = await createImageBitmap(file, { resizeWidth: 512, resizeQuality: 'high' });
     if (request !== pointShop.iconRequest) { image.close(); return; }
-    if (image.height > 4096 || image.height < 1) { image.close(); throw new Error('图片过于狭长，请换一张图片'); }
+    if (image.height > 4096 || image.height < 1) { image.close(); throw new Error(uiText('图片过于狭长，请换一张图片')); }
     pointShop.iconCrop?.image.close?.();pointShop.iconCrop = { image, zoom: 1, x: 0, y: 0 };
     $('titleIconZoom').value = 1; $('titleIconTools').hidden = false;
-    drawTitleIcon(); $('titleIconStatus').textContent = '拖动裁剪取景，保存为 128×128 PNG，保留透明背景。';
-  } catch (error) { if (request === pointShop.iconRequest) $('titleIconStatus').textContent = '读取失败：' + error.message; }
+    drawTitleIcon(); $('titleIconStatus').textContent = uiText('拖动裁剪取景，保存为 128×128 PNG，保留透明背景。');
+  } catch (error) { if (request === pointShop.iconRequest) $('titleIconStatus').textContent = uiText('读取失败：') + error.message; }
   finally { if (request === pointShop.iconRequest) { pointShop.iconLoading = false; $('pointShopSave').disabled = !!pointShop.imageLoading; } }
 }
 function drawTitleIcon() {
@@ -106,7 +106,7 @@ function drawTitleIcon() {
 async function saveTitleIcon() {
   if ($('shopKind').value !== 'title' || $('titleStyleIcon').value !== 'custom' || !pointShop.iconCrop) return;
   const blob = await new Promise(resolve => $('titleIconCanvas').toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('图标裁剪失败，请重新选择');
+  if (!blob) throw new Error(uiText('图标裁剪失败，请重新选择'));
   const data = await api('api/shop/image?kind=icon', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob });
   pointShop.titleIcon = data.image;
 }

@@ -16,7 +16,7 @@ function setSelecting(on) {
   if (!on) selection.ids.clear();
   $('app').classList.toggle('selecting', on);
   $('selectBtn').setAttribute('aria-pressed', String(on));
-  $('selectBtn').querySelector('span').textContent = on ? '完成' : '选择';
+  $('selectBtn').querySelector('span').textContent = on ? uiText('完成') : uiText('选择');
   refreshSelection();
 }
 
@@ -27,7 +27,7 @@ function refreshSelection() {
   });
   const n = selection.ids.size;
   $('selectBar').hidden = !selection.on;
-  $('selectCount').textContent = n ? `已选 ${n} 个素材` : '点卡片选择要移动的素材，按住 Shift 可连选';
+  $('selectCount').textContent = n ? uiText`已选 ${n} 个素材` : uiText('点卡片选择要移动的素材，按住 Shift 可连选');
   $('selectMove').disabled = n === 0;
   $('selectDelete').hidden = !deleteOn();
   $('selectDelete').disabled = n === 0;
@@ -55,7 +55,7 @@ async function openMover(ids, startPath) {
   mover.ids = ids;
   $('moveDialog').hidden = false;
   document.body.style.overflow = 'hidden';
-  $('moveTitle').textContent = `移动 ${ids.length} 个素材`;
+  $('moveTitle').textContent = uiText`移动 ${ids.length} 个素材`;
   $('moveError').hidden = true;
   $('newFolderName').value = '';
   const start = startPath || state.dir || '';
@@ -82,9 +82,9 @@ async function renderMoveRecent() {
     if (targets.length >= 6) break;
   }
   if (!targets.length) return;
-  box.innerHTML = '<span>最近移到</span>' + targets.map((t) => {
+  box.innerHTML = uiMarkup('<span>最近移到</span>') + targets.map((t) => {
     const parts = t.split('/');
-    const label = parts.length > 1 ? parts.at(-1) : (findNode(t)?.name || '资源库');
+    const label = parts.length > 1 ? parts.at(-1) : (findNode(t)?.name || uiText('资源库'));
     const full = parts.slice(1).join(' / ') || label;
     return `<button type="button" data-move-dir="${esc(t)}" title="${esc(full)}">${esc(label)}</button>`;
   }).join('');
@@ -101,11 +101,11 @@ async function loadMoveDir(path) {
   const hiddenNote = $('moveHidden');
   hiddenNote.hidden = false;
   hiddenNote.innerHTML = mover.all
-    ? '正在显示全部文件夹。<button type="button" data-move-toggle>只看分类文件夹</button>'
-    : '只显示分类文件夹。<button type="button" data-move-toggle>显示全部文件夹</button>';
+    ? uiMarkup('正在显示全部文件夹。<button type="button" data-move-toggle>只看分类文件夹</button>')
+    : uiMarkup('只显示分类文件夹。<button type="button" data-move-toggle>显示全部文件夹</button>');
   if (!mover.all) {
     return loadCategoryDestination({list, crumbs:$('moveCrumbs'), confirm:$('moveHere'), attr:'data-move-dir',
-      action:'移动到这里', rules:true, select:p => { mover.path = p; $('newFolderRow').hidden = !p; }}, path);
+      action:uiText('移动到这里'), rules:true, select:p => { mover.path = p; $('newFolderRow').hidden = !p; }}, path);
   }
   const request = list.pickerRequest = (list.pickerRequest || 0) + 1;
   list.onclick = list.onchange = null;
@@ -114,7 +114,7 @@ async function loadMoveDir(path) {
   $('moveHere').disabled = true;
   $('newFolderRow').hidden = true;
   mover.path = '';
-  list.innerHTML = '<li class="move-empty">读取中…</li>';
+  list.innerHTML = uiMarkup('<li class="move-empty">读取中…</li>');
   let data;
   try {
     data = await api('api/dirs?path=' + encodeURIComponent(path));
@@ -128,11 +128,11 @@ async function loadMoveDir(path) {
   mover.path = data.path;
   // 面包屑：根 / 一级 / 二级 …
   const parts = data.path ? data.path.split('/') : [];
-  const crumbs = [{ name: '授权目录', path: '' }];
+  const crumbs = [{ name: uiText('授权目录'), path: '' }];
   for (let i = 0; i < parts.length; i++) {
     const p = parts.slice(0, i + 1).join('/');
     const node = findNode(p);
-    crumbs.push({ name: i === 0 ? (node ? node.name : '资源库') : parts[i], path: p });
+    crumbs.push({ name: i === 0 ? (node ? node.name : uiText('资源库')) : parts[i], path: p });
   }
   const shown = mover.single ? crumbs.slice(1) : crumbs;
   $('moveCrumbs').innerHTML = shown.map((c, i) => i < shown.length - 1
@@ -140,11 +140,11 @@ async function loadMoveDir(path) {
     : `<span class="here">${esc(c.name)}</span>`).join('');
   data.dirs.sort((a, b) => nameCompare(a.name, b.name));
   list.innerHTML = data.dirs.length
-    ? data.dirs.map((d) => `<li><button type="button" data-move-dir="${esc(d.path)}">${ICON.folder}<span class="name">${esc(d.name)}${planRule(d.name) ? `<small class="rule">放：${esc(planRule(d.name))}</small>` : ''}</span>${d.count ? `<span class="num">${d.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
-    : '<li class="move-empty">这里没有子文件夹。可以直接移到这里，或在下面新建一个。</li>';
+    ? data.dirs.map((d) => `<li><button type="button" data-move-dir="${esc(d.path)}">${ICON.folder}<span class="name">${esc(d.name)}${planRule(d.name) ? uiMarkup`<small class="rule">放：${esc(planRule(d.name))}</small>` : ''}</span>${d.count ? `<span class="num">${d.count}</span>` : ''}${ICON.chevron}</button></li>`).join('')
+    : uiMarkup('<li class="move-empty">这里没有子文件夹。可以直接移到这里，或在下面新建一个。</li>');
   const canMove = Boolean(data.path);
   $('moveHere').disabled = !canMove;
-  $('moveHere').textContent = canMove ? '移动到这里' : '请选择文件夹';
+  $('moveHere').textContent = canMove ? uiText('移动到这里') : uiText('请选择文件夹');
   $('newFolderRow').hidden = !canMove;
 }
 
@@ -156,12 +156,12 @@ function showMoveError(message) {
 
 async function createFolder() {
   const name = $('newFolderName').value.trim();
-  if (!name) { showMoveError('先输入新文件夹的名字'); $('newFolderName').focus(); return; }
+  if (!name) { showMoveError(uiText('先输入新文件夹的名字')); $('newFolderName').focus(); return; }
   try {
     const data = await api('api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parent: mover.path, name }) });
     $('newFolderName').value = '';
     $('moveError').hidden = true;
-    toast(`已新建文件夹「${name}」`);
+    toast(uiText`已新建文件夹「${name}」`);
     loadMoveDir(data.path);
   } catch (error) {
     showMoveError(error.message);
@@ -174,6 +174,6 @@ function doMove() {
   closeMover();
 }
 
-const HEALTH_LABEL = { broken: '可能损坏', volumes: '分卷不全', empty: '空文件', encrypted: '加密' };
+const HEALTH_LABEL = { broken: uiText('可能损坏'), volumes: uiText('分卷不全'), empty: uiText('空文件'), encrypted: uiText('加密') };
 
 const REFRESH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8m0-4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>';

@@ -26,17 +26,17 @@ const loadSourceExport = (() => {
     $('sourceExportDestinationBox').hidden = !destination.required;
     $('sourceExportHelp').textContent = format?.help || '';
     $('sourceExportHelp').classList.toggle('source-preview-warn', target.value === 'nekonekoasset');
-    download.textContent = target.value === 'portable' ? '下载通用 ZIP' : '下载 ' + format.name + ' 专用包';
+    download.textContent = target.value === 'portable' ? uiText('下载通用 ZIP') : uiText('下载 ') + format.name + uiText(' 专用包');
     invalidate();
   }
   target.onchange = showFormat;
   destination.oninput = invalidate;
 
   function updateCount() {
-    $('sourceExportCount').textContent = '筛选到 ' + matches.length + ' 件 · 已选 ' + selected.size + ' 件';
+    $('sourceExportCount').textContent = uiText('筛选到 ') + matches.length + uiText(' 件 · 已选 ') + selected.size + uiText(' 件');
     $('sourceExportSelect').disabled = !matches.length;
     $('sourceExportClear').disabled = !selected.size;
-    review.textContent = selected.size ? '核对迁出清单（' + selected.size + ' 件）' : '核对迁出清单';
+    review.textContent = selected.size ? uiText('核对迁出清单（') + selected.size + uiText(' 件）') : uiText('核对迁出清单');
   }
 
   function render() {
@@ -52,14 +52,14 @@ const loadSourceExport = (() => {
     $('sourceExportNext').disabled = page + 1 >= pages;
     rows.replaceChildren();
     rows.scrollTop = 0;
-    if (!matches.length) rows.textContent = items.length ? '没有符合条件的素材。' : '当前没有可迁出的素材。';
+    if (!matches.length) rows.textContent = items.length ? uiText('没有符合条件的素材。') : uiText('当前没有可迁出的素材。');
     for (const asset of matches.slice(page * pageSize, (page + 1) * pageSize)) {
       const row = document.createElement('label'), input = document.createElement('input');
       input.type = 'checkbox';
       input.checked = selected.has(asset.id);
       const title = document.createElement('span'), detail = document.createElement('small');
       title.textContent = asset.name;
-      detail.textContent = [asset.location || asset.category, asset.creator, asset.favorite && '收藏',
+      detail.textContent = [asset.location || asset.category, asset.creator, asset.favorite && uiText('收藏'),
         asset.booth && 'BOOTH #' + asset.booth.split('/').pop()].filter(Boolean).join(' · ');
       if (detail.textContent) title.append(detail);
       row.append(input, title);
@@ -88,21 +88,21 @@ const loadSourceExport = (() => {
     invalidate();
     const current = request = new AbortController();
     review.disabled = true;
-    status.textContent = '正在核对原件和封面…';
+    status.textContent = uiText('正在核对原件和封面…');
     try {
       const data = await api(endpoint, { method: 'POST', signal: current.signal,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...selected], notes: notes.checked,
           target: target.value, destination: destination.required ? destination.value.trim() : '' }) });
       if (current !== request) return;
       status.textContent = '';
-      $('sourceExportSummary').textContent = target.selectedOptions[0].text + ' · ' + data.items + ' 件素材 · ' + data.files + ' 个原件和附带文件 · ' +
-        data.covers + ' 件有封面 · 原文件合计 ' + (formatSize(data.bytes) || '0 B') + '。' + (notes.checked ? '包含私人备注。' : '') +
-        (data.skipped ? '已跳过 ' + data.skipped + ' 项隐藏、临时或不可用的内容。' : '') +
-        (data.notice || '') + '请在 10 分钟内开始下载，下载期间请勿改动原件。';
+      $('sourceExportSummary').textContent = target.selectedOptions[0].text + ' · ' + data.items + uiText(' 件素材 · ') + data.files + uiText(' 个原件和附带文件 · ') +
+        data.covers + uiText(' 件有封面 · 原文件合计 ') + (formatSize(data.bytes) || '0 B') + '。' + (notes.checked ? uiText('包含私人备注。') : '') +
+        (data.skipped ? uiText('已跳过 ') + data.skipped + uiText(' 项隐藏、临时或不可用的内容。') : '') +
+        (data.notice || '') + uiText('请在 10 分钟内开始下载，下载期间请勿改动原件。');
       confirm.hidden = false;
       download.href = endpoint + '?token=' + encodeURIComponent(data.token);
       download.focus();
-      expires = setTimeout(() => { invalidate(); status.textContent = '清单已过期，请重新核对。'; }, 600000);
+      expires = setTimeout(() => { invalidate(); status.textContent = uiText('清单已过期，请重新核对。'); }, 600000);
     } catch (error) {
       if (current === request) { invalidate(); status.textContent = error.message; }
     }
@@ -112,7 +112,7 @@ const loadSourceExport = (() => {
     setTimeout(() => {
       if (current !== request) return;
       invalidate();
-      status.textContent = '已请求下载，请查看浏览器下载进度。若下载中断，请重新核对后再试。';
+      status.textContent = uiText('已请求下载，请查看浏览器下载进度。若下载中断，请重新核对后再试。');
     });
   };
 
@@ -120,7 +120,7 @@ const loadSourceExport = (() => {
     invalidate();
     const current = request = new AbortController();
     review.disabled = true;
-    status.textContent = '正在读取素材列表…';
+    status.textContent = uiText('正在读取素材列表…');
     try {
       const data = await api(endpoint, { signal: current.signal });
       if (current !== request) return;

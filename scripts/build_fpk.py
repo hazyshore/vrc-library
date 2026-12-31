@@ -85,6 +85,8 @@ def test_package_file(name: str, data: bytes) -> bytes:
         config[0]['items'][0]['helpText'] = (
             f'在「应用中心 → {TEST_TITLE} → 应用设置 → 授权目录」添加单独的测试素材目录。'
             '需要测试整理或 BOOTH 写入时，请使用正式素材的副本，保存后停用再启用测试版。'
+            '\nAuthorize a separate test folder with copies of your assets, then restart the app.'
+            '\n素材のコピーを入れたテスト専用フォルダーを許可し、再起動してください。'
         )
     else:
         return data

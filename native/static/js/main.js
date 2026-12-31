@@ -69,7 +69,7 @@ function bind() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       state.q = event.target.value.trim();
-      if (state.q) companionNote(`搜索「${state.q}」`, 'search');
+      if (state.q) companionNote(uiText`搜索「${state.q}」`, 'search');
       reload();
     }, 220);
   });
@@ -84,8 +84,8 @@ function bind() {
   });
   // 手机上「全部 / 仅图片 / 收藏」和「检查…」合成一个下拉
   const filter = $('filterSelect');
-  filter.innerHTML = [...$('kindGroup').children].map((b) => `<option value="${b.dataset.kind}">${b.dataset.kind ? esc(b.textContent) : '全部素材'}</option>`).join('')
-    + `<optgroup label="质量检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;
+  filter.innerHTML = [...$('kindGroup').children].map((b) => `<option value="${b.dataset.kind}">${b.dataset.kind || uiLanguage !== 'zh-CN' ? esc(b.textContent) : '全部素材'}</option>`).join('')
+    + uiMarkup`<optgroup label="质量检查">${[...$('checkSelect').options].filter((o) => o.value).map((o) => `<option value="${o.value}">${esc(o.textContent)}</option>`).join('')}</optgroup>`;
   filter.value = state.kind;
   $('checkSelect').addEventListener('change', (event) => {
     state.kind = event.target.value;
@@ -125,7 +125,7 @@ function bind() {
     button.classList.add('spinning');
     try {
       const ok = await refreshState('manual');
-      toast(ok ? '已刷新当前页面' : '刷新未完成，请稍后重试');
+      toast(ok ? uiText('已刷新当前页面') : uiText('刷新未完成，请稍后重试'));
     } finally {
       button.disabled = false;
       button.classList.remove('spinning');
@@ -137,7 +137,7 @@ function bind() {
   $('detail').addEventListener('click', (event) => {
     if (event.target.closest('[data-close]')) closeDetail();
     const copy = event.target.closest('[data-copy]');
-    if (copy) copyText(copy.dataset.copy, '密码');
+    if (copy) copyText(copy.dataset.copy, uiText('密码'));
     if (event.target.closest('[data-open-settings]')) { closeDetail(); openSettings(); }
     const thumb = event.target.closest('[data-image]');
     if (thumb) showImage(Number(thumb.dataset.image));
@@ -396,7 +396,7 @@ async function init() {
       await openDetail(data.item);
       if (importItem) {
         if (!isGuestUser() && canDownload(data.item)) await deskOpenFlow('import', data.item, deskImportLink.get('project') || '');
-        else toast('当前账号没有这个插件的导入权限');
+        else toast(uiText('当前账号没有这个插件的导入权限'));
       }
     } catch (error) { toast(error.message); }
   }
@@ -413,4 +413,5 @@ async function init() {
   startAppUpdateChecks();
 }
 
+window.hasPendingLibraryWork = () => upload.running || board.dirty;
 init();

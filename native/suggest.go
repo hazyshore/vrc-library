@@ -153,6 +153,9 @@ func isASCIIWord(w string) bool {
 // dictTerms：子分类名对应的匹配词（词典 + 分类名本身的英文单词与中文片段）。
 func dictTerms(name string) []string {
 	folded := foldText(name)
+	if key := identifyCategory(name).key; key != name {
+		folded += " " + foldText(key)
+	}
 	var terms []string
 	seen := map[string]bool{}
 	add := func(t string) {

@@ -3,10 +3,10 @@ name: macOS desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop/home.html', 'desktop/macos/**', 'native/**', 'tests/macos/**', 'tests/ui/desktop-library-stdio.mjs', 'tests/ui/fixture.mjs', 'build-macos.sh', 'VERSION', '.github/workflows/macos.yml']
+    paths: ['desktop/home.html', 'desktop/i18n.js', 'desktop/locales.json', 'desktop/macos/**', 'native/**', 'tests/macos/**', 'tests/ui/desktop-library-stdio.mjs', 'tests/ui/fixture.mjs', 'build-macos.sh', 'VERSION', '.github/workflows/macos.yml']
   pull_request:
     branches: [main]
-    paths: ['desktop/home.html', 'desktop/macos/**', 'native/**', 'tests/macos/**', 'tests/ui/desktop-library-stdio.mjs', 'tests/ui/fixture.mjs', 'build-macos.sh', 'VERSION', '.github/workflows/macos.yml']
+    paths: ['desktop/home.html', 'desktop/i18n.js', 'desktop/locales.json', 'desktop/macos/**', 'native/**', 'tests/macos/**', 'tests/ui/desktop-library-stdio.mjs', 'tests/ui/fixture.mjs', 'build-macos.sh', 'VERSION', '.github/workflows/macos.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,11 @@ jobs:
           xcrun swiftc -sdk "$sdk" -swift-version 5 -parse-as-library \
             desktop/macos/LibraryWebView.swift tests/macos/webview-transparency.swift -o "$RUNNER_TEMP/webview-transparency"
           "$RUNNER_TEMP/webview-transparency"
+      - name: Check launcher language preferences
+        run: |
+          cp desktop/{locales.json,i18n.js} "$RUNNER_TEMP/"
+          xcrun swiftc -swift-version 5 -parse-as-library desktop/macos/{DesktopLanguage,LauncherSettings}.swift tests/macos/language.swift -o "$RUNNER_TEMP/launcher-language"
+          "$RUNNER_TEMP/launcher-language"
       - uses: actions/setup-go@v6
         with:
           go-version-file: native/go.mod

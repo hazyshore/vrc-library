@@ -5,7 +5,7 @@
   const panel = document.createElement('section');
   panel.className = 'clipboard-offer';
   panel.hidden = true;
-  panel.innerHTML = `<span role="status">检测到百度网盘分享</span>
+  panel.innerHTML = deskMarkup`<span role="status">检测到百度网盘分享</span>
     <div><button class="btn primary" type="button">导入</button>
     <button class="btn" type="button">忽略</button></div>`;
   const label = panel.querySelector('span');
@@ -35,7 +35,7 @@
       if (!response.ok) return;
       const data = await response.json();
       const next = data.id && data.id !== dismissed ? data.id : '';
-      if (id !== next) label.textContent = '检测到百度网盘分享';
+      if (id !== next) label.textContent = deskText('检测到百度网盘分享');
       id = next;
       panel.hidden = !id;
     } catch { /* 旧桌面版或页面正在跳转 */ }
@@ -58,7 +58,7 @@
       panel.hidden = true;
       if (data.url) location.assign(data.url);
     } catch (error) {
-      label.textContent = error.message || '无法打开网盘导入';
+      label.textContent = error.message || deskText('无法打开网盘导入');
     } finally {
       importButton.disabled = dismissButton.disabled = false;
     }

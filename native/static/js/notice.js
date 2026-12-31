@@ -26,7 +26,7 @@ async function noticeTick(s) {
     const seen = noticeSeen();
     const fresh = notices.filter((n) => noticeAt(n) > seen).sort((a, b) => noticeAt(b) - noticeAt(a));
     if (!fresh.length) return;
-    const label = fresh.length > 1 ? `有 ${fresh.length} 条公告没看过` : fresh[0].created > seen ? '新公告' : '公告有更新';
+    const label = fresh.length > 1 ? uiText`有 ${fresh.length} 条公告没看过` : fresh[0].created > seen ? uiText('新公告') : uiText('公告有更新');
     $('noticeBarText').textContent = `${label}：${fresh[0].title}`;
     $('noticeBar').hidden = false;
     companionReact('notice');
@@ -50,11 +50,11 @@ function renderNotices() {
   $('noticeForm').hidden = !noticeBoard.editing;
   const seen = noticeBoard.seen;
   $('noticeList').innerHTML = noticeBoard.list.map((n) => `<li class="notice-item${n.pinned ? ' pinned' : ''}">
-      <h3>${n.pinned ? '<span class="chip accent">置顶</span>' : ''}${n.remote ? '<span class="chip">GitHub 公告</span>' : ''}${noticeAt(n) > seen ? `<span class="chip notice-new">${n.created > seen ? '新' : '有更新'}</span>` : ''}<span>${esc(n.title)}</span></h3>
-      <p class="notice-meta">${esc(n.remote ? `同步于 ${new Date(noticeAt(n) * 1000).toLocaleString()}` : [n.author, new Date(n.created * 1000).toLocaleString(), n.updated ? '改过' : ''].filter(Boolean).join(' · '))}</p>
+      <h3>${n.pinned ? uiMarkup('<span class="chip accent">置顶</span>') : ''}${n.remote ? uiMarkup('<span class="chip">GitHub 公告</span>') : ''}${noticeAt(n) > seen ? `<span class="chip notice-new">${n.created > seen ? uiText('新') : uiText('有更新')}</span>` : ''}<span>${esc(n.title)}</span></h3>
+      <p class="notice-meta">${esc(n.remote ? uiText`同步于 ${new Date(noticeAt(n) * 1000).toLocaleString(uiLanguage)}` : [n.author, new Date(n.created * 1000).toLocaleString(uiLanguage), n.updated ? uiText('改过') : ''].filter(Boolean).join(' · '))}</p>
       ${n.body ? `<p class="notice-text">${linkify(n.body)}</p>` : ''}
-      ${admin && !n.remote ? `<div class="notice-acts"><button class="text-btn" type="button" data-notice-edit="${esc(n.id)}">修改</button><button class="text-btn danger-text" type="button" data-notice-delete="${esc(n.id)}">删除</button></div>` : ''}
-    </li>`).join('') || `<li class="notice-empty">还没有公告${admin ? '，点上面的「发布公告」写第一条' : ''}</li>`;
+      ${admin && !n.remote ? uiMarkup`<div class="notice-acts"><button class="text-btn" type="button" data-notice-edit="${esc(n.id)}">修改</button><button class="text-btn danger-text" type="button" data-notice-delete="${esc(n.id)}">删除</button></div>` : ''}
+    </li>`).join('') || uiMarkup`<li class="notice-empty">还没有公告${admin ? uiText('，点上面的「发布公告」写第一条') : ''}</li>`;
 }
 
 async function loadNotices() {
@@ -67,7 +67,7 @@ async function openNotices() {
   document.body.style.overflow = 'hidden';
   noticeBoard.seen = noticeSeen(); // 这次打开时还标「新」，下次就不标了
   noticeBoard.editing = null;
-  $('noticeList').innerHTML = '<li class="notice-empty">读取中…</li>';
+  $('noticeList').innerHTML = uiMarkup('<li class="notice-empty">读取中…</li>');
   try {
     await loadNotices();
     noticeMarkRead();
@@ -93,24 +93,24 @@ const noticePost = (body) => api('api/notices', { method: 'POST', headers: { 'Co
 async function saveNotice() {
   const editing = noticeBoard.editing;
   const title = $('noticeTitleInput').value.trim();
-  if (!title) { toast('公告要有标题'); $('noticeTitleInput').focus(); return; }
+  if (!title) { toast(uiText('公告要有标题')); $('noticeTitleInput').focus(); return; }
   $('noticeSave').disabled = true;
   try {
     await noticePost({ id: editing.id || '', title, body: $('noticeBodyInput').value, pinned: $('noticePinned').checked });
     noticeBoard.editing = null;
     await loadNotices();
     noticeMarkRead(); // 自己发的不用提示自己
-    toast(editing.id ? '公告已修改' : '公告已发布');
+    toast(editing.id ? uiText('公告已修改') : uiText('公告已发布'));
   } catch (error) { toast(error.message); }
   finally { $('noticeSave').disabled = false; }
 }
 
 async function deleteNotice(item) {
-  if (!confirm(`删除公告「${item.title}」？删除后不能恢复。`)) return;
+  if (!confirm(uiText`删除公告「${item.title}」？删除后不能恢复。`)) return;
   try {
     await noticePost({ delete: item.id });
     await loadNotices();
-    toast('公告已删除');
+    toast(uiText('公告已删除'));
   } catch (error) { toast(error.message); }
 }
 

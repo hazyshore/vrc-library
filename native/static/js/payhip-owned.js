@@ -16,7 +16,7 @@ function payhipShops() {
   const shops = $('payhipShops').value.trim().split(/[\s,，]+/).filter(Boolean).map(value =>
     value.replace(/^(?:https:\/\/)?(?:www\.)?payhip\.com\//i, '').replace(/(?:\/b-account)?\/?$/, ''));
   if (!shops.length || shops.some(shop => !/^[\w-]{1,100}$/.test(shop))) {
-    toast('请输入 Payhip 店铺名或 https://payhip.com/店铺名');
+    toast(uiText('请输入 Payhip 店铺名或 https://payhip.com/店铺名'));
     $('payhipShops').focus();
     return [];
   }
@@ -42,8 +42,8 @@ async function updatePayhip(body, poll = false) {
     $('payhipStop').hidden = !task.running;
     $('payhipDisconnect').hidden = !result.configured || task.running;
     $('payhipState').textContent = result.configured
-      ? [task.message, task.problem, task.checked ? timeAgo(task.checked) : '多家店铺可逐家登录，点击登录将打开第一家。'].filter(Boolean).join(' · ')
-      : '请管理员在「登录店铺」中连接新版独立浏览器组件。';
+      ? [task.message, task.problem, task.checked ? timeAgo(task.checked) : uiText('多家店铺可逐家登录，点击登录将打开第一家。')].filter(Boolean).join(' · ')
+      : uiText('请管理员在「登录店铺」中连接新版独立浏览器组件。');
     if (finished) searchCatalog(1, true);
   } catch (error) {
     if (seq !== payhipAccount.seq) return;

@@ -245,7 +245,7 @@ func (a *desktopApp) handleFaceAPI(w http.ResponseWriter, r *http.Request) bool 
 	if r.Method == http.MethodGet && r.URL.Path == "/face" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(facePage)
+		a.writePage(w, facePage)
 		return true
 	}
 	if !strings.HasPrefix(r.URL.Path, "/api/face/") {

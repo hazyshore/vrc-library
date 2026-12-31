@@ -40,9 +40,9 @@ function renderAvatarChip() {
   const a = name && name !== '@mine' ? avatarInfo(name) : null;
   const chip = $('avatarChip');
   chip.hidden = !name;
-  chip.innerHTML = name ? `${a ? avatarFace(a, 64, 'sm') : ''}适配 ${esc(avatarLabel(name))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>` : '';
+  chip.innerHTML = name ? uiMarkup`${a ? avatarFace(a, 64, 'sm') : ''}适配 ${esc(avatarLabel(name))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>` : '';
   chip.classList.toggle('with-face', Boolean(a));
-  chip.setAttribute('aria-label', name ? `取消适配 ${avatarLabel(name)} 的筛选` : '');
+  chip.setAttribute('aria-label', name ? uiText`取消适配 ${avatarLabel(name)} 的筛选` : '');
   const btn = $('avatarBtn');
   const old = btn.querySelector('.ava-face');
   if (old) old.remove();
@@ -56,7 +56,7 @@ function renderAvatarPreview(name) {
   if (!box) return;
   const a = avatarInfo(name);
   if (!a) {
-    box.innerHTML = '<p class="ava-preview-hint">鼠标移到模型上看预览</p>';
+    box.innerHTML = uiMarkup('<p class="ava-preview-hint">鼠标移到模型上看预览</p>');
     return;
   }
   if (box.dataset.name === name) return;
@@ -64,11 +64,11 @@ function renderAvatarPreview(name) {
   const big = a.coverId
     ? `<img src="${thumbURL({ id: a.coverId }, a.cover, 480)}" alt="" decoding="async" onload="this.classList.add('loaded')">`
     : `<span class="ava-letter" style="--hue:${avatarHue(a.name)}">${esc([...a.name][0].toUpperCase())}</span>`;
-  const types = (a.types || []).map((t) => `<button type="button" data-ava-cat="${esc(t.name)}" data-ava-name="${esc(a.name)}">${esc(t.name)}<span>${t.count.toLocaleString()}</span></button>`).join('');
-  box.innerHTML = `
+  const types = (a.types || []).map((t) => `<button type="button" data-ava-cat="${esc(t.name)}" data-ava-name="${esc(a.name)}">${esc(t.name)}<span>${t.count.toLocaleString(uiLanguage)}</span></button>`).join('');
+  box.innerHTML = uiMarkup`
     <div class="ava-preview-img">${big}</div>
     <div class="ava-preview-name"><b>${esc(a.name)}</b>${a.ja ? `<span>${esc(a.ja)}</span>` : ''}</div>
-    <div class="ava-preview-count">${a.count.toLocaleString()} 个素材${a.mine ? ' · 我的模型' : ''}</div>
+    <div class="ava-preview-count">${a.count.toLocaleString(uiLanguage)} 个素材${a.mine ? uiText(' · 我的模型') : ''}</div>
     ${types ? `<div class="ava-preview-types">${types}</div>` : ''}`;
 }
 
@@ -98,11 +98,11 @@ function quickButtons(item) {
   const out = [];
   if (canDownload(item) && item.files && item.files.length) {
     out.push(item.files.length === 1
-      ? `<a class="quick-btn" href="${rawURL(item, item.files[0].n, true)}" download data-quick title="下载 ${esc(item.files[0].n)}" aria-label="下载">${QUICK_ICON.download}</a>`
-      : `<button class="quick-btn" type="button" data-quick="files" title="下载（有 ${item.files.length} 个文件，打开详情选择）" aria-label="下载">${QUICK_ICON.download}</button>`);
+      ? uiMarkup`<a class="quick-btn" href="${rawURL(item, item.files[0].n, true)}" download data-quick title="下载 ${esc(item.files[0].n)}" aria-label="下载">${QUICK_ICON.download}</a>`
+      : uiMarkup`<button class="quick-btn" type="button" data-quick="files" title="下载（有 ${item.files.length} 个文件，打开详情选择）" aria-label="下载">${QUICK_ICON.download}</button>`);
   }
   if (can('organize') && !(item.parts && item.parts.length)) {
-    out.push(`<button class="quick-btn" type="button" data-quick="move" title="移动到…" aria-label="移动到…">${QUICK_ICON.move}</button>`);
+    out.push(uiMarkup`<button class="quick-btn" type="button" data-quick="move" title="移动到…" aria-label="移动到…">${QUICK_ICON.move}</button>`);
   }
   return out.length ? `<span class="quick">${out.join('')}</span>` : '';
 }
@@ -363,7 +363,7 @@ function showPoints(n, url) {
   const at = pointsAnchor(url);
   const el = document.createElement('div');
   el.className = 'pts-float';
-  el.innerHTML = `+${n}<small>贡献</small>`;
+  el.innerHTML = uiMarkup`+${n}<small>贡献</small>`;
   const lift = pointsStack++ * 22; // 连着得分时往上错开，不叠在一起
   setTimeout(() => { pointsStack = Math.max(0, pointsStack - 1); }, 700);
   el.style.left = `${Math.min(Math.max(at.x, 40), innerWidth - 40)}px`;
@@ -399,16 +399,16 @@ function bumpTarget(path, n) {
 /* ---------- 左上角的吉祥物：眼睛跟着鼠标看，悬停眨眼，连点 5 下说句话 ---------- */
 
 const MASCOT_LINES = [
-  '别戳了，痒 🤭',
-  '我是素材库的看门小包 👜',
-  '今天整理了吗？📦',
-  '再戳我就把素材藏起来 🙈',
-  '收藏夹又满了吧 ⭐',
-  '咕噜……喂我点素材 🍙',
-  '你已经是成熟的整理者了 🧹',
-  '嘘，管理员在看 👀',
-  '点我不加贡献分哦 😏',
-  '我肚子里装的都是宝贝 💎',
+  uiText('别戳了，痒 🤭'),
+  uiText('我是素材库的看门小包 👜'),
+  uiText('今天整理了吗？📦'),
+  uiText('再戳我就把素材藏起来 🙈'),
+  uiText('收藏夹又满了吧 ⭐'),
+  uiText('咕噜……喂我点素材 🍙'),
+  uiText('你已经是成熟的整理者了 🧹'),
+  uiText('嘘，管理员在看 👀'),
+  uiText('点我不加贡献分哦 😏'),
+  uiText('我肚子里装的都是宝贝 💎'),
 ];
 
 function bindMascot() {
@@ -499,10 +499,10 @@ function bindTreePeek() {
       if (!link.isConnected || !link.matches(':hover') || document.body.classList.contains('dragging')) return;
       const node = findNode(dir);
       const covers = data.covers.map((c) => `<img src="${thumbURL({ id: c.id }, c.cover, 160)}" alt="" decoding="async" onload="this.classList.add('loaded')">`).join('');
-      box.innerHTML = `
+      box.innerHTML = uiMarkup`
         ${covers ? `<div class="tree-peek-covers n${data.covers.length}">${covers}</div>` : ''}
         <b>${esc(node ? node.name : dir.split('/').pop())}</b>
-        <span>${data.count.toLocaleString()} 个素材${data.subdirs ? ` · ${data.subdirs} 个子分类` : ''}</span>`;
+        <span>${data.count.toLocaleString(uiLanguage)} 个素材${data.subdirs ? uiText` · ${data.subdirs} 个子分类` : ''}</span>`;
       const r = link.getBoundingClientRect();
       const side = $('sidebar').getBoundingClientRect();
       box.hidden = false;
@@ -641,7 +641,7 @@ function copiedFx() {
   el.style.minWidth = `${width}px`; // 文字变短时按钮不缩，旁边的东西不跳
   el.innerHTML = el.querySelector('svg') && !el.textContent.trim()
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
-    : '<svg class="copied-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>已复制';
+    : uiMarkup('<svg class="copied-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>已复制');
   setTimeout(() => {
     if (!el.isConnected) return;
     el.innerHTML = html;

@@ -16,7 +16,7 @@ function pickDirs({title, help, selected, tree = state.tree, showCounts = false}
     const root = tree?.children?.length === 1 && tree.children[0];
     const nodes = root && !chosen.has(root.path) ? root.children || [] : tree?.children || [];
     const count = () => {
-      $('dirPickCount').textContent = chosen.size ? `已选 ${chosen.size} 个分类` : '未选择分类';
+      $('dirPickCount').textContent = chosen.size ? uiText`已选 ${chosen.size} 个分类` : uiText('未选择分类');
       $('dirPickClear').disabled = !chosen.size;
     };
     const render = mountCategoryPicker({list:$('dirPickList'), tools:$('dirPickFold'), nodes, chosen,
@@ -52,9 +52,9 @@ function pickDirs({title, help, selected, tree = state.tree, showCounts = false}
 }
 
 function dirsText(list) {
-  if (!list || !list.length) return '没有';
+  if (!list || !list.length) return uiText('没有');
   const names = list.map(pathLabel);
-  return names.length > 4 ? `${names.slice(0, 4).join('、')} 等 ${names.length} 个` : names.join('、');
+  return names.length > 4 ? uiText`${names.slice(0, 4).join('、')} 等 ${names.length} 个` : names.join('、');
 }
 
 /* ---------- 成人内容 ---------- */
@@ -62,7 +62,7 @@ function dirsText(list) {
 function reloadStreamerPage() {
   document.documentElement.classList.add('streamer-transition');
   if (upload.running) {
-    document.documentElement.dataset.streamWait = '正在切换直播模式，当前上传结束后自动显示素材库';
+    document.documentElement.dataset.streamWait = uiText('正在切换直播模式，当前上传结束后自动显示素材库');
     clearTimeout(reloadStreamerPage.timer);
     reloadStreamerPage.timer = setTimeout(reloadStreamerPage, 400);
     return;
@@ -90,8 +90,8 @@ function bindStreamer() {
   $('streamDirsBtn').addEventListener('click', async () => {
     try {
       const tree = await api('api/tree?streamerFolders=1');
-      const dirs = await pickDirs({ tree, showCounts: false, title: '直播模式屏蔽分类',
-        help: '勾选后，该分类及其所有子分类会在直播模式下隐藏。', selected: me.streamDirs });
+      const dirs = await pickDirs({ tree, showCounts: false, title: uiText('直播模式屏蔽分类'),
+        help: uiText('勾选后，该分类及其所有子分类会在直播模式下隐藏。'), selected: me.streamDirs });
       if (dirs) await saveStreamer({ streamDirs: dirs });
     } catch (error) { toast(error.message); }
   });
@@ -106,15 +106,15 @@ async function loadAdultDirs() {
 
 async function editAdultDirs() {
   const picked = await pickDirs({
-    title: '成人内容的分类',
-    help: '勾选的分类（含下面的小分类）里的素材都算成人内容：卡片上标 18+，访客看不到。BOOTH 上标了 R-18 的商品不用勾也会自动算。',
+    title: uiText('成人内容的分类'),
+    help: uiText('勾选的分类（含下面的小分类）里的素材都算成人内容：卡片上标 18+，访客看不到。BOOTH 上标了 R-18 的商品不用勾也会自动算。'),
     selected: adultDirs,
   });
   if (!picked) return;
   try {
     adultDirs = (await api('api/adult', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dirs: picked }) })).dirs;
     $('adultDirsText').textContent = dirsText(adultDirs);
-    toast('已保存成人内容的分类');
+    toast(uiText('已保存成人内容的分类'));
     softReload();
   } catch (error) { toast(error.message); }
 }
@@ -123,7 +123,7 @@ async function editAdultDirs() {
 async function setAdult(ids, mark) {
   try {
     const data = await api('api/adult', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, mark }) });
-    toast({ adult: `已把 ${data.count} 个素材标为成人内容`, safe: `已把 ${data.count} 个素材标为非成人内容`, '': `已恢复自动判断（${data.count} 个）` }[mark]);
+    toast({ adult: uiText`已把 ${data.count} 个素材标为成人内容`, safe: uiText`已把 ${data.count} 个素材标为非成人内容`, '': uiText`已恢复自动判断（${data.count} 个）` }[mark]);
     if (selection.on) setSelecting(false);
     softReload();
     if (state.detail && ids.includes(state.detail.id) && !$('detail').hidden) openDetail(state.detail, 1);
@@ -135,33 +135,33 @@ function adultMenuRows(item, ids, inSelection) {
   if (!can('organize')) return [];
   if (inSelection) {
     return [
-      { label: `把选中的 ${ids.length} 个标为成人内容`, icon: 'open', run: () => setAdult(ids, 'adult') },
-      { label: `把选中的 ${ids.length} 个标为非成人内容`, icon: 'open', run: () => setAdult(ids, 'safe') },
+      { label: uiText`把选中的 ${ids.length} 个标为成人内容`, icon: 'open', run: () => setAdult(ids, 'adult') },
+      { label: uiText`把选中的 ${ids.length} 个标为非成人内容`, icon: 'open', run: () => setAdult(ids, 'safe') },
     ];
   }
   const rows = [item.adult
-    ? { label: '标为非成人内容', icon: 'open', run: () => setAdult(ids, 'safe') }
-    : { label: '标为成人内容（18+）', icon: 'open', run: () => setAdult(ids, 'adult') }];
-  if (item.adultMark) rows.push({ label: '成人内容恢复自动判断', icon: 'open', run: () => setAdult(ids, '') });
+    ? { label: uiText('标为非成人内容'), icon: 'open', run: () => setAdult(ids, 'safe') }
+    : { label: uiText('标为成人内容（18+）'), icon: 'open', run: () => setAdult(ids, 'adult') }];
+  if (item.adultMark) rows.push({ label: uiText('成人内容恢复自动判断'), icon: 'open', run: () => setAdult(ids, '') });
   return rows;
 }
 
 function adultBadge(item) {
   if (!item.adult) return '';
-  const why = item.adultMark === 'adult' ? '手动标为成人内容' : 'BOOTH 标了 R-18，或在成人内容的分类里';
-  return `<span class="adult-chip" title="成人内容（${why}）：访客看不到">18+</span>`;
+  const why = item.adultMark === 'adult' ? uiText('手动标为成人内容') : uiText('BOOTH 标了 R-18，或在成人内容的分类里');
+  return uiMarkup`<span class="adult-chip" title="成人内容（${why}）：访客看不到">18+</span>`;
 }
 
 /* ---------- 访客账号 ---------- */
 
 async function editBlocked(name, current) {
   const picked = await pickDirs({
-    title: `${name} 看不到的分类`,
-    help: '勾选的分类（大分类或其中的小分类）对这个访客完全隐藏：分类树、列表、搜索里都不出现。成人内容不管勾不勾都看不到。',
+    title: uiText`${name} 看不到的分类`,
+    help: uiText('勾选的分类（大分类或其中的小分类）对这个访客完全隐藏：分类树、列表、搜索里都不出现。成人内容不管勾不勾都看不到。'),
     selected: current,
   });
   if (!picked) return;
-  if (await accountAction('blocked', name, { blocked: picked })) toast(`已保存 ${name} 看不到的分类，立即生效`);
+  if (await accountAction('blocked', name, { blocked: picked })) toast(uiText`已保存 ${name} 看不到的分类，立即生效`);
 }
 
 // 访客登录时：藏起用不了的入口（服务器上也会拒绝）

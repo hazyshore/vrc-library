@@ -51,8 +51,11 @@
   </footer>
 </main>
 <script>
+window.vrcDesktopLocale?.render();
+const deskText = window.vrcDesktopLocale?.text || ((s, ...v) => Array.isArray(s) ? String.raw({ raw: s }, ...v) : s);
+const deskMarkup = window.vrcDesktopLocale?.markup || deskText;
   const $ = id => document.getElementById(id);
-  const errorText = '暂时无法连接，请检查网络和素材库服务。';
+  const errorText = deskText('暂时无法连接，请检查网络和素材库服务。');
   let connection;
   fetch('/api/wheel-shortcut').then(response => response.json()).then(data => {
     if (data.label) $('wheelShortcut').textContent = data.label;
@@ -62,18 +65,18 @@
     .then(response => { if (!response.ok) throw new Error(); return response.json(); })
     .then(data => {
       connection = data;
-      $('reason').textContent = data.reason ? data.reason + '。' : '请先选择要连接的素材库。';
+      $('reason').textContent = data.reason ? deskText(data.reason) : deskText('请先选择要连接的素材库。');
       $('serverInfo').hidden = !data.server;
       $('serverAddress').textContent = data.server || '';
       $('retry').disabled = !data.retry;
-    }).catch(() => { $('reason').textContent = '暂时无法读取连接信息，请切换素材库。'; });
+    }).catch(() => { $('reason').textContent = deskText('暂时无法读取连接信息，请切换素材库。'); });
 
   $('retry').addEventListener('click', async () => {
     if (!connection?.retry || $('retry').disabled) return;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 6000);
     $('retry').disabled = true;
-    $('status').textContent = '正在重试连接…';
+    $('status').textContent = deskText('正在重试连接…');
     try {
       await fetch(new URL('healthz', connection.server), {mode: 'no-cors', cache: 'no-store', signal: abort.signal});
       location.replace(connection.retry);

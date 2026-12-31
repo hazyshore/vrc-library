@@ -12,8 +12,10 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -25,8 +27,24 @@ var (
 	indexBytes []byte
 	loginBytes []byte
 	assetRef   = regexp.MustCompile(`(href|src)="((?:js/[\w.-]+\.js)|styles\.css)"`)
-	loginRef   = regexp.MustCompile(`(href|src|data-image)="(login/[\w.-]+)"`)
+	loginRef   = regexp.MustCompile(`(href|src|data-image)="(login/[\w.-]+|js/i18n\.js)"`)
 )
+
+// 只有飞牛内嵌窗口使用宿主语言。旧版未提供语言时默认中文。
+func fnosLanguage() string {
+	if deployment != "fnos" && deployment != fnosTestDeployment && os.Getenv("TRIM_PKGVAR") == "" {
+		return ""
+	}
+	lang, _, _ := strings.Cut(strings.ReplaceAll(os.Getenv("TRIM_SYS_LANGUAGE"), "_", "-"), "-")
+	switch strings.ToLower(lang) {
+	case "", "zh":
+		return "zh-CN"
+	case "ja":
+		return "ja-JP"
+	default:
+		return "en-US"
+	}
+}
 
 // loadAssets：算一次指纹，并把 index.html 里的样式、脚本地址换成带指纹的。
 func loadAssets(static fs.FS) {
@@ -51,12 +69,18 @@ func loadAssets(static fs.FS) {
 			appTitle += "（测试版）"
 		}
 		page, _ := fs.ReadFile(static, "index.html")
+		page = bytes.ReplaceAll(page, []byte("{{fnosLanguage}}"), []byte(fnosLanguage()))
 		page = bytes.ReplaceAll(page, []byte("{{appTitle}}"), []byte(appTitle))
 		page = bytes.ReplaceAll(page, []byte("{{userCookieName}}"), []byte(instanceCookieName(userCookie)))
 		page = bytes.ReplaceAll(page, []byte("{{guideExampleTitle}}"), []byte(html.EscapeString(guideExampleTitle)))
 		page = bytes.ReplaceAll(page, []byte("{{guideExampleDisplay}}"), []byte(html.EscapeString(cleanTitle(guideExampleTitle))))
 		indexBytes = assetRef.ReplaceAll(page, []byte(`$1="$2?v=`+assetTag+`"`))
 		login, _ := fs.ReadFile(static, "login/index.html")
+		if deployment == "docker" {
+			login = bytes.Replace(login, []byte("<html "), []byte(`<html data-docker="1" `), 1)
+		}
+		login = bytes.ReplaceAll(login, []byte("{{fnosLanguage}}"), []byte(fnosLanguage()))
+		login = bytes.ReplaceAll(login, []byte("{{userCookieName}}"), []byte(instanceCookieName(userCookie)))
 		login = bytes.ReplaceAll(login, []byte("{{appTitle}}"), []byte(appTitle))
 		loginBytes = loginRef.ReplaceAll(login, []byte(`$1="$2?v=`+assetTag+`"`))
 	})

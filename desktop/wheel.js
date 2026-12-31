@@ -9,13 +9,13 @@
   const HOME = 'http://wails.localhost/';
   // 顺时针，第一格在正上方。soon：还没做的功能先占位
   const ITEMS = [
-    { id: 'projects', label: 'Unity 工程', icon: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9', go: HOME + 'projects' },
+    { id: 'projects', label: deskText('Unity 工程'), icon: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9', go: HOME + 'projects' },
     // 起始页不带 ?switch 时会直接打开上次用的素材库（本地的还开着就直接用，登录状态也还在），不停在选择页
-    { id: 'modinfo', label: '改模信息', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2', go: HOME + 'modinfo' },
-    { id: 'library', label: '回到素材库', icon: 'M4 11.5 12 5l8 6.5M6 10v9h12v-9M10 19v-5h4v5', go: HOME },
-    { id: 'switch', label: '切换素材库', icon: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5', go: HOME + '?switch=1' },
-    { id: 'ai', label: 'AI改模', icon: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', go: HOME + 'ai' },
-    { id: 'face', label: '捏脸工作台', icon: 'M12 3a7 7 0 0 0-7 7v2a7 7 0 0 0 14 0v-2a7 7 0 0 0-7-7zM9 10.5h.01M15 10.5h.01M9.5 15c1.5 1 3.5 1 5 0', go: HOME + 'face' },
+    { id: 'modinfo', label: deskText('改模信息'), icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2', go: HOME + 'modinfo' },
+    { id: 'library', label: deskText('回到素材库'), icon: 'M4 11.5 12 5l8 6.5M6 10v9h12v-9M10 19v-5h4v5', go: HOME },
+    { id: 'switch', label: deskText('切换素材库'), icon: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5', go: HOME + '?switch=1' },
+    { id: 'ai', label: deskText('AI改模'), icon: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z', go: HOME + 'ai' },
+    { id: 'face', label: deskText('捏脸工作台'), icon: 'M12 3a7 7 0 0 0-7 7v2a7 7 0 0 0 14 0v-2a7 7 0 0 0-7-7zM9 10.5h.01M15 10.5h.01M9.5 15c1.5 1 3.5 1 5 0', go: HOME + 'face' },
   ];
   // 现在在哪一格（素材库算「回到素材库」）
   const here = (() => {
@@ -35,7 +35,7 @@
   const sector = (a0, a1, r1, r2) => `M${pt(r2, a0)}A${r2} ${r2} 0 0 1 ${pt(r2, a1)}L${pt(r1, a1)}A${r1} ${r1} 0 0 0 ${pt(r1, a0)}Z`;
   const mid = (R_IN + R_OUT) / 2;
 
-  root.innerHTML = `<style>
+  root.innerHTML = deskMarkup`<style>
     :host { all: initial; }
     .veil { position: fixed; inset: 0; background: var(--veil); opacity: 0; transition: opacity .16s ease-out; }
     .on .veil { opacity: 1; }
@@ -51,7 +51,7 @@
     .cell { cursor: pointer; transition: transform .22s cubic-bezier(.2, 1.2, .4, 1); }
     .cell path.bg { fill: var(--cell); transition: fill .15s; }
     .cell .ico { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
-    .cell text { fill: var(--ink); text-anchor: middle; transition: fill .15s; }
+    .cell text { font-size: 11px; fill: var(--ink); text-anchor: middle; transition: fill .15s; }
     .cell.soon text, .cell.soon .ico { opacity: .45; }
     .cell.hot path.bg { fill: var(--accent-soft); }
     .cell.hot:not(.soon) .ico { stroke: var(--accent); }
@@ -74,8 +74,8 @@
     .ring { fill: var(--accent); transform-box: view-box; transform-origin: 0 0; transition: transform .2s cubic-bezier(.3, 1.2, .4, 1), opacity .15s; opacity: 0; }
     .ring.show { opacity: 1; }
     .hub { fill: var(--hub); stroke: var(--line); }
-    .hub-t { fill: var(--ink); text-anchor: middle; font-size: 13.5px; }
-    .hub-s { fill: var(--muted); text-anchor: middle; font-size: 11px; font-weight: 500; }
+    .hub-t { fill: var(--ink); text-anchor: middle; font-size: 11px; }
+    .hub-s { fill: var(--muted); text-anchor: middle; font-size: 10px; font-weight: 500; }
     .flash { fill: var(--accent); opacity: 0; }
     .picked .flash { animation: flash .3s ease-out; }
     @keyframes flash { 0% { opacity: .35; } 100% { opacity: 0; } }
@@ -92,7 +92,7 @@
           <path class="bg" d="${sector(a - STEP / 2 + GAP, a + STEP / 2 - GAP, R_IN, R_OUT)}"/>
           <path class="ico" transform="translate(${(x - 12).toFixed(1)} ${(y - 20).toFixed(1)})" d="${it.icon}"/>
           <text x="${x.toFixed(1)}" y="${(y + 18).toFixed(1)}">${it.label}</text>
-          ${it.id === here ? `<circle class="here" cx="${pt(R_OUT - 11, a - STEP / 2 + 9).split(' ')[0]}" cy="${pt(R_OUT - 11, a - STEP / 2 + 9).split(' ')[1]}" r="3.2"><title>当前页面</title></circle>` : ''}
+          ${it.id === here ? deskMarkup`<circle class="here" cx="${pt(R_OUT - 11, a - STEP / 2 + 9).split(' ')[0]}" cy="${pt(R_OUT - 11, a - STEP / 2 + 9).split(' ')[1]}" r="3.2"><title>当前页面</title></circle>` : ''}
         </g>`;
       }).join('')}
       <path class="needle" d="M0 ${-(R_IN - 1)}L-5 ${-(R_IN - 9)}L5 ${-(R_IN - 9)}Z"/>
@@ -132,8 +132,8 @@
     if (i < 0) {
       ring.classList.remove('show');
       hubIco.classList.remove('show');
-      hubT.textContent = hereLabel ? '当前：' + hereLabel : '工具';
-      hubS.textContent = '松开取消';
+      hubT.textContent = hereLabel ? (document.documentElement.lang.startsWith('zh') ? deskText('当前：') : '') + hereLabel : deskText('工具');
+      hubS.textContent = deskText('松开取消');
       return;
     }
     // 换格时中心圆轻轻弹一下，中间换成这一格的图标
@@ -148,7 +148,7 @@
     ring.style.transform = `rotate(${ringDeg}deg)`;
     ring.classList.add('show');
     hubT.textContent = ITEMS[i].label;
-    hubS.textContent = ITEMS[i].soon ? '即将推出' : ITEMS[i].id === here ? '就是这一页' : '松开打开';
+    hubS.textContent = ITEMS[i].soon ? deskText('即将推出') : ITEMS[i].id === here ? deskText('就是这一页') : deskText('松开打开');
   }
 
   // 鼠标离中心不到内圈时不选；否则按角度落在哪一格

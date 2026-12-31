@@ -315,7 +315,7 @@ func (a *desktopApp) handleAssetsAPI(w http.ResponseWriter, r *http.Request) boo
 			writeJSON(w, 400, map[string]string{"error": "只能存成 .txt 或 .csv"})
 			return true
 		}
-		opts := wailsruntime.SaveDialogOptions{Title: "保存素材清单", DefaultFilename: name,
+		opts := wailsruntime.SaveDialogOptions{Title: a.text("保存素材清单"), DefaultFilename: name,
 			Filters: []wailsruntime.FileFilter{{DisplayName: strings.ToUpper(ext[1:]), Pattern: "*" + ext}}}
 		if isUnityProject(body.Path) {
 			opts.DefaultDirectory = body.Path

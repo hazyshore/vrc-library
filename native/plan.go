@@ -150,18 +150,39 @@ func defaultPluginPlanRows() []planRow {
 
 // planDefaults：没存过方案的文件夹，按名字给内置方案；认不出的没有（空表）。
 func planDefaults(name string) []planRow {
-	n := strings.ToLower(name)
+	id := identifyCategory(name)
+	n := strings.ToLower(id.key)
+	var rows []planRow
 	switch {
 	case strings.Contains(n, "fullset"):
-		return defaultPlanRows()
+		rows = defaultPlanRows()
 	case strings.Contains(n, "hair") || strings.Contains(n, "发型"):
-		return defaultHairPlanRows()
+		rows = defaultHairPlanRows()
 	case strings.Contains(n, "shader") || strings.Contains(n, "着色器"):
-		return defaultShaderPlanRows()
+		rows = defaultShaderPlanRows()
 	case strings.Contains(n, "avatarplugin") || strings.Contains(n, "模型插件"): // 不能只看 plugin：「地图插件 MapPlugins」不是这个
-		return defaultPluginPlanRows()
+		rows = defaultPluginPlanRows()
 	}
-	return nil
+	for i := range rows {
+		rows[i].Name = categoryName(rows[i].Name, id.lang)
+	}
+	return rows
+}
+
+// 切换语言后，旧的父分类下可能有其他语言的新子分类。按真实目录匹配默认方案。
+func planDefaultsForNode(node *treeNode) []planRow {
+	rows := planDefaults(node.Name)
+	if len(rows) == 0 {
+		return nil
+	}
+	children := make(map[string]bool, len(node.Children))
+	for _, child := range node.Children {
+		children[child.Name] = true
+	}
+	for i := range rows {
+		rows[i].Name = existingCategory(rows[i].Name, children)
+	}
+	return rows
 }
 
 var (
@@ -211,7 +232,7 @@ func (lib *library) planFor(parent string) (categoryPlan, bool) {
 	}
 	plan := categoryPlan{Parent: parent, Rows: []planRow{}}
 	if node := findNode(lib.tree, parent); node != nil && parent != "" {
-		if rows := planDefaults(node.Name); rows != nil {
+		if rows := planDefaultsForNode(node); rows != nil {
 			plan.Rows = rows
 		}
 	}
@@ -227,7 +248,7 @@ func (lib *library) currentPlan() categoryPlan {
 	if parent == "" && lib.tree != nil {
 		for _, root := range lib.tree.Children {
 			for _, c := range root.Children {
-				if strings.Contains(strings.ToLower(c.Name), "fullset") {
+				if strings.Contains(strings.ToLower(identifyCategory(c.Name).key), "fullset") {
 					parent = c.Path
 				}
 			}
@@ -248,7 +269,7 @@ func (lib *library) allPlans() []categoryPlan {
 		for _, root := range lib.tree.Children {
 			for _, c := range root.Children {
 				if saved[c.Path] == nil {
-					if rows := planDefaults(c.Name); rows != nil {
+					if rows := planDefaultsForNode(c); rows != nil {
 						out = append(out, categoryPlan{Parent: c.Path, Rows: rows})
 					}
 				}
@@ -488,7 +509,7 @@ func (lib *library) handlePlan(w http.ResponseWriter, r *http.Request) {
 		}
 		defaults := defaultPlanRows()
 		if node := findNode(lib.tree, plan.Parent); node != nil {
-			if rows := planDefaults(node.Name); rows != nil {
+			if rows := planDefaultsForNode(node); rows != nil {
 				defaults = rows
 			}
 		}

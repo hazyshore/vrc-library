@@ -63,7 +63,7 @@ func (a *desktopApp) handleModinfoAPI(w http.ResponseWriter, r *http.Request) bo
 	if r.URL.Path == "/modinfo" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(modinfoPage)
+		a.writePage(w, modinfoPage)
 		return true
 	}
 	project := r.URL.Query().Get("path")
